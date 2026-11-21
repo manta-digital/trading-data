@@ -449,7 +449,9 @@ Session modes are `utc` `regular` `extended`.
   (`row_ceiling`), or when its phase minutes exceed the session minute ceiling
   (`minute_ceiling`; default 195,000, `MT_API_MAX_SESSION_MINUTES`, about two
   years of `regular` or ten months of `extended`). `limit` works as for `utc`
-  and is checked against the row ceiling only.
+  and is also refused with `minute_ceiling` when `limit` times the bar width in
+  minutes exceeds that ceiling (for example `limit=75000` at `1h`); lower
+  `limit` or use a coarser granularity.
 
 **The close-stamp bar and closing volume** (`user/notes/174-close-stamp-bar.md`,
 issue #78). Some symbols carry one extra `1m` bar stamped exactly at the

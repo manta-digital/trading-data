@@ -141,7 +141,8 @@ are allowed (`1d`+ is a `422`, `reason: session_granularity`). Early closes
 (13:00, late session to 17:00) come from the calendar. A range ending past the
 calendar's known holidays is a `422` with `reason: calendar_horizon` and
 `holidays_seeded_through`; one reading too many session minutes is a `422` with
-`reason: minute_ceiling`, `limit` and `estimate` (narrow the window).
+`reason: minute_ceiling`, `limit` and `estimate` (narrow the window, or lower `limit`:
+`limit` times the bar width in minutes counts against the same ceiling).
 
 **Closing volume.** The closing auction prints at 16:00:00 ET, so it is in the
 16:00 minute, the first post-market bar: regular-session volume summed from

@@ -48,7 +48,7 @@ def test_horizon_end_admitted_and_past_it_refused(conn: Any) -> None:
     }
 
 
-def test_limit_read_checks_only_the_horizon(conn: Any) -> None:
+def test_limit_read_checks_the_horizon_and_the_minute_bound(conn: Any) -> None:
     admit_session_request(
         conn, "SPY", (Granularity.M1, EXT), (None, None, 75_000), CEILINGS
     )
@@ -56,6 +56,20 @@ def test_limit_read_checks_only_the_horizon(conn: Any) -> None:
         admit_session_request(
             conn, "SPY", (H1, REG), (None, date(2029, 1, 2), 10), CEILINGS
         )
+
+
+def test_limit_read_over_the_minute_bound_is_refused(conn: Any) -> None:
+    # limit x width is the most minutes the read can need: 3,250 1h bars is
+    # exactly 195,000 minutes; one more is over (issue #82).
+    admit_session_request(conn, "SPY", (H1, REG), (None, None, 3_250), CEILINGS)
+    with pytest.raises(Refusal) as raised:
+        admit_session_request(conn, "SPY", (H1, REG), (None, None, 3_251), CEILINGS)
+    assert raised.value.status_code == 422
+    assert raised.value.fields == {
+        "reason": RefusalReason.MINUTE_CEILING,
+        "limit": 195_000,
+        "estimate": 195_060,
+    }
 
 
 def test_row_ceiling_counts_bars_per_phase(conn: Any) -> None:

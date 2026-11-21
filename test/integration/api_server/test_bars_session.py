@@ -115,6 +115,17 @@ def test_over_the_minute_ceiling_is_refused(client: TestClient) -> None:
     assert body["limit"] == 195_000 and body["estimate"] > 195_000
 
 
+def test_limit_over_the_minute_bound_is_refused(client: TestClient) -> None:
+    # 75,000 1h bars would scan the symbol's whole minute history (issue #82).
+    response = client.get(
+        "/api/v1/bars/SPY?granularity=1h&limit=75000&adjusted=false&session=regular"
+    )
+    assert response.status_code == 422
+    assert response.json()["reason"] == "minute_ceiling"
+    utc = client.get("/api/v1/bars/SPY?granularity=1h&limit=75000&adjusted=false")
+    assert utc.status_code == 200
+
+
 def test_limit_with_regular_returns_the_latest_session_bars(client: TestClient) -> None:
     body = client.get(
         "/api/v1/bars/SPY?granularity=1h&limit=3&adjusted=false&session=regular"

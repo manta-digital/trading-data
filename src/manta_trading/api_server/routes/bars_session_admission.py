@@ -4,8 +4,11 @@ Runs in the executor after the static checks (``bars_admission``). The symbol's
 calendar gives the horizon; the range's ``trading_sessions`` rows, read once,
 give the estimates: bars as ``ceil(phase_minutes / width)`` per phase against
 the row ceiling, and phase minutes against the session minute ceiling. A
-``limit`` read is admitted on ``limit`` alone (a minute bound for it is issue
-#82), so only its horizon is checked here.
+``limit`` read has no range to count, so its minutes are bounded by
+``limit x width`` (issue #82): no bar holds more minutes than its width, so
+that is the most the read needs. ``read_latest`` may widen its window past it
+while it looks for ``limit`` bars, but never past the symbol's history, and
+a ``limit`` over the bound is refused before it can.
 """
 
 from __future__ import annotations
@@ -37,6 +40,17 @@ def _horizon(calendar: SymbolCalendar, end: date) -> None:
         )
 
 
+def _minute_ceiling(minutes: int, max_minutes: int, mode: SessionMode) -> Refusal:
+    return Refusal(
+        _422,
+        f"requested range reads {minutes:,} {mode.value} session minutes, over "
+        f"the {max_minutes:,} minute limit; narrow start/end or lower limit",
+        reason=RefusalReason.MINUTE_CEILING,
+        limit=max_minutes,
+        estimate=minutes,
+    )
+
+
 def admit_session_request(
     conn: psycopg.Connection[Any],
     symbol: str,
@@ -55,11 +69,14 @@ def admit_session_request(
     calendar = symbol_calendar(conn, symbol)
     if end is not None:
         _horizon(calendar, end)
+    width = timedelta(minutes=GRANULARITY_BAR_MINUTES[granularity])
     if limit is not None:
+        bound = limit * (width // timedelta(minutes=1))
+        if bound > max_minutes:
+            raise _minute_ceiling(bound, max_minutes, mode)
         return
     assert start is not None and end is not None  # check_request
     bounds = session_bounds(conn, calendar.calendar_id, start, end, mode)
-    width = timedelta(minutes=GRANULARITY_BAR_MINUTES[granularity])
     bars = estimate_bars(bounds, mode, width)
     if bars > max_rows:
         raise Refusal(
@@ -74,11 +91,4 @@ def admit_session_request(
         )
     minutes = estimate_minutes(bounds, mode)
     if minutes > max_minutes:
-        raise Refusal(
-            _422,
-            f"requested range reads {minutes:,} {mode.value} session minutes, over "
-            f"the {max_minutes:,} minute limit; narrow start/end",
-            reason=RefusalReason.MINUTE_CEILING,
-            limit=max_minutes,
-            estimate=minutes,
-        )
+        raise _minute_ceiling(minutes, max_minutes, mode)
