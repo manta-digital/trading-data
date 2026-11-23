@@ -67,10 +67,15 @@ def session_bounds(
     ]
 
 
+class SessionHorizonError(OutOfHorizonError):
+    """A session read past the holiday bound; the API answers it with a ``422``
+    carrying ``reason: calendar_horizon`` (``app``'s handler)."""
+
+
 def check_horizon(calendar: SymbolCalendar, end: date) -> None:
     """Past the holiday bound the calendar does not know closures (174 D6)."""
     if end > calendar.holidays_seeded_through:
-        raise OutOfHorizonError(
+        raise SessionHorizonError(
             calendar.calendar_id, end, calendar.holidays_seeded_through
         )
 

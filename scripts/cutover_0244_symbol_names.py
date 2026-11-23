@@ -114,7 +114,7 @@ def main(argv: list[str]) -> int:
         commit = preflight(ref)
 
         say("2/8 hold the acquisition timers")
-        held = hold_timers()
+        hold_timers(held)  # fills ``held`` as each timer stops
 
         say(f"3/8 install {ref}")
         version = install(ref, commit)

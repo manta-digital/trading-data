@@ -48,6 +48,15 @@ def max_span_days(granularity: Granularity, ceiling: int) -> int:
     return int(ceiling / bars_per_calendar_day(granularity))
 
 
+def _reject_reversed(start: date, end: date) -> None:
+    """The ``422`` for a window whose start is after its end."""
+    if start > end:
+        raise range_reversed(
+            f"start ({start.isoformat()}) is after end ({end.isoformat()}); "
+            "the requested range is empty"
+        )
+
+
 def _admit_range(
     granularity: Granularity, start: date, end: date, ceiling: int
 ) -> None:
@@ -58,11 +67,7 @@ def _admit_range(
             count exceeds ``ceiling``. Both messages carry what the caller needs
             to fix the request; neither number is a literal.
     """
-    if start > end:
-        raise range_reversed(
-            f"start ({start.isoformat()}) is after end ({end.isoformat()}); "
-            "the requested range is empty"
-        )
+    _reject_reversed(start, end)
 
     estimate = _estimate_bars(granularity, start, end)
     if estimate > ceiling:
@@ -127,11 +132,8 @@ def check_request(
             )
         if utc:
             _admit_range(granularity, start, end, ceiling)
-        elif start > end:
-            raise range_reversed(
-                f"start ({start.isoformat()}) is after end ({end.isoformat()}); "
-                "the requested range is empty"
-            )
+        else:
+            _reject_reversed(start, end)
         return
     if start is not None:
         raise HTTPException(

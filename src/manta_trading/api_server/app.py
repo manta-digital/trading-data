@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from starlette import status as http_status
 
-from manta_trading.api_server.admission import Refusal
+from manta_trading.api_server.admission import Refusal, RefusalReason
 from manta_trading.api_server.models.responses import ErrorResponse
 from manta_trading.api_server.queries import UniverseEdgeCache
 from manta_trading.api_server.routes.bars import router as bars_router
@@ -64,6 +64,7 @@ from manta_trading.constants import (
 from manta_trading.data.base.symbol_calendar import UnknownSymbolError
 from manta_trading.logging import get_logger
 from manta_trading.market.db_session import make_configure_connection
+from manta_trading.market.session_bars import SessionHorizonError
 from manta_trading.market.timescale_daily_db import TimescaleDailyDataDB
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 from manta_trading.version import package_version
@@ -306,6 +307,24 @@ def create_app(db_url: str | None = None, tick_db_url: str | None = None) -> Fas
         """A read that needs the symbol's instrument (its calendar, slice 174)
         found none: "unknown symbol", the same 404 as an empty unknown read."""
         return JSONResponse(status_code=404, content={"error": str(exc)})
+
+    @app.exception_handler(SessionHorizonError)
+    async def _session_horizon_handler(
+        _request: Request, exc: SessionHorizonError
+    ) -> JSONResponse:
+        """A session read past the calendar's holiday bound is a ``422``, from
+        admission or from a ``limit`` read that anchors past it (174 D6), so
+        "beyond the calendar" is never mistaken for "market closed"."""
+        return JSONResponse(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={
+                "error": f"{exc.calendar_id} sessions are known through "
+                f"{exc.horizon_end.isoformat()}; end {exc.date.isoformat()} "
+                "is past them",
+                "reason": RefusalReason.CALENDAR_HORIZON,
+                "holidays_seeded_through": exc.horizon_end.isoformat(),
+            },
+        )
 
     @app.exception_handler(Exception)
     async def _unhandled_exception_handler(

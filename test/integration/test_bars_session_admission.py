@@ -13,6 +13,7 @@ from manta_trading.api_server.admission import Refusal, RefusalReason
 from manta_trading.api_server.routes.bars_session_admission import admit_session_request
 from manta_trading.constants import Granularity, SessionMode
 from manta_trading.data.base.symbol_calendar import UnknownSymbolError
+from manta_trading.market.session_bars import SessionHorizonError
 
 REG, EXT, H1 = SessionMode.REGULAR, SessionMode.EXTENDED, Granularity.H1
 CEILINGS = (75_000, 195_000)
@@ -33,7 +34,7 @@ def test_horizon_end_admitted_and_past_it_refused(conn: Any) -> None:
     admit_session_request(
         conn, "SPY", (H1, REG), (date(2028, 12, 1), date(2028, 12, 31), None), CEILINGS
     )
-    with pytest.raises(Refusal) as raised:
+    with pytest.raises(SessionHorizonError) as raised:
         admit_session_request(
             conn,
             "SPY",
@@ -41,18 +42,14 @@ def test_horizon_end_admitted_and_past_it_refused(conn: Any) -> None:
             (date(2028, 12, 1), date(2029, 1, 2), None),
             CEILINGS,
         )
-    assert raised.value.status_code == 422
-    assert raised.value.fields == {
-        "reason": RefusalReason.CALENDAR_HORIZON,
-        "holidays_seeded_through": "2028-12-31",
-    }
+    assert raised.value.horizon_end == date(2028, 12, 31)
 
 
 def test_limit_read_checks_the_horizon_and_the_minute_bound(conn: Any) -> None:
     admit_session_request(
         conn, "SPY", (Granularity.M1, EXT), (None, None, 75_000), CEILINGS
     )
-    with pytest.raises(Refusal):
+    with pytest.raises(SessionHorizonError):
         admit_session_request(
             conn, "SPY", (H1, REG), (None, date(2029, 1, 2), 10), CEILINGS
         )

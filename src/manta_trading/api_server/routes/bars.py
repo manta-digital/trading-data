@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 from collections.abc import Callable
 from datetime import date
 from typing import Annotated, Any
@@ -246,12 +247,17 @@ async def get_bars(
         format=fmt,
     )
     model = BarsResponse if session is SessionMode.UTC else SessionBarsResponse
-    response = model.from_dataframe(
+    # One pydantic model per bar: tens of milliseconds near the row ceiling,
+    # so it runs beside the encode in the executor, not on the event loop
+    # (174 code review F004).
+    build = functools.partial(
+        model.from_dataframe,
         symbol,
         df,
         applied=applied,
         is_stale=verdict is not None and not verdict.is_fresh,
     )
+    response = await asyncio.get_running_loop().run_in_executor(None, build)
     return await send_timeseries(request, response, fmt)
 
 

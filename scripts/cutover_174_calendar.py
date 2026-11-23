@@ -34,8 +34,8 @@ when every check passed.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
+import traceback
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -221,7 +221,7 @@ def main(argv: list[str]) -> int:
         plan = dry_check(url)
 
         say("3/9 hold the acquisition timers")
-        held = hold_timers()
+        hold_timers(held)  # fills ``held`` as each timer stops
 
         say(f"4/9 install {ref}")
         version = install(ref, commit)
@@ -248,8 +248,8 @@ def main(argv: list[str]) -> int:
         verify_sessions()
         verify_command(["data", "health"])
         verify_command(["data", "overview"])
-    except (CutoverError, subprocess.CalledProcessError, OSError, KeyError) as exc:
-        say(f"FAILED: {exc!r}")
+    except Exception as exc:  # noqa: BLE001 - process boundary: narrate every failure
+        say(f"FAILED: {exc!r}\n{traceback.format_exc()}")
         if not release:
             say(f"timers left stopped after a failed migrate: {held}")
         return 1

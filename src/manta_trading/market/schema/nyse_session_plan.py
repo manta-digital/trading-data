@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from psycopg.rows import dict_row
 
+from manta_trading.data.base.session_eras import is_dated
 from manta_trading.data.base.session_extension import has_extended_columns
 from manta_trading.data.base.session_population import populate_trading_sessions
 from manta_trading.market.schema.nyse_calendar_history import (
@@ -51,6 +52,14 @@ def plan_nyse_session_changes(conn: psycopg.Connection[Any]) -> SessionChangePla
 def _plan_calendar(
     conn: psycopg.Connection[Any], calendar_id: str, extended: bool
 ) -> SessionChanges:
+    # The plan populates one era across the whole range. Migration 068 writes
+    # through extend_calendar_sessions, which splits a dated calendar by era, so
+    # the two would disagree and the dry check could pass for the wrong rows.
+    if is_dated(conn, calendar_id):
+        raise ValueError(
+            f"calendar {calendar_id!r} takes its hours from dated eras; "
+            "this plan assumes one set of hours across the range"
+        )
     compared = _BOUNDS + _EXTENDED_BOUNDS if extended else _BOUNDS
     current = _read_sessions(conn, calendar_id, compared)
     if not current:

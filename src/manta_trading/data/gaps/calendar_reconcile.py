@@ -36,7 +36,7 @@ from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Final
 from zoneinfo import ZoneInfo
 
-from manta_trading.constants import DAEMON_LOCK_TIMEOUT
+from manta_trading.constants import DAEMON_LOCK_TIMEOUT, CycleGranularity
 from manta_trading.data.acquisition.state import LastAttemptOutcome
 from manta_trading.data.gaps.compute_missing_ranges import (
     GapRange,
@@ -52,7 +52,8 @@ from manta_trading.providers.types import ProviderType
 if TYPE_CHECKING:
     import psycopg
 
-GRANULARITIES: Final = ("minute", "daily")
+_MINUTE: Final = str(CycleGranularity.MINUTE)
+GRANULARITIES: Final = (_MINUTE, str(CycleGranularity.DAILY))
 _PROVIDER: Final = str(ProviderType.EODHD)
 _ET = ZoneInfo("America/New_York")
 
@@ -148,7 +149,7 @@ def _rewrite(
     symbol = candidate.symbol
     from_ts, to_ts = window
     ranges = None
-    if seed and granularity == "minute":
+    if seed and granularity == _MINUTE:
         ranges = _minute_session_ranges(conn, symbol, window)
     with conn.transaction():
         with advisory_lock(conn, symbol, granularity, timeout=DAEMON_LOCK_TIMEOUT):
@@ -182,7 +183,7 @@ def _minute_session_ranges(
         return []
     bounds = fetch_session_bounds(conn, symbol, clamped_from, clamped_to)
     return [
-        GapRange(symbol, "minute", session_open, session_close)
+        GapRange(symbol, _MINUTE, session_open, session_close)
         for session_open, session_close in sorted(bounds.items())
     ]
 
@@ -235,7 +236,7 @@ def _opened_candidates(
     conn: psycopg.Connection[Any], granularity: str, day: date
 ) -> list[_Candidate]:
     """Acquired symbols with no bar on the new session and no gap row over it."""
-    if granularity == "minute":
+    if granularity == _MINUTE:
         has_bar = (
             "SELECT 1 FROM minute_ohlcv b WHERE b.symbol = a.symbol "
             "AND b.time >= ts.session_open_utc AND b.time < ts.session_close_utc"

@@ -28,8 +28,8 @@ when every check passed.
 
 from __future__ import annotations
 
-import subprocess
 import sys
+import traceback
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -122,7 +122,7 @@ def main(argv: list[str]) -> int:
         planned = reconcile(url, apply=False)
 
         say("3/8 hold the acquisition timers")
-        held = hold_timers()
+        hold_timers(held)  # fills ``held`` as each timer stops
 
         say(f"4/8 install {ref}")
         version = install(ref, commit)
@@ -147,8 +147,8 @@ def main(argv: list[str]) -> int:
         say("7/8 verify")
         verify_command(["data", "health"])
         verify_command(["data", "overview"])
-    except (CutoverError, subprocess.CalledProcessError, OSError, KeyError) as exc:
-        say(f"FAILED: {exc!r}")
+    except Exception as exc:  # noqa: BLE001 - process boundary: narrate every failure
+        say(f"FAILED: {exc!r}\n{traceback.format_exc()}")
         return 1
     finally:
         say("8/8 release the timers")

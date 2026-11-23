@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+import pytest
 from psycopg_pool import ConnectionPool
 
 from manta_trading.data.base.session_extension import extend_calendar_sessions
@@ -131,3 +132,14 @@ def test_extension_after_migration_writes_extended_bounds(migrated_db: str) -> N
         conn.rollback()
     assert rows is not None and rows[0] > 0
     assert rows[0] == rows[1] == rows[2]
+
+
+def test_plan_refuses_a_dated_calendar(migrated_db: str) -> None:
+    """The plan assumes one set of hours; a dated calendar would be written
+    differently by the migration (174 code review F016)."""
+    with psycopg.connect(migrated_db) as conn:
+        conn.execute(
+            "UPDATE trading_calendars SET hours_dated = true WHERE calendar_id = 'NYSE'"
+        )
+        with pytest.raises(ValueError, match="dated eras"):
+            plan_nyse_session_changes(conn)

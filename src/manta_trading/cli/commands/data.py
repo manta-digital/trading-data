@@ -27,6 +27,7 @@ from manta_trading.constants import (
     PrintMode,
     RepairOrder,
 )
+from manta_trading.data.base.symbol_calendar import UnknownSymbolError
 from manta_trading.logging import get_logger
 from manta_trading.market.maintenance.rechunk import RechunkTarget
 from manta_trading.market.schema.databases import (
@@ -2334,6 +2335,11 @@ def data_get(
                 )
             finally:
                 db_m.close()
+    except UnknownSymbolError as exc:
+        # An adjusted read dates its bars by the symbol's calendar; a symbol
+        # with bars but no instrument row has none (174). --raw still serves it.
+        print_error(f"{exc}. Use --raw for unadjusted bars.", json_mode=json_output)
+        raise typer.Exit(1) from None
     except KeyError as exc:
         # missing prev_close in adjusted() surfaces as KeyError
         print_error(

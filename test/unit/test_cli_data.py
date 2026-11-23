@@ -456,3 +456,21 @@ class TestCalendarsHolidays:
             )
         assert result.exit_code == 1
         assert "MT_TIMESCALE_DB_URL" in result.output
+
+
+class TestDataGetUnknownSymbol:
+    """An adjusted read of a symbol with no instrument row is a clean error,
+    not a traceback (174 code review F003)."""
+
+    def test_adjusted_read_of_symbol_without_instrument_exits_cleanly(self) -> None:
+        from manta_trading.data.base.symbol_calendar import UnknownSymbolError
+
+        error = UnknownSymbolError("ZZZZ")
+        with _patch_app(_settings()), patch(
+            "manta_trading.market.timescale_minute_db.TimescaleMinuteDataDB"
+        ) as db_class:
+            db_class.return_value.get_minute_data.side_effect = error
+            result = runner.invoke(app, ["data", "get", "ZZZZ", "1h"])
+        assert result.exit_code == 1
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+        assert "Symbol 'ZZZZ' not found" in result.output

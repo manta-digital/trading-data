@@ -165,6 +165,7 @@ data is acquired; the preflight needs only the key.
 | Variable | Default | Description |
 |---|---|---|
 | `MT_API_MAX_BARS_PER_REQUEST` | `75000` | Rows-per-response ceiling: equity bars, Kalshi candles and trades, and scoped Kalshi catalog lists |
+| `MT_API_MAX_SESSION_MINUTES` | `195000` | Minutes one equity `session=regular` or `session=extended` bars request may read, from the range's session rows, or `limit` times the bar width in minutes for a `limit` read; over it is a `422` (`minute_ceiling`). |
 | `MT_API_MAX_TICK_BAR_TRADES` | `2000000` | Stored trades one futures tick-bar request may scan, counted from the ledger before any tick is read |
 | `MT_API_MAX_TIME_BAR_TRADES` | `2000000` | Stored trades one futures time-bar request may cut from ticks, counted from the ledger before any tick is read |
 | `MT_API_STATEMENT_TIMEOUT` | `20s` | Per-connection `statement_timeout` on the API's pools |
@@ -813,6 +814,7 @@ Interactive docs are served at `/docs` while the server runs.
 | Variable | Default | Effect |
 |---|---|---|
 | `MT_API_MAX_BARS_PER_REQUEST` | `75000` | Rows-per-response ceiling: equity bars, Kalshi candles and trades, and scoped Kalshi catalog lists. Bars estimate from the window; Kalshi paths count exactly. The `BARS` name is historical and is not renamed. |
+| `MT_API_MAX_SESSION_MINUTES` | `195000` | Minutes one equity `session=regular` or `session=extended` bars request may read, from the range's session rows, or `limit` times the bar width in minutes for a `limit` read; over it is a `422` (`minute_ceiling`). |
 | `MT_API_MAX_TICK_BAR_TRADES` | `2000000` | Stored trades one futures tick-bar request may scan, summed from the ingest ledger over the whole sessions it overlaps before any tick is read; over it is a `422`. The bars returned still count against `MT_API_MAX_BARS_PER_REQUEST`. |
 | `MT_API_MAX_TIME_BAR_TRADES` | `2000000` | Stored trades one futures time-bar request may cut from ticks, summed from the ingest ledger over the sessions cut from ticks before any tick is read; over it is a `422`. Measured on production: seven ES sessions (about 2,000,000 trades) cut in about 1.1 s. |
 | `MT_API_STATEMENT_TIMEOUT` | `20s` | Per-connection `statement_timeout` on all three pools the API opens. A query that exceeds it becomes a `504`. |
