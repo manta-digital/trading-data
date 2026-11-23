@@ -3,7 +3,8 @@
 After migration 068 a date can stop being a NYSE/NASDAQ session (2025-01-09, the
 2027-2028 closures) or become one (2021-12-31). Gap rows are only rewritten when
 a window is recomputed, so the cutover runs :func:`reconcile_calendar_gaps` over
-those dates, through the existing writer (``update_data_gaps``) and nothing else.
+those dates, through the existing writer (``update_data_gaps``), plus the one
+direct restore of ``last_attempt_ts`` that writer would otherwise reset.
 
 Each date is reconciled over its own America/New_York day, never a wider window
 (PM decision 2026-11-20). The writer rewrites every row contained in its window

@@ -130,6 +130,28 @@ class TestVerifyMigrateTarget:
         with pytest.raises(common.CutoverError, match="refusing to migrate"):
             common.verify_migrate_target(self.CHECKOUT, renamed)
 
+    def test_environment_override_is_the_value_checked(
+        self, common: Any, monkeypatch: pytest.MonkeyPatch
+    ):
+        # The process environment beats .env for the code that does the work,
+        # so a shell export pointing elsewhere must fail the guard.
+        monkeypatch.setenv(
+            "MT_TIMESCALE_MAINTENANCE_URL", "postgresql://mig:pw@127.0.0.1:5432/scratch"
+        )
+        with pytest.raises(common.CutoverError, match="refusing to migrate"):
+            common.verify_migrate_target(self.CHECKOUT, self.PRODUCTION)
+
+    def test_same_database_check_uses_the_environment_too(
+        self, common: Any, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setenv(
+            "MT_TIMESCALE_DB_URL", "postgresql://app:pw@localhost/scratch"
+        )
+        with pytest.raises(common.CutoverError, match="targets"):
+            common.verify_same_database(
+                "# no key here\n", self.PRODUCTION, "MT_TIMESCALE_DB_URL"
+            )
+
     def test_missing_key_refuses(self, common: Any):
         with pytest.raises(common.CutoverError, match="MT_TIMESCALE_MAINTENANCE_URL"):
             common.verify_migrate_target("# empty\n", self.PRODUCTION)

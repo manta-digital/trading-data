@@ -7,9 +7,11 @@ give the estimates: bars as ``ceil(phase_minutes / width)`` per phase against
 the row ceiling, and phase minutes against the session minute ceiling. A
 ``limit`` read has no range to count, so its minutes are bounded by
 ``limit x width`` (issue #82): no bar holds more minutes than its width, so
-that is the most the read needs. ``read_latest`` may widen its window past it
-while it looks for ``limit`` bars, but never past the symbol's history, and
-a ``limit`` over the bound is refused before it can.
+the stored minutes behind ``limit`` bars are at most that. ``read_latest``
+widens its window until it has ``limit`` bars, which reads a small multiple
+of it at most (each doubling is at most twice the span needed) and never more
+than the symbol holds; a symbol with fewer than ``limit`` bars holds fewer
+minutes than the bound. A ``limit`` over the bound is refused before any read.
 """
 
 from __future__ import annotations

@@ -10,6 +10,7 @@ Run from the dev checkout root; ``sudo`` is used for the privileged steps.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import time
@@ -227,6 +228,13 @@ def env_value(text: str, key: str) -> str:
     raise CutoverError(f"{key} is not set in the env file")
 
 
+def checkout_value(text: str, key: str) -> str:
+    """``key`` as the checkout's code will read it: a process environment
+    variable wins over ``.env`` (pydantic-settings precedence), so the guards
+    compare that value, not just the file's (174 code review)."""
+    return os.environ.get(key) or env_value(text, key)
+
+
 def _url_identity(url: str) -> tuple[str, str, str]:
     """``(host, port, dbname)``; loopback spellings collapse to one host so
     ``localhost`` and ``127.0.0.1`` compare equal, nothing looser."""
@@ -252,7 +260,7 @@ def verify_migrate_target(
     database the production units use (267 code review; sql.md: verify the
     target before destructive/DDL work). Returns the database name."""
     maintenance_key, application_key = keys
-    maintenance = _url_identity(env_value(checkout_env, maintenance_key))
+    maintenance = _url_identity(checkout_value(checkout_env, maintenance_key))
     application = _url_identity(env_value(production_env, application_key))
     if maintenance != application:
         raise CutoverError(
@@ -269,7 +277,7 @@ def verify_same_database(checkout_env: str, production_env: str, key: str) -> st
     and in production's env file (304 code review: a read-only script that
     reads the checkout's URL must not produce evidence from another database).
     Returns the database name."""
-    checkout = _url_identity(env_value(checkout_env, key))
+    checkout = _url_identity(checkout_value(checkout_env, key))
     production = _url_identity(env_value(production_env, key))
     if checkout != production:
         raise CutoverError(
