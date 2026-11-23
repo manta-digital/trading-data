@@ -8,278 +8,339 @@ rulesSource: project
 conventionsSource: none
 projectRules: [general.md, python.md, sql.md, testing.md]
 project: trading-data
-verdict: FAIL
-verdictSource: stated
+verdict: CONCERNS
+verdictSource: derived
 sourceDocument: project-documents/user/slices/174-slice.session-aligned-equity-bars-buckets-anchored-to-the-exchange-session-with-a-regular-hours-set.md
 aiModel: claude-haiku-5-5
 aiProfile: sdk
 status: complete
 dateCreated: 20261122
 dateUpdated: 20261122
-reviewedSha: 577435c41d38335dae060f0696f3d30261ec8d62
+reviewedSha: eeab08a33ceb83378a45a1f14f507769434709b5
 reviewedBlob: 5ee6814cdf788b25ef18b4bfc2e62cc693036933
 reviewedBlobCurrent: true
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 44
+toolCallsMade: 43
 injected: []
 filesRead:
-  - "scripts/cutover_174_calendar.py"
-  - "scripts/cutover_common.py"
-  - "scripts/upgrade_production.py"
   - "src/manta_trading/api_server/routes/bars.py"
-  - "src/manta_trading/api_server/routes/bars_admission.py"
-  - "src/manta_trading/data/base/session_extension.py"
-  - "src/manta_trading/data/base/session_population.py"
-  - "src/manta_trading/data/gaps/calendar_reconcile.py"
-  - "src/manta_trading/market/schema/migrations/minute.py"
-  - "src/manta_trading/market/timescale_daily_db.py"
-  - "src/manta_trading/market/timescale_minute_db.py"
-  - "src/manta_trading/data/adjustment/_adjusted.py"
-  - "src/manta_trading/market/session_phases.py"
-  - "src/manta_trading/data/gaps/update_data_gaps.py"
-  - "src/manta_trading/data/gaps/compute_missing_ranges.py"
-  - "src/manta_trading/data/base/session_eras.py"
-  - "src/manta_trading/market/schema/runner.py"
+  - "src/manta_trading/api_server/routes/bars_session_admission.py"
   - "src/manta_trading/market/session_bars.py"
-  - "src/manta_trading/api_server/models/responses.py"
+  - "src/manta_trading/api_server/routes/bars_admission.py"
+  - "src/manta_trading/api_server/latest_bars.py"
+  - "scripts/cutover_common.py"
   - "src/manta_trading/api_server/app.py"
-  - "pyproject.toml"
-  - "test/unit/api_server/test_app.py"
+  - "scripts/cutover_174_calendar.py"
+  - "src/manta_trading/data/gaps/update_data_gaps.py"
+  - "src/manta_trading/data/gaps/calendar_reconcile.py"
+  - "src/manta_trading/data/gaps/compute_missing_ranges.py"
+  - "src/manta_trading/market/timescale_daily_db.py"
+  - "src/manta_trading/api_server/models/session_responses.py"
+  - "src/manta_trading/api_server/models/responses.py"
+  - "src/manta_trading/market/timescale_minute_db.py"
+  - "src/manta_trading/data/base/session_extension.py"
   - "src/manta_trading/api_server/serialization.py"
-  - "src/manta_trading/cli/commands/data.py"
+  - "src/manta_trading/data/base/session_population.py"
+  - "test/unit/api_server/test_app.py"
+  - "src/manta_trading/data/adjustment/__init__.py"
+  - "src/manta_trading/market/schema/runner.py"
 searches:
-  - "grep has_extended_hours|extended_open|extended_close in /home/manta/source/repos/manta/trading-data/src"
-  - "grep adjusted\\(|adjusted_fn\\(|timeseries_200\\(|check_request\\(|max_bars_per_request in /home/manta/source/repos/manta/trading-data"
-  - "grep \\badjusted\\(|adjusted_fn\\(|timeseries_200\\(|check_request\\(|max_bars_per_request|symbol_calendar_zone in /home/manta/source/repos/manta/trading-data/src"
-  - "grep \\badjusted\\(|adjusted_fn\\(|timeseries_200\\(|check_request\\(|max_bars_per_request in /home/manta/source/repos/manta/trading-data/test"
-  - "grep set_index|DatetimeIndex|to_datetime|tz_localize|tz=|utc=True in /home/manta/source/repos/manta/trading-data/src/manta_trading/market"
-  - "grep ^def (update_data_gaps|advisory_lock|clamp_to_lifecycle|fetch_session_bounds|is_dated|gap_rows_over|GapRange)|^class GapRange|python_fn in /home/manta/source/repos/manta/trading-data/src"
-  - "grep def advisory_lock|def _lock_key|timeout in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/locking.py"
-  - "grep exception_handler|OutOfHorizonError|MissingExtendedBoundsError|UnknownSymbolError in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
-  - "grep def read_latest|def bars_per_calendar_day|while |fetch\\(|lower|upper in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/latest_bars.py"
-  - "grep ^.{89,}$ in /home/manta/source/repos/manta/trading-data"
-  - "grep \"minute\"|\"daily\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps/calendar_reconcile.py"
-  - "grep line-length|E501|extend-select|\\[tool\\.ruff in /home/manta/source/repos/manta/trading-data"
-  - "grep ^.{89,}$ in /home/manta/source/repos/manta/trading-data"
-  - "list_files {test/fixtures/sql/eligible_rollup_select_pre_174.json,test/fixtures/calendar/nyse_nasdaq_sessions_pre_221.json,scripts/cutover_common.py,test/load/conftest.py,test/integration/conftest.py} in /home/manta/source/repos/manta/trading-data"
-  - "grep bars_admission|max_bars|api_max_bars_per_request|MT_API_MAX in /home/manta/source/repos/manta/trading-data/test"
-  - "grep MT_API_MAX_BARS_PER_REQUEST|api_max_bars_per_request|MT_API_MAX_TIME_BAR_TRADES in /home/manta/source/repos/manta/trading-data"
-  - "grep MT_API_MAX_SESSION_MINUTES|MT_API_MAX_BARS_PER_REQUEST in /home/manta/source/repos/manta/trading-data"
-  - "grep def _horizon|def check_horizon|def _read_calendar_row|def _plan_calendar|def plan_nyse_session_changes|def timeseries_200|Union\\[models\\]|def get_bars|symbol_calendar_zone|__all__|_ET = |def _admit_session|def admit_session_request|ceilings: tuple|reversed|is after end|def _read_calendar\\b|def _read\u2026 in /home/manta/source/repos/manta/trading-data"
-  - "grep get_minute_data\\(|get_daily_data\\( in /home/manta/source/repos/manta/trading-data/src"
+  - "grep check_request\\(|AppliedEquityBarParams\\(|adjusted\\(|timeseries_200\\(|check_horizon|_horizon\\(|get_session_bars|symbol_calendar_zone in /home/manta/source/repos/manta/trading-data"
+  - "grep max_bars_per_request\\s*= in /home/manta/source/repos/manta/trading-data"
+  - "list_files {scripts/cutover_common.py,scripts/upgrade_production.py,test/fixtures/sql/eligible_rollup_select_pre_174.json,test/fixtures/calendar/nyse_nasdaq_sessions_pre_221.json,src/manta_trading/data/gaps/update_data_gaps.py} in /home/manta/source/repos/manta/trading-data"
+  - "grep OutOfHorizonError|SessionHorizonError|calendar_horizon|UnknownSymbolError|QueryCanceled|exception_handler in /home/manta/source/repos/manta/trading-data/src"
+  - "grep env_file|model_config\\s*=|class Settings in /home/manta/source/repos/manta/trading-data/src/manta_trading/config/__init__.py"
+  - "grep def (hold_timers|release_timers) in /home/manta/source/repos/manta/trading-data/scripts/upgrade_production.py"
+  - "grep ^ENV_FILE|class OutOfHorizonError|horizon_end|self\\.date\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def |gap_start_utc=|gap_end_utc=|AT TIME ZONE|00:00|time\\(0|tzinfo in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps/compute_missing_ranges.py"
+  - "grep has_extended_hours|extended_open\\b|extended_close\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep adjusted_fn\\(|data\\.adjustment import|from manta_trading\\.data\\.adjustment\\b|adjustment\\._adjusted in /home/manta/source/repos/manta/trading-data"
+  - "grep \"python_fn\"|\"sql\":|api_max_session_minutes|api_max_bars in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "grep python_fn in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep api_max_bars|api_max_session|MT_API_MAX in /home/manta/source/repos/manta/trading-data"
+  - "list_files project-documents/user/notes/174-session-minute-measurement.md in /home/manta/source/repos/manta/trading-data"
+  - "grep \"calendars\"|\"sessions\"|add_typer\\(.*calendar|def sessions|\"--calendar\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli"
+  - "grep instruments.*symbol.*UNIQUE|UNIQUE.*\\(symbol\\)|CREATE UNIQUE INDEX.*instruments|idx_instruments_symbol|instruments_symbol in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep apply_migrations\\(|MINUTE_MIGRATIONS|migrate.*apply|auto_migrate|run_pending in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep CI runs no test job|skipif|def _extended_bounds|ext_close = holiday|_UPSERT_SESSIONS_EXTENDED_SQL = |^_UPSERT_SESSIONS_SQL = |def symbol_calendar_zone|def from_dataframe|bars: list\\[SessionBarRecord\\]|Union\\[models\\]|span \\*= 2|so that is the most the read needs|and nothing else|def test_policy_valu\u2026 in /home/manta/source/repos/manta/trading-data"
 diffTruncated: false
 effort: xhigh
-turns: 45
-promptTokens: 4052435
-cachedTokens: 3808217
-cacheWriteTokens: 244178
-completionTokens: 87857
-durationSeconds: 384.1
-costUsd: 0.663208
+turns: 44
+promptTokens: 4656627
+cachedTokens: 4377807
+cacheWriteTokens: 278776
+completionTokens: 107724
+durationSeconds: 478.9
+costUsd: 0.775955
 costBasis: provider
 squadronVersion: 0.24.37
 categoriesNormalized: true
 findings:
   - id: F001
-    severity: fail
+    severity: concern
     category: correctness
-    summary: "Timers stopped before a hold failure are never released"
-    location: "scripts/cutover_174_calendar.py:224"
+    summary: "Cutover target guard checks `.env`, but writes go through `Settings()`"
+    location: "scripts/cutover_174_calendar.py:204"
   - id: F002
     severity: concern
-    category: error-handling-observability
-    summary: "Uncaught errors skip the FAILED narration and the held-timer report"
-    location: "scripts/cutover_174_calendar.py:251"
+    category: performance-resource
+    summary: "Session `limit` reads can exceed the minute ceiling the docs promise"
+    location: "src/manta_trading/api_server/latest_bars.py:114"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "Adjusted reads of a symbol with no instrument now crash the CLI"
-    location: "src/manta_trading/cli/commands/data.py:2337"
+    category: test-debt
+    summary: "Lifespan wiring and validation of `MT_API_MAX_SESSION_MINUTES` are untested"
+    location: "test/unit/api_server/test_app.py:126"
   - id: F004
     severity: concern
-    category: performance-resource
-    summary: "Synchronous response build runs on the event loop in `get_bars`"
-    location: "src/manta_trading/api_server/routes/bars.py:249"
+    category: test-debt
+    summary: "The cutover's `main()` control flow has no test"
+    location: "scripts/cutover_174_calendar.py:196"
   - id: F005
     severity: concern
-    category: architectural-decay
-    summary: "The session horizon rule is implemented twice with different errors"
-    location: "src/manta_trading/api_server/routes/bars_session_admission.py:31"
+    category: test-debt
+    summary: "Load-test gate is manual, but the project rule requires CI gating for these paths"
+    location: "test/load/test_174_session_bars_nfr.py:40"
   - id: F006
     severity: concern
     category: architectural-decay
-    summary: "The reversed-range check is duplicated in `bars_admission`"
-    location: "src/manta_trading/api_server/routes/bars_admission.py:131"
+    summary: "`SessionBarsResponse` duplicates the envelope of `BarsResponse`"
+    location: "src/manta_trading/api_server/models/session_responses.py:39"
   - id: F007
-    severity: concern
-    category: architectural-decay
-    summary: "Calendar population inputs are read by two functions"
-    location: "src/manta_trading/market/schema/nyse_session_plan.py:94"
+    severity: note
+    category: correctness
+    summary: "Behavior change: `adjusted=true` on orphan symbols now returns 404"
+    location: "src/manta_trading/market/timescale_minute_db.py:302"
   - id: F008
-    severity: concern
-    category: architectural-decay
-    summary: "`BarsResponse` and `SessionBarsResponse` duplicate the bar-building loop"
-    location: "src/manta_trading/api_server/models/session_responses.py#SessionBarsResponse.from_dataframe"
+    severity: note
+    category: correctness
+    summary: "Early-close holiday row with NULL extended close silently falls back to the calendar default"
+    location: "src/manta_trading/data/base/session_population.py:174"
   - id: F009
-    severity: concern
-    category: type-contract-debt
-    summary: "The output shape of `populate_trading_sessions` switches on dict-key presence"
-    location: "src/manta_trading/data/base/session_population.py:87"
+    severity: note
+    category: architectural-decay
+    summary: "Near-duplicate upsert SQL"
+    location: "src/manta_trading/data/base/session_extension.py:40"
   - id: F010
-    severity: concern
-    category: consistency-rot
-    summary: "The gap granularity literal `\"minute\"` is repeated in `calendar_reconcile`"
-    location: "src/manta_trading/data/gaps/calendar_reconcile.py:151"
+    severity: note
+    category: type-contract-debt
+    summary: "`# type: ignore[assignment]` on the `bars` override has no reason"
+    location: "src/manta_trading/api_server/models/session_responses.py:36"
   - id: F011
-    severity: concern
-    category: test-debt
-    summary: "The load test is not gated in CI"
-    location: "test/load/test_174_session_bars_nfr.py:1"
+    severity: note
+    category: type-contract-debt
+    summary: "`Union[models]` over a runtime tuple is unverified under pyright strict"
+    location: "src/manta_trading/api_server/serialization.py:52"
   - id: F012
     severity: note
-    category: type-contract-debt
-    summary: "The `(rows, minutes)` ceiling tuple is easy to transpose"
-    location: "src/manta_trading/api_server/routes/bars_session_admission.py:59"
+    category: documentation-drift
+    summary: "`calendar_reconcile` docstring says it writes \"through the existing writer … and nothing else\""
+    location: "src/manta_trading/data/gaps/calendar_reconcile.py:170"
   - id: F013
     severity: note
-    category: documentation-drift
-    summary: "The README environment table omits `MT_API_MAX_SESSION_MINUTES`"
-    location: "README.md:816"
-  - id: F014
-    severity: note
-    category: error-handling-observability
-    summary: "`OutOfHorizonError` has no HTTP mapping"
-    location: "src/manta_trading/market/session_bars.py:70"
-  - id: F015
-    severity: note
-    category: correctness
-    summary: "Default reads of orphan symbols now return 404"
-    location: "src/manta_trading/market/timescale_minute_db.py:302"
-  - id: F016
-    severity: note
-    category: correctness
-    summary: "The migration planner assumes NYSE and NASDAQ are not dated"
-    location: "src/manta_trading/market/schema/nyse_session_plan.py:51"
-  - id: F017
-    severity: pass
-    category: correctness
-    summary: "Migration 068 is atomic with its bookkeeping row"
-    location: "src/manta_trading/market/schema/runner.py:96"
-  - id: F018
-    severity: pass
-    category: correctness
-    summary: "The unconditional read of extended calendar columns is safe on older schemas"
-    location: "src/manta_trading/data/base/session_extension.py:177"
-  - id: F019
-    severity: pass
-    category: correctness
-    summary: "Msgpack responses serialize session dates"
-    location: "src/manta_trading/api_server/serialization.py:84"
+    category: architectural-decay
+    summary: "Thin `symbol_calendar_zone` wrapper, and `__all__` is out of order"
+    location: "src/manta_trading/data/adjustment/_adjusted.py:73"
 ---
 
 # Review: code — slice 174
 
-**Verdict:** FAIL
+**Verdict:** CONCERNS
 **Model:** claude-haiku-5-5
-**Evidence:** 44 successful tool call(s) of 44 made; 193821 of 193821 diff characters reached the model
+**Evidence:** 42 successful tool call(s) of 43 made; 193821 of 193821 diff characters reached the model
 
 ## Findings
 
-### [FAIL] Timers stopped before a hold failure are never released
+### [CONCERN] Cutover target guard checks `.env`, but writes go through `Settings()`
 
-`held` is assigned only from the return value of `hold_timers()`. `hold_timers` appends each timer to the list as it stops it, and its docstring (`scripts/upgrade_production.py:76-80`) says a caller that must release timers after a partial failure should pass its own `held` list. This script does not. If `systemctl stop` fails on the second timer, `held` is still `[]` (line 209) when the `finally` block runs. `release_timers([])` then restarts nothing, and the first timer stays stopped while the narration prints "9/9 release the timers". Fix: call `hold_timers(held)` at line 224, with `held` created before the `try`.
+`Settings().timescale_db_url` takes `MT_TIMESCALE_DB_URL` from the process environment before `.env`, since environment variables take precedence over dotenv in pydantic-settings. The guard at lines 214–217 reads `Path(".env").read_text()` and compares that file to production's env file. If the operator's shell exports `MT_TIMESCALE_DB_URL` pointing at another database, the guard passes. `dry_check` then reads that database, and `apply_and_reconcile` (line 233) migrates and reconciles it. The `migrate` step's subprocess inherits the same environment. Step 8 would fail later, because production would lack 2021-12-31, but only after a non-production database had been changed. Verify the effective value the writes use, or refuse when the variable is set in `os.environ`. This matches the project rule "One value, one source."
 
-### [CONCERN] Uncaught errors skip the FAILED narration and the held-timer report
+### [CONCERN] Session `limit` reads can exceed the minute ceiling the docs promise
 
-The `except` clause catches only `CutoverError`, `CalledProcessError`, `OSError` and `KeyError`. Steps in this path raise other types. `plan_nyse_session_changes` and `symbol_calendar` raise `ValueError`. `reconcile_calendar_gaps` raises `RuntimeError` on conflicting acquisition rows (`calendar_reconcile.py`, `_unique` and `_is_session`). psycopg raises `LockNotAvailable` or `OperationalError`. `verify_sessions` raises `json.JSONDecodeError` on unexpected CLI output. Those exceptions escape with a traceback. The narration file gets no `FAILED:` line, and the "timers left stopped" message prints only from the `except` branch. The `finally` still runs, so timers are not lost, but the record is incomplete. Fix: widen the handler to include these types, or make `main` a documented top-level handler that logs with `logger.exception`.
+Admission bounds a `limit` read at `limit × width` minutes (`bars_session_admission.py:62-66`), and README line 168 says a `limit` read over that bound is a `422`. `read_latest` then calls `get_session_bars` for each window with no minute check, and doubles `span` (line 114) until it has `limit` bars or reaches the symbol's first date. On a sparse symbol, each doubled window reads every session minute inside it. The 20 s statement timeout limits each query, but not the number of queries, so one request can run several long successful reads in sequence. The admission docstring acknowledges the widening and cites #82, but its statement that `limit × width` "is the most the read needs" does not hold. Either pass a remaining minute budget into `read_latest`, or correct the README until #82 closes.
 
-### [CONCERN] Adjusted reads of a symbol with no instrument now crash the CLI
+### [CONCERN] Lifespan wiring and validation of `MT_API_MAX_SESSION_MINUTES` are untested
 
-`get_minute_data` now raises `UnknownSymbolError` for an adjusted read when the symbol has no instrument row (`timescale_minute_db.py:302`). The CLI calls it with `adjusted=not raw` (lines 2329-2334) and catches only `KeyError` (line 2337). `UnknownSymbolError` is a `ValueError`, so the user sees a traceback. The same read returned unadjusted bars before this change. The tests cover the API and DB layers but not this path. Fix: catch `UnknownSymbolError` beside `KeyError` and print a clean "unknown symbol" error.
+Each sibling ceiling has a lifespan test (`test_policy_values_are_resolved_once_onto_app_state`) and settings tests (`test/unit/test_settings.py:174-203`). The new `api_max_session_minutes` has neither. The env-clearing list at lines 70–76 omits it, the state test neither sets nor asserts `app.state.max_session_minutes`, and nothing checks its `gt=0` validation. The route tests set `app.state` by hand, so removing the lifespan line at `app.py:106` would not fail any test. Each session request would then fail with an `AttributeError`.
 
-### [CONCERN] Synchronous response build runs on the event loop in `get_bars`
+### [CONCERN] The cutover's `main()` control flow has no test
 
-`get_bars` is `async def`, and `model.from_dataframe(...)` runs directly on the loop. It builds one pydantic model per bar through `iterrows`, so a response near the 75,000-bar ceiling blocks every other request while it runs. The project rule for `async def` requires synchronous work to take under 1 ms in the worst case. The UTC path already did this before the diff. The session path reuses the call and adds fields per record. `send_timeseries` already moves encoding to the executor, so this step should move too. Fix: run `model.from_dataframe` through `run_in_executor`, as the read already is.
+`test/integration/test_cutover_174_calendar.py` covers `dry_check`, `apply_and_reconcile`, and `report_text`. The module docstring says host steps are not exercised, but `main()`'s own logic is not host work: when timers are released, what happens after a failed migrate, and the `release` flag at lines 209–259. Those are the paths that can leave acquisition stopped on production. Monkeypatching the host helpers would let these run without touching a host.
 
-### [CONCERN] The session horizon rule is implemented twice with different errors
+### [CONCERN] Load-test gate is manual, but the project rule requires CI gating for these paths
 
-`_horizon` refuses with a 422 when `end > holidays_seeded_through`. `check_horizon` (`src/manta_trading/market/session_bars.py:70`) tests the same condition and raises `OutOfHorizonError`. Two copies of one rule can drift apart. Fix: have admission call `check_horizon` and translate `OutOfHorizonError` into the `Refusal`.
+The rules require CI to gate load tests for slices touching these paths. This file skips unless `MT_RUN_LOAD_TESTS=1`. Its docstring (line 10) says CI runs no test job and defers to issue #32 and slice 907. The deferral is documented, but the requirement is unmet. Track it as explicit debt, or add the job.
 
-### [CONCERN] The reversed-range check is duplicated in `bars_admission`
+### [CONCERN] `SessionBarsResponse` duplicates the envelope of `BarsResponse`
 
-The session branch of `check_request` repeats the reversed-range raise from `_admit_range` (line 62), including its message text. Fix: move the check into a small helper and call it from both branches.
+`from_dataframe` rebuilds the same `cls(symbol=…, granularity=…, adjusted=…, prints=…, is_stale=…, applied=…, count=…, bars=…)` as `BarsResponse.from_dataframe` (`responses.py:97-134`), including the `iterrows` conversion. Only the record class and two extra fields differ. A shared builder, or a record-type hook on `BarsResponse`, would keep one envelope.
 
-### [CONCERN] Calendar population inputs are read by two functions
+### [NOTE] Behavior change: `adjusted=true` on orphan symbols now returns 404
 
-`_read_calendar_row` runs the same `trading_calendars` SELECT, and builds the same `populate_trading_sessions` input, as `_read_calendar` in `session_extension.py:171`. The two differ only in a column guard. A change to one, such as a new calendar column, will not reach the other. Fix: export one reader from `session_extension` and call it from the plan.
+`adjusted` defaults to true, so a default request for a symbol with bars but no instrument now returns 404 where it returned 200 before. `test_adjustment_local_date.py` documents this as intended, and the test docstring cites 468 such orphans in production. Confirm it is intended and that the CHANGELOG covers it.
 
-### [CONCERN] `BarsResponse` and `SessionBarsResponse` duplicate the bar-building loop
+### [NOTE] Early-close holiday row with NULL extended close silently falls back to the calendar default
 
-`SessionBarsResponse.from_dataframe` repeats the loop and `cls(...)` return of `BarsResponse.from_dataframe` (`src/manta_trading/api_server/models/responses.py:97`), adding two fields per record. Fix: have the base method accept a record factory, or extract the shared fields into a helper.
+`_extended_bounds` uses the holiday's `extended_close_time` only when it is non-null, and otherwise uses the calendar's 20:00. Migration 068 always sets 17:00 on early-close rows, so current data is fine. The project rule forbids silent fallbacks. The regular close path (`early_close_time or default_close`) has the same pattern. Either raise when an early-close row lacks the time, or document the fallback for both paths.
 
-### [CONCERN] The output shape of `populate_trading_sessions` switches on dict-key presence
+### [NOTE] Near-duplicate upsert SQL
 
-`with_extended = "has_extended_hours" in calendars_row` decides whether the returned rows carry `extended_*` keys. The input is an untyped `dict[str, Any]`, so an added or missing key silently changes the output schema. Both upsert paths depend on this. Fix: add an explicit `with_extended: bool` parameter and pass the extended inputs as a typed value.
+`_UPSERT_SESSIONS_EXTENDED_SQL` repeats `_UPSERT_SESSIONS_SQL` (line 30) with two more columns. The choice between them is made at line 109. One statement built from a column list would remove the copy.
 
-### [CONCERN] The gap granularity literal `"minute"` is repeated in `calendar_reconcile`
+### [NOTE] `# type: ignore[assignment]` on the `bars` override has no reason
 
-The literal appears at lines 151, 185 and 238, and `GRANULARITIES` (line 55) spells it again. `update_data_gaps.py:35` already defines `_MINUTE_GRANULARITY` for the same purpose, and `compute_missing_ranges` has `_DAILY_GRANULARITY`. The project rules say a comparison value should be defined once. Fix: export the existing constants and use them here.
+Narrowing `bars` from `list[BarRecord]` to `list[SessionBarRecord]` breaks list invariance, and the ignore hides that without saying why. Add a comment explaining why the override is safe, or make the base field a covariant `Sequence`.
 
-### [CONCERN] The load test is not gated in CI
+### [NOTE] `Union[models]` over a runtime tuple is unverified under pyright strict
 
-The project rules require CI to gate load tests for slices on the API read path. This test runs only when `MT_RUN_LOAD_TESTS=1` is set, and its docstring says CI runs no test job (issue #32). Its p95 bounds are not enforced on any merge. The gap is tracked, but the finding stands until #32 lands.
+The `# noqa: UP007` suppresses the lint rule, not the type question. Pyright strict is a merge blocker under the Python rules and was not run here, so whether this type-checks is unknown. Separately, `timeseries_200()` with no arguments fails with an `IndexError` at `models[0]` rather than a clear error.
 
-### [NOTE] The `(rows, minutes)` ceiling tuple is easy to transpose
+### [NOTE] `calendar_reconcile` docstring says it writes "through the existing writer … and nothing else"
 
-`ceilings: tuple[int, int]` is passed positionally from `bars.py:273-285` and unpacked as `max_rows, max_minutes`. Both are `int`, so a swapped call type-checks, and only the unit tests would catch it. A small named type would make the order explicit.
+`_rewrite` issues a direct `UPDATE acquisition_state` (lines 170–174) to restore `last_attempt_ts`. The restore is intentional and documented in `_rewrite`'s own docstring, so the behavior is right. The module docstring (line 6) overstates the contract. Narrow it to "through `update_data_gaps`, plus the `last_attempt_ts` restore."
 
-### [NOTE] The README environment table omits `MT_API_MAX_SESSION_MINUTES`
+### [NOTE] Thin `symbol_calendar_zone` wrapper, and `__all__` is out of order
 
-The table lists `MT_API_MAX_BARS_PER_REQUEST` and `MT_API_MAX_TICK_BAR_TRADES` but not the new ceiling (default 195,000). `docs/api/reference.md:450` documents it. Add a row next to the other ceilings.
-
-### [NOTE] `OutOfHorizonError` has no HTTP mapping
-
-Admission checks the horizon only when `end` is given. A `limit` read with no `end` anchors on the latest held date, and if that date were past `holidays_seeded_through`, `read_session_bars` would raise `OutOfHorizonError`. No handler maps it, so it would become a logged 500. Current data does not reach the bound, so this is latent. Map it to a 422 with the same body as `calendar_horizon`.
-
-### [NOTE] Default reads of orphan symbols now return 404
-
-The default `adjusted=true` read now refuses a symbol that has bars but no instrument. The test docstring says production has 468 such symbols. Callers that relied on the default now get an error rather than bars. This looks deliberate. Confirm that the CHANGELOG or release notes say so.
-
-### [NOTE] The migration planner assumes NYSE and NASDAQ are not dated
-
-`_plan_calendar` populates the full range without era splitting. Migration 068 goes through `extend_calendar_sessions`, which does split dated calendars. The two agree only while neither calendar is dated, and `is_dated` is never checked here. If one becomes dated, the dry check could pass while the migration writes different rows. Add a guard that raises when either calendar is dated.
-
-### [PASS] Migration 068 is atomic with its bookkeeping row
-
-For a non-autocommit migration, the runner runs `python_fn`, the DDL, and the `schema_migrations` insert in one transaction (lines 96-106). The migration's rollback claim holds.
-
-### [PASS] The unconditional read of extended calendar columns is safe on older schemas
-
-`has_extended_hours`, `extended_open` and `extended_close` exist on `trading_calendars` from migration 004 (`minute.py:1195-1197`). `_read_calendar` can select them unconditionally without breaking the replay of migrations 058 or 066.
-
-### [PASS] Msgpack responses serialize session dates
-
-`timeseries_response` dumps with `mode="json"` before either encoder runs, so `session_date` is an ISO string on both formats.
+`symbol_calendar_zone` is `symbol_calendar(conn, symbol).zone` and is re-exported from the adjustment package (`adjustment/__init__.py:9`). Its only caller is `timescale_minute_db.py:302`, which could call `symbol_calendar` directly. The new entry also breaks the sort order in `__all__` at `__init__.py:28`, between `adjusted` and `compute_k_factor`.
 
 ### Run Digest
 
-- Response length: 14934 chars
+- Response length: 14358 chars
 - Response is newline-free: no
-- Tool calls made: 44
-- Tool calls failed: 0
+- Tool calls made: 43
+- Tool calls failed: 1
 - Stop reason: end_turn
 - Output budget: backend default
 - System prompt: preset+append
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 45
-- Tokens — prompt / cached / cache write / completion / reasoning: 4052435 / 3808217 / 244178 / 87857 / not computed
-- Duration: 384.1 s
-- Cost: $0.66 (provider)
+- Turns: 44
+- Tokens — prompt / cached / cache write / completion / reasoning: 4656627 / 4377807 / 278776 / 107724 / not computed
+- Duration: 478.9 s
+- Cost: $0.78 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 19
+- Finding-shaped matches — whole response: 13
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 19
-- Finding-shaped matches — surviving validation: 19
+- Finding-shaped matches — in findings section: 13
+- Finding-shaped matches — surviving validation: 13
+
+### Raw Response
+
+I'll start by confirming the changed files exist and checking the call sites of the signatures this diff changed.
+The working tree doesn't match the diff: `bars_session_admission.py` imports `check_horizon` from `session_bars`, but the diff shows a local `_horizon`. I need to pin down which revision I'm reviewing before going further.
+Bash is unavailable in this session, so I can't run git to map the working tree to the diff range. I'll review the files as they are on disk, and note where they differ from the diff. Next I'll read the current route, admission, and session-bar modules.
+The current code is a later revision than the diff. It already has `SessionHorizonError`, minute-bounded `limit` admission, and a `_minute_ceiling` helper, so I'll review what is on disk. Next I'll check the error mapping for the horizon error and the `limit` widening path, plus the cutover helpers.
+Two things came out of that read. The `.env` check in `verify_same_database` reads the file text, while the script writes through `Settings()`. Also, the horizon error is now mapped through a dedicated handler. I'll check the settings source precedence, the timer helpers, and the horizon handler next.
+Two confirmed problems so far. `hold_timers` takes a `held` list precisely so that a partial failure still releases timers, and the cutover script doesn't pass one. Next I'll check the current cutover script, the horizon error's attributes, and the `.env` path that `Settings` reads.
+The cutover script already passes `held` into `hold_timers`, so the partial-failure bug is fixed in this revision. The `.env`-versus-`Settings()` source mismatch still stands. Next I'll check the gap writer's semantics, since the reconcile logic depends on them.
+The gap writer confirms the reconcile design. One possible issue: `day_window` is America/New_York based, while daily bars and gap rows may be stamped at 00:00 UTC. If so, daily gap rows on a changed date would fall outside the window. I'll check how daily gap ranges are stamped.
+Confirmed: daily gap rows are stamped at 00:00 UTC on the session date, and the reconcile windows are New York days that start at 05:00 UTC. Before I call this a defect, I'll trace the daily range code and the test fixture.
+Confirmed: daily gap rows are stamped at session open, not 00:00 UTC, so the ET-day windows do contain them. That concern is refuted, and I'm dropping it. Next I'll check the daily and minute index timezones that `adjusted(dates_in=...)` now depends on, plus the response model.
+The session response model duplicates the envelope construction in `BarsResponse.from_dataframe`, which I'll note. Next I'll check the minute DB read path, the adjustment dating, and the extension's column selection on the current revision.
+The minute DB path looks right: `QueryCanceled` still reaches the 504 handler, and unknown symbols bypass the logging clause as intended. One thing to verify is that `_read_calendar` selects `has_extended_hours` unconditionally, which would break a replay on a schema where that column doesn't exist yet. I'll check where the column is added.
+`has_extended_hours` is created by the early minute migration, so the unconditional select is safe on replay. Next I'll confirm every `adjusted` caller passes the new required `dates_in`, and check that the daily frame index is timezone-aware, because `_local_dates` now raises on naive indexes.
+All `adjusted` callers pass `dates_in`, and the daily frame is UTC-aware, so the required keyword is safe. Next I'll check the migration dispatch key, the referenced measurement note, the CLI commands the cutover calls, and whether the settings test enumerates the new setting.
+The migration dispatch key, the measurement note, the CLI commands the cutover calls, and the README and reference docs all check out. Next I'll read the serialization change and the population loop, since the diff only showed fragments of them.
+The population loop and serialization match what I expected. Next I'll check one test-isolation detail: the env-var list in `test_app.py` omits the new setting, and I want to see what that list is for.
+The lifespan wiring for `max_session_minutes` has no test that sets the environment variable and checks `app.state`. The other ceilings have one. I'll check three remaining points: whether `instruments.symbol` is unique (the reconcile raises on duplicate candidates), the shape of the HTTP 404 that the unknown-symbol handler claims to match, and the `__all__` ordering.
+The unknown-symbol 404 has the same body shape as the existing `_raise_if_unknown` 404, so that claim holds. One more risk to rule out: migration 068 is not safe to apply without the gap reconcile that the cutover script runs afterward. I'll check whether anything applies migrations automatically.
+No automatic path applies 068; the only callers are the operator migrate command and the cold-start and restore tools. The migration docstring claims atomicity ("the runner's transaction"), so I'll confirm the runner really wraps the Python callable in one.
+The runner wraps each migration's Python callable and its ledger insert in one transaction, so the atomicity claim holds. I have enough to write the review. I'll pin exact line numbers for the findings I'm keeping, since the on-disk files are a later revision than the diff.
+## Summary
+
+**Verdict: CONCERNS**
+
+No finding blocks the change. The highest-risk item is the cutover's target guard, which checks a different value than the one it writes to.
+
+**Scope and limits.** Bash was unavailable, so I could not run git, pytest, ruff, or pyright. The working tree is also ahead of the diff range `cab79cde..bf9a04e2`. Several issues visible in the diff are already fixed on disk: horizon errors now go through `check_horizon`/`SessionHorizonError`, `limit` admission is bounded in minutes, the cutover passes `held` into `hold_timers`, and the cutover uses the `_MINUTE` constant. I reviewed the files on disk, not the diff text.
+
+**Checked and found sound:**
+- Migration 068 is atomic. The runner wraps the Python callable and its ledger insert in one transaction.
+- Daily gap rows are stamped at session open, not 00:00 UTC, so the New York day windows in `calendar_reconcile` do contain them.
+- Every `adjusted()` caller passes `dates_in`, and the daily frame index is UTC-aware.
+- The SQL is parameterized. The f-strings interpolate only constants.
+- The unknown-symbol 404 has the same body shape as the existing `_raise_if_unknown` 404.
+
+I did not fetch the NYSE source pages cited in `nyse_calendar_history.py`. I spot-checked its 2020–2028 closures and early closes against the NYSE schedule from memory and found no mismatch.
+
+## Findings
+
+### [CONCERN] Cutover target guard checks `.env`, but writes go through `Settings()`
+category: correctness
+location: scripts/cutover_174_calendar.py:204
+
+`Settings().timescale_db_url` takes `MT_TIMESCALE_DB_URL` from the process environment before `.env`, since environment variables take precedence over dotenv in pydantic-settings. The guard at lines 214–217 reads `Path(".env").read_text()` and compares that file to production's env file. If the operator's shell exports `MT_TIMESCALE_DB_URL` pointing at another database, the guard passes. `dry_check` then reads that database, and `apply_and_reconcile` (line 233) migrates and reconciles it. The `migrate` step's subprocess inherits the same environment. Step 8 would fail later, because production would lack 2021-12-31, but only after a non-production database had been changed. Verify the effective value the writes use, or refuse when the variable is set in `os.environ`. This matches the project rule "One value, one source."
+
+### [CONCERN] Session `limit` reads can exceed the minute ceiling the docs promise
+category: performance-resource
+location: src/manta_trading/api_server/latest_bars.py:114
+
+Admission bounds a `limit` read at `limit × width` minutes (`bars_session_admission.py:62-66`), and README line 168 says a `limit` read over that bound is a `422`. `read_latest` then calls `get_session_bars` for each window with no minute check, and doubles `span` (line 114) until it has `limit` bars or reaches the symbol's first date. On a sparse symbol, each doubled window reads every session minute inside it. The 20 s statement timeout limits each query, but not the number of queries, so one request can run several long successful reads in sequence. The admission docstring acknowledges the widening and cites #82, but its statement that `limit × width` "is the most the read needs" does not hold. Either pass a remaining minute budget into `read_latest`, or correct the README until #82 closes.
+
+### [CONCERN] Lifespan wiring and validation of `MT_API_MAX_SESSION_MINUTES` are untested
+category: test-debt
+location: test/unit/api_server/test_app.py:126
+
+Each sibling ceiling has a lifespan test (`test_policy_values_are_resolved_once_onto_app_state`) and settings tests (`test/unit/test_settings.py:174-203`). The new `api_max_session_minutes` has neither. The env-clearing list at lines 70–76 omits it, the state test neither sets nor asserts `app.state.max_session_minutes`, and nothing checks its `gt=0` validation. The route tests set `app.state` by hand, so removing the lifespan line at `app.py:106` would not fail any test. Each session request would then fail with an `AttributeError`.
+
+### [CONCERN] The cutover's `main()` control flow has no test
+category: test-debt
+location: scripts/cutover_174_calendar.py:196
+
+`test/integration/test_cutover_174_calendar.py` covers `dry_check`, `apply_and_reconcile`, and `report_text`. The module docstring says host steps are not exercised, but `main()`'s own logic is not host work: when timers are released, what happens after a failed migrate, and the `release` flag at lines 209–259. Those are the paths that can leave acquisition stopped on production. Monkeypatching the host helpers would let these run without touching a host.
+
+### [CONCERN] Load-test gate is manual, but the project rule requires CI gating for these paths
+category: test-debt
+location: test/load/test_174_session_bars_nfr.py:40
+
+The rules require CI to gate load tests for slices touching these paths. This file skips unless `MT_RUN_LOAD_TESTS=1`. Its docstring (line 10) says CI runs no test job and defers to issue #32 and slice 907. The deferral is documented, but the requirement is unmet. Track it as explicit debt, or add the job.
+
+### [CONCERN] `SessionBarsResponse` duplicates the envelope of `BarsResponse`
+category: architectural-decay
+location: src/manta_trading/api_server/models/session_responses.py:39
+
+`from_dataframe` rebuilds the same `cls(symbol=…, granularity=…, adjusted=…, prints=…, is_stale=…, applied=…, count=…, bars=…)` as `BarsResponse.from_dataframe` (`responses.py:97-134`), including the `iterrows` conversion. Only the record class and two extra fields differ. A shared builder, or a record-type hook on `BarsResponse`, would keep one envelope.
+
+### [NOTE] Behavior change: `adjusted=true` on orphan symbols now returns 404
+category: correctness
+location: src/manta_trading/market/timescale_minute_db.py:302
+
+`adjusted` defaults to true, so a default request for a symbol with bars but no instrument now returns 404 where it returned 200 before. `test_adjustment_local_date.py` documents this as intended, and the test docstring cites 468 such orphans in production. Confirm it is intended and that the CHANGELOG covers it.
+
+### [NOTE] Early-close holiday row with NULL extended close silently falls back to the calendar default
+category: correctness
+location: src/manta_trading/data/base/session_population.py:174
+
+`_extended_bounds` uses the holiday's `extended_close_time` only when it is non-null, and otherwise uses the calendar's 20:00. Migration 068 always sets 17:00 on early-close rows, so current data is fine. The project rule forbids silent fallbacks. The regular close path (`early_close_time or default_close`) has the same pattern. Either raise when an early-close row lacks the time, or document the fallback for both paths.
+
+### [NOTE] Near-duplicate upsert SQL
+category: architectural-decay
+location: src/manta_trading/data/base/session_extension.py:40
+
+`_UPSERT_SESSIONS_EXTENDED_SQL` repeats `_UPSERT_SESSIONS_SQL` (line 30) with two more columns. The choice between them is made at line 109. One statement built from a column list would remove the copy.
+
+### [NOTE] `# type: ignore[assignment]` on the `bars` override has no reason
+category: type-contract-debt
+location: src/manta_trading/api_server/models/session_responses.py:36
+
+Narrowing `bars` from `list[BarRecord]` to `list[SessionBarRecord]` breaks list invariance, and the ignore hides that without saying why. Add a comment explaining why the override is safe, or make the base field a covariant `Sequence`.
+
+### [NOTE] `Union[models]` over a runtime tuple is unverified under pyright strict
+category: type-contract-debt
+location: src/manta_trading/api_server/serialization.py:52
+
+The `# noqa: UP007` suppresses the lint rule, not the type question. Pyright strict is a merge blocker under the Python rules and was not run here, so whether this type-checks is unknown. Separately, `timeseries_200()` with no arguments fails with an `IndexError` at `models[0]` rather than a clear error.
+
+### [NOTE] `calendar_reconcile` docstring says it writes "through the existing writer … and nothing else"
+category: documentation-drift
+location: src/manta_trading/data/gaps/calendar_reconcile.py:170
+
+`_rewrite` issues a direct `UPDATE acquisition_state` (lines 170–174) to restore `last_attempt_ts`. The restore is intentional and documented in `_rewrite`'s own docstring, so the behavior is right. The module docstring (line 6) overstates the contract. Narrow it to "through `update_data_gaps`, plus the `last_attempt_ts` restore."
+
+### [NOTE] Thin `symbol_calendar_zone` wrapper, and `__all__` is out of order
+category: architectural-decay
+location: src/manta_trading/data/adjustment/_adjusted.py:73
+
+`symbol_calendar_zone` is `symbol_calendar(conn, symbol).zone` and is re-exported from the adjustment package (`adjustment/__init__.py:9`). Its only caller is `timescale_minute_db.py:302`, which could call `symbol_calendar` directly. The new entry also breaks the sort order in `__all__` at `__init__.py:28`, between `adjusted` and `compute_k_factor`.
