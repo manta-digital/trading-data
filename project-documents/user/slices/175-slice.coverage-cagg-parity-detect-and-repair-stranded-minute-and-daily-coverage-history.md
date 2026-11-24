@@ -4,7 +4,7 @@ slice: coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage
 project: trading-data
 parent: user/architecture/140-slices.data-quality-operations.md
 dependencies: [163, 168, 169, 172, 173, 919]
-interfaces: []
+interfaces: [repair-coverage command, coverage parity health lines]
 dateCreated: 20261122
 dateUpdated: 20261123
 status: not_started
@@ -20,7 +20,7 @@ Each is refreshed by a policy that looks back 365 days (`*_COVERAGE_REFRESH_STAR
 
 This is live on production. Measured read-only on 2026-11-22:
 
-- `minute_coverage` holds 4.21 billion minutes. The `minute_4hour_ohlcv` rollup it is built from holds 4.61 billion. 2025 is 80% short (88 M of 443 M) and 2024 is 9% short. Every earlier year matches. 1,168 symbols have coverage that starts later than their data. The bars themselves are intact: 2025 raw `minute_ohlcv` equals the 4h rollup exactly (442,759,926).
+- `minute_coverage` holds 4.21 billion minutes. The `minute_4hour_ohlcv` rollup it is built from holds 4.61 billion. 2025 is 80% short (88 M of 443 M) and 2024 is 9% short. Every earlier year matches. 1,168 symbols have coverage that starts later than their data. 2025 raw `minute_ohlcv` equals the 4h rollup exactly (442,759,926). 2024 has no raw comparison yet, so the cutover runs slice 163's `caggs verify` on the 4h rollup before it repairs anything.
 - `daily_coverage` is short for 1,234 symbols, and 1,042 of them start later than their data. For those symbols `available.1d` is wrong and `limit` reads return too few bars. This is the VIX.INDX case from #18, where `limit=5` returned 4.
 
 Per week around the policy boundary, measured read-only on 2026-11-23 with UTC week starts:
@@ -45,7 +45,7 @@ A cutover repairs production.
 
 ## Value
 
-trading-ui and trading-engine get correct `available` ranges and full `limit` reads for every symbol. The next time coverage strands history beyond its policy window, `mt-health.service` fails within the hour.
+trading-ui and trading-engine get correct `available` ranges and full `limit` reads for every symbol. The next time coverage strands history beyond its policy window, `mt-health.service` fails within the hour. For the minute family that guarantee is coverage against the 4h rollup; a stranding in the rollup itself is slice 163's (see "What this does not detect").
 
 ## Technical Scope
 
@@ -59,12 +59,16 @@ trading-ui and trading-engine get correct `available` ranges and full `limit` re
 - A dated amendment to `140-arch.data-quality-operations.md`:
   - It replaces the coverage "accepted residual" paragraph.
   - It adds the coverage pair to the standing detector rule, describing the coverage repair (a refresh under a pause) separately from the rollup `repair` (drop, force-refresh, compress).
+  - It names the standing rule's coverage trigger: a backfill or restatement older than the coverage policy window, not only raw chunk restructuring.
+  - It records that the minute parity check stops at the 4h rollup, a deliberate departure from `COVERAGE_SOURCE_TABLE`'s whole-chain rule, because a raw count over 4.6 billion rows each hour is the scan slice 163 avoids.
   - It narrows the claim that `/api/v1/symbols` ranges "stay exact regardless of coverage lag": that holds for head lag, but a stranded coverage floor gives a wrong `available` start.
+  - It adds `repair-coverage` to the `mt data caggs` operator commands, the two parity lines to the health sections, and `COVERAGE_REPAIR_LOCK_KEY` to the advisory-lock list in the concurrency section.
 - Text corrections in these places:
   - `_CAGG_MAINTENANCE_STANDING_RULE`.
   - Runbook `310-coverage-cagg-rebuild.md`.
-  - Runbook `300-cagg-maintenance-pausing.md` R2a, which still describes 365-day coverage buckets.
-  - The `*_COVERAGE_REFRESH_START_OFFSET` docstrings, which say "no tool detects or repairs it".
+  - Runbook `300-cagg-maintenance-pausing.md` R2a, which still describes 365-day coverage buckets, and R2b, which says `alter_job` cannot pause `minute_coverage`. That was measured on TimescaleDB 2.21.3. On 2.29.1, which production and the test cluster run, `alter_job(..., scheduled => false)` pauses it: the slice 169 sweep fixture does exactly that, and its tests passed on 2026-11-23.
+  - The `README.md` `mt data caggs` command list.
+  - The `*_COVERAGE_REFRESH_START_OFFSET` docstrings, which say no tool detects or repairs it.
 - The plan entry was amended on 2026-11-23 to match this design.
 
 **Excluded**
@@ -86,34 +90,36 @@ trading-ui and trading-engine get correct `available` ranges and full `limit` re
 ### Interfaces Required
 
 - From `coverage_rebuild`: `plan_windows`, `SubWindow`, `CoverageFamily`, `family_view`, `family_source`, `assert_policies_paused`, `assert_coverage_index_scheduled`, `REBUILD_SUBWINDOW`, `REBUILD_STATEMENT_TIMEOUT`.
-- `cagg_parity._TimeoutConnection` gains a `statement_timeout` keyword. Its default stays `MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT`, so existing callers do not change.
+- `cagg_parity._TimeoutConnection` gains a `statement_timeout` keyword. Its default stays `MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT`, so existing callers do not change. The two CLI commands use it; health does not (D5).
 
 ## Architecture
 
 ### Component Structure
 
 - `market/maintenance/coverage_parity.py` (new, read-only, no mutation path):
-  - `compute_coverage_parity(conninfo, family, target, *, statement_timeout) -> CoverageParity`.
-  - `CoverageParity` holds the judged range, a list of `CoverageWindow(start, end, coverage_bars, source_bars)`, and the `pending` windows as `list[SubWindow]`. It has its own type rather than reusing `WindowCounts`, because `WindowCounts.raw_count` would hold a rollup total for the minute family.
-  - It opens its own `_TimeoutConnection`.
-  - `target` defaults to current and exists only so `rebuild-coverage --verify --target` keeps working.
+  - `compute_coverage_parity(conn, family, target=CaggTarget.CURRENT, *, now=None) -> CoverageParity`. It takes a connection, and the caller owns the statement timeout: the CLI through `_TimeoutConnection`, health through `SET LOCAL` (D5).
+  - `CoverageParity` holds the judged range, a list of `CoverageWindow(start, end, coverage_bars, source_bars)`, the `pending` windows as `list[CoverageWindow]` (the repair derives `SubWindow`s from them), and the empty-case reason if there is one. It has its own type rather than reusing `WindowCounts`, because `WindowCounts.raw_count` would hold a rollup total for the minute family.
+  - `target` defaults to current and exists only so `rebuild-coverage --verify --target next` keeps working on pre-064 test fixtures. Migration 064 renamed the `_next` views, so on production `next` names no view.
 - `market/maintenance/coverage_jobs.py` (new):
   - `COVERAGE_REPAIR_LOCK_KEY = 175_000_001`, which is clear of the existing keys 220_000_001, 220_000_002 and 262_000_001.
-  - `coverage_repair_lock(conn)` is a context manager around `pg_try_advisory_lock`. It raises `CoverageLockHeld` when another session holds the key.
-  - `paused_coverage_jobs(conn, family)` is a context manager. It resolves the family's refresh and columnstore jobs from the catalog by view name and pauses them. On exit, in a `finally`, it resumes all of them and reads the catalog back to confirm each one is scheduled.
-  - `coverage_lock_held(conn) -> bool` is for health. It looks in `pg_locks` for `locktype = 'advisory'`, `classid = 0`, `objid = COVERAGE_REPAIR_LOCK_KEY`, `objsubid = 1`. That is the single-bigint form for a key below 2³².
+  - `coverage_repair_lock(conn)` is a context manager around `pg_try_advisory_lock`. It raises `CoverageLockHeld` when another session holds the key. `CoverageLockHeld` subclasses `PreflightError`, so both commands' existing exit-2 handler covers a lock refusal.
+  - `coverage_jobs.py` imports nothing from `coverage_rebuild`, which imports it; its functions take a view name, and callers resolve it with `family_view`.
+  - `paused_coverage_jobs(conn, view_name)` is a context manager. It resolves the family's refresh and columnstore jobs from the catalog by view name (`cagg_repair.resolve_cagg_jobs`) and pauses each with `alter_job(job_id, scheduled => false)`. On exit, in a `finally`, it resumes each with `scheduled => true` and reads the catalog back to confirm each one is scheduled.
+  - `coverage_job_state(conn, view_name) -> CoverageJobState` is for health. One statement returns the family's unscheduled jobs and whether the lock is held, so a repair that starts or ends between two reads cannot give a false failure. The lock test reads `pg_locks` for `locktype = 'advisory'`, `database` = the current database's oid, `classid = 0`, `objid = COVERAGE_REPAIR_LOCK_KEY`, `objsubid = 1`. That is the single-bigint form for a key below 2³², and advisory keys are per database.
 - `market/maintenance/coverage_rebuild.py`:
-  - The sub-window refresh loop is extracted as `_refresh_windows(conn, view_name, windows, *, force, on_progress)`.
-  - `rebuild_coverage` calls the loop and now also takes `coverage_repair_lock`, so a rebuild and a repair can never overlap. Otherwise its behaviour does not change: the operator still pauses the jobs per runbook 310.
+  - The sub-window refresh loop is extracted as `_refresh_windows(conn, view_name, windows, *, force, dry_run, progress, on_progress)`.
+  - `rebuild_coverage` calls the loop and now also takes `coverage_repair_lock` after its pre-flight and only when not a dry run, then re-runs the pre-flight inside the lock, so a rebuild and a repair can never overlap. That position keeps the two `_FakeConn` unit tests in `test/unit/market/test_coverage_rebuild.py` valid: one raises before any query, the other raises in the pre-flight. Otherwise its behaviour does not change: the operator still pauses the jobs per runbook 310.
   - `repair_coverage(conn, family, windows: list[SubWindow], *, dry_run) -> RebuildResult`:
-    - If `dry_run`, it returns the windows it would refresh, before any lock, pause or pre-flight. A dry run never touches a job.
+    - If `dry_run` is set, it returns before any lock, pause or pre-flight. A dry run never touches a job.
+    - If `windows` is empty, it takes the lock and enters `paused_coverage_jobs` with an empty body, which resumes any job an earlier killed or failed repair left paused. It runs no pre-flight, so a repair with nothing pending cannot refuse on the parent.
     - Otherwise it takes `coverage_repair_lock`, enters `paused_coverage_jobs`, runs the pre-flight (`assert_policies_paused`, plus `assert_coverage_index_scheduled` for the minute family), and calls the loop with `force=True`.
     - Force is needed because the loop's resume shortcut, `_window_is_materialized`, treats any window with one row as done, and every stranded window has rows.
     - The lock is taken in this function, not in the CLI, so every caller holds it.
+    - It returns `RebuildResult`. The re-check is the command's: `repair-coverage` recomputes parity over the whole judged range after the refresh (seconds, per D2) and exits 1 if any window is still PENDING.
   - `verify_coverage` is deleted.
-- `cli/commands/coverage_report.py` (new, printer only, imports nothing from `data.py`): the per-window table and the summary line, used by both commands.
-- `cli/commands/data.py`: `repair-coverage` sits beside `rebuild-coverage` as a thin command. It resolves `_get_maintenance_url` and connects through `_TimeoutConnection(autocommit=True, statement_timeout=REBUILD_STATEMENT_TIMEOUT)`, so an interrupt cancels the server-side refresh. Putting it here avoids an import cycle with a separate command module. Splitting `data.py` stays with issues #25 and #59.
-- `cli/commands/health_coverage.py` (new): `check_coverage_parity(settings, family) -> HealthCheck`, wired into `gather`.
+- `cli/commands/coverage_report.py` (new, printer only, imports nothing from `data.py`): the per-window table and the summary line, used by both commands. It is a module of its own because `data.py` is already 4,086 lines.
+- `cli/commands/data.py`: `repair-coverage` sits beside `rebuild-coverage` as a thin command. It resolves `_get_maintenance_url(ctx, exit_code=5)` (the job owner is needed for `alter_job`) and connects through `_TimeoutConnection(autocommit=True, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)`, so an interrupt cancels the server-side refresh. Each refresh window runs at `REBUILD_STATEMENT_TIMEOUT`, which the loop sets per window, and the command sets the parity timeout back before its re-check. Putting it here avoids an import cycle with a separate command module. Splitting `data.py` stays with issues #25 and #59.
+- `cli/commands/health_coverage.py` (new): `check_coverage_parity(conn, family) -> HealthCheck`, wired into `gather` on the connection `gather` receives (D5).
 
 ### Data Flow
 
@@ -128,9 +134,9 @@ Per window, on the coverage bucket grid:
 
 - Every bucket before `boundary` starts before the policy window, so the policy will never refresh it again. That is the zone that can strand, and the weekly table above shows this rule matches production.
 - A bucket that has just crossed the boundary was last refreshed at most an hour earlier, so judging it does not flap.
-- Inside the boundary, the policy re-materializes every invalidated bucket each hour. A persistent gap there means the policy is failing, and the freshness check and the job-state half of D5 catch that.
+- Inside the boundary, the policy re-materializes every invalidated bucket each hour. A policy that stops running is caught by the freshness check (a stalled head or an unscheduled refresh job) and by D5's job-state case. A policy that runs but skips one window while the head advances is caught by neither until that window crosses `boundary`, at most 365 days later. That residual is accepted.
 
-`plan_windows` cuts the range into `REBUILD_SUBWINDOW` windows, which come out as 52 buckets (364 days) after snapping. Each window's totals are counted over `[window.start, min(window.end, boundary))`. `plan_windows` can widen a short last window to its two-bucket minimum, so the refresh window may run past `boundary`. Refreshing extra buckets is idempotent and harmless. Counting always stops at `boundary`, so nothing inside the policy window is judged.
+`plan_windows` cuts the range into `REBUILD_SUBWINDOW` windows, which come out as 52 buckets (364 days) after snapping. It absorbs a short trailing remainder into the previous window, and widens only when the whole span is under two buckets, so only that case refreshes past `boundary`. Refreshing extra buckets is idempotent and harmless. Each window's totals are counted over `[window.start, min(window.end, boundary))`, so nothing inside the policy window is judged.
 
 A window is DONE when the two totals are equal, and PENDING otherwise. Repair refreshes each PENDING window with `refresh_continuous_aggregate`, then recomputes parity for those windows only.
 
@@ -151,14 +157,16 @@ This stays as an open residual. An hourly rollup parity check is a follow-up can
 
 | Code | `rebuild-coverage --verify` | `repair-coverage` |
 |---|---|---|
-| 0 | every judged window DONE, or an empty-case pass | every refreshed window now DONE |
-| 1 | at least one window PENDING | at least one window still PENDING after its refresh |
-| 2 | — | refused: the minute parent's refresh is paused, or another session holds the repair lock |
+| 0 | every judged window DONE, or an empty-case pass | nothing pending (jobs resumed), or every window DONE after the refresh |
+| 1 | at least one window PENDING | at least one window still PENDING after the refresh |
+| 2 | a rebuild (not `--verify`) refused: pre-flight, or another session holds the repair lock | refused: the minute parent's refresh is paused, or another session holds the repair lock |
 | 3 | — | a window's refresh failed (`CoverageRebuildError`). The jobs are still resumed. |
 | 4 | — | a job could not be resumed or confirmed. The message names the job and the view. 4 takes precedence over 3: when both happen, the message names the failed window and the job left paused. |
 | 5 | could not run: a database error, a statement timeout, or missing configuration | same |
 
-Both commands catch `psycopg.Error` (which includes `QueryCanceled`) and `DatabaseNotConfiguredError` at the command boundary and exit 5. `_resolve_url_or_exit` gains an `exit_code` keyword, default 1, so other commands are unchanged.
+Both commands catch `psycopg.Error` (which includes `QueryCanceled`) at the command boundary and exit 5. Missing configuration exits 5 too: `_resolve_url_or_exit` and `_get_maintenance_url` gain an `exit_code` keyword, default 1, so other commands are unchanged, and `rebuild-coverage`'s own missing-URL check moves from 1 to 5.
+
+`--verify` no longer judges the head, so its exit 1 now means a PENDING window, not head lag. The head stays with the coverage freshness line in `mt data health` (slice 168), and runbook 310's post-rebuild step checks it there.
 
 `caggs verify` (slice 163) exits 2 on a parity failure. That is a different command family and keeps its own code. Each command's help text states its codes.
 
@@ -168,12 +176,13 @@ Parity is derived from content on every run, and nothing is recorded between run
 
 `repair-coverage` states and what happens next in each:
 
+0. Nothing PENDING: take the lock, resume every coverage job of the family, exit 0. No pre-flight and no refresh. This is what clears a job left paused by states 5 and 6.
 1. Lock not acquired (a repair or a rebuild is running): exit 2, nothing paused.
 2. Pausing either job fails: the `finally` resumes every job it resolved. Resuming a job that was never paused is a no-op. Exit 5.
 3. Pre-flight fails (the minute parent is paused): the `finally` resumes the coverage jobs. Exit 2.
 4. A refresh fails: the `finally` resumes both jobs. Exit 3.
 5. Resume or read-back fails: exit 4, naming the job. The health line fails within the hour (D5).
-6. The process is killed with SIGKILL: the jobs stay paused, and the lock is released when the session dies. The next hourly health run fails, naming the paused job and the command. Rerunning `repair-coverage` pauses (a no-op), repairs, and resumes.
+6. The process is killed with SIGKILL or SIGTERM (Python's default SIGTERM handler does not unwind, so `finally` does not run): the jobs stay paused, and the lock is released when the session dies. The next hourly health run fails, naming the paused job and the command. Rerunning `repair-coverage` pauses (a no-op), repairs, and resumes.
 7. Overlap: a second invocation cannot take the lock and exits 2.
 
 **Resume is unconditional.** On exit, `repair-coverage` resumes every coverage job of the family, including one that was already paused when it started. That is what makes state 6 recoverable by rerunning.
@@ -215,15 +224,18 @@ Status: decided
 - Refreshing a window while a policy also refreshes it is the slice 163 failure. So `repair_coverage` takes the lock, pauses the family's jobs, runs the pre-flight against the paused state, refreshes, and resumes the jobs, all in one function. No caller can skip the lock.
 - Rejected: an opt-in `--pause-jobs` flag. A plain repair would pass the pre-flight under someone else's pause and outlive their resume.
 - Rejected: repairing without pausing on the grounds that the stranded windows are older than the policy window. The boundary bucket can be refreshed by both.
+- This supersedes, for `repair_coverage` only, the "refuse rather than pause" discipline in the `coverage_rebuild` module docstring and `cagg_repair.preflight`. That discipline exists because a pause buried in a tool is easy to leave behind after a crash. Here the lock, the unconditional resume, and D5's hourly job-state line bound that to one hour. `rebuild_coverage` and `cagg_repair` keep refusing, and the module docstring says which function pauses and why.
 
 ### D5: Health judges parity and coverage job state
 Status: decided
 - `mt data health` gains `coverage parity minute` and `coverage parity daily`.
-- Each line fails, naming the reason and `repair-coverage --family F` as the fix, in either of two cases:
+- While the repair lock is held, each line passes with the reason `repair in progress`: a repair is fixing the windows, and the recommended command would exit 2.
+- Otherwise each line fails, naming the reason and `repair-coverage --family F` as the fix, in either of two cases:
   - the first PENDING window, with its start, end and shortfall;
-  - a refresh or columnstore job of that cagg is unscheduled while `coverage_lock_held` is false.
-- The second case catches a job left paused by a killed repair within the hour. The freshness check would take about 7 days to trip on it, because `COVERAGE_CONTENT_STALENESS` is 7 d 4 h. The existing freshness check is unchanged and keeps judging the head.
-- Wiring: `gather` calls `check_coverage_parity(settings, family)` for each family. Each call opens its own `_TimeoutConnection` from `settings.timescale_db_url`, which is read-only work. `test_gather_produces_a_session_mass_check_and_no_quota_check` patches it, the same way it patches value parity.
+  - a refresh or columnstore job of that cagg is unscheduled while no session holds the repair lock (`coverage_job_state`).
+- The existing freshness check already fails on an unscheduled refresh job (`NOT_SCHEDULED`) and keeps judging the head. The job-state case adds the columnstore job, which freshness does not read, and a message that names the repair command. The freshness line also fails while a repair legitimately holds the jobs paused; the job-state case does not.
+- The message gives the command and where to run it: `run from the trading-data checkout: uv run mt data caggs repair-coverage --family F`, because the maintenance URL lives only in the checkout's `.env` (D6). Nothing in `src` knows the checkout path, so the message gives none.
+- Wiring: `gather` calls `check_coverage_parity(conn, family)` for each family on the connection `gather` received, so it reads whatever database `gather` was given. Each check runs inside a savepoint (`conn.transaction()`) with `SET LOCAL statement_timeout = COVERAGE_PARITY_STATEMENT_TIMEOUT`, the pattern value parity uses, and sets the previous value back before the savepoint is released so later checks keep their own timeout. A `QueryCanceled` rolls the savepoint back (and the setting with it), the check returns a failing line, and the rest of `gather` runs. `test_gather_produces_a_session_mass_check_and_no_quota_check` patches it, the same way it patches value parity, and `test_cagg_repair_target_next.py`'s real `gather` runs it against its own throwaway database.
 
 ### D6: No automatic refresh after a backfill in this slice
 Status: decided
@@ -239,17 +251,20 @@ No schema change and no migration. The caggs and policies are untouched. Repair 
 
 ### Cutover script
 
-`scripts/cutover_175_coverage_parity.py` takes its guards and top-level handler from `cutover_174_calendar.py`, and `_mt(..., as_owner=True)` from `cutover_172_eligible_rollups.py`:
+`scripts/cutover_175_coverage_parity.py` takes its guards from `scripts/cutover_common.py` and follows the step-runner and top-level handler of `cutover_172_eligible_rollups.py`. It runs `mt` from the checkout, so `repair-coverage` reads the maintenance URL from the checkout's `.env`:
 
 1. Guards: `verify_migrate_target` and `verify_same_database` refuse when the checkout's `.env` and `/etc/manta-trading.env` name different databases.
-2. Before report: `rebuild-coverage --verify` for both families. Its exit code is recorded, not acted on. Exit 1 is expected here, and only 5 stops the script.
-3. Repair: `repair-coverage --family minute`, then `--family daily`, each as the owner. Any non-zero exit stops the script, which reports the code and its meaning from the table above.
-4. After report: `--verify` for both families. Anything but 0 stops the script. Then the two VIX.INDX API checks.
-5. The report is written as a note under `user/notes/`.
+2. Rollup guard: `mt data caggs verify --granularity 4h --json`. Exit 2 (out of parity) stops the script and names the windows, because repairing coverage over a wrong rollup copies the error; `caggs repair` comes first. This is also the 2024 raw comparison the Overview lacks.
+3. Before report: `rebuild-coverage --verify` for both families. Its exit code is recorded, not acted on. Exit 1 is expected here, and only 5 stops the script.
+4. Repair: `repair-coverage --family minute`, then `--family daily`. Any non-zero exit stops the script, which reports the code and its meaning from the table above.
+5. After report: `--verify` for both families. Anything but 0 stops the script. Then the two VIX.INDX API checks against `cutover_common.SERVE_URL`, which needs no credentials.
+6. The report is written as a note under `user/notes/`.
+
+The stop rules are unit-tested with `_mt` and the HTTP read stubbed, as `test/unit/test_cutover_172.py` does.
 
 A top-level handler narrates any failure with its traceback. `--dry-run` runs the guards and the before report, passes `--dry-run` to `repair-coverage`, and changes nothing. It takes no lock and pauses no job.
 
-**Order.** There is no migration, and the script runs from the checkout at the release tag. So the release runs the cutover first and deploys the health change second. The new health line never sees the pre-repair state on production.
+**Order.** There is no migration, and the script runs from the checkout at the release tag. So the release runs the cutover first and deploys the health change second, with `deploy/install-production.sh --ref <tag>` as the `/release` skill does. The new health line never sees the pre-repair state on production.
 
 ## Integration Points
 
@@ -285,7 +300,7 @@ A top-level handler narrates any failure with its traceback. `--dry-run` runs th
 - The parity module has no mutation path.
 - Parity fixtures use the real shape of both sources: `daily_ohlcv` rows, and `minute_4hour_ohlcv` with `minute_count`.
 - `test_cagg_repair_target_next.py` and runbook 310's `next` step keep working against parity.
-- `test/load/test_167_data_status_nfr.py`, the `data_status` NFR test, is run in the slice's test pass. The repair adds back the stranded weekly rows for about 1,200 symbols per family, a small fraction of each cagg. Its recorded number must stay within that test's margin.
+- `test/load/test_167_data_status_nfr.py`, the `data_status` NFR test, is run in the slice's test pass. The repair adds back the stranded weekly rows for about 1,200 symbols per family, a small fraction of each cagg. Its recorded number must stay under that test's `_NFR_SECONDS`, 3.9 s (half the 7.8 s pre-167 raw scan). The test is run by hand: CI runs no test tier, so the NFR can regress between hand runs. This is a recorded exception to the rule that a load test needs a CI gate: `.github/workflows/ci.yml` has no test job, and the load tier needs the test cluster, which CI cannot reach. Scheduled integration and load runs are issue #32.
 - Ruff and mypy are clean on touched files. No new module is over about 300 lines.
 
 ### Integration Requirements

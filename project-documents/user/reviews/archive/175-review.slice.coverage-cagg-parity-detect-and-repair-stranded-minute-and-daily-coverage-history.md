@@ -16,16 +16,16 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261123
 dateUpdated: 20261123
-reviewedSha: e3f2dc8f4e2e0bf617956e98ad02091aa7c71b2d
-reviewedBlob: 1e35e051007b5f187c003cd38613912ae25cb56b
+reviewedSha: ea5005f364e162adac9216b0db0330f5dffea5d7
+reviewedBlob: 35502b3baa30a0d9d087e3232a9255e377d59a46
 reviewedBlobCurrent: true
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 34
+toolCallsMade: 47
 injected:
   - key: input
     path: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md"
-    chars: 13185
-    sha256: 57236a96d977ea32d9ee23f6afe3f628b01cdbf84764b3644c53ccbe0b346db2
+    chars: 22375
+    sha256: 3eeaf1acbd23a63bee67ccec93c24c6fa2c99e66e53c7cf649f3397a2cb2cc0f
     whole: true
   - key: against
     path: "project-documents/user/architecture/140-arch.data-quality-operations.md"
@@ -34,187 +34,195 @@ injected:
     whole: true
 filesRead:
   - "src/manta_trading/market/maintenance/coverage_rebuild.py"
-  - "src/manta_trading/market/maintenance/cagg_parity.py"
   - "src/manta_trading/cli/commands/data.py"
+  - "src/manta_trading/market/maintenance/cagg_parity.py"
   - "src/manta_trading/cli/commands/health.py"
-  - "src/manta_trading/data/maintenance/status_coverage.py"
-  - "test/integration/test_cagg_repair_target_next.py"
-  - "test/unit/cli/commands/test_data_health.py"
   - "src/manta_trading/cli/commands/health_value_parity.py"
-  - "test/integration/test_test_cluster_parity.py"
-  - "src/manta_trading/market/schema/eligible_rollups_sql.py"
+  - "test/unit/cli/commands/test_data_health.py"
+  - "scripts/cutover_172_eligible_rollups.py"
+  - "scripts/cutover_common.py"
+  - "scripts/cutover_173_eligible_rollup_swap.py"
+  - "test/integration/test_cagg_repair_target_next.py"
+  - "src/manta_trading/constants.py"
+  - "src/manta_trading/market/schema/eligible_swap_sql.py"
+  - "project-documents/user/architecture/140-slices.data-quality-operations.md"
 searches:
-  - "list_files **/{coverage_rebuild,cagg_parity,cagg_repair,cagg_freshness,status_coverage,health_backup,health_coverage,health}*.py in /home/manta/source/repos/manta/trading-data"
-  - "grep COVERAGE_|MINUTE_COVERAGE|DAILY_COVERAGE|HEALTH_.*TIMEOUT|STATEMENT_TIMEOUT in /home/manta/source/repos/manta/trading-data"
-  - "list_files **/{310-coverage*,175*,174*,cutover_17*}* in /home/manta/source/repos/manta/trading-data"
-  - "grep rebuild.coverage|rebuild_coverage|verify_coverage|caggs_app|--verify|coverage_rebuild in /home/manta/source/repos/manta/trading-data"
-  - "grep minute_coverage|daily_coverage in /home/manta/source/repos/manta/trading-data"
-  - "grep OnCalendar|TimeoutStartSec|ExecStart|\\[Timer\\]|\\[Service\\] in /home/manta/source/repos/manta/trading-data"
-  - "grep (minute|daily)_coverage in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep ^def |^class |_REFRESH_SUBWINDOW|statement_timeout|proc_name|PROC_REFRESH in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/maintenance/cagg_repair.py"
-  - "grep as_owner|\\.env|MAINTENANCE|environ|def _mt|def _read_env|dotenv in /home/manta/source/repos/manta/trading-data/scripts/cutover_common.py"
-  - "grep verify_coverage|head_within_one_bucket|head_lag|_print_coverage_verification|coverage_span|source_span in /home/manta/source/repos/manta/trading-data"
-  - "grep def _mt|as_owner|MT_TIMESCALE|env=|environ in /home/manta/source/repos/manta/trading-data/scripts/cutover_172_eligible_rollups.py"
-  - "grep (minute|daily)_coverage|first_bucket|last_bucket|AS bars|minute_count|time_bucket\\(|bucket_interval|COVERAGE_BUCKET_INTERVAL in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "grep len\\(checks\\)|len\\(result|check_coverage_freshness|gather\\(|render_lines|verdict_line|UNHEALTHY|healthy is|exit_code == 1|EXIT_UNHEALTHY in /home/manta/source/repos/manta/trading-data/test"
-  - "grep mock|Mock|patch|execute\\.call|call_count|assert_called in /home/manta/source/repos/manta/trading-data/test/unit/market/test_coverage_rebuild.py"
-  - "grep statement_timeout|QueryCanceled in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/minute_session_mass.py"
-  - "grep scheduler|max_background_workers|background_workers|timescaledb_job|run_maintenance in /home/manta/source/repos/manta/trading-data/test"
-  - "grep ^MINUTE_CAGG_CHUNK_INTERVAL|^MINUTE_[A-Z0-9_]*START_OFFSET|^MINUTE_CAGG_[A-Z_]*OFFSET|^MINUTE_CAGG_GRANULARITIES|^_CAGG_MAINTENANCE_STANDING_RULE|^_CAGG_MAINTENANCE_STANDING_RULE in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep ^def |^[A-Z_]+ *[:=] in /home/manta/source/repos/manta/trading-data/scripts/cutover_common.py"
-  - "grep MINUTE_CAGG_REFRESH_START_OFFSET|MINUTE_CAGG_REFRESH_END_OFFSET in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep alter_job|scheduled => false|pause|verify|standing in /home/manta/source/repos/manta/trading-data/project-documents/user/runbooks/310-coverage-cagg-rebuild.md"
-  - "grep mt-run in /home/manta/source/repos/manta/trading-data"
-  - "grep minute_coverage|daily_coverage|COVERAGE in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/queries.py"
-  - "grep verify_same_database|verify_migrate_target|PRIMARY_URL_KEYS in /home/manta/source/repos/manta/trading-data/scripts"
+  - "grep COVERAGE_REPAIR_LOCK_KEY|COVERAGE_PARITY_STATEMENT_TIMEOUT|REBUILD_STATEMENT_TIMEOUT|REBUILD_SUBWINDOW|MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT|_CAGG_MAINTENANCE_STANDING_RULE|COVERAGE_BUCKET_ORIGIN|COVERAGE_REFRESH_START_OFFSET|COVERAGE_CONTENT_STALENESS in ."
+  - "list_files **/{coverage_rebuild,cagg_parity,cagg_repair,cagg_freshness,status_coverage,cutover_174_calendar,caggs,health,coverage_jobs,caggs_coverage,health_coverage}*.py in ."
+  - "list_files **/*{140-slices,310-coverage,175,slices.data-quality}* in ."
+  - "grep COVERAGE_REPAIR_LOCK_KEY|COVERAGE_PARITY_STATEMENT_TIMEOUT|REBUILD_STATEMENT_TIMEOUT|REBUILD_SUBWINDOW|MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT|_CAGG_MAINTENANCE_STANDING_RULE|COVERAGE_BUCKET_ORIGIN|COVERAGE_REFRESH_START_OFFSET|COVERAGE_CONTENT_STALENESS in /home/manta/source/repos/manta/trading-data"
+  - "grep 175 in /home/manta/source/repos/manta/trading-data/project-documents/user/architecture/140-slices.data-quality-operations.md"
+  - "grep coverage-cagg-parity|Coverage Cagg Parity|coverage parity|stranded in /home/manta/source/repos/manta/trading-data/project-documents/user"
+  - "grep verify_coverage|rebuild-coverage|rebuild_coverage|caggs_app|pg_try_advisory_lock|pg_advisory_lock|class _TimeoutConnection|class WindowCounts|def _get_maintenance_url|verify_migrate_target|verify_same_database|as_owner in /home/manta/source/repos/manta/trading-data"
+  - "grep LOCK_KEY|ADVISORY|advisory in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def gather|def check_value_parity|class HealthCheck|def check_|QueryCanceled|test_gather_produces|timescale_db_url|statement_timeout|_TimeoutConnection in /home/manta/source/repos/manta/trading-data"
+  - "grep test_gather_produces_a_session_mass_check_and_no_quota_check|gather_value_parity|TimeoutStartSec|OnCalendar|mt-health in /home/manta/source/repos/manta/trading-data"
+  - "grep gather\\(|gather_value_parity|monkeypatch.setattr\\(.*health|patch\\(.*health|settings\\s*=|timescale_db_url in /home/manta/source/repos/manta/trading-data/test/unit/cli/commands/test_data_health.py"
+  - "grep alter_job|def resolve_cagg_jobs|class CaggJob|def preflight|def paused_|contextmanager|columnstore|PROC_COLUMNSTORE|PROC_REFRESH\\b|_REFRESH_SUBWINDOW\\s*[:=] in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/maintenance"
+  - "grep def |notes|StepFailed|returncode|code != 0|code == 0|dry|verify|sys.exit|raise SystemExit|traceback in /home/manta/source/repos/manta/trading-data/scripts/cutover_174_calendar.py"
+  - "grep INSERT INTO|time|2025|2024|def _seed|def _insert|timedelta|now\\(\\)|NOW\\(\\) in /home/manta/source/repos/manta/trading-data/test/integration/test_cagg_repair_target_next.py"
+  - "grep verify_coverage|report\\[|report\\.|def test_|assert .*head_|assert .*span|symbols in /home/manta/source/repos/manta/trading-data/test/integration/test_coverage_rebuild_sweep.py"
+  - "grep _next|NEXT in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
+  - "grep class CaggTarget|NEXT\\s*=|def target_view_name in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
+  - "grep RENAME TO|NEXT_COVERAGE_VIEW\\s*=|CAGG_NEXT_SUFFIX\\s*=|swap in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep ^MINUTE_CAGG_REFRESH_START_OFFSET|^MINUTE_CAGG_REFRESH_END_OFFSET|def check_coverage_freshness|def assert_cagg_fresh|def _print_coverage_verification|add_typer\\(|_app\\.command\\( in /home/manta/source/repos/manta/trading-data/src"
+  - "grep debug_app\\s*=|^from .*tick_debug_cmds|^from .*import .*debug_app|import tick_debug_cmds|from manta_trading.cli.commands.data import|from manta_trading.cli.commands import data in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli"
+  - "grep COVERAGE_VIEW|_coverage|coverage_floor|head probe|head_probe|slice 187|floor in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
+  - "grep (?i)(^#+ .*(17[0-9]|coverage|parity|repair)|^\\s*[-*]?\\s*\\**(slice )?17[4-9]\\b|coverage|#18|issue 18) in /home/manta/source/repos/manta/trading-data/project-documents/user/architecture/140-slices.data-quality-operations.md"
+  - "grep ^### \\[|^summary:|^verdict|^## Summary|Status in /home/manta/source/repos/manta/trading-data/project-documents/user/reviews/175-review.slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md"
+  - "grep len\\(checks\\)|len\\(names\\)|== \\d+ checks|checks\\) == |assert len\\(.*\\) == \\d|NOT scheduled|not scheduled|scheduled\\b.*stale|def _resolve_url_or_exit in /home/manta/source/repos/manta/trading-data"
+  - "grep len\\(|exit_code == |\\.exit_code ==|\"checks\" in /home/manta/source/repos/manta/trading-data/test/unit/cli/commands/test_data_health.py"
+  - "grep scheduled in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/maintenance/cagg_freshness.py"
 sectionsInDocument: 33
-sectionsCovered: 33
+sectionsCovered: 27
+sectionsNotCovered:
+  - "D1: Compare windows, not edges"
+  - "D2: Both sides are cheap, so no sampling"
+  - "D3: One check, two verbs"
+  - "D4: Repair needs the policies paused, and the command can do the pausing"
+  - "D5: Health judges parity and coverage job state"
+  - "D6: No automatic refresh after a backfill in this slice"
 effort: xhigh
-turns: 35
-promptTokens: 1852643
-cachedTokens: 1659877
-cacheWriteTokens: 192738
-completionTokens: 118225
-durationSeconds: 501.6
-costUsd: 0.449597
+turns: 48
+promptTokens: 4930412
+cachedTokens: 4697790
+cacheWriteTokens: 232562
+completionTokens: 142052
+durationSeconds: 604.8
+costUsd: 0.711355
 costBasis: provider
 squadronVersion: 0.24.37
 findings:
   - id: F001
     severity: fail
-    category: correctness
-    summary: "Repair as specified skips the stranded windows it exists to fix"
-    location: "src/manta_trading/market/maintenance/coverage_rebuild.py:483-487"
+    category: concurrency
+    summary: "The repair lock covers only `--pause-jobs`; a plain repair can run under another run's pause and outlive its resume"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:86-90"
   - id: F002
     severity: concern
-    category: architecture-alignment
-    summary: "Minute parity measures against the rollup, contrary to the architecture's decided source"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:79-82"
+    category: correctness
+    summary: "The judged boundary leaves three weeks of policy-abandoned buckets unchecked, and the stated reason for the margin is backwards"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:102-110"
   - id: F003
     severity: concern
-    category: architecture-alignment
-    summary: "Architecture is not amended, though the design changes what it states"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:39-42"
+    category: correctness
+    summary: "`Value` overclaims: a rollup stranding and the unjudged zone would not fail health within the hour"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:36"
   - id: F004
     severity: concern
-    category: error-handling
-    summary: "Exit-code contract is unspecified and conflicts with the sibling command"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:39-40"
+    category: operability
+    summary: "`--dry-run` with `--pause-jobs` pauses and resumes production policies, contrary to \"changes nothing\""
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:261"
   - id: F005
     severity: concern
-    category: integration
-    summary: "The `--verify` switch leaves `verify_coverage` and its callers unaccounted for"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:107"
+    category: operability
+    summary: "The before report would halt the cutover on its expected exit code; the copied helper's source is not `cutover_174`"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:212-213"
   - id: F006
     severity: concern
-    category: integration
-    summary: "The new commands have no `--target`, but the NEXT path and the Provides claim need one"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:135"
+    category: error-handling
+    summary: "The health error-handling claim does not match `health.py`: other psycopg errors do not exit 2"
+    location: "src/manta_trading/cli/commands/health.py:302-315"
   - id: F007
     severity: concern
-    category: correctness
-    summary: "The judged range is misdescribed, and the 2024 windows fall outside the stated scope"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:38"
+    category: error-handling
+    summary: "Exit codes leave three cases open: unexpected database errors exit 1 like PENDING, missing configuration exits 1 too, and the refresh-plus-resume failure precedence is unstated"
+    location: "src/manta_trading/cli/commands/data.py:4007-4012"
   - id: F008
     severity: concern
-    category: under-specification
-    summary: "`COVERAGE_PARITY_SETTLE` and the statement timeouts have no values"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:84"
+    category: architecture
+    summary: "`caggs_coverage.py` registered on `caggs_app` while `data.py` imports its printer creates an import cycle"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:91"
   - id: F009
     severity: concern
-    category: error-handling
-    summary: "The health error path contradicts D2 and D5, and the stated timeout is not in the code"
-    location: "src/manta_trading/cli/commands/health.py:302-315"
+    category: scope
+    summary: "The plan entry for 175 names `verify-coverage` and a narrower parity scope; the design deviates from both and does not amend the plan"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:175"
   - id: F010
     severity: concern
-    category: integration
-    summary: "`_TimeoutConnection` cannot take the named timeout the design requires, and repair loses cancel-on-interrupt"
-    location: "src/manta_trading/market/maintenance/cagg_parity.py:193-208"
+    category: proportionality
+    summary: "`repair-coverage --target next` targets a view migration 064 removed; the design's surface is larger than the plan's effort allows"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:44"
   - id: F011
     severity: concern
-    category: integration
-    summary: "Health wiring is unspecified, and an existing `gather` test breaks without a patch"
-    location: "test/unit/cli/commands/test_data_health.py:600-647"
+    category: testing
+    summary: "Deleting `verify_coverage` breaks the whole sweep test module; the design does not name that file"
+    location: "test/integration/test_coverage_rebuild_sweep.py:39"
   - id: F012
     severity: concern
-    category: testing
-    summary: "The \"no TimescaleDB scheduler\" premise is contradicted by the test suite"
-    location: "test/integration/test_test_cluster_parity.py:68-76"
+    category: operability
+    summary: "\"Resume every job it resolved\" un-pauses jobs an operator paused for another reason"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:90"
   - id: F013
-    severity: concern
-    category: state-management
-    summary: "The stated backstop for a paused job fires days late, and a killed script leaves jobs paused"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:180"
+    severity: note
+    category: documentation
+    summary: "The repair lock key and its `pg_locks` encoding are unspecified"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:141"
   - id: F014
-    severity: concern
-    category: state-management
-    summary: "The cutover's states and transitions are not enumerated"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:112"
+    severity: note
+    category: operability
+    summary: "The health budget counts only the coverage scans; the rest of the hourly run is not budgeted against `TimeoutStartSec=600`"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:170"
   - id: F015
-    severity: concern
-    category: operator-walk
-    summary: "Operator walk: the health unit goes red on deploy and stays red after any deep backfill"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:164-168"
+    severity: note
+    category: documentation
+    summary: "The design says no NFR applies, but the repair writes the coverage caggs that the `data_status` NFR is measured against"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:193"
   - id: F016
-    severity: concern
-    category: scope
-    summary: "D6's trigger is undefined, and the repair path is not reusable"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:123"
+    severity: note
+    category: operability
+    summary: "The freshness guard reads a paused job as stale, so `data_status` readers report stale for the whole repair window"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:282-285"
   - id: F017
-    severity: concern
-    category: proportionality
-    summary: "Proportionality: one check is exposed twice, and the Provides claim is speculative"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:39-41"
+    severity: note
+    category: correctness
+    summary: "The plan-window widening contradicts the design's \"last window is cut at boundary\""
+    location: "src/manta_trading/market/maintenance/coverage_rebuild.py:279-280"
   - id: F018
     severity: concern
-    category: safety
-    summary: "The cutover script omits the URL guards that five cutovers use"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:112"
+    category: documentation
+    summary: "The architecture amendment leaves an arch claim that the slice's own evidence contradicts, and does not describe the coverage repair's mechanism"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:47-49"
   - id: F019
-    severity: concern
-    category: dependencies
-    summary: "Frontmatter dependencies and interfaces are incomplete"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:6-7"
+    severity: note
+    category: documentation
+    summary: "`CoverageParity` reuses `WindowCounts`, whose fields are named `raw_count` and `cagg_count`"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:81"
   - id: F020
-    severity: concern
-    category: error-handling
-    summary: "Zero judged windows would pass vacuously"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:84"
+    severity: note
+    category: documentation
+    summary: "`interfaces: []` in the frontmatter omits what this slice provides"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:7"
   - id: F021
-    severity: note
-    category: evidence
-    summary: "Measured minute population differs from the architecture's record"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:101"
+    severity: pass
+    category: correctness
+    summary: "Window alignment and the force requirement match the code"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:84"
   - id: F022
-    severity: note
-    category: clarity
-    summary: "The component structure contradicts itself and does not name the new module"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:72"
+    severity: pass
+    category: correctness
+    summary: "The pre-flight polarity matches D4"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:181"
   - id: F023
-    severity: note
-    category: clarity
-    summary: "Development Approach step 6 is unclear"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:191"
+    severity: pass
+    category: correctness
+    summary: "The timeout constants match the code"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:72"
   - id: F024
-    severity: note
-    category: non-functional
-    summary: "Hourly load is not assessed"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:118"
+    severity: pass
+    category: correctness
+    summary: "Cancel-on-interrupt covers the repair path as the design describes"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:91"
   - id: F025
     severity: pass
     category: correctness
-    summary: "Window alignment and the rejection of the 70-day grid are correct"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:94-97"
+    summary: "The health timer, the service timeout and the `gather` test patch match the code"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:192"
   - id: F026
     severity: pass
-    category: integration
-    summary: "The pre-flight functions exist with the polarity D4 states"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:109-113"
-  - id: F027
-    severity: pass
-    category: dependencies
-    summary: "The health timer and the dependency on slice 919 match the code"
-    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:58"
+    category: testing
+    summary: "The `next` integration test still judges correctly against parity"
+    location: "project-documents/user/slices/175-slice.coverage-cagg-parity-detect-and-repair-stranded-minute-and-daily-coverage-history.md:250"
 ---
 
 # Review: slice — slice 175
@@ -224,119 +232,115 @@ findings:
 
 ## Findings
 
-### [FAIL] Repair as specified skips the stranded windows it exists to fix
+### [FAIL] The repair lock covers only `--pause-jobs`; a plain repair can run under another run's pause and outlive its resume
 
-The design makes `repair_coverage` "the existing sub-window refresh loop pointed at a given list of windows" (slice line 71) and says repair "refreshes each PENDING window" (line 86). The loop skips any window for which `_window_is_materialized` is true unless `force=True` (483-484). That check is an EXISTS over any row in the window's `time_bucket` range (296-318), and its docstring says a window holding some rows counts as done. A stranded window is partly materialized by definition: minute 2025 holds 88 M of 443 M minutes (slice line 23), and any window with rows for any symbol passes the check. Repair would therefore skip the PENDING windows, re-check them, and exit 1 (lines 40 and 145/149 fail). The VIX.INDX case (lines 24, 159) stays wrong, and the `--dry-run` in walkthrough step 2 (line 165) would list the wrong windows. `rebuild-coverage --force` already exists for this (data.py:3882-3888). The design must say repair runs with force semantics and takes its windows from the parity result. It must also say that `repair_coverage` calls `assert_policies_paused` itself (coverage_rebuild.py:326), since D4 (line 111) requires the pre-flight there, and what type `windows` is.
+The lock is taken only by `paused_coverage_jobs` (step 1, line 88), and line 141 calls it "the only shared state." `repair_coverage` (line 84) runs the pre-flight on every invocation but never takes the lock. A `repair-coverage` without `--pause-jobs` passes `assert_policies_paused` whenever another run has the jobs paused, because that check reads only catalog state (`src/manta_trading/market/maintenance/coverage_rebuild.py:326-356`). It then refreshes with no lock and keeps refreshing after the other run's `finally` resumes the jobs. That is the race D4 exists to prevent ("A refresh racing a policy refresh is the slice 163 failure," line 181). State 7 (line 151) covers only two `--pause-jobs` runs. Success criterion line 241 ("exits 2 when another session holds the lock") cannot be met by a path that never reads the lock. The guard also sits in the CLI-level context manager rather than in the refresh function every path calls. Fix: take the lock inside `repair_coverage`, so both paths hold it, and keep only pause and resume in the wrapper.
 
-### [CONCERN] Minute parity measures against the rollup, contrary to the architecture's decided source
+### [CONCERN] The judged boundary leaves three weeks of policy-abandoned buckets unchecked, and the stated reason for the margin is backwards
 
-The Data Flow table compares `minute_coverage` against `SUM(minute_count)` of `minute_4hour_ohlcv`. The SQL matches the cagg definition (`SUM(minute_count) AS bars`, minute.py:2289). But the architecture fixes the coverage caggs' measurement source as raw (`COVERAGE_SOURCE_TABLE`, constants.py:710-712; architecture lines 1301-1314), and says measuring against raw "makes the verdict cover the whole two-hop chain." The design's check is blind to a hole in `minute_4hour_ohlcv`, because that hole is copied into `minute_coverage` and both sides agree. The rollup's policy reaches back only `MINUTE_CAGG_REFRESH_START_OFFSET`, 10 days (constants.py:767; eligible_rollups_sql.py:182-186), so a stranded rollup window is outside policy too. The raw-to-4h hop is checked only by slice 163's `caggs verify`, which `gather()` never calls (health.py:164-226). The design should either compare against raw and name its cost (slice 163's raw COUNT is the expensive scan), or keep 4h, state that the raw-to-4h hop is unchecked hourly, and amend `COVERAGE_SOURCE_TABLE`. `WindowCounts.raw_count` (cagg_parity.py:66-72) would also carry the rollup sum under the name "raw."
+With `now = 2026-11-23`, the design's boundary is 2025-11-03. Buckets are Monday-aligned from `COVERAGE_BUCKET_ORIGIN` (`src/manta_trading/constants.py:695`), so the last whole bucket ending on or before 2025-11-16 starts 2025-11-03. The policy refreshes only buckets fully inside `[now − 365 d, now − end_offset]` (`coverage_rebuild.py:250-256`; arch lines 1316-1321), and that window starts 2025-11-23. The buckets starting 2025-11-03, 11-10 and 11-17 are therefore neither judged nor refreshed. Line 108 says the margin is needed because "the policy is still reaching that bucket." It is not: a bucket whose start is older than `now − 365 d` can never be fully inside the window again, so judging it cannot flap. Stranding in this zone is what the check must catch, and the cutover's "`--verify` exits 0" (line 244) would pass over it. Line 110 asserts that the 2024 and 2025 holes lie inside the judged range with no per-window evidence, and 2025 is 80% short. Fix: set the boundary to the first bucket starting on or after `now − START_OFFSET` (2025-11-24 today), and publish the November 2025 window counts.
 
-### [CONCERN] Architecture is not amended, though the design changes what it states
+### [CONCERN] `Value` overclaims: a rollup stranding and the unjudged zone would not fail health within the hour
 
-The architecture says `verify` is the standing source-parity detector (architecture lines 792-801), and the standing rule text names only verify and repair (data.py:3491-3495). It also records the coverage caggs as excluded from verify/repair, with a bounded sub-window refresh as the remedy (architecture lines 1378-1384). This slice adds two verbs beside verify (D3), a health line, and new behavior for `rebuild-coverage --verify`. After it lands, the standing rule would not cover the coverage caggs and the "accepted residual" paragraph would be false. Technical Scope (lines 36-44) and the doc list (line 44) contain no architecture amendment. Add a dated amendment in the architecture's own form, and update `_CAGG_MAINTENANCE_STANDING_RULE` so an operator following the rule runs the coverage check too.
+Line 36 says "the next stranding fails `mt-health.service` within the hour." The minute line compares coverage with the 4h rollup (line 121), so it cannot see a stranding in the rollup. The rollups refresh over a 10-day window (`src/manta_trading/constants.py:767`), so a backfill older than that is stranded in the rollup, coverage built from it matches, and the line passes. Line 225 ("one-command repair for any later stranding") repeats the overclaim, because repairing coverage copies a stranded parent. The unjudged zone in the finding above also means coverage strandings there would not fail within the hour. Fix: state what is detected (coverage against its parent, history older than the boundary) and record the rollup stranding as an open residual with a follow-up.
 
-### [CONCERN] Exit-code contract is unspecified and conflicts with the sibling command
+### [CONCERN] `--dry-run` with `--pause-jobs` pauses and resumes production policies, contrary to "changes nothing"
 
-`verify-coverage` exits 1 on mismatch and `repair-coverage` exits 1 if anything still disagrees (lines 39-40). Refusal "with a named reason" (line 147) has no code. Existing `caggs verify` exits 2 on parity failure (data.py:3497-3498). `rebuild-coverage` exits 2 on `PreflightError` and 3 on `CoverageRebuildError` (data.py:4007-4012). Repair can also fail mid-sweep with `CoverageRebuildError`, which the design does not mention. The cutover script branches on return codes (scripts/cutover_172_eligible_rollups.py:244-252). Specify one table covering pass, mismatch, refused, and refresh failure, and say how it relates to `caggs verify`'s 2.
+Lines 217 and 261 say the dry run "changes nothing." The cutover passes `--pause-jobs` (line 213), and `--dry-run` passes through. Line 182 makes `paused_coverage_jobs` the only path for every repair, so `--dry-run --pause-jobs` takes the lock, pauses the production refresh and columnstore jobs, and resumes them. Without `--pause-jobs`, the dry run hits the pre-flight and exits 2 on production. The design never says whether the dry run runs the pre-flight; `rebuild_coverage` skips it on dry run (`coverage_rebuild.py:435-438`). Fix: return from the dry run before the lock and the pause, and state whether it runs the pre-flight.
 
-### [CONCERN] The `--verify` switch leaves `verify_coverage` and its callers unaccounted for
+### [CONCERN] The before report would halt the cutover on its expected exit code; the copied helper's source is not `cutover_174`
 
-D3 says the switch is "so the repo does not keep a second, weaker verification," but never says what happens to `verify_coverage` (coverage_rebuild.py:539-588). It has three live callers: `--verify` (data.py:3990-3993), the post-rebuild report on every run (data.py:4004-4006, printed at 4052), and `_print_coverage_verification` (data.py:4064-4084), which reads its keys. Its tests pin the edge keys and `head_within_one_bucket` (test/integration/test_coverage_rebuild_sweep.py:184-188, 314-318, 334-337, 368-374). The design must either delete the function and rewrite those tests and the printer, or keep it and say the post-rebuild report stays edge-based.
+Line 212 makes the before report `rebuild-coverage --verify` for both families. Before repair that exits 1 by design (lines 131-132 and 260). Line 213 says "the script stops at the first non-zero exit code," and the historical cutovers treat any non-zero as a step failure (`scripts/cutover_172_eligible_rollups.py:248-252`, `scripts/cutover_173_eligible_rollup_swap.py:100-101`). If the rule applies to the before report, the script halts before it repairs anything. Line 209 says the script follows `cutover_174_calendar.py`, but `_mt(..., as_owner=True)` is defined in `cutover_172` (`scripts/cutover_172_eligible_rollups.py:114-136`), not in `cutover_174`. Fix: record the before report's exit code without stopping, stop only on repair and after-report failures, and name the source of `_mt`.
 
-### [CONCERN] The new commands have no `--target`, but the NEXT path and the Provides claim need one
+### [CONCERN] The health error-handling claim does not match `health.py`: other psycopg errors do not exit 2
 
-`rebuild-coverage` takes `--target current|next` (data.py:3903-3907), and `family_view` resolves it (coverage_rebuild.py:103-113). `compute_coverage_parity` takes a target (line 70), but `verify-coverage` and `repair-coverage` as described (lines 39-40) do not, and `repair_coverage` (line 71) has none. `rebuild-coverage --verify --target next` is exercised by test/integration/test_cagg_repair_target_next.py:238-241 and by runbook 310 (line 181). The Provides claim (line 135) covers 169-style migrations, the same `_next` case slice 172 used, so it needs the target too.
+The design says other psycopg errors from the new check "propagate to the existing handler and exit 2 ('could not run')" (line 171). The handler catches only `psycopg.OperationalError` and `psycopg.errors.QueryCanceled` (line 302). Any other `psycopg.Error`, such as a `ProgrammingError` from a missing relation or a privilege error, escapes `data_health` uncaught, so the run never reports exit 2. Fix: widen the handler to `psycopg.Error`, or have the new check return a failing line for the errors it can name, and say which.
 
-### [CONCERN] The judged range is misdescribed, and the 2024 windows fall outside the stated scope
+### [CONCERN] Exit codes leave three cases open: unexpected database errors exit 1 like PENDING, missing configuration exits 1 too, and the refresh-plus-resume failure precedence is unstated
 
-Line 38 says the parity runs "over the same 365-day, bucket-aligned windows `rebuild_coverage` already sweeps." Two things are wrong. First, `rebuild_coverage` sweeps the full source span, min to max plus one bucket (coverage_rebuild.py:440, 467), not a 365-day lookback. The 365 days is the policy's lookback, and the stranded data is older. Second, the windows are not 365 days: `plan_windows` snaps the sub-window to whole buckets, and `(365 d // 7 d) * 7 d` is 52 buckets, or 364 days (coverage_rebuild.py:283). The walkthrough judges 2024 windows (line 164), and Overview reports 2024 as 9% short (line 23). An implementer following "365-day windows" would miss exactly that data. D5 also judges to SETTLE (line 84) while rebuild includes the open bucket (coverage_rebuild.py:467), so the two are not "the same." State the range: full source span, to the SETTLE-judged end, in 364-day windows.
+The exit-code table (lines 129-135) does not cover these. (a) In `rebuild-coverage --verify`, `compute_coverage_parity` can raise a `QueryCanceled` from the 90 s timeout (line 167), and the command's `except` clauses catch only `PreflightError` and `CoverageRebuildError`. The error escapes as a traceback, and Python exits 1, which the table reads as PENDING. The post-refresh recheck in `repair-coverage` has the same gap. (b) `_resolve_url_or_exit` exits 1 when the maintenance URL is missing (`data.py:396-405`), so exit 1 means both PENDING and misconfiguration. (c) When a refresh fails (exit 3) and the resume then also fails (exit 4), the design does not say which code wins (lines 134-135). Fix: add a code for unexpected database errors, give missing configuration a code of its own, and state the precedence in (c).
 
-### [CONCERN] `COVERAGE_PARITY_SETTLE` and the statement timeouts have no values
+### [CONCERN] `caggs_coverage.py` registered on `caggs_app` while `data.py` imports its printer creates an import cycle
 
-`COVERAGE_PARITY_SETTLE` (line 84) does not exist in constants.py, and no PARITY constant exists. Its value decides whether live buckets are judged. The minute rollup's refresh has end_offset 4 h and schedule 1 h (constants.py:904-912), and the daily end_offset is 1 h (948-956). A SETTLE below about 5 h judges buckets the policy has not yet materialized, so the hourly unit would flap during ingest. The named statement timeouts (lines 102, 118) also have no values. The daily side measured 26 s (line 101), and `mt-health.service` has `TimeoutStartSec=600` (deploy/systemd/mt-health.service:18). Give SETTLE with its derivation, and both timeouts with margin over measured cost.
+`caggs_coverage.py` is "registered on `caggs_app`," and `caggs_app` is defined in `data.py` (line 106). `rebuild-coverage --verify` in `data.py` calls a printer that lives in `caggs_coverage.py`. The two modules import each other, so they load only in one order, or lazily, which the design does not say. The codebase already has a working pattern: `tick_debug_cmds.py` defines its own `debug_app`, and `tick.py` attaches it (`src/manta_trading/cli/commands/tick.py:24`, `tick_debug_cmds.py:51`). `rebuild-coverage` and `_print_coverage_verification` already live in `data.py` (lines 3866 and 4064). Fix: put `repair-coverage` in `data.py` beside `rebuild-coverage`. That removes the module and the cycle.
 
-### [CONCERN] The health error path contradicts D2 and D5, and the stated timeout is not in the code
+### [CONCERN] The plan entry for 175 names `verify-coverage` and a narrower parity scope; the design deviates from both and does not amend the plan
 
-D5 says "the health command already runs under a statement timeout" (line 118). Only `check_minute_session_mass` (minute_session_mass.py:193) and the value-parity sample (health_value_parity.py:165-168) set a `SET LOCAL` timeout. The other queries in `gather` have none. D2 says a timeout "is reported as the check failing with the reason, never as a pass" (line 102). In `data_health`, `gather` is wrapped in an `except (OperationalError, QueryCanceled)` that exits 2 and prints only the early checks (302-315). A parity timeout would therefore abort the whole run and drop the other lines, not fail one line. The new check needs its own handler that returns a failing `HealthCheck` with the reason, or the design must accept exit 2 and say so. Other psycopg errors, such as `UndefinedTable`, also escape this handler.
+The plan entry (`project-documents/user/architecture/140-slices.data-quality-operations.md:113`, scope item 2) names `mt data caggs verify-coverage` and `repair-coverage`. Line 175 drops `verify-coverage`: "There is no separate `verify-coverage` command." That is a defensible choice, but the plan still promises the command and the design does not amend it. Plan item 1 excludes only "the trailing open bucket," while the design judges only history older than the boundary (line 105), which excludes the whole recent window. The plan's dependency list is `[169, 172, 173, 919]`. The design correctly adds 163 and 168 (lines 6 and 63-64), so the plan needs updating. Fix: amend the plan entry for each deviation, or restore the narrower scope.
 
-### [CONCERN] `_TimeoutConnection` cannot take the named timeout the design requires, and repair loses cancel-on-interrupt
+### [CONCERN] `repair-coverage --target next` targets a view migration 064 removed; the design's surface is larger than the plan's effort allows
 
-Line 63 requires `cagg_parity._TimeoutConnection` to supply the statement timeout and the backend cancel. The class hardcodes `MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT` (1800 s) with no parameter (204-207). Health needs its own named timeout (line 118), so the class needs a timeout argument, which the design does not mention. Separately, `repair_coverage` takes a `conn` (line 71), and the existing loop has no cancel path. Its error message tells the operator to run `pg_cancel_backend` by hand (coverage_rebuild.py:509-514). D2 (line 102) and the interface both need the wrapper, so the design should say repair uses `_TimeoutConnection(autocommit=True)`.
+The swap renames `minute_coverage_next` to `minute_coverage` and drops the `_prev` copies (`src/manta_trading/market/schema/eligible_swap_sql.py:83-89` and `:92-100`). After migration 064, `--target next` on `repair-coverage` refers to a relation that does not exist. The only remaining `next` use is the historical pre-swap test (`test/integration/test_cagg_repair_target_next.py:225-241`), which needs no new verb. Cut `--target` from `repair-coverage`. With the `caggs_coverage.py` module (see the cycle finding above), that is the cut list. The plan rates this 2/5 effort (`140-slices...md:113`), and the design has three new modules, a lock and pause manager with read-back, five exit codes, a health locks check, and a two-report cutover.
 
-### [CONCERN] Health wiring is unspecified, and an existing `gather` test breaks without a patch
+### [CONCERN] Deleting `verify_coverage` breaks the whole sweep test module; the design does not name that file
 
-`compute_coverage_parity` takes a `conninfo` and opens its own connection (line 70; `compute_parity` does the same at cagg_parity.py:366-385). `gather` takes an open `conn` and `settings` (health.py:164-169). The design does not say which argument the health check receives. `test_gather_produces_a_session_mass_check_and_no_quota_check` patches every I/O call in `gather` with a mock connection (602-639). A new unpatched parity call would open a real connection to the settings URL and fail the test. The design should name the call and the test change, following how value parity is patched at lines 636-639.
+`verify_coverage` is imported at line 39 and called at lines 184, 314, 334 and 368. Line 175 says "its tests are rewritten against parity" without naming the file. Deleting the function (line 85) makes the whole module fail to import, including the sweep, resume, force and dry-run tests (lines 169-306) that never call it. The parity report also has a different shape (`coverage_span`, `head_within_one_bucket` at lines 187-188, 316-318, 337 and 374), so each assertion needs a counterpart. Fix: name the file, and state that the rewrite keeps the non-parity tests running.
 
-### [CONCERN] The "no TimescaleDB scheduler" premise is contradicted by the test suite
+### [CONCERN] "Resume every job it resolved" un-pauses jobs an operator paused for another reason
 
-Line 154 says the test cluster has no scheduler, so staleness is deterministic. The repo's parity test asserts `timescaledb.max_background_workers > 0` and says zero workers "turns policy tests into hangs" (68-76). `test/integration/test_policy_advances_head.py` waits on the background scheduler (19-22, 259-267). Policies on the new coverage caggs would fire during a test and could refresh the stale window. The fixture should pause the coverage jobs, as `_paused` does in test_cagg_repair_target_next.py, or the design should state another way to hold the staleness. (test_tick_compressed.py:3 makes the same claim and may also be stale.)
+The `finally` resumes every job the context manager resolved (line 90), including jobs that were already paused before the repair started. Line 146 relies on resume being a no-op for a job that was never paused, but the same rule un-pauses a job an operator paused for another reason, such as a manual pause under the maintenance runbook (`300-cagg-maintenance-pausing.md`). The recovery path at line 150 depends on resuming whatever is found paused, so the fix is not simply to resume only jobs this run paused. Either accept and document that `--pause-jobs` resumes any paused coverage job, or record the pre-run state and separately handle a job left paused by a killed run.
 
-### [CONCERN] The stated backstop for a paused job fires days late, and a killed script leaves jobs paused
+### [NOTE] The repair lock key and its `pg_locks` encoding are unspecified
 
-Line 180 says the minute freshness check "would also fail if the minute job stayed paused." That check trips when the content lag exceeds `COVERAGE_CONTENT_STALENESS` = 7 d 4 h (constants.py:964-965; status_coverage.py:196). A paused job lets the lag grow one day per day, so the check fires only after roughly a week, not within the hour. A SIGKILL skips the `finally`. The stated recovery, "the next run's first step" resuming jobs, is not in Technical Scope (line 43) and is not described. Until someone reruns the script, `repair-coverage`'s pre-flight passes against paused jobs and leaves them paused. Name the first-step resume, the lock, and the time-to-detect.
+`COVERAGE_REPAIR_LOCK_KEY` has no value, and line 190 checks `pg_locks` without saying how a bigint advisory key maps to its `pg_locks` columns. Existing keys in use are `262_000_001` (`src/manta_trading/data/kalshi/constants.py:234`) and `220_000_001`/`220_000_002` (`src/manta_trading/data/tick/constants.py:242`, `:310`), so the value must not collide with them. Name the value and the lookup.
 
-### [CONCERN] The cutover's states and transitions are not enumerated
+### [NOTE] The health budget counts only the coverage scans; the rest of the hourly run is not budgeted against `TimeoutStartSec=600`
 
-D4 says pause, repair, then resume in a `finally`, and check the resumed state from the catalog. The design does not say: (a) what happens when the resume itself fails, and what exit status results; (b) what happens when the second job's pause fails after the first succeeded, which the `finally` must cover; (c) what happens when two invocations overlap. The second run's pause sees the jobs already paused, and the first run's `finally` resumes them while the second is still refreshing. That is the race D4 (line 111) exists to prevent, and no run lock is described. `cutover_172_eligible_rollups.py:241-247` has the same shape and no lock. Each state needs a named continuation.
+Line 170 says both families together stay under 180 s "inside `mt-health.service`'s `TimeoutStartSec=600`." That is true of the new scans alone (`deploy/systemd/mt-health.service:18`). The same run also executes the cagg freshness checks, session mass, value parity and Kalshi recency. State the total budget or the margin left for those checks.
 
-### [CONCERN] Operator walk: the health unit goes red on deploy and stays red after any deep backfill
+### [NOTE] The design says no NFR applies, but the repair writes the coverage caggs that the `data_status` NFR is measured against
 
-From an existing installation: production already has the 2024–2025 strandings (lines 23-24). Once the code is deployed, the next `mt-health.timer` run at :50 (deploy/systemd/mt-health.timer:8) fails until the cutover runs. The design does not order deploy against cutover. From a clean start: any deep backfill (line 30, or a cold-start daily history) strands windows older than 365 days (line 19 and D6), and health then fails until someone repairs. The only manual path is the runbook's SQL pause, then `repair-coverage` with the owner URL (runbook 310:159-181). Walkthrough step 5 (line 168) expects both lines passing, but the design gives no route there after the one-off cutover. State the deploy and cutover order, and the operator path after a backfill.
+Line 193 says "the architecture states no NFR for this path." The health path has none. The repair and the new hourly scans run on the coverage caggs, which the arch's `data_status` NFR covers (arch lines 233-259, and the regression test named at 249-251). Restate that NFR in the slice doc, with the test that tracks it, or say why these writes and reads cannot move it.
 
-### [CONCERN] D6's trigger is undefined, and the repair path is not reusable
+### [NOTE] The freshness guard reads a paused job as stale, so `data_status` readers report stale for the whole repair window
 
-D6 says "if health fires repeatedly after the cutover, the backfill-refresh is the next slice." The health line is a standing state, failing every hour until repaired, so "repeatedly" is not a usable trigger. Name a count, for example repairs needed more than N times in a period. The one-off `scripts/cutover_175_coverage_parity.py` (line 43) is also not reusable, so the only path for the next stranding is the manual runbook. Put the pause, repair, and resume sequence behind a `repair-coverage` option that the cutover script calls. Then the next stranding has one command and the cutover is a thin wrapper.
+`cagg_freshness.py:755` marks a job that is not scheduled as stale. During a `--pause-jobs` repair, `mt data status`, `/api/v1/status` and `/api/v1/health` report the coverage caggs stale. That is correct under the arch's rule that stale verdicts are reported, but the design's special-considerations section does not mention it. Add it there so operators are not surprised during the cutover.
 
-### [CONCERN] Proportionality: one check is exposed twice, and the Provides claim is speculative
+### [NOTE] The plan-window widening contradicts the design's "last window is cut at boundary"
 
-`verify-coverage` (line 39) and `rebuild-coverage --verify` (line 41, D3 at 107) would run the same parity check and print the same per-window table. Keep one. `rebuild-coverage --verify` already exists, takes `--family` and `--target`, and is pinned by the NEXT test and runbook 310, so it is the natural home. The Provides section (lines 133-135) names a future migration use that the design does not depend on; cut it to a sentence. The Value section (28-32) restates Overview (15-26) and can be cut.
+The design says "the last window is cut at `boundary`" (line 103). `plan_windows` widens a span shorter than 14 days to 14 days (lines 279-280), so the last window can run past the boundary. That is harmless for today's production but can judge buckets inside the policy window on a database whose history is under two weeks long. Either state the exception or require a minimum judged span.
 
-### [CONCERN] The cutover script omits the URL guards that five cutovers use
+### [CONCERN] The architecture amendment leaves an arch claim that the slice's own evidence contradicts, and does not describe the coverage repair's mechanism
 
-The design says the script "uses the maintenance URL from `.env`." `scripts/cutover_common.py:248-290` defines `verify_same_database` and `verify_migrate_target`, which refuse when the checkout `.env` and `/etc/manta-trading.env` name different databases. Cutovers 083, 174, 304 and 922 call them (cutover_083_daily_gaps.py:115, cutover_174_calendar.py:214, cutover_922_overview.py:219). Cutover 172 sets `MT_TIMESCALE_DB_URL` to the maintenance URL with `_mt(..., as_owner=True)` (cutover_172_eligible_rollups.py:114-125). This script runs refresh and `alter_job` as the owner against production, so it should reuse the guard and the owner-URL pattern.
+The arch says `/api/v1/symbols` ranges "stay exact regardless of coverage lag" (`140-arch.data-quality-operations.md:160-162`). That holds only for head lag. The `available` floor comes from the coverage caggs (`src/manta_trading/api_server/queries.py:45-95`, `routes/symbols.py:137-160`), and the slice's own evidence shows a stranded floor giving the wrong `available.1d` (line 24). The amendment's listed changes (lines 47-49) do not cover this claim. The standing-rule paragraph also describes `repair` as drop, force-refresh, compress (arch lines 796-801). The coverage repair is refresh-only under a pause, so the amendment must describe it separately or the rule misleads.
 
-### [CONCERN] Frontmatter dependencies and interfaces are incomplete
+### [NOTE] `CoverageParity` reuses `WindowCounts`, whose fields are named `raw_count` and `cagg_count`
 
-`dependencies` lists 169, 172, 173 and 919. The design also depends on slice 163's `cagg_parity._TimeoutConnection` (line 63) and cagg_repair's job resolution and pre-flight (`resolve_cagg_jobs`, cagg_repair.py:134). It depends on slice 168's `assert_cagg_fresh` and the freshness check it cites (line 180). `interfaces` is `[]`, yet lines 133-135 provide `compute_coverage_parity` and `repair_coverage`. Add 163 and 168 to dependencies, and the two provided functions to interfaces.
+For the minute family, `WindowCounts.raw_count` holds the 4h rollup total (line 81). The design fixes the printer label but not the field name in `src/manta_trading/market/maintenance/cagg_parity.py:66-72`, so the dataclass will mislead the next reader. Rename the field, or add a separate type.
 
-### [CONCERN] Zero judged windows would pass vacuously
+### [NOTE] `interfaces: []` in the frontmatter omits what this slice provides
 
-The judged range ends at the last bucket closed at least SETTLE ago (line 84). If the source is empty, or SETTLE leaves no windows, `compute_coverage_parity` returns no `WindowCounts`. `WindowCounts`-based `in_parity` is `all([])`, which is True (cagg_parity.py:141-143). The design says nothing about this, so the health line, exit code, and walkthrough would report healthy. The codebase rule for this is the vacuous-verdict rule (status_coverage.py:134-135). The design should give a verdict for zero judged windows and for an empty source, since a fresh install is legitimately empty.
+The slice provides `repair-coverage` and `check_coverage_parity`, and the runbook and cutover consume them. List them under `interfaces`.
 
-### [NOTE] Measured minute population differs from the architecture's record
+### [PASS] Window alignment and the force requirement match the code
 
-D2 says the minute comparison ran "over 12,163 symbols." The architecture records 5,871 minute symbols on a prod-shaped database in 2026-08 (architecture lines 1282-1283). Universe growth may explain the gap, but the design should say which population its cost was measured on, since D5 budgets an hourly run from that cost.
+`REBUILD_SUBWINDOW` is 365 days and snaps to 52 buckets (`coverage_rebuild.py:132`, `:283`). `_window_is_materialized` is an EXISTS check (`:296-318`), so `force=True` is needed for repair as specified.
 
-### [NOTE] The component structure contradicts itself and does not name the new module
+### [PASS] The pre-flight polarity matches D4
 
-Line 72 says the commands go "beside `rebuild-coverage`" in `data.py` and, in the same sentence, that they go in "a new module registered on the same `caggs_app`." No module name is given. Name the file.
+`assert_policies_paused` and `assert_coverage_index_scheduled` exist, with the polarity D4 states (`coverage_rebuild.py:326-392`).
 
-### [NOTE] Development Approach step 6 is unclear
+### [PASS] The timeout constants match the code
 
-"both API references need nothing" does not say which references. Name them, or drop the phrase.
+`MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT` is `"1800s"` (`src/manta_trading/constants.py:1078`) and `REBUILD_STATEMENT_TIMEOUT` is `"600s"` (`coverage_rebuild.py:151`). The keyword addition to `_TimeoutConnection` is additive, as line 72 states.
 
-### [NOTE] Hourly load is not assessed
+### [PASS] Cancel-on-interrupt covers the repair path as the design describes
 
-D5 accepts a roughly 30 s hourly full-history `COUNT(*)` over 71 M raw daily rows, on a host that also runs the daemon (architecture lines 1350-1353 raise the same concern for the policy). The figure is a single measured run, not sustained load. The architecture states no NFR for this path, so this is a note. The design should still state the hourly load it accepts.
+`_TimeoutConnection.__exit__` cancels the server backend on `OperationalError` (which `QueryCanceled` subclasses) and on `KeyboardInterrupt` (`src/manta_trading/market/maintenance/cagg_parity.py:220-238`).
 
-### [PASS] Window alignment and the rejection of the 70-day grid are correct
+### [PASS] The health timer, the service timeout and the `gather` test patch match the code
 
-`plan_windows` snaps to `COVERAGE_BUCKET_ORIGIN` (coverage_rebuild.py:274-278; constants.py:695), and `cagg_parity`'s 70-day grid is anchored at 1970 (cagg_parity.py:146-159), so it does not align to the 7-day origin. D1's rejection holds. The daily source (`COUNT(*)` over raw `daily_ohlcv`) matches the cagg definition (minute.py:2522-2524).
+`mt-health.timer` fires at `*:50` (`deploy/systemd/mt-health.timer:8`), the service sets `TimeoutStartSec=600`, and the one direct `gather` test (`test/unit/cli/commands/test_data_health.py:600-644`) is the one that needs the new check patched.
 
-### [PASS] The pre-flight functions exist with the polarity D4 states
+### [PASS] The `next` integration test still judges correctly against parity
 
-`assert_policies_paused` (coverage_rebuild.py:326-356) requires the target paused, and `assert_coverage_index_scheduled` (359-392) requires the parent scheduled, matching D4. The pause-and-resume-in-`finally` pattern and resolving jobs by name have precedent (cutover_172_eligible_rollups.py:241-247). The interfaces listed on line 62 all exist.
-
-### [PASS] The health timer and the dependency on slice 919 match the code
-
-`deploy/systemd/mt-health.timer:8` runs `OnCalendar=*-*-* *:50:00 UTC`, and `mt-health.service` runs `mt data health --record`, as the design says.
+`test_cagg_repair_target_next.py` seeds 2025 data, which is older than the policy window, so parity judges it and the `rebuild-coverage --verify --target next` assertions still apply.
 
 ### Run Digest
 
-- Response length: 30499 chars
+- Response length: 32390 chars
 - Response is newline-free: no
-- Tool calls made: 34
+- Tool calls made: 47
 - Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
@@ -344,38 +348,39 @@ D5 accepts a roughly 30 s hourly full-history `COUNT(*)` over 71 M raw daily row
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 35
-- Tokens — prompt / cached / cache write / completion / reasoning: 1852643 / 1659877 / 192738 / 118225 / not computed
-- Duration: 501.6 s
-- Cost: $0.45 (provider)
+- Turns: 48
+- Tokens — prompt / cached / cache write / completion / reasoning: 4930412 / 4697790 / 232562 / 142052 / not computed
+- Duration: 604.8 s
+- Cost: $0.71 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 27
+- Finding-shaped matches — whole response: 26
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 27
-- Finding-shaped matches — surviving validation: 27
+- Finding-shaped matches — in findings section: 26
+- Finding-shaped matches — surviving validation: 26
 
 ## Response (2026-11-23)
 
-The design has been revised. Every FAIL and CONCERN is answered in it. Two premises were wrong, and each answer below says what was done instead.
+The design has been revised. Every finding is taken except where noted.
 
-- **Repair skipping stranded windows (FAIL).** Confirmed: `_window_is_materialized` treats any window with a row as done. `repair_coverage` now refreshes with `force=True`, takes its windows from the parity result as `list[SubWindow]`, and calls the pre-flight itself.
-- **Minute source is the rollup.** Kept on purpose. Coverage is built from the 4h rollup, so that is the hop this check owns. The raw-to-4h hop stays with slice 163's `caggs verify`, and the design now says so. `COVERAGE_SOURCE_TABLE` is the freshness-edge source and does not change. The table labels the column `source`, not `raw`.
-- **Architecture not amended.** Added to scope, together with the standing rule text.
-- **Exit codes.** A table is added: 0 / 1 mismatch / 2 refused / 3 refresh failed / 4 jobs not resumed, following `rebuild-coverage`.
-- **`verify_coverage` left behind, and one check exposed twice.** `verify-coverage` is dropped. `rebuild-coverage --verify` becomes the parity check, and `verify_coverage` is deleted with its tests rewritten.
-- **No `--target`.** Added.
-- **Judged range misdescribed.** Rewritten. The check now judges only history older than the policy boundary plus one bucket, in 364-day windows. That removes the settle constant and the flapping, because inside the boundary the policy self-heals every hour.
-- **Missing values.** `COVERAGE_PARITY_STATEMENT_TIMEOUT` is 90 s, and repair keeps the existing 600 s.
-- **Health error path.** The check catches `QueryCanceled` on its own connection and returns a failing line. Other database errors exit 2.
-- **`_TimeoutConnection`.** It gains a `statement_timeout` keyword, and repair uses it with `autocommit=True`.
-- **Health wiring.** Named, along with the `gather` test patch.
-- **Scheduler premise.** The fixture now pauses both coverage jobs, whichever premise holds. (Measured earlier on the test cluster: policies never run there. The pause makes that irrelevant.)
-- **Paused-job backstop and killed script.** Health now fails within the hour when a coverage job is unscheduled and no repair holds the advisory lock.
-- **Cutover states not enumerated.** The seven states and their outcomes are listed. The lock prevents overlapping runs.
-- **Health red on deploy.** The cutover runs from the checkout before the deploy. The operator path after a backfill is one command, which the health line names.
-- **D6 trigger and reusability.** The trigger is two failing days within 30 days. The sequence lives in `repair-coverage --pause-jobs`, and the script is a thin wrapper around it.
-- **URL guards.** `verify_migrate_target`, `verify_same_database` and the owner URL are added.
-- **Dependencies.** 163 and 168 are added. `interfaces` in this project lists slice numbers, so it stays `[]`.
-- **Zero judged windows.** Explicit named-reason passes for an empty source and for no history older than the boundary.
-- **Notes.** The minute population is dated, the module is named, the API references are named, and the hourly load is accepted.
+- **Lock only on `--pause-jobs` (FAIL).** Confirmed. The flag is removed. `repair_coverage` itself takes the lock, pauses, runs the pre-flight, refreshes and resumes. `rebuild_coverage` takes the same lock.
+- **Boundary.** Confirmed on production read-only, with UTC week starts. `daily_coverage` is about 7% short in the weeks of 2025-11-03, -10 and -17, and matches from 2025-11-24. The boundary is now the first bucket that starts at or after `now − START_OFFSET`. The weekly table is in the design.
+- **Value overclaims.** Reworded. The rollup stranding (the 10-day rollup policy) is recorded as an open residual owned by slice 163's verify/repair, with a follow-up candidate.
+- **Dry run.** It returns before the lock, the pause and the pre-flight.
+- **Before report and `_mt`.** The before report's exit code is recorded, not acted on. `_mt` is credited to cutover 172.
+- **Health error handling.** `data_health`'s handler is widened to `psycopg.Error`.
+- **Exit codes.** Code 5 added for could not run (database error, timeout, missing configuration). 4 takes precedence over 3.
+- **Import cycle.** The command module is cut. `repair-coverage` goes in `data.py`, and the printer goes in `coverage_report.py`, which imports nothing from `data.py`.
+- **Plan not amended.** Plan entry 35 is amended (scope, judged range, dependencies).
+- **`--target` on repair.** Cut.
+- **Sweep test file.** Named. Its non-parity tests are kept.
+- **Unconditional resume.** Accepted and documented. A rebuild now holds the same lock, so the remaining gap is a hand pause with no rebuild running yet, and runbook 310 says so.
+- **Notes.**
+  - The lock key is 175_000_001, with the `pg_locks` lookup given.
+  - Health budget: the current run measured 22.6 s, so the total is about 53 s.
+  - The `data_status` NFR test is run in the slice's test pass.
+  - Stale readings during a repair are noted.
+  - Counting stops at `boundary` even where `plan_windows` widens the refresh window.
+  - The architecture amendment covers the `/api/v1/symbols` claim and the separate repair mechanism.
+  - `CoverageWindow` is its own type.
+- **Not taken: `interfaces`.** In this project that field lists the slice numbers that consume a slice, not functions. No slice consumes this one yet, so it stays `[]`.
