@@ -93,15 +93,15 @@ revision_number: 2
 
 Test infrastructure first: Tasks 3 to 8 build their throwaway databases from these helpers.
 
-- [ ] **Extract the sweep module's helpers into `test/integration/coverage_fixtures.py`**
-  - [ ] Move `_apply_migrations`, `_seed`, `_pause_coverage_jobs`, `_connect` and `_rows` from `test/integration/test_coverage_rebuild_sweep.py` into the new module as public helpers (`apply_minute_migrations`, `seed_coverage_history`, `pause_coverage_jobs`, `connect`, `row_count`), plus the `SYMBOL`, `START`, `SPAN` and `SUBWINDOW` constants. Behaviour does not change.
-  - [ ] Add `job_states(conn, view_name) -> dict[str, bool]` (proc name to `scheduled`).
-  - [ ] Add `refresh_coverage(url)`: pause both coverage caggs' jobs, then `CALL refresh_continuous_aggregate(view, NULL, NULL)` on `minute_coverage` and `daily_coverage` (the seed already refreshed the 4h parent). The jobs stay paused. This is the "fully refreshed" starting state for Tasks 3–8.
-  - [ ] Add `strand_one_window(url, family) -> datetime`: after `refresh_coverage`, insert source rows for a second symbol into one bucket of the seeded 2015 span. For the minute family, insert raw `minute_ohlcv` rows and refresh `minute_4hour_ohlcv` over `NULL, NULL` so the rollup carries them. Do not refresh the coverage cagg. Return the bucket start. The 2015 span is older than any real `now − 365 d`, so CLI tests need no clock seam.
-  - [ ] `test_coverage_rebuild_sweep.py` imports the helpers from the new module.
-- [ ] **Verify the extraction**
-  - [ ] `test_coverage_rebuild_sweep.py` passes with the same counts as Task 0.
-  - [ ] One smoke test of the new helpers: after `refresh_coverage`, `job_states` reports every coverage job unscheduled; after `strand_one_window`, the source total of the returned bucket exceeds the coverage total for it.
+- [x] **Extract the sweep module's helpers into `test/integration/coverage_fixtures.py`**
+  - [x] Move `_apply_migrations`, `_seed`, `_pause_coverage_jobs`, `_connect` and `_rows` from `test/integration/test_coverage_rebuild_sweep.py` into the new module as public helpers (`apply_minute_migrations`, `seed_coverage_history`, `pause_coverage_jobs`, `connect`, `row_count`), plus the `SYMBOL`, `START`, `SPAN` and `SUBWINDOW` constants. Behaviour does not change.
+  - [x] Add `job_states(conn, view_name) -> dict[str, bool]` (proc name to `scheduled`).
+  - [x] Add `refresh_coverage(url)`: pause both coverage caggs' jobs, then `CALL refresh_continuous_aggregate(view, NULL, NULL)` on `minute_coverage` and `daily_coverage` (the seed already refreshed the 4h parent). The jobs stay paused. This is the "fully refreshed" starting state for Tasks 3–8.
+  - [x] Add `strand_one_window(url, family) -> datetime`: after `refresh_coverage`, insert source rows for a second symbol into one bucket of the seeded 2015 span. For the minute family, insert raw `minute_ohlcv` rows and refresh `minute_4hour_ohlcv` over `NULL, NULL` so the rollup carries them. Do not refresh the coverage cagg. Return the bucket start. The 2015 span is older than any real `now − 365 d`, so CLI tests need no clock seam.
+  - [x] `test_coverage_rebuild_sweep.py` imports the helpers from the new module.
+- [x] **Verify the extraction**
+  - [x] `test_coverage_rebuild_sweep.py` passes with the same counts as Task 0.
+  - [x] One smoke test of the new helpers: after `refresh_coverage`, `job_states` reports every coverage job unscheduled; after `strand_one_window`, the source total of the returned bucket exceeds the coverage total for it.
 
 **Commit**: `test: extract shared coverage cagg fixtures`
 
