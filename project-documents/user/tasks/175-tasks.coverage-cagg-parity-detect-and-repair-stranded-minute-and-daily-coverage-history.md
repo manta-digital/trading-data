@@ -137,26 +137,28 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 4: Coverage jobs module (effort 2)
 
-- [ ] **Implement `market/maintenance/coverage_jobs.py`**
-  - [ ] `COVERAGE_REPAIR_LOCK_KEY = 175_000_001`, with a comment listing the other keys it is clear of (220_000_001, 220_000_002, 262_000_001).
-  - [ ] `class CoverageLockHeld(PreflightError)` (`PreflightError` from `rechunk`), so both commands' existing exit-2 handler covers it.
-  - [ ] `coverage_repair_lock(conn)`: context manager; `pg_try_advisory_lock(key)`, raise `CoverageLockHeld` naming the key and saying a repair or rebuild is running; `pg_advisory_unlock` in `finally`.
-  - [ ] `class CoverageResumeError(RuntimeError)`, defined here.
-  - [ ] `coverage_jobs.py` imports nothing from `coverage_rebuild` (which imports this module). Its functions take a view name; callers resolve it with `family_view`.
-  - [ ] `paused_coverage_jobs(conn, view_name)`: context manager.
+- [x] **Implement `market/maintenance/coverage_jobs.py`**
+  - [x] `COVERAGE_REPAIR_LOCK_KEY = 175_000_001`, with a comment listing the other keys it is clear of (220_000_001, 220_000_002, 262_000_001).
+  - [x] `class CoverageLockHeld(PreflightError)` (`PreflightError` from `rechunk`), so both commands' existing exit-2 handler covers it.
+  - [x] `coverage_repair_lock(conn)`: context manager; `pg_try_advisory_lock(key)`, raise `CoverageLockHeld` naming the key and saying a repair or rebuild is running; `pg_advisory_unlock` in `finally`.
+  - [x] `class CoverageResumeError(RuntimeError)`, defined here.
+  - [x] `coverage_jobs.py` imports nothing from `coverage_rebuild` (which imports this module). Its functions take a view name; callers resolve it with `family_view`.
+  - [x] `paused_coverage_jobs(conn, view_name)`: context manager.
     1. Resolve the jobs with `cagg_repair.resolve_cagg_jobs(conn, view_name)`.
     2. Open the `try` here, before the first pause, so a failed second `alter_job` still resumes the first. Pause each with `alter_job(job_id, scheduled => false)`.
     3. In `finally`, resume each with `scheduled => true`. Attempt every job even when one `alter_job` raises: catch `psycopg.Error` per job and collect it. Then read `timescaledb_information.jobs` back.
     4. Raise `CoverageResumeError` naming every job id, proc name and view that failed to resume or is not scheduled. A failed resume is therefore exit 4, not exit 5.
     5. A resume failure must not hide the exception that ended the body: chain it, and keep both messages.
-  - [ ] `coverage_job_state(conn, view_name) -> CoverageJobState(unscheduled: list[CaggJob], lock_held: bool)`: **one** statement, run on `conn.cursor(row_factory=dict_row)`, building `CaggJob` from its rows (not through `resolve_cagg_jobs`, which follows the connection's row factory). `lock_held` must not depend on job rows: select it as an `EXISTS` over `pg_locks` and `LEFT JOIN` the jobs to it, so a view with no jobs still returns one row. The lock test reads `pg_locks` with `locktype = 'advisory'`, `database = (SELECT oid FROM pg_database WHERE datname = current_database())`, `classid = 0`, `objid = COVERAGE_REPAIR_LOCK_KEY`, `objsubid = 1`.
-  - [ ] Module docstring records D4 (repair pauses the jobs itself): why this module pauses when `cagg_repair` and `rebuild_coverage` refuse, and what bounds a crash (the lock, the unconditional resume, the hourly health line).
-- [ ] **Integration tests: `test/integration/test_coverage_jobs.py`**
-  - [ ] Lock: a second connection gets `CoverageLockHeld` while the first holds it, and acquires it after release.
-  - [ ] `paused_coverage_jobs` for **both** coverage views: jobs unscheduled inside the block, scheduled after it, and scheduled after the body raises. The minute case is the R2b check: `alter_job` pauses `minute_coverage`'s refresh policy on the test cluster's TimescaleDB.
-  - [ ] A job already paused before entry is scheduled after exit (resume is unconditional).
-  - [ ] With the first job's resume `alter_job` patched to raise, the second job is still scheduled and `CoverageResumeError` names the first.
-  - [ ] `coverage_job_state`: reports a paused job with `lock_held` false; reports `lock_held` true while another session holds the key; does not report a lock held in a different database (take the key in a second `ephemeral_db`); reports `lock_held` true and no jobs for a view name with no jobs.
+  - [x] `coverage_job_state(conn, view_name) -> CoverageJobState(unscheduled: list[CaggJob], lock_held: bool)`: **one** statement, run on `conn.cursor(row_factory=dict_row)`, building `CaggJob` from its rows (not through `resolve_cagg_jobs`, which follows the connection's row factory). `lock_held` must not depend on job rows: select it as an `EXISTS` over `pg_locks` and `LEFT JOIN` the jobs to it, so a view with no jobs still returns one row. The lock test reads `pg_locks` with `locktype = 'advisory'`, `database = (SELECT oid FROM pg_database WHERE datname = current_database())`, `classid = 0`, `objid = COVERAGE_REPAIR_LOCK_KEY`, `objsubid = 1`.
+  - [x] Module docstring records D4 (repair pauses the jobs itself): why this module pauses when `cagg_repair` and `rebuild_coverage` refuse, and what bounds a crash (the lock, the unconditional resume, the hourly health line).
+- [x] **Integration tests: `test/integration/test_coverage_jobs.py`**
+  - [x] Lock: a second connection gets `CoverageLockHeld` while the first holds it, and acquires it after release.
+  - [x] `paused_coverage_jobs` for **both** coverage views: jobs unscheduled inside the block, scheduled after it, and scheduled after the body raises. The minute case is the R2b check: `alter_job` pauses `minute_coverage`'s refresh policy on the test cluster's TimescaleDB.
+    Note: R2b confirmed 2026-11-25: alter_job pauses minute_coverage's refresh policy on the test cluster's TimescaleDB.
+  - [x] A job already paused before entry is scheduled after exit (resume is unconditional).
+  - [x] With the first job's resume `alter_job` patched to raise, the second job is still scheduled and `CoverageResumeError` names the first.
+    Note: Each coverage view has a single job (its refresh policy), so the test widens job resolution to both views' real jobs to get two real resumes.
+  - [x] `coverage_job_state`: reports a paused job with `lock_held` false; reports `lock_held` true while another session holds the key; does not report a lock held in a different database (take the key in a second `ephemeral_db`); reports `lock_held` true and no jobs for a view name with no jobs.
 
 **Commit**: `feat: add coverage repair lock and job pause control`
 
