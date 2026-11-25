@@ -16,9 +16,11 @@ import pytest
 
 from manta_trading.constants import (
     CAGG_NEXT_SUFFIX,
+    COVERAGE_PARITY_STATEMENT_TIMEOUT,
     GRANULARITY_SOURCE,
     MINUTE_CAGG_CHUNK_INTERVAL,
     MINUTE_CAGG_GRANULARITIES,
+    MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT,
     CaggTarget,
     Granularity,
 )
@@ -28,6 +30,7 @@ from manta_trading.market.maintenance.cagg_parity import (
     WindowParity,
     YearParity,
     _epoch_grid_windows,
+    _TimeoutConnection,
     cagg_view,
     compute_parity,
     rollup_by_year,
@@ -299,3 +302,33 @@ class TestCaggViewTarget:
         assert reports[0].view_name == expected
         assert cagg_mock.call_args.args[1] == expected
         assert chunk_mock.call_args.args[1] == expected
+
+
+# ---------------------------------------------------------------------------
+# _TimeoutConnection statement_timeout keyword (slice 175)
+# ---------------------------------------------------------------------------
+
+
+def _set_timeout_statement(**kwargs: str) -> str:
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = {"pid": 1}
+    with patch("psycopg.connect", return_value=conn):
+        with _TimeoutConnection("postgresql://x", **kwargs):
+            pass
+    sets = [
+        str(c.args[0])
+        for c in conn.execute.call_args_list
+        if "statement_timeout" in str(c.args[0])
+    ]
+    assert len(sets) == 1
+    return sets[0]
+
+
+def test_timeout_connection_uses_the_passed_timeout() -> None:
+    stmt = _set_timeout_statement(statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)
+    assert f"'{COVERAGE_PARITY_STATEMENT_TIMEOUT}'" in stmt
+
+
+def test_timeout_connection_defaults_to_the_maintenance_timeout() -> None:
+    stmt = _set_timeout_statement()
+    assert f"'{MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT}'" in stmt

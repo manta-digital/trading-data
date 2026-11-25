@@ -20,8 +20,8 @@ projectState: 'Slice design committed after three reviews (latest CONCERNS, answ
   each in buckets older than the 365-day policy window (issue #18). Nothing detects
   or repairs it.'
 dateCreated: 20261123
-dateUpdated: 20261124
-status: not_started
+dateUpdated: 20261125
+status: in_progress
 turns: 63
 promptTokens: 7588952
 cachedTokens: 7397768
@@ -71,19 +71,21 @@ revision_number: 2
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the pre-change state of the touched area**
-  - [ ] Run `test/unit/market/test_coverage_rebuild.py`, `test/unit/market/test_cagg_parity.py`, `test/unit/cli/commands/test_data_health.py`, `test/unit/cli/commands/test_data_caggs.py`, `test/integration/test_coverage_rebuild_sweep.py`, `test/integration/test_cagg_repair_target_next.py` and `test/unit/test_cutover_172.py`.
-  - [ ] Write the pass/fail counts as a note under this task. Any failure here is pre-existing and must not be blamed on this slice.
+- [x] **Record the pre-change state of the touched area**
+  - [x] Run `test/unit/market/test_coverage_rebuild.py`, `test/unit/market/test_cagg_parity.py`, `test/unit/cli/commands/test_data_health.py`, `test/unit/cli/commands/test_data_caggs.py`, `test/integration/test_coverage_rebuild_sweep.py`, `test/integration/test_cagg_repair_target_next.py` and `test/unit/test_cutover_172.py`.
+  - [x] Write the pass/fail counts as a note under this task. Any failure here is pre-existing and must not be blamed on this slice.
+
+    Baseline 2026-11-25: unit (test_coverage_rebuild, test_cagg_parity, test_data_health, test_data_caggs, test_cutover_172) 155 passed, 0 failed; integration (test_coverage_rebuild_sweep, test_cagg_repair_target_next) 15 passed, 0 failed.
 
 ### Task 1: Statement timeout plumbing (effort 1)
 
-- [ ] **Add `COVERAGE_PARITY_STATEMENT_TIMEOUT` and the `_TimeoutConnection` keyword**
-  - [ ] In `constants.py`, add `COVERAGE_PARITY_STATEMENT_TIMEOUT: str = "90s"` beside the coverage constants, with a docstring giving the basis: over 3× the measured 26 s daily parity cost on production (2026-11-22), D2 (both sides are cheap).
-  - [ ] In `cagg_parity._TimeoutConnection.__init__`, add keyword `statement_timeout: str = MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT` and use it in `__enter__` in place of the constant. Update the class docstring.
-  - [ ] Existing callers are unchanged (no call site edits).
-- [ ] **Test the keyword**
-  - [ ] Unit test in `test/unit/market/test_cagg_parity.py`: with `psycopg.connect` patched, the `SET statement_timeout` statement carries the passed value, and the default still carries `MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT`.
-  - [ ] `test_cagg_parity.py` passes in full.
+- [x] **Add `COVERAGE_PARITY_STATEMENT_TIMEOUT` and the `_TimeoutConnection` keyword**
+  - [x] In `constants.py`, add `COVERAGE_PARITY_STATEMENT_TIMEOUT: str = "90s"` beside the coverage constants, with a docstring giving the basis: over 3× the measured 26 s daily parity cost on production (2026-11-22), D2 (both sides are cheap).
+  - [x] In `cagg_parity._TimeoutConnection.__init__`, add keyword `statement_timeout: str = MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT` and use it in `__enter__` in place of the constant. Update the class docstring.
+  - [x] Existing callers are unchanged (no call site edits).
+- [x] **Test the keyword**
+  - [x] Unit test in `test/unit/market/test_cagg_parity.py`: with `psycopg.connect` patched, the `SET statement_timeout` statement carries the passed value, and the default still carries `MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT`.
+  - [x] `test_cagg_parity.py` passes in full.
 
 **Commit**: `feat: add coverage parity timeout and TimeoutConnection keyword`
 

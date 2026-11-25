@@ -351,6 +351,15 @@ cycle above every minute policy's 1-day ``start_offset``, so it never fires on
 a healthy cagg.
 """
 
+COVERAGE_PARITY_STATEMENT_TIMEOUT: str = "90s"
+"""PostgreSQL statement_timeout for the coverage parity check (slice 175).
+
+Over 3x the measured 26 s daily parity cost on production (2026-11-22; the
+minute check took 3 s). Both sides of the comparison are cheap grouped
+aggregates (slice 175 D2: no sampling), so a timeout means something is wrong
+and is reported as a failure, never as a pass.
+"""
+
 CAGG_FRESHNESS_PROBE_STATEMENT_TIMEOUT: str = "10s"
 """PostgreSQL statement_timeout for the ``assert_cagg_fresh`` catalog read and
 the two ``max()`` edge probes (slice 168).

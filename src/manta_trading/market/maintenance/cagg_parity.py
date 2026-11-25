@@ -188,11 +188,21 @@ class _TimeoutConnection:
 
         with _TimeoutConnection(conninfo) as conn:
             conn.execute(...)   # runs under MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT
+
+    ``statement_timeout`` overrides the session timeout; the coverage parity
+    check passes ``COVERAGE_PARITY_STATEMENT_TIMEOUT`` (slice 175).
     """
 
-    def __init__(self, conninfo: str, *, autocommit: bool = False) -> None:
+    def __init__(
+        self,
+        conninfo: str,
+        *,
+        autocommit: bool = False,
+        statement_timeout: str = MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT,
+    ) -> None:
         self._conninfo = conninfo
         self._autocommit = autocommit
+        self._statement_timeout = statement_timeout
         self._conn: psycopg.Connection[dict[str, object]] | None = None
         self._pid: int | None = None
 
@@ -201,10 +211,7 @@ class _TimeoutConnection:
             self._conninfo, row_factory=dict_row, autocommit=self._autocommit
         )
         try:
-            conn.execute(
-                f"SET statement_timeout = "
-                f"'{MINUTE_CAGG_MAINTENANCE_STATEMENT_TIMEOUT}'"
-            )
+            conn.execute(f"SET statement_timeout = '{self._statement_timeout}'")
             row = conn.execute("SELECT pg_backend_pid() AS pid").fetchone()
             assert row is not None  # pg_backend_pid always returns one row
         except BaseException:
