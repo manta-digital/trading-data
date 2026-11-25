@@ -892,22 +892,22 @@ coverage where previously one older than two years would.
 This is the deliberate trade for constraint 3: an hourly policy that reliably
 keeps the head current beats a wide one that may overrun its interval.
 
-**There is currently no automated detection or remedy for this (issue #18).**
-``mt data caggs verify``/``repair`` cover the four *minute rollup* caggs only —
-``_resolve_minute_granularities`` states "Daily caggs are out of scope for
-parity/repair" — so neither coverage cagg is reachable by either command. Do
-not rely on the standing "verify then repair" rule here; it does not apply to
-these two views. ``assert_cagg_fresh`` will not catch it either: it compares
-*edges*, so a cagg with a current head and a hole in its middle reports fresh.
+**Detected and repaired by slice 175 (issue #18).** ``assert_cagg_fresh``
+compares *edges*, so a cagg with a current head and a hole in its middle
+reports fresh, and ``mt data caggs verify``/``repair`` cover the minute rollup
+caggs only. Slice 175 adds the coverage pair:
 
-Until #18 lands, the remedy after any deep backfill or restatement touching
-data older than this window is an explicit full-span
-``refresh_continuous_aggregate`` over the affected range, issued in bounded
-sub-windows — exactly what slice 169's own rematerialization does once.
+- ``mt data caggs rebuild-coverage --family F --verify`` compares the coverage
+  cagg per window with its source over the history older than this window
+  (exit 1 on any PENDING window);
+- ``mt data health``'s ``coverage parity minute`` and ``coverage parity daily``
+  lines judge the same thing hourly;
+- ``mt data caggs repair-coverage --family F`` refreshes only the PENDING
+  windows, pausing and resuming the coverage jobs itself.
 
 At 365 days the exposure is a backfill older than one year, which is why this
 value was chosen over the engine floor: at equal steady-state cost, a wider
-window is strictly more forgiving of the failure #18 cannot yet detect.
+window strands less and leaves less for the repair.
 """
 
 MINUTE_COVERAGE_REFRESH_END_OFFSET: timedelta = timedelta(hours=4)
@@ -947,11 +947,11 @@ slice — begin doing real work over a 750-day window every hour.
 rebasing are the reason this needs to look back at all; daily bars are expected
 to stop changing after the 7-day compression horizon, so a one-year window
 covers the routine case with wide margin. A restatement older than a year would
-still strand coverage, and **no tool currently detects or repairs it**
-(issue #18; the ``caggs verify``/``repair`` pair covers the minute rollup caggs
-only). See ``MINUTE_COVERAGE_REFRESH_START_OFFSET`` for the measured cost table
-behind this value, the full statement of the residual, and the manual remedy
-until #18 lands.
+still strand coverage; ``rebuild-coverage --family daily --verify`` and the
+``coverage parity daily`` health line detect it, and ``repair-coverage --family
+daily`` repairs it (slice 175, issue #18). See
+``MINUTE_COVERAGE_REFRESH_START_OFFSET`` for the measured cost table behind this
+value and the full statement of the residual.
 """
 
 DAILY_COVERAGE_REFRESH_END_OFFSET: timedelta = timedelta(hours=1)

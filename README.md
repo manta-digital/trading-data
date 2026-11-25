@@ -111,7 +111,7 @@ the summary.
 | Variable | Required | Description |
 |---|---|---|
 | `MT_TIMESCALE_DB_URL` | Yes | Application credential — **DML only**. Used by the daemon, API server, and every CLI read path. A leak of this URL cannot TRUNCATE, DROP, or write the migration ledger. |
-| `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
+| `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
 | `MT_EODHD_API_KEY` | Yes | EODHD API token (equity acquisition + universe rebuild) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
 | `MT_LOG_LEVEL` | No | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
@@ -461,7 +461,15 @@ mt data caggs verify
 mt data caggs repair
 
 # Rebuild the coverage aggregates that back `available` ranges.
-mt data caggs rebuild-coverage
+mt data caggs rebuild-coverage --family daily|minute
+
+# Per-window parity of a coverage aggregate against its source, over the
+# history older than its 365-day refresh window (exit 1 on a PENDING window).
+mt data caggs rebuild-coverage --family daily --verify
+
+# Refresh only the PENDING coverage windows (stranded by an old backfill).
+# Pauses and resumes the coverage jobs itself; needs the maintenance credential.
+mt data caggs repair-coverage --family daily [--dry-run]
 ```
 
 ### Backup and restore

@@ -3498,7 +3498,11 @@ def caggs_status(
 _CAGG_MAINTENANCE_STANDING_RULE: str = (
     "STANDING RULE: after ANY raw minute_ohlcv chunk restructuring "
     "(e.g. `mt data rechunk`), run `mt data caggs verify`; if parity fails, "
-    "run `mt data caggs repair` (rebuilds only the invalidated windows)."
+    "run `mt data caggs repair` (rebuilds only the invalidated windows). "
+    "After a backfill or restatement older than the 365-day coverage refresh "
+    "window, or after a rollup repair, run `mt data caggs rebuild-coverage "
+    "--family F --verify`; if a window is PENDING, run `mt data caggs "
+    "repair-coverage --family F` (slice 175)."
 )
 
 _EXIT_PARITY_FAILURE: int = 2

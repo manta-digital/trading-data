@@ -83,6 +83,10 @@ class Harness:
         self.events.append(name)
         return self.codes.get(name, 0), output
 
+    def guards(self, *_args: str) -> str:
+        self.events.append("guards")
+        return "prod"
+
     def job_states(self) -> list[tuple[str, str, bool]]:
         self.events.append("jobs")
         return self.jobs
@@ -106,7 +110,7 @@ class Harness:
             patch.object(
                 cut,
                 "verify_migrate_target",
-                side_effect=lambda *a: self.events.append("guards") or "prod",
+                side_effect=self.guards,
             ),
             patch.object(cut, "verify_same_database", return_value="prod"),
             patch.object(cut, "NOTES_DIR", tmp_path),

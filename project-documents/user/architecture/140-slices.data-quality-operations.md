@@ -3,7 +3,7 @@ docType: slice-plan
 parent: user/architecture/140-arch.data-quality-operations.md
 project: trading
 dateCreated: 20260429
-dateUpdated: 20261122
+dateUpdated: 20261125
 status: in_progress
 ---
 
@@ -215,6 +215,19 @@ exists purely as scaffolding for a later slice.
   any reasonable `start_offset` and stays unmaterialized otherwise.
   Migration 037 widens 5m/15m `start_offset` to 1 day as a partial
   mitigation for the steady-state side.
+
+- **Coverage refresh after a backfill (slice 175 D6 follow-up)** — the
+  daily and minute backfills refresh the coverage range they wrote, under
+  slice 175's pause discipline, so old history is never stranded in the
+  first place. Slice 175 made the failure loud and the repair one command
+  instead. Trigger: a `coverage parity` health line fails on two separate
+  days within 30 days of the slice 175 cutover.
+- **Hourly rollup parity check (slice 175 follow-up)** — the minute coverage
+  parity check compares with the 4h rollup, so history stranded in the
+  rollups themselves (a minute backfill older than their 10-day policy
+  window) is seen only by a manual `caggs verify`. An hourly check needs a
+  way to avoid the raw `COUNT` over 4.6 B rows that slice 163 avoids. Same
+  trigger as above.
 
 - **Tick-granularity extension** — initiative 200. Same operator-
   command pattern (`mt data tick status / refetch / audit`) and

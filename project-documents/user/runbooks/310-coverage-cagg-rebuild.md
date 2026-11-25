@@ -2,10 +2,10 @@
 docType: runbook
 project: trading-data
 parent: user/slices/169-slice.coverage-cagg-refresh-repair-the-current-bucket-is-never-re-materialized.md
-relatedSlices: [163, 167, 169]
+relatedSlices: [163, 167, 169, 175]
 host: <prod_host>
 dateCreated: 20260816
-dateUpdated: 20261016
+dateUpdated: 20261125
 status: ready
 ---
 
@@ -32,6 +32,19 @@ Task G step(s) it executes from
 - The sweep itself is **resumable** — if a rebuild command is interrupted or
   fails partway, the recovery action is to re-run the same command, never to
   roll anything back.
+- **The repair lock (slice 175).** `rebuild-coverage` (not `--dry-run`) holds
+  the coverage repair lock, advisory key 175_000_001, for the whole sweep, and
+  exits 2 while a `repair-coverage` holds it. The converse is the trap: a
+  `repair-coverage` run in the gap between your manual pause (step 4) and the
+  rebuild resumes the coverage jobs on exit. The rebuild then refuses at its
+  pre-flight; re-pause and re-run. Do not run `repair-coverage` during this
+  window.
+
+**Stranded history only?** If both caggs exist and only history older than
+the 365-day refresh policy window is short (a deep backfill or restatement,
+issue #18), you do not need this runbook: run
+`uv run mt data caggs repair-coverage --family F` from the checkout. It pauses,
+refreshes only the PENDING windows and resumes by itself.
 
 ---
 
@@ -159,7 +172,11 @@ Then verify by content (never by catalog presence):
 MT_TIMESCALE_DB_URL="$MAINT_URL" uv run mt data caggs rebuild-coverage --family daily --verify
 ```
 
-Exit 0 with span floor reached and head within one bucket = pass.
+`--verify` compares the cagg per window with its source over the history older
+than the 365-day refresh policy window (slice 175). Exit 0, with the summary
+line `daily_coverage: N of N windows DONE`, = pass; exit 1 lists the PENDING
+windows. The head is not judged here: after step 8, `mt data health`'s
+`daily_coverage` freshness line judges it.
 
 ## Step 7 — Rebuild minute coverage, then verify (G.6–G.8)
 
@@ -167,6 +184,10 @@ Exit 0 with span floor reached and head within one bucket = pass.
 MT_TIMESCALE_DB_URL="$MAINT_URL" uv run mt data caggs rebuild-coverage --family minute
 MT_TIMESCALE_DB_URL="$MAINT_URL" uv run mt data caggs rebuild-coverage --family minute --verify
 ```
+
+Pass as in step 6: exit 0, every judged window DONE. The minute check compares
+with `minute_4hour_ohlcv`, the cagg's parent; the head is judged by
+`mt data health`'s `minute_coverage` freshness line after step 8.
 
 **The eligible twin (slice 172).** `--target next` rebuilds
 `minute_coverage_next` from `minute_4hour_ohlcv_next` instead; its pre-flight

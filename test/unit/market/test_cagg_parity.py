@@ -309,11 +309,16 @@ class TestCaggViewTarget:
 # ---------------------------------------------------------------------------
 
 
-def _set_timeout_statement(**kwargs: str) -> str:
+def _set_timeout_statement(statement_timeout: str | None = None) -> str:
     conn = MagicMock()
     conn.execute.return_value.fetchone.return_value = {"pid": 1}
+    wrapper = (
+        _TimeoutConnection("postgresql://x")
+        if statement_timeout is None
+        else _TimeoutConnection("postgresql://x", statement_timeout=statement_timeout)
+    )
     with patch("psycopg.connect", return_value=conn):
-        with _TimeoutConnection("postgresql://x", **kwargs):
+        with wrapper:
             pass
     sets = [
         str(c.args[0])

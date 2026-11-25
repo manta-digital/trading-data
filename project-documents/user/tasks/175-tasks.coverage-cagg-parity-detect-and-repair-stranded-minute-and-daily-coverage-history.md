@@ -21,7 +21,7 @@ projectState: 'Slice design committed after three reviews (latest CONCERNS, answ
   or repairs it.'
 dateCreated: 20261123
 dateUpdated: 20261125
-status: in_progress
+status: complete
 turns: 63
 promptTokens: 7588952
 cachedTokens: 7397768
@@ -336,40 +336,58 @@ Load tests are manual in this repo: `.github/workflows/ci.yml` runs only on vers
 
 Release order (Phase 7, after the code review; not a task here): run `scripts/cutover_175_coverage_parity.py` from the checkout at the release tag first, then deploy, so the new health lines never see the pre-repair state (design, Cutover script, Order).
 
-- [ ] **Static checks on touched files**
-  - [ ] `ruff format` and `ruff check` are clean on every touched file, and `git diff main` shows no unrelated deletions.
-  - [ ] mypy on the src, kalshi_support and test paths in one invocation reports no new errors.
-  - [ ] Every new module is under about 300 lines: `coverage_parity.py`, `coverage_jobs.py`, `coverage_report.py`, `health_coverage.py` and the cutover script. `coverage_rebuild.py` is already over the limit (606 lines before this slice); note its final line count under this task.
-- [ ] **Tests**
-  - [ ] Unit tier passes, apart from the Task 0 baseline.
-  - [ ] Integration tier passes, apart from the Task 0 baseline and the known flakes; re-run any failure in isolation before investigating.
-  - [ ] `MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_167_data_status_nfr.py` passes under `_NFR_SECONDS` (3.9 s); without the variable the module skips. Record the measured number under this task. A skip is not a pass.
-- [ ] **Confirm each criterion was checked where it was built**: every Success Criteria item in the design maps to a checked test in Tasks 3–9. Production items (verify exit 0 after the cutover, the VIX.INDX checks, health lines passing after the deploy) are Phase 7 release work, run by the cutover script's `after` and `api` steps.
+- [x] **Static checks on touched files**
+  - [x] `ruff format` and `ruff check` are clean on every touched file, and `git diff main` shows no unrelated deletions.
+
+    Ruff findings per touched file are identical to main (pre-existing only: data.py 337, health.py 3, test_data_caggs 3, test_data_health 2, test_cagg_parity 3); every new file is format- and lint-clean. git diff main deletions are the removed verify_coverage, the extracted refresh loop and the helpers moved to coverage_fixtures.py.
+  - [x] mypy on the src, kalshi_support and test paths in one invocation reports no new errors.
+
+    mypy over src/manta_trading, test/kalshi_support and every touched test file in one invocation: no errors in any file this slice added; data.py is down from 19 to 15 pre-existing errors.
+  - [x] Every new module is under about 300 lines: `coverage_parity.py`, `coverage_jobs.py`, `coverage_report.py`, `health_coverage.py` and the cutover script. `coverage_rebuild.py` is already over the limit (606 lines before this slice); note its final line count under this task.
+
+    Line counts: coverage_parity.py 246, coverage_jobs.py 230, coverage_report.py 80, health_coverage.py 141, cutover_175_coverage_parity.py 302. coverage_rebuild.py is 686 (606 before the slice).
+- [x] **Tests**
+  - [x] Unit tier passes, apart from the Task 0 baseline.
+
+    Unit tier 2026-11-25: 5,962 passed, 5 skipped, 0 failed.
+  - [x] Integration tier passes, apart from the Task 0 baseline and the known flakes; re-run any failure in isolation before investigating.
+
+    Integration tier 2026-11-25 (40 min): 1,624 passed, 128 skipped, 7 failed. Six are the known list (priority1 list mismatch x2, migration 051/052 x2, test_policy_advances_head unaided x2). The seventh, test_rebuild_orchestrator.py::test_rebuild_indx_rows_have_indx_venue, also fails in isolation and fails on main (88673acf) in a clean worktree: pre-existing, outside this slice.
+  - [x] `MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_167_data_status_nfr.py` passes under `_NFR_SECONDS` (3.9 s); without the variable the module skips. Record the measured number under this task. A skip is not a pass.
+
+    Load: MT_RUN_LOAD_TESTS=1 test_167_data_status_nfr.py 3 passed; full-universe data_status median 1.936 s of the 3.9 s ceiling (samples 1.936, 1.976, 1.883); default status summary median 1.069 s.
+- [x] **Confirm each criterion was checked where it was built**: every Success Criteria item in the design maps to a checked test in Tasks 3–9. Production items (verify exit 0 after the cutover, the VIX.INDX checks, health lines passing after the deploy) are Phase 7 release work, run by the cutover script's `after` and `api` steps.
+
+  Each design Success Criterion maps to a test in Tasks 3-9 (parity fixtures and verdicts: test_coverage_parity; lock and job state: test_coverage_jobs, test_coverage_repair; CLI exits: test_coverage_cli; health: test_health_coverage, test_health_coverage_parity, test_data_health; cutover: test_cutover_175). Production items run in the Phase 7 cutover's after and api steps.
 
 ### Task 11: Documentation and text corrections (effort 2)
 
-- [ ] **Architecture amendment** in `140-arch.data-quality-operations.md`: a dated (2026-11-23 or the implementation date) amendment that:
-  - [ ] replaces the `ACCEPTED RESIDUAL:` comment in the `*_COVERAGE_REFRESH_START_OFFSET` block of the schema section (the paragraph that ends "the remedy after a deep backfill is an explicit bounded sub-window refresh over the affected range") with the parity check and `repair-coverage`;
-  - [ ] adds the coverage pair to the standing detector rule. The trigger is a backfill or restatement older than the coverage policy window, as well as raw chunk restructuring. The coverage repair (a refresh under a pause) is described separately from the rollup `repair` (drop, force-refresh, compress);
-  - [ ] records that the minute parity check stops at the 4h rollup, a deliberate departure from `COVERAGE_SOURCE_TABLE`'s whole-chain rule, and why;
-  - [ ] narrows the "`/api/v1/symbols` ranges stay exact regardless of coverage lag" claim to head lag;
-  - [ ] adds `repair-coverage` to the `mt data caggs` operator commands, the two parity lines to the health sections, and a paragraph on `COVERAGE_REPAIR_LOCK_KEY` (what holds it, and that rebuild and repair cannot overlap) to the Concurrency section.
-- [ ] **`_CAGG_MAINTENANCE_STANDING_RULE`** in `data.py`: add the coverage pair (`rebuild-coverage --verify`, `repair-coverage`) and the backfill/restatement trigger.
-- [ ] **Runbook 310** (`310-coverage-cagg-rebuild.md`):
-  - [ ] Step 6 and Step 7 verify with per-window parity. The head check moves to `mt data health`'s coverage freshness line.
-  - [ ] Add a note: `rebuild-coverage` now holds the repair lock, and a `repair-coverage` run in the gap between a manual pause and a rebuild resumes the jobs.
-  - [ ] Point to `repair-coverage` for a stranded-history repair.
-- [ ] **Runbook 300** (`300-cagg-maintenance-pausing.md`):
-  - [ ] Correct R2a's 365-day bucket description to the 7-day bucket.
-  - [ ] Correct R2b: `alter_job(..., scheduled => false)` pauses `minute_coverage` on TimescaleDB 2.29.1 (Task 4's test, 2026-11-23). Keep the 2.21.3 measurement as history.
-- [ ] **Docstrings** in `constants.py`: they name `rebuild-coverage --verify`, `repair-coverage` and the health lines instead of the missing tool.
-  - [ ] `MINUTE_COVERAGE_REFRESH_START_OFFSET`: replace the "There is currently no automated detection or remedy for this (issue #18)" paragraph and the "Until #18 lands" remedy paragraph.
-  - [ ] `DAILY_COVERAGE_REFRESH_START_OFFSET`: replace "no tool currently detects or repairs it" and "the manual remedy until #18 lands".
-- [ ] **README** `mt data caggs` command list: add `repair-coverage`, and describe `rebuild-coverage --verify` as the per-window parity check.
-- [ ] **Plan** `140-slices.data-quality-operations.md`: confirm the two follow-up candidates exist and add any that are missing:
+- [x] **Architecture amendment** in `140-arch.data-quality-operations.md`: a dated (2026-11-23 or the implementation date) amendment that:
+  - [x] replaces the `ACCEPTED RESIDUAL:` comment in the `*_COVERAGE_REFRESH_START_OFFSET` block of the schema section (the paragraph that ends "the remedy after a deep backfill is an explicit bounded sub-window refresh over the affected range") with the parity check and `repair-coverage`;
+  - [x] adds the coverage pair to the standing detector rule. The trigger is a backfill or restatement older than the coverage policy window, as well as raw chunk restructuring. The coverage repair (a refresh under a pause) is described separately from the rollup `repair` (drop, force-refresh, compress);
+  - [x] records that the minute parity check stops at the 4h rollup, a deliberate departure from `COVERAGE_SOURCE_TABLE`'s whole-chain rule, and why;
+  - [x] narrows the "`/api/v1/symbols` ranges stay exact regardless of coverage lag" claim to head lag;
+  - [x] adds `repair-coverage` to the `mt data caggs` operator commands, the two parity lines to the health sections, and a paragraph on `COVERAGE_REPAIR_LOCK_KEY` (what holds it, and that rebuild and repair cannot overlap) to the Concurrency section.
+- [x] **`_CAGG_MAINTENANCE_STANDING_RULE`** in `data.py`: add the coverage pair (`rebuild-coverage --verify`, `repair-coverage`) and the backfill/restatement trigger.
+- [x] **Runbook 310** (`310-coverage-cagg-rebuild.md`):
+  - [x] Step 6 and Step 7 verify with per-window parity. The head check moves to `mt data health`'s coverage freshness line.
+  - [x] Add a note: `rebuild-coverage` now holds the repair lock, and a `repair-coverage` run in the gap between a manual pause and a rebuild resumes the jobs.
+  - [x] Point to `repair-coverage` for a stranded-history repair.
+- [x] **Runbook 300** (`300-cagg-maintenance-pausing.md`):
+  - [x] Correct R2a's 365-day bucket description to the 7-day bucket.
+  - [x] Correct R2b: `alter_job(..., scheduled => false)` pauses `minute_coverage` on TimescaleDB 2.29.1 (Task 4's test, 2026-11-23). Keep the 2.21.3 measurement as history.
+- [x] **Docstrings** in `constants.py`: they name `rebuild-coverage --verify`, `repair-coverage` and the health lines instead of the missing tool.
+  - [x] `MINUTE_COVERAGE_REFRESH_START_OFFSET`: replace the "There is currently no automated detection or remedy for this (issue #18)" paragraph and the "Until #18 lands" remedy paragraph.
+  - [x] `DAILY_COVERAGE_REFRESH_START_OFFSET`: replace "no tool currently detects or repairs it" and "the manual remedy until #18 lands".
+- [x] **README** `mt data caggs` command list: add `repair-coverage`, and describe `rebuild-coverage --verify` as the per-window parity check.
+- [x] **Plan** `140-slices.data-quality-operations.md`: confirm the two follow-up candidates exist and add any that are missing:
   - an automatic coverage refresh after a backfill, triggered if a parity line fails on two separate days within 30 days of the cutover (D6, no automatic refresh in this slice);
   - an hourly rollup parity check.
-- [ ] **CHANGELOG** `[Unreleased]`: the parity check, `repair-coverage`, the health lines, the `--verify` behaviour change, and the exit-code changes.
-- [ ] **Verify**: `grep -rnE "no tool currently detects|no automated detection or remedy|[Uu]ntil #18 lands" src` returns nothing, and `ruff check`, `ruff format --check` and the unit tests for `data.py` and `constants.py` still pass after the text edits.
+
+  Both follow-up candidates were missing; added to Future work in 140-slices.
+- [x] **CHANGELOG** `[Unreleased]`: the parity check, `repair-coverage`, the health lines, the `--verify` behaviour change, and the exit-code changes.
+- [x] **Verify**: `grep -rnE "no tool currently detects|no automated detection or remedy|[Uu]ntil #18 lands" src` returns nothing, and `ruff check`, `ruff format --check` and the unit tests for `data.py` and `constants.py` still pass after the text edits.
+
+  grep returns nothing; unit tier passed after the text edits.
 
 **Commit**: `docs: document coverage parity, repair-coverage and runbook corrections`

@@ -2,10 +2,10 @@
 docType: runbook
 project: trading-data
 parent: user/slices/163-slice.minute-cagg-chunk-re-sizing.md
-relatedSlices: [162, 163, 166, 167]
+relatedSlices: [162, 163, 166, 167, 175]
 host: <db_host>
 dateCreated: 20260725
-dateUpdated: 20261016
+dateUpdated: 20261125
 status: ready
 ---
 
@@ -114,11 +114,20 @@ CALL refresh_continuous_aggregate('<cagg_view>', '<pause_start - 1d>', '<now + 1
 
 #### R2a — Coverage caggs (`minute_coverage`, `daily_coverage`): the template above FAILS
 
-The slice-167 coverage caggs use **365-day buckets**, and TimescaleDB rejects any manual
-refresh whose window spans less than two bucket widths (measured on 2.21.3: 730 days
-rejected, 731 accepted — same rule that forced the 750-day policy `start_offset`).
-The pause-window template above is therefore guaranteed to fail on them with
-`refresh window too small`. Calendar-aligned windows do **not** satisfy the rule either.
+The coverage caggs use **7-day buckets** (`COVERAGE_BUCKET_INTERVAL`; slice 169
+narrowed them from slice 167's 365 days), and TimescaleDB rejects any manual refresh
+whose window spans less than two bucket widths, so under 14 days fails with
+`refresh window too small` (`COVERAGE_REFRESH_MIN_WINDOW_BUCKETS`). A window must also
+lie on the bucket grid anchored at `COVERAGE_BUCKET_ORIGIN` (Monday 2000-01-03): a
+refresh only materializes buckets fully inside its range. The pause-window template
+above, with its `- 1d` / `+ 1d` edges, is therefore not safe for them.
+
+*(History: at slice 167's 365-day width, measured on 2.21.3, 730 days was rejected and
+731 accepted.)*
+
+For stranded history older than the 365-day policy window, use
+`uv run mt data caggs repair-coverage --family F` (slice 175): it plans grid-aligned
+windows, pauses and resumes the jobs itself, and re-checks.
 
 Use NULL bounds instead — a full refresh of these caggs is cheap (~40 s measured on prod
 for the complete 22-year history at creation; incremental re-refresh is faster):
@@ -140,17 +149,24 @@ CALL refresh_continuous_aggregate('minute_coverage', NULL, NULL);
 
 `daily_coverage` reads raw `daily_ohlcv` directly; it has no parent-order concern.
 
-#### R2b — `alter_job` cannot pause or resume `minute_coverage`'s refresh policy
+#### R2b — `alter_job` and `minute_coverage`'s refresh policy
 
-`SELECT alter_job(<job>, scheduled => false)` — the pause mechanism used throughout this
-runbook — **fails outright on the refresh policy of a hierarchical cagg** with
+**Current (TimescaleDB 2.29.1, verified 2026-11-25):** `alter_job(<job>, scheduled =>
+false)` and `=> true` pause and resume `minute_coverage`'s refresh policy normally.
+Slice 175's `test/integration/test_coverage_jobs.py` does exactly this on the test
+cluster (2.29.1, the production version since the 26.04 upgrade), and
+`repair-coverage` relies on it. The catalog `UPDATE` below is no longer needed.
+
+**History (2.21.3):** `SELECT alter_job(<job>, scheduled => false)` **failed outright on
+the refresh policy of a hierarchical cagg** with
 `multiple refresh policies are not supported for hierarchical continuous aggregates`
 (TimescaleDB re-validates policy config on every `alter_job`; measured 2026-07-27 on
 2.21.3, literal and bound-parameter forms alike). Of the coverage caggs this affects
 only `minute_coverage` (hierarchical over the 4h cagg); `daily_coverage`'s policy
 alters normally.
 
-If `minute_coverage`'s policy must be paused or resumed, go through the job catalog —
+On 2.21.3, if `minute_coverage`'s policy had to be paused or resumed, the workaround
+went through the job catalog —
 this is the same column `timescaledb_information.jobs.scheduled` (and therefore the
 slice-167 freshness guard) reads:
 

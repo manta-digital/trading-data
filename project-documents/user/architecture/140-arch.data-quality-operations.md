@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261120
+dateUpdated: 20261125
 status: in_progress
 ---
 
@@ -159,7 +159,10 @@ Two consequences amend the "always consistent" claim above:
     8 d 1 h (`daily_coverage`).
   - **`/api/v1/symbols` is not subject to this bound.** Slice 187 D2 combines
     a coverage floor with a bounded head probe past the coverage horizon, so
-    its ranges stay exact regardless of coverage lag. The bound applies to
+    its ranges stay exact regardless of coverage *head* lag. *(Amendment,
+    2026-11-25 — slice 175.)* Stranded history older than the coverage policy
+    window is not head lag: it understated `available.1d` for 1,234 daily
+    symbols on 2026-11-22. The coverage parity check below catches it. The bound applies to
     `data_status` readers — `mt data status`, `/api/v1/status`,
     `/api/v1/health`. Closing it there requires extending the same
     floor-plus-head-probe shape to `bars_summary` (GitHub issue #14).
@@ -787,6 +790,8 @@ shipped `mt data caggs {refresh, status}`. Slice 163 extends the group:
 ```
 mt data caggs verify [--granularity 5m|15m|1h|4h|all] [--detail]
 mt data caggs repair [--granularity ...] [--dry-run]
+mt data caggs rebuild-coverage --family daily|minute --verify   # slice 175
+mt data caggs repair-coverage --family daily|minute [--dry-run] # slice 175
 ```
 
 `verify` is the standing **source-parity detector**: per-year (or
@@ -1375,13 +1380,17 @@ DAILY_COVERAGE_REFRESH_SCHEDULE_INTERVAL  = 1 hour
     -- of steady-state cost there is no reason to buy a two-week horizon when
     -- a one-year horizon costs the same. 750 d rejected -- double the
     -- deep-backfill cost for no practical gain.
-    -- ACCEPTED RESIDUAL: a refresh policy never revisits data older than
-    -- start_offset, so the deep-backfill stranding boundary is ~1 year (was
-    -- ~2 years at 750 d). `mt data caggs verify`/`repair` do NOT cover these
-    -- two caggs (minute rollups only), and assert_cagg_fresh compares EDGES
-    -- so it cannot see a hole in the middle -- see issue #18. Until that
-    -- lands, the remedy after a deep backfill is an explicit bounded
-    -- sub-window refresh over the affected range.
+    -- STRANDING BOUNDARY: a refresh policy never revisits data older than
+    -- start_offset, so a backfill or restatement older than ~1 year (was
+    -- ~2 years at 750 d) is never counted by the policy. assert_cagg_fresh
+    -- compares EDGES, so it cannot see that hole in the middle.
+    -- *(Architecture amendment, 2026-11-25 — slice 175, issue #18.)* That
+    -- stranding is now detected and repaired: `mt data caggs
+    -- rebuild-coverage --verify` compares each coverage cagg per window with
+    -- its source over the history older than the policy window, `mt data
+    -- health` judges the same thing hourly (`coverage parity minute|daily`),
+    -- and `mt data caggs repair-coverage --family F` refreshes only the
+    -- PENDING windows. See "Coverage cagg parity (slice 175)" below.
     -- Measured on a quiescent host; part 2 (Task G) confirms under live
     -- ingest.
     --
@@ -1845,6 +1854,65 @@ no calendar raises `ValueError`.
 - Gap rows over dates whose session status changed are reconciled through
   `update_data_gaps` by `scripts/cutover_174_calendar.py`, each date over its own
   ET day (`data/gaps/calendar_reconcile.py`).
+
+## Coverage cagg parity (slice 175)
+
+*(Architecture amendment, 2026-11-25 — slice 175, issue #18.)*
+
+### Detector and repair
+
+- `rebuild-coverage --verify` compares `minute_coverage` and `daily_coverage`
+  with their sources, per window, over the history older than the refresh
+  policy window. The windows are `coverage_rebuild.plan_windows` windows on
+  the coverage bucket grid, so the check prints exactly what the repair
+  refreshes. Per window the coverage side is `SUM(bars)`; the source side is
+  `COUNT(*)` of `daily_ohlcv` (daily) or `SUM(minute_count)` of
+  `minute_4hour_ohlcv` (minute). Exit 0 when every judged window matches (or
+  the source is empty, or holds no history older than the boundary), 1 when a
+  window is PENDING, 5 when it could not run.
+- `repair-coverage --family F` takes the coverage repair lock, pauses the
+  family's coverage jobs, refreshes the PENDING windows, resumes the jobs
+  unconditionally and re-checks. This is a refresh under a pause, a different
+  operation from the rollup `caggs repair` (drop, force-refresh, compress per
+  70-day window). Unlike `rebuild-coverage` and `caggs repair`, which refuse
+  until the operator pauses the jobs, it pauses them itself: the lock, the
+  unconditional resume and the hourly health line bound a crash to an hour.
+- **Standing rule, extended.** After any raw minute chunk restructuring, run
+  `caggs verify` and, on failure, `caggs repair`. After any backfill or
+  restatement older than the coverage policy window (365 days), or after the
+  rollup repair, run `rebuild-coverage --verify` for the family and, on exit
+  1, `repair-coverage`.
+
+### The minute check stops at the 4h rollup
+
+`COVERAGE_SOURCE_TABLE` names raw `minute_ohlcv` as the minute coverage
+source for the freshness edge. The parity check deliberately departs from
+that whole-chain rule and compares `minute_coverage` with its own parent, the
+4h rollup. A raw comparison would `COUNT` 4.6 billion minute rows every hour,
+the scan slice 163 exists to avoid. A minute backfill older than the
+rollup's 10-day policy window therefore strands in the rollup first, and
+coverage built from that rollup matches it; that is the rollup detector's job
+(`caggs verify`). An hourly rollup parity check is a plan follow-up.
+
+### Health
+
+`mt data health` gains `coverage parity minute` and `coverage parity daily`.
+Each fails on the first PENDING window, or on a coverage job left unscheduled
+while no session holds the repair lock, naming the fix
+(`uv run mt data caggs repair-coverage --family F`, run from the
+trading-data checkout). While the lock is held it passes with
+`repair in progress`. A parity statement timeout
+(`COVERAGE_PARITY_STATEMENT_TIMEOUT`, 90 s) is a failing line, never a pass.
+
+### Concurrency
+
+`COVERAGE_REPAIR_LOCK_KEY` (175_000_001) is a session advisory lock held for
+a whole `repair-coverage` or (non-dry-run) `rebuild-coverage`. The two cannot
+overlap: a second invocation of either exits 2. It is clear of the other
+advisory keys in the primary database (220_000_001, 220_000_002,
+262_000_001). Health reads it from `pg_locks` in the same statement as the
+job states, so a repair starting or ending between two reads cannot give a
+false failure.
 
 ## References
 
