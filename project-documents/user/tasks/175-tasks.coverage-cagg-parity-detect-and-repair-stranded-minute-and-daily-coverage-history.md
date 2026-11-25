@@ -220,31 +220,32 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 7: `repair-coverage` command and `verify_coverage` removal (effort 3)
 
-- [ ] **Thread the exit code through URL resolution**
-  - [ ] `_resolve_url_or_exit` and `_get_maintenance_url` gain keyword `exit_code: int = 1`. No other call site changes.
-- [ ] **Add `repair-coverage` to `caggs_app` in `cli/commands/data.py`**, beside `rebuild-coverage`, as a thin command
-  - [ ] Options: `--family` (required, `CoverageFamily` value) and `--dry-run`. No `--json`: nothing reads it, and the cutover uses `--verify --json`. No `--target` (migration 064 removed `minute_coverage_next`).
-  - [ ] URL: `_get_maintenance_url(ctx, exit_code=5)`, for `--dry-run` too. That differs from `caggs repair`, whose dry run uses the application URL: the cutover's dry run then proves the owner credential resolves before the real run. Connect with `_TimeoutConnection(url, autocommit=True, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)`. Each refresh window runs at `REBUILD_STATEMENT_TIMEOUT`, because `_refresh_windows` sets it per window. Both parity computations run at `COVERAGE_PARITY_STATEMENT_TIMEOUT`.
-  - [ ] Flow:
+- [x] **Thread the exit code through URL resolution**
+  - [x] `_resolve_url_or_exit` and `_get_maintenance_url` gain keyword `exit_code: int = 1`. No other call site changes.
+- [x] **Add `repair-coverage` to `caggs_app` in `cli/commands/data.py`**, beside `rebuild-coverage`, as a thin command
+  - [x] Options: `--family` (required, `CoverageFamily` value) and `--dry-run`. No `--json`: nothing reads it, and the cutover uses `--verify --json`. No `--target` (migration 064 removed `minute_coverage_next`).
+  - [x] URL: `_get_maintenance_url(ctx, exit_code=5)`, for `--dry-run` too. That differs from `caggs repair`, whose dry run uses the application URL: the cutover's dry run then proves the owner credential resolves before the real run. Connect with `_TimeoutConnection(url, autocommit=True, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)`. Each refresh window runs at `REBUILD_STATEMENT_TIMEOUT`, because `_refresh_windows` sets it per window. Both parity computations run at `COVERAGE_PARITY_STATEMENT_TIMEOUT`.
+  - [x] Flow:
     1. Compute parity and print it.
     2. Call `repair_coverage(conn, family, [SubWindow(w.start, w.end) for w in parity.pending], dry_run=...)`, printing each window as it refreshes. With nothing pending it only resumes the jobs (Task 5); print that and exit 0.
     3. In a dry run, print the windows and exit 0.
     4. `SET statement_timeout` back to `COVERAGE_PARITY_STATEMENT_TIMEOUT`, then recompute parity over the whole judged range and print it. Exit 0 if `ok`, 1 if any window is still pending.
-  - [ ] Error mapping, per the design's exit-code table, through Task 6's `_EXIT_COVERAGE_*` constants:
+  - [x] Error mapping, per the design's exit-code table, through Task 6's `_EXIT_COVERAGE_*` constants:
     - `PreflightError`, including `CoverageLockHeld`, exits 2;
     - `CoverageRebuildError` exits 3;
     - `CoverageResumeError` exits 4, and the message names the job and the view; when a refresh also failed, it names the failed window too;
     - `psycopg.Error` exits 5.
-  - [ ] Help text states the exit codes and that the command pauses and resumes the family's coverage jobs itself.
-- [ ] **Delete `verify_coverage` and `_print_coverage_verification`**, and remove `verify_coverage` from `__all__`. `grep -rn verify_coverage src test scripts` returns nothing.
-- [ ] **CLI tests** (CliRunner, throwaway database, both URLs set as in Task 6). Exit-code mapping only; job state and lock behaviour are Task 4 and 5 tests.
-  - [ ] Stranded database: `repair-coverage --family F` exits 0, and `rebuild-coverage --verify` then exits 0. Run for both families. Re-pause the jobs between steps, as the design's Success Criteria describe.
-  - [ ] Exit 3 on an injected refresh failure.
-  - [ ] Exit 2 while another session holds `COVERAGE_REPAIR_LOCK_KEY`, and `rebuild-coverage` exits 2 (not a traceback) under the same lock.
-  - [ ] `--dry-run` lists the pending windows and exits 0.
-  - [ ] Exit 4 when the resume read-back finds a job unscheduled (patch the read-back), message names the job. Then rerun unpatched: exit 0 and both jobs scheduled, even though nothing is pending.
-  - [ ] Exit 5 with no maintenance URL configured.
-  - [ ] An existing command that uses `_get_maintenance_url` still exits 1 on missing configuration.
+  - [x] Help text states the exit codes and that the command pauses and resumes the family's coverage jobs itself.
+- [x] **Delete `verify_coverage` and `_print_coverage_verification`**, and remove `verify_coverage` from `__all__`. `grep -rn verify_coverage src test scripts` returns nothing.
+- [x] **CLI tests** (CliRunner, throwaway database, both URLs set as in Task 6). Exit-code mapping only; job state and lock behaviour are Task 4 and 5 tests.
+  - [x] Stranded database: `repair-coverage --family F` exits 0, and `rebuild-coverage --verify` then exits 0. Run for both families. Re-pause the jobs between steps, as the design's Success Criteria describe.
+  - [x] Exit 3 on an injected refresh failure.
+  - [x] Exit 2 while another session holds `COVERAGE_REPAIR_LOCK_KEY`, and `rebuild-coverage` exits 2 (not a traceback) under the same lock.
+  - [x] `--dry-run` lists the pending windows and exits 0.
+  - [x] Exit 4 when the resume read-back finds a job unscheduled (patch the read-back), message names the job. Then rerun unpatched: exit 0 and both jobs scheduled, even though nothing is pending.
+    Note: The read-back failure is produced by making the resume `alter_job` a no-op, so the real read-back finds the job unscheduled.
+  - [x] Exit 5 with no maintenance URL configured.
+  - [x] An existing command that uses `_get_maintenance_url` still exits 1 on missing configuration.
 
 **Commit**: `feat: add repair-coverage command and remove edge-only verify`
 

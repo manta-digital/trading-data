@@ -667,58 +667,6 @@ def repair_coverage(
     return result()
 
 
-def verify_coverage(
-    conn: psycopg.Connection[dict[str, object]],
-    family: CoverageFamily,
-    target: CaggTarget = CaggTarget.CURRENT,
-) -> dict[str, object]:
-    """Content-based check that a rebuild actually landed.
-
-    Catalog presence proves nothing (the sql.md rule, and the 2026-08-04
-    incident's lesson): a cagg can be present, non-empty, and still half
-    materialized — exactly what slice 170's exit refresh found about the daily
-    rollups. So this compares content against the source:
-
-    - ``MIN(first_bucket)`` reaches the source's own floor, so no history is
-      stranded at the old end;
-    - ``MAX(last_bucket)`` is within one bucket width of the source's edge —
-      one bucket, not zero, because the open bucket is never materialized;
-    - the cagg holds rows for a comparable number of distinct symbols.
-    """
-    view_name = family_view(family, target)
-    source = family_source(family, target)
-    column = FAMILY_TIME_COLUMN[family]
-
-    src = conn.execute(
-        f"SELECT min({column}) AS lo, max({column}) AS hi, "  # noqa: S608
-        f"count(DISTINCT symbol) AS symbols FROM {source}"
-    ).fetchone()
-    cov = conn.execute(
-        f"SELECT min(first_bucket) AS lo, max(last_bucket) AS hi, "  # noqa: S608
-        f"count(DISTINCT symbol) AS symbols, count(*) AS rows FROM {view_name}"
-    ).fetchone()
-    assert src is not None and cov is not None
-
-    src_hi = cast("datetime | None", src["hi"])
-    cov_hi = cast("datetime | None", cov["hi"])
-    head_lag = (src_hi - cov_hi) if (src_hi and cov_hi) else None
-
-    return {
-        "view": view_name,
-        "source": source,
-        "source_span": (src["lo"], src["hi"]),
-        "coverage_span": (cov["lo"], cov["hi"]),
-        "source_symbols": src["symbols"],
-        "coverage_symbols": cov["symbols"],
-        "coverage_rows": cov["rows"],
-        "head_lag": head_lag,
-        "head_within_one_bucket": (
-            head_lag is not None
-            and head_lag <= COVERAGE_BUCKET_INTERVAL + timedelta(hours=4)
-        ),
-    }
-
-
 __all__ = [
     "REBUILD_STATEMENT_TIMEOUT",
     "REBUILD_SUBWINDOW",
@@ -735,5 +683,4 @@ __all__ = [
     "plan_windows",
     "rebuild_coverage",
     "repair_coverage",
-    "verify_coverage",
 ]

@@ -394,15 +394,20 @@ def _create_timescale_db(ctx: typer.Context, conninfo: str | None = None):
 
 
 def _resolve_url_or_exit(
-    ctx: typer.Context, database: Database, credential: Credential
+    ctx: typer.Context,
+    database: Database,
+    credential: Credential,
+    *,
+    exit_code: int = 1,
 ) -> str:
-    """Resolve one database URL, or print the missing variable and exit 1."""
+    """Resolve one database URL, or print the missing variable and exit
+    ``exit_code`` (1 unless the command's exit table says otherwise)."""
     try:
         return resolve_database_url(ctx.obj["settings"], database, credential)
     except DatabaseNotConfiguredError as exc:
         # Handled: a configuration error, reported as one line (923 D2).
         print_error(str(exc), json_mode=False)
-        raise typer.Exit(1) from None
+        raise typer.Exit(exit_code) from None
 
 
 @contextmanager
@@ -547,7 +552,7 @@ def _get_timescale_url(ctx: typer.Context) -> str:
     return settings.timescale_db_url
 
 
-def _get_maintenance_url(ctx: typer.Context) -> str:
+def _get_maintenance_url(ctx: typer.Context, *, exit_code: int = 1) -> str:
     """Return the maintenance (DDL) URL, failing explicitly if missing.
 
     Slice 913 D4. Schema and maintenance commands run as the migration role;
@@ -560,7 +565,9 @@ def _get_maintenance_url(ctx: typer.Context) -> str:
     clear configuration error into a confusing privilege error at a random
     point mid-migration. Fail loudly, naming the variable to set.
     """
-    return _resolve_url_or_exit(ctx, Database.PRIMARY, Credential.MAINTENANCE)
+    return _resolve_url_or_exit(
+        ctx, Database.PRIMARY, Credential.MAINTENANCE, exit_code=exit_code
+    )
 
 
 @instruments_app.command("rebuild")
@@ -4108,26 +4115,125 @@ def caggs_rebuild_coverage(
         )
 
 
-def _print_coverage_verification(
-    report: dict[str, object], *, json_output: bool
+# ---------------------------------------------------------------------------
+# mt data caggs repair-coverage — slice 175
+# ---------------------------------------------------------------------------
+
+
+@caggs_app.command("repair-coverage")
+def caggs_repair_coverage(
+    ctx: typer.Context,
+    family: str = typer.Option(
+        ...,
+        "--family",
+        help="Which coverage cagg to repair: daily | minute.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Print the PENDING windows and exit; take no lock, pause nothing, "
+        "refresh nothing. Still resolves the maintenance URL, so it proves the "
+        "credential the real run needs.",
+    ),
 ) -> None:
-    """Render the content-based verification, or emit it as JSON."""
-    if json_output:
-        import json as _json
+    """Refresh the coverage windows that no longer match their source (slice 175).
 
-        print_result(_json.dumps(report, indent=2, default=str), json_mode=True)
-        return
+    Compares the family's coverage cagg per window against its source over the
+    history older than the refresh policy window, then refreshes only the
+    PENDING windows and re-checks the whole range.
 
-    src_lo, src_hi = report["source_span"]  # type: ignore[misc]
-    cov_lo, cov_hi = report["coverage_span"]  # type: ignore[misc]
-    ok = "OK" if report["head_within_one_bucket"] else "STALE"
+    THIS COMMAND PAUSES AND RESUMES THE FAMILY'S COVERAGE JOBS ITSELF, under the
+    coverage repair lock (which rebuild-coverage also holds). The resume is
+    unconditional, so a job a killed earlier run left paused is resumed by
+    rerunning this command, even with nothing pending. Run it from the
+    trading-data checkout: it needs MT_TIMESCALE_MAINTENANCE_URL (the job owner).
+
+    Exit codes: 0 nothing pending (jobs resumed), or every window DONE after the
+    refresh; 1 a window is still PENDING after the refresh; 2 refused (the
+    minute parent's refresh is paused, or the repair lock is held); 3 a window's
+    refresh failed (the jobs were still resumed); 4 a job could not be resumed
+    or confirmed (named in the message; takes precedence over 3); 5 could not
+    run (database error, statement timeout, missing configuration).
+    """
+    import psycopg as _psycopg
+
+    from manta_trading.cli.commands.coverage_report import print_parity
+    from manta_trading.constants import COVERAGE_PARITY_STATEMENT_TIMEOUT
+    from manta_trading.market.maintenance.cagg_parity import _TimeoutConnection
+    from manta_trading.market.maintenance.coverage_jobs import CoverageResumeError
+    from manta_trading.market.maintenance.coverage_parity import (
+        compute_coverage_parity,
+    )
+    from manta_trading.market.maintenance.coverage_rebuild import (
+        CoverageFamily,
+        CoverageRebuildError,
+        SubWindow,
+        repair_coverage,
+    )
+    from manta_trading.market.maintenance.rechunk import PreflightError
+
+    try:
+        target = CoverageFamily(family.strip().lower())
+    except ValueError:
+        valid = ", ".join(f.value for f in CoverageFamily)
+        print_error(f"Unknown --family {family!r}. Valid: {valid}", json_mode=False)
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
+
+    url = _get_maintenance_url(ctx, exit_code=_EXIT_COVERAGE_CANNOT_RUN)
+
+    def _emit_window(progress, window) -> None:
+        print_result(
+            f"  [{progress.refreshed}/{progress.total_windows}] {window} refreshed",
+            json_mode=False,
+        )
+
+    try:
+        with _TimeoutConnection(
+            url, autocommit=True, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT
+        ) as conn:
+            parity = compute_coverage_parity(conn, target)
+            print_parity(parity, json_output=False)
+            windows = [SubWindow(w.start, w.end) for w in parity.pending]
+            result = repair_coverage(
+                conn, target, windows, dry_run=dry_run, on_progress=_emit_window
+            )
+            if dry_run:
+                listed = "".join(f"\n  {w}" for w in windows) or " none"
+                print_result(
+                    f"\nDry run: {len(windows)} window(s) would be refreshed:{listed}",
+                    json_mode=False,
+                )
+                raise typer.Exit(0)
+            if not windows:
+                print_result(
+                    f"\nNothing pending; the coverage jobs of {result.view_name} "
+                    "are resumed and confirmed scheduled.",
+                    json_mode=False,
+                )
+                raise typer.Exit(0)
+            # Each refresh window ran at REBUILD_STATEMENT_TIMEOUT.
+            conn.execute(
+                f"SET statement_timeout = '{COVERAGE_PARITY_STATEMENT_TIMEOUT}'"
+            )
+            after = compute_coverage_parity(conn, target)
+    except PreflightError as exc:
+        print_error(str(exc), json_mode=False)
+        raise typer.Exit(_EXIT_COVERAGE_REFUSED) from None
+    except CoverageResumeError as exc:
+        print_error(str(exc), json_mode=False)
+        raise typer.Exit(_EXIT_COVERAGE_RESUME_FAILED) from None
+    except CoverageRebuildError as exc:
+        print_error(f"{exc} The coverage jobs were resumed.", json_mode=False)
+        raise typer.Exit(_EXIT_COVERAGE_REFRESH_FAILED) from None
+    except _psycopg.Error as exc:
+        # Process boundary: any database error, including a statement timeout.
+        print_error(f"coverage repair could not run: {exc}", json_mode=False)
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
+
     print_result(
-        f"\nVerification ({report['view']} vs {report['source']}):\n"
-        f"  source span   : {src_lo} .. {src_hi}\n"
-        f"  coverage span : {cov_lo} .. {cov_hi}\n"
-        f"  symbols       : {report['coverage_symbols']:,} covered of "
-        f"{report['source_symbols']:,} in source\n"
-        f"  coverage rows : {report['coverage_rows']:,}\n"
-        f"  head lag      : {report['head_lag']}  [{ok}]",
+        f"\nRefreshed {result.refreshed} window(s) of {result.view_name} in "
+        f"{result.elapsed_seconds:.1f}s; jobs resumed. Re-check:",
         json_mode=False,
     )
+    print_parity(after, json_output=False)
+    raise typer.Exit(0 if after.ok else _EXIT_COVERAGE_PENDING)
