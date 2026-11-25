@@ -6,8 +6,8 @@ parent: user/architecture/140-slices.data-quality-operations.md
 dependencies: [144, 171, 173, 182, 186, 221, 301]
 interfaces: [190]
 dateCreated: 20261119
-dateUpdated: 20261120
-status: in_progress
+dateUpdated: 20261125
+status: complete
 ---
 
 # Slice Design: Session-Aligned Equity Bars

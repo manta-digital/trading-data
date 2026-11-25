@@ -20,8 +20,8 @@ projectState: Slice design committed and its review (CONCERNS) answered. Equity 
   seeded 2020-2026, with 2021-12-31 wrongly closed and 2025-01-09 missing (#26). adjusted()
   picks the factor by UTC date (#28). Latest minute migration is 067 (#46, index symbols).
 dateCreated: 20261119
-dateUpdated: 20261120
-status: in_progress
+dateUpdated: 20261125
+status: complete
 turns: 86
 promptTokens: 7410456
 cachedTokens: 7201913

@@ -6,8 +6,8 @@ parent: user/architecture/140-slices.data-quality-operations.md
 dependencies: [163, 168, 169, 172, 173, 919]
 interfaces: [repair-coverage command, coverage parity health lines]
 dateCreated: 20261122
-dateUpdated: 20261123
-status: not_started
+dateUpdated: 20261125
+status: complete
 ---
 
 # Slice Design: Coverage Cagg Parity
@@ -310,11 +310,30 @@ A top-level handler narrates any failure with its traceback. `--dry-run` runs th
 
 ### Verification Walkthrough
 
-1. On production before the cutover, `uv run mt data caggs rebuild-coverage --family minute --verify` prints PENDING windows covering 2024 and 2025 and exits 1. `--family daily` does the same, including the windows that hold the November 2025 weeks.
-2. `uv run python scripts/cutover_175_coverage_parity.py --dry-run` prints the windows it would refresh and changes nothing. Without `--dry-run` it repairs and prints its report path.
-3. `--verify` exits 0 for both families.
-4. `curl .../api/v1/bars/VIX.INDX?granularity=1d&limit=5` returns 5 bars, and `.../symbols/VIX.INDX` shows `available.1d` from 1990-01-02.
-5. After the deploy, `sudo mt-run data health` shows both coverage parity lines passing.
+Run from the trading-data checkout (`~/source/repos/manta/trading-data`) on manta9000, as `manta`. Steps 1 and 2a are read-only and were run on 2026-11-25 against production from the slice branch. Steps 2b to 5 are the Phase 7 release.
+
+1. **Before state, read-only.**
+
+   ```bash
+   uv run mt data caggs rebuild-coverage --family minute --verify; echo "exit $?"
+   uv run mt data caggs rebuild-coverage --family daily --verify; echo "exit $?"
+   ```
+
+   Each prints a table headed `Coverage parity: <view> vs <source>`, one row per window (`start end coverage source shortfall status`), then a summary line. Both exit 1. Measured on 2026-11-25:
+   - minute: `minute_coverage: 21 of 22 windows DONE`. The one PENDING window is `2024-12-02 .. 2025-12-01`, shortfall 390,100,152 bars. It holds December 2024 and most of 2025, which is the design's "2025 is 80% short, 2024 is 9% short".
+   - daily: `daily_coverage: 0 of 99 windows DONE`, every window from `1927-12-26` to `2025-12-01`. **Correction to this design's expectation** (only the windows holding November 2025): the short symbols are the `.INDX` symbols, whose history was backfilled after their buckets were last refreshed. Checked by hand: in 1928 the only difference is `GSPC.INDX`, absent from `daily_coverage`; in `2024-08-26 .. 2025-08-25`, 1,009 symbols are short (938 absent entirely), none are over, and the shortfall is 232,909. The repair refreshes all 99 windows.
+
+2. **Cutover.**
+   a. `uv run python scripts/cutover_175_coverage_parity.py --dry-run` runs the guards (it reads `/etc/manta-trading.env` without sudo), the 4h rollup guard, the before reports and `repair-coverage --dry-run` for both families. It exits 0, prints `report written to project-documents/user/notes/<date>-175-cutover.md — PASS`, and changes nothing: every coverage job's `scheduled` flag is unchanged (`SELECT hypertable_name, proc_name, scheduled FROM timescaledb_information.jobs WHERE hypertable_name IN ('minute_coverage','daily_coverage','minute_4hour_ohlcv')` all `t`). The 2026-11-25 dry-run report is kept as `2026-11-25-175-cutover-dry-run.md`.
+   b. From the checkout at the release tag, before the deploy: `uv run python scripts/cutover_175_coverage_parity.py`. Each `repair-coverage` prints the before table, one `[i/N] [start .. end) refreshed` line per window, then `Refreshed N window(s) of <view> ... jobs resumed. Re-check:` and the after table. Coverage freshness reads stale while a repair holds the jobs paused. The script exits 0 with PASS and the report lists every job `scheduled`.
+3. `uv run mt data caggs rebuild-coverage --family minute --verify` and `--family daily --verify` each exit 0, with the summary `N of N windows DONE`.
+4. `curl -s http://127.0.0.1:8100/api/v1/bars/VIX.INDX?granularity=1d\&limit=5 | jq '.bars | length'` prints `5`, and `curl -s http://127.0.0.1:8100/api/v1/symbols/VIX.INDX | jq -r '.available["1d"].start'` prints `1990-01-02`. The cutover's `api` step makes the same two checks.
+5. After the deploy, `sudo mt-run data health` shows `coverage parity minute` and `coverage parity daily` passing, each with `N window(s) before <boundary> match <source>`.
+
+Caveats:
+- `repair-coverage` needs `MT_TIMESCALE_MAINTENANCE_URL` (the job owner) from the checkout's `.env`; without it the command exits 5.
+- A `repair-coverage` killed by SIGKILL or SIGTERM leaves the family's coverage jobs paused. The next hourly health run fails on it, naming the job; rerunning `repair-coverage --family F` resumes them even when nothing is pending.
+- Rich wraps long error lines at the terminal width, so grep the command's output with the wrapping in mind.
 
 ## Risk Assessment
 
