@@ -188,6 +188,15 @@ def gather(
         checks.append(check_cagg(view, verdict.is_fresh, verdict.detail))
     for verdict in check_coverage_freshness(conn).verdicts:
         checks.append(check_cagg(verdict.view_name, verdict.is_fresh, verdict.detail))
+    # Slice 175 D5: stranded coverage history and coverage jobs left paused.
+    # Lazy import: health_coverage imports HealthCheck from this module.
+    from manta_trading.cli.commands.health_coverage import (
+        COVERAGE_PARITY_CHECKS,
+        check_coverage_parity,
+    )
+
+    for family in COVERAGE_PARITY_CHECKS:
+        checks.append(check_coverage_parity(conn, family, now=now))
 
     # Slice 921 Decision 6: the EODHD quota floor is gone. Normal operation is
     # DESIGNED to consume the whole daily allowance on backfill, so no floor is
@@ -299,9 +308,10 @@ def data_health(
                 connect_timeout=DB_CONNECT_TIMEOUT_SECONDS,
             ) as conn:
                 checks = [*gather(conn, settings), *early_checks]
-        except (psycopg.OperationalError, psycopg.errors.QueryCanceled) as exc:
-            # QueryCanceled is the session-mass statement timeout: exit 2
-            # (could not run) rather than reporting a mass we did not measure.
+        except psycopg.Error as exc:
+            # Any database error means the run could not judge: exit 2 rather
+            # than a traceback. QueryCanceled is the session-mass statement
+            # timeout: a mass we did not measure must not read as a FAIL.
             if recorder is not None:
                 recorder.close(
                     run_id,

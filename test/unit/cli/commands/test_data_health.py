@@ -571,6 +571,25 @@ class TestSessionMassQueries:
             result = runner.invoke(app, ["data", "health"])
         assert result.exit_code == EXIT_UNAVAILABLE
 
+    def test_any_database_error_exits_two_not_a_traceback(self) -> None:
+        """Slice 175 D2: the handler covers every psycopg.Error, so a
+        ProgrammingError is "could not run" (exit 2) with its message."""
+        import psycopg
+
+        with (
+            patch("manta_trading.cli.app.Settings", return_value=_settings()),
+            patch("manta_trading.cli.app.setup_logging"),
+            patch("manta_trading.cli.commands.health.psycopg.connect"),
+            patch(
+                "manta_trading.cli.commands.health.gather",
+                side_effect=psycopg.errors.ProgrammingError("relation is missing"),
+            ),
+        ):
+            result = runner.invoke(app, ["data", "health"])
+        assert result.exit_code == EXIT_UNAVAILABLE
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+        assert "relation is missing" in result.output
+
     def test_candidate_sessions_come_from_the_judged_calendar(self) -> None:
         conn = self._conn()
         fetch_candidate_sessions(conn, now=NOW)
@@ -637,6 +656,13 @@ class TestSessionMassQueries:
                 "manta_trading.cli.commands.health_value_parity.fetch_value_parity",
                 return_value=ValueParitySample("2026-09-08", "SPY", 7, ()),
             ) as value_parity,
+            # The source module: gather imports it lazily (slice 175).
+            patch(
+                "manta_trading.cli.commands.health_coverage.check_coverage_parity",
+                side_effect=lambda conn, family, now: HealthCheck(
+                    f"coverage parity {family.value}", True, "stubbed"
+                ),
+            ),
         ):
             checks = gather(conn, _settings(), now=lambda: NOW)
         names = [c.name for c in checks]

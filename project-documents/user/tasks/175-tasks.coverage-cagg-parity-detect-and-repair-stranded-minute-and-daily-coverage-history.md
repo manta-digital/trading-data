@@ -251,39 +251,40 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 8: Health check (effort 3)
 
-- [ ] **Add `cli/commands/health_coverage.py`**
-  - [ ] Check names are constants: `coverage parity minute`, `coverage parity daily`.
-  - [ ] `judge_coverage(family, parity, job_state) -> HealthCheck`: a pure function.
+- [x] **Add `cli/commands/health_coverage.py`**
+  - [x] Check names are constants: `coverage parity minute`, `coverage parity daily`.
+  - [x] `judge_coverage(family, parity, job_state) -> HealthCheck`: a pure function.
     - Passes with the reason `repair in progress` (a constant) while `job_state.lock_held` is true, whatever the windows show: a repair is fixing them, and the recommended command would exit 2.
     - Otherwise fails on the first pending window, giving its start, end and shortfall.
     - Fails when `job_state.unscheduled` is non-empty while `job_state.lock_held` is false, naming each job id, proc name and the view.
     - Passes with the empty-case reason when there is one.
     - Every failure message ends with the fix: `run from the trading-data checkout: uv run mt data caggs repair-coverage --family F`. Nothing in `src` knows the checkout path, so the message names the checkout without a path; do not add a path setting or a placeholder.
-  - [ ] `check_coverage_parity(conn, family, *, now: Callable[[], datetime] | None = None) -> HealthCheck`, passing `now` to `compute_coverage_parity`. `conn` is `data_health`'s tuple-row connection; Tasks 3 and 4 make both readers use their own `dict_row` cursors.
+  - [x] `check_coverage_parity(conn, family, *, now: Callable[[], datetime] | None = None) -> HealthCheck`, passing `now` to `compute_coverage_parity`. `conn` is `data_health`'s tuple-row connection; Tasks 3 and 4 make both readers use their own `dict_row` cursors.
     1. Open `try:` **around** `with conn.transaction():`, so the `except` runs after the savepoint has rolled back. A catch inside the block would release a savepoint on an aborted transaction and fail the whole health run.
     2. Inside the block, read the current value with `cagg_freshness._read_statement_timeout` (`status_coverage.py` already imports from there), then `SET LOCAL statement_timeout` to `COVERAGE_PARITY_STATEMENT_TIMEOUT`.
     3. Run `compute_coverage_parity` and `coverage_job_state` (view from `family_view`).
     4. Restore it with `cagg_freshness._restore_probe_timeout(conn, prior)` before the block exits. Its session-level `SET` back to the prior value is correct here too.
     5. `except QueryCanceled:` return a failing line that names the timeout. The savepoint rollback has already restored the setting; do not re-raise.
-  - [ ] Wire into `health.gather` with a lazy import inside `gather`, as value parity does (`health_coverage` imports `HealthCheck` from `health`): call `check_coverage_parity(conn, family, now=now)` for each family on the connection `gather` receives, passing `gather`'s clock, right after the coverage freshness verdicts.
-- [ ] **Widen `data_health`'s handler**: `except (psycopg.OperationalError, psycopg.errors.QueryCanceled)` becomes `except psycopg.Error`, still exit 2 with the message.
-- [ ] **Unit tests: `test/unit/cli/commands/test_health_coverage.py`**
-  - [ ] `judge_coverage`, parametrized:
+  - [x] Wire into `health.gather` with a lazy import inside `gather`, as value parity does (`health_coverage` imports `HealthCheck` from `health`): call `check_coverage_parity(conn, family, now=now)` for each family on the connection `gather` receives, passing `gather`'s clock, right after the coverage freshness verdicts.
+- [x] **Widen `data_health`'s handler**: `except (psycopg.OperationalError, psycopg.errors.QueryCanceled)` becomes `except psycopg.Error`, still exit 2 with the message.
+- [x] **Unit tests: `test/unit/cli/commands/test_health_coverage.py`**
+  - [x] `judge_coverage`, parametrized:
     - pending window → fail naming family, start, end and shortfall;
     - paused job with no lock → fail naming the job;
     - paused job with the lock held → pass;
     - pending window with the lock held → pass with `repair in progress`;
     - both empty-case reasons → pass with the reason;
     - all DONE → pass.
-  - [ ] Every failure message contains the repair command for its family.
-  - [ ] `check_coverage_parity` with `compute_coverage_parity` patched to raise `QueryCanceled` → failing line, no exception.
-- [ ] **Existing tests**
-  - [ ] `test_gather_produces_a_session_mass_check_and_no_quota_check` in `test/unit/cli/commands/test_data_health.py` does not patch the parity check today. Add a patch of `manta_trading.cli.commands.health_coverage.check_coverage_parity` (the source module, because of the lazy import) so the real check never runs against its mock connection, and confirm the test passes.
-  - [ ] Add a `data_health` test: `gather` raising `psycopg.errors.ProgrammingError` exits 2 with the message, not a traceback.
-  - [ ] `test/integration/test_cagg_repair_target_next.py` passes; its real `gather` now runs the parity lines against its own throwaway database.
-- [ ] **Integration tests**, on a connection opened as `data_health` opens it (`psycopg.connect(url)`, no `row_factory`):
-  - [ ] On a stranded throwaway database, `gather` returns a failing `coverage parity <family>` line naming the window. After `repair-coverage`, it passes.
-  - [ ] Forced cancellation: patch `COVERAGE_PARITY_STATEMENT_TIMEOUT` in `health_coverage` to `100ms` and `compute_coverage_parity` there to a function that runs `SELECT pg_sleep(2)` on the connection. Both parity lines fail naming the timeout, and `gather` still returns the checks that follow them.
+  - [x] Every failure message contains the repair command for its family.
+  - [x] `check_coverage_parity` with `compute_coverage_parity` patched to raise `QueryCanceled` → failing line, no exception.
+- [x] **Existing tests**
+  - [x] `test_gather_produces_a_session_mass_check_and_no_quota_check` in `test/unit/cli/commands/test_data_health.py` does not patch the parity check today. Add a patch of `manta_trading.cli.commands.health_coverage.check_coverage_parity` (the source module, because of the lazy import) so the real check never runs against its mock connection, and confirm the test passes.
+  - [x] Add a `data_health` test: `gather` raising `psycopg.errors.ProgrammingError` exits 2 with the message, not a traceback.
+  - [x] `test/integration/test_cagg_repair_target_next.py` passes; its real `gather` now runs the parity lines against its own throwaway database.
+- [x] **Integration tests**, on a connection opened as `data_health` opens it (`psycopg.connect(url)`, no `row_factory`):
+  Note: The throwaway database also gets the kalshi track (apply_kalshi_track), since the real gather reads the kalshi schema.
+  - [x] On a stranded throwaway database, `gather` returns a failing `coverage parity <family>` line naming the window. After `repair-coverage`, it passes.
+  - [x] Forced cancellation: patch `COVERAGE_PARITY_STATEMENT_TIMEOUT` in `health_coverage` to `100ms` and `compute_coverage_parity` there to a function that runs `SELECT pg_sleep(2)` on the connection. Both parity lines fail naming the timeout, and `gather` still returns the checks that follow them.
 
 **Commit**: `feat: add coverage parity lines to data health`
 
