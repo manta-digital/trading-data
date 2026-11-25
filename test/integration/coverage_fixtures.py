@@ -218,3 +218,29 @@ def connect(url: str) -> psycopg.Connection[dict[str, object]]:
 def row_count(conn: psycopg.Connection[dict[str, object]], view: str) -> int:
     row = conn.execute(f"SELECT count(*) AS n FROM {view}").fetchone()  # noqa: S608
     return int(cast(int, row["n"])) if row else 0
+
+
+def run_caggs_cli(
+    url: str | None, *args: str, maintenance_url: str | None = None
+) -> Any:
+    """Invoke ``mt data caggs <args>`` with both URLs set to ``url``.
+
+    ``maintenance_url`` overrides the maintenance URL only; pass ``url=None``
+    or an empty override to exercise the missing-configuration exits.
+    """
+    from unittest.mock import MagicMock, patch
+
+    from typer.testing import CliRunner
+
+    from manta_trading.cli.app import app
+
+    settings = MagicMock()
+    settings.timescale_db_url = url
+    settings.timescale_maintenance_url = (
+        url if maintenance_url is None else maintenance_url
+    )
+    with (
+        patch("manta_trading.cli.app.Settings", return_value=settings),
+        patch("manta_trading.cli.app.setup_logging"),
+    ):
+        return CliRunner().invoke(app, ["data", "caggs", *args])

@@ -191,29 +191,30 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 6: Report printer and `--verify` on parity (effort 2)
 
-- [ ] **Add `cli/commands/coverage_report.py`** (printer only; imports nothing from `data.py`)
-  - [ ] `print_parity(parity, *, json_output)`: header (view, source, judged range, boundary), one row per window (start, end, coverage, source, shortfall, DONE/PENDING), and a summary line (`N of M windows DONE`, or the empty-case reason). JSON emits the same fields.
-  - [ ] DONE/PENDING come from the existing `cagg_parity.WindowParity`, which the `caggs verify` printer already uses. Do not declare a second pair.
-- [ ] **Rewire `rebuild-coverage` in `cli/commands/data.py`**
-  - [ ] Define the coverage exit codes as named constants beside the existing `_EXIT_*` ones: `_EXIT_COVERAGE_PENDING = 1`, `_EXIT_COVERAGE_REFUSED = 2`, `_EXIT_COVERAGE_REFRESH_FAILED = 3`, `_EXIT_COVERAGE_RESUME_FAILED = 4`, `_EXIT_COVERAGE_CANNOT_RUN = 5`. This command and `repair-coverage` (Task 7) use them, never literals.
-  - [ ] `--verify` connects through `_TimeoutConnection(url, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)`, runs `compute_coverage_parity(conn, family, cagg_target)`, prints it, and exits 0 when `ok` (including empty cases) and 1 otherwise. It no longer judges the head.
-  - [ ] The post-rebuild report uses `compute_coverage_parity` and the printer instead of `verify_coverage` and `_print_coverage_verification`. The sweep leaves the connection at `REBUILD_STATEMENT_TIMEOUT`, so `SET statement_timeout` to `COVERAGE_PARITY_STATEMENT_TIMEOUT` before the report. A rebuild's exit code is unchanged (0 on success).
-  - [ ] Catch `psycopg.Error` at the command boundary → exit 5 with the error text.
-  - [ ] Missing `MT_TIMESCALE_DB_URL` exits 5 (was 1).
-  - [ ] `--target` help says `next` exists only on databases before migration 064 (test fixtures).
-  - [ ] `--verify` help states it compares per window against the source and that the head is judged by `mt data health`'s coverage freshness line.
-  - [ ] Command help lists exit codes 0/1/2/3/5 as in the design's table.
-- [ ] **Rewrite the `verify_coverage` tests in `test/integration/test_coverage_rebuild_sweep.py`**
-  - [ ] `test_materializes_the_full_span`: its `verify_coverage` call (line 184) becomes `CoverageParity.ok`.
-  - [ ] `test_reports_parity_after_a_full_rebuild`: `CoverageParity.ok` after a full rebuild.
-  - [ ] `test_detects_a_half_materialized_cagg`: pending windows after a partial refresh.
-  - [ ] `test_rebuilds_next_from_the_next_parent`: parity `ok` against the `_next` parent (pre-swap fixture).
-  - [ ] The module docstring's `verify_coverage` bullet describes per-window parity instead.
-- [ ] **CLI tests** (CliRunner, throwaway database, Task 2 fixtures). Set both `timescale_db_url` and `timescale_maintenance_url` on the patched settings, as `_cli` in `test/integration/test_cagg_repair_target_next.py` does.
-  - [ ] `--verify` on a stranded database exits 1 and its output names the stranded window's start.
-  - [ ] `--verify` on a matching database exits 0; on an empty source it exits 0 and its output contains the value of `SOURCE_EMPTY` (assert on the constant, not a literal).
-  - [ ] `--verify` with `psycopg.connect` patched to raise `OperationalError` exits 5; with no URL configured it exits 5.
-  - [ ] `test/integration/test_cagg_repair_target_next.py` passes, including its `rebuild-coverage --target next --verify` step.
+- [x] **Add `cli/commands/coverage_report.py`** (printer only; imports nothing from `data.py`)
+  - [x] `print_parity(parity, *, json_output)`: header (view, source, judged range, boundary), one row per window (start, end, coverage, source, shortfall, DONE/PENDING), and a summary line (`N of M windows DONE`, or the empty-case reason). JSON emits the same fields.
+  - [x] DONE/PENDING come from the existing `cagg_parity.WindowParity`, which the `caggs verify` printer already uses. Do not declare a second pair.
+- [x] **Rewire `rebuild-coverage` in `cli/commands/data.py`**
+  - [x] Define the coverage exit codes as named constants beside the existing `_EXIT_*` ones: `_EXIT_COVERAGE_PENDING = 1`, `_EXIT_COVERAGE_REFUSED = 2`, `_EXIT_COVERAGE_REFRESH_FAILED = 3`, `_EXIT_COVERAGE_RESUME_FAILED = 4`, `_EXIT_COVERAGE_CANNOT_RUN = 5`. This command and `repair-coverage` (Task 7) use them, never literals.
+    Note: a bad `--family` or `--target` exits `_EXIT_COVERAGE_CANNOT_RUN` (5), so a usage error never reads as exit 1, PENDING.
+  - [x] `--verify` connects through `_TimeoutConnection(url, statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT)`, runs `compute_coverage_parity(conn, family, cagg_target)`, prints it, and exits 0 when `ok` (including empty cases) and 1 otherwise. It no longer judges the head.
+  - [x] The post-rebuild report uses `compute_coverage_parity` and the printer instead of `verify_coverage` and `_print_coverage_verification`. The sweep leaves the connection at `REBUILD_STATEMENT_TIMEOUT`, so `SET statement_timeout` to `COVERAGE_PARITY_STATEMENT_TIMEOUT` before the report. A rebuild's exit code is unchanged (0 on success).
+  - [x] Catch `psycopg.Error` at the command boundary → exit 5 with the error text.
+  - [x] Missing `MT_TIMESCALE_DB_URL` exits 5 (was 1).
+  - [x] `--target` help says `next` exists only on databases before migration 064 (test fixtures).
+  - [x] `--verify` help states it compares per window against the source and that the head is judged by `mt data health`'s coverage freshness line.
+  - [x] Command help lists exit codes 0/1/2/3/5 as in the design's table.
+- [x] **Rewrite the `verify_coverage` tests in `test/integration/test_coverage_rebuild_sweep.py`**
+  - [x] `test_materializes_the_full_span`: its `verify_coverage` call (line 184) becomes `CoverageParity.ok`.
+  - [x] `test_reports_parity_after_a_full_rebuild`: `CoverageParity.ok` after a full rebuild.
+  - [x] `test_detects_a_half_materialized_cagg`: pending windows after a partial refresh.
+  - [x] `test_rebuilds_next_from_the_next_parent`: parity `ok` against the `_next` parent (pre-swap fixture).
+  - [x] The module docstring's `verify_coverage` bullet describes per-window parity instead.
+- [x] **CLI tests** (CliRunner, throwaway database, Task 2 fixtures). Set both `timescale_db_url` and `timescale_maintenance_url` on the patched settings, as `_cli` in `test/integration/test_cagg_repair_target_next.py` does.
+  - [x] `--verify` on a stranded database exits 1 and its output names the stranded window's start.
+  - [x] `--verify` on a matching database exits 0; on an empty source it exits 0 and its output contains the value of `SOURCE_EMPTY` (assert on the constant, not a literal).
+  - [x] `--verify` with `psycopg.connect` patched to raise `OperationalError` exits 5; with no URL configured it exits 5.
+  - [x] `test/integration/test_cagg_repair_target_next.py` passes, including its `rebuild-coverage --target next --verify` step.
 
 **Commit**: `feat: verify coverage per window against its source`
 

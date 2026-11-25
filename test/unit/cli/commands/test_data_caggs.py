@@ -765,7 +765,11 @@ class TestCaggsTargetAndOrder:
 
     def test_rebuild_coverage_daily_next_is_refused(self):
         result, captured = self._rebuild("--family", "daily", "--target", "next")
-        assert result.exit_code == 1
+        # Slice 175: exit 1 now means a PENDING window, so a usage error is
+        # "could not run".
+        from manta_trading.cli.commands.data import _EXIT_COVERAGE_CANNOT_RUN
+
+        assert result.exit_code == _EXIT_COVERAGE_CANNOT_RUN
         assert captured == {}
         from manta_trading.constants import CaggTarget
 

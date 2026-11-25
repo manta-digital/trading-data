@@ -3863,6 +3863,22 @@ def caggs_repair(
 # ---------------------------------------------------------------------------
 
 
+_EXIT_COVERAGE_PENDING: int = 1
+"""Coverage commands: at least one judged window is PENDING (slice 175)."""
+
+_EXIT_COVERAGE_REFUSED: int = 2
+"""Coverage commands: refused by a pre-flight or the held repair lock."""
+
+_EXIT_COVERAGE_REFRESH_FAILED: int = 3
+"""repair-coverage: a window's refresh failed; the jobs were still resumed."""
+
+_EXIT_COVERAGE_RESUME_FAILED: int = 4
+"""repair-coverage: a job could not be resumed or confirmed (beats 3)."""
+
+_EXIT_COVERAGE_CANNOT_RUN: int = 5
+"""Coverage commands: database error, statement timeout or missing config."""
+
+
 @caggs_app.command("rebuild-coverage")
 def caggs_rebuild_coverage(
     ctx: typer.Context,
@@ -3897,13 +3913,16 @@ def caggs_rebuild_coverage(
     verify_only: bool = typer.Option(
         False,
         "--verify",
-        help="Skip the rebuild; only run the content-based verification "
-        "(spans, symbol counts, head lag against the source).",
+        help="Skip the rebuild; only compare the coverage cagg per window "
+        "against its source over the history older than the refresh policy "
+        "window (exit 1 on any PENDING window). The head is judged by "
+        "`mt data health`'s coverage freshness line, not here.",
     ),
     cagg_target: CaggTarget = typer.Option(
         CaggTarget.CURRENT,
         "--target",
-        help=_TARGET_HELP + " next exists for --family minute only.",
+        help=_TARGET_HELP + " next exists for --family minute only, and only on "
+        "databases before migration 064 (test fixtures).",
     ),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON."),
 ) -> None:
@@ -3920,31 +3939,46 @@ def caggs_rebuild_coverage(
     a refresh racing this sweep silently loses rows (slice 163). For the
     minute family it additionally refuses if minute_4hour_ohlcv's refresh is
     paused: that cagg is both this sweep's source and the daemon's coverage
-    index, and pausing it makes the daemon re-seed every cycle.
+    index, and pausing it makes the daemon re-seed every cycle. It also
+    refuses while a coverage repair holds the repair lock.
 
     Resumable: each sub-window commits independently, and a re-run skips
     windows that already hold rows. Recovery from any interruption is re-run,
     never rollback.
+
+    Exit codes: 0 rebuilt, or --verify found every judged window DONE (or an
+    empty source); 1 --verify found a PENDING window; 2 refused (pre-flight,
+    or the repair lock is held); 3 a window's refresh failed; 5 could not run
+    (database error, statement timeout, missing configuration, bad --family
+    or --target).
     """
     from datetime import timedelta
 
     import psycopg as _psycopg
     from psycopg.rows import dict_row as _dict_row
 
+    from manta_trading.cli.commands.coverage_report import (
+        parity_payload,
+        print_parity,
+    )
+    from manta_trading.constants import COVERAGE_PARITY_STATEMENT_TIMEOUT
+    from manta_trading.market.maintenance.cagg_parity import _TimeoutConnection
+    from manta_trading.market.maintenance.coverage_parity import (
+        compute_coverage_parity,
+    )
     from manta_trading.market.maintenance.coverage_rebuild import (
         REBUILD_SUBWINDOW,
         CoverageFamily,
         CoverageRebuildError,
         family_view,
         rebuild_coverage,
-        verify_coverage,
     )
     from manta_trading.market.maintenance.rechunk import PreflightError
 
     settings = ctx.obj["settings"]
     if not settings.timescale_db_url:
         print_error("MT_TIMESCALE_DB_URL not configured.", json_mode=json_output)
-        raise typer.Exit(1)
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN)
 
     try:
         target = CoverageFamily(family.strip().lower())
@@ -3953,13 +3987,28 @@ def caggs_rebuild_coverage(
         print_error(
             f"Unknown --family {family!r}. Valid: {valid}", json_mode=json_output
         )
-        raise typer.Exit(1) from None
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
 
     try:
         view_name = family_view(target, cagg_target)
     except ValueError as exc:
         print_error(str(exc), json_mode=json_output)
-        raise typer.Exit(1) from None
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
+
+    if verify_only:
+        try:
+            with _TimeoutConnection(
+                settings.timescale_db_url,
+                statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT,
+            ) as conn:
+                parity = compute_coverage_parity(conn, target, cagg_target)
+        except _psycopg.Error as exc:
+            # Process boundary: any database error, including a statement
+            # timeout, means the check could not run (exit 5), never a pass.
+            print_error(f"coverage parity could not run: {exc}", json_mode=json_output)
+            raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
+        print_parity(parity, json_output=json_output)
+        raise typer.Exit(0 if parity.ok else _EXIT_COVERAGE_PENDING)
 
     span = (
         timedelta(days=subwindow_days) if subwindow_days > 0 else REBUILD_SUBWINDOW
@@ -3987,11 +4036,6 @@ def caggs_rebuild_coverage(
         with _psycopg.connect(
             settings.timescale_db_url, autocommit=True, row_factory=_dict_row
         ) as conn:
-            if verify_only:
-                report = verify_coverage(conn, target, cagg_target)
-                _print_coverage_verification(report, json_output=json_output)
-                raise typer.Exit(0 if report["head_within_one_bucket"] else 1)
-
             result = rebuild_coverage(
                 conn,
                 target,
@@ -4001,19 +4045,25 @@ def caggs_rebuild_coverage(
                 on_progress=_emit_window if not json_output else None,
                 target=cagg_target,
             )
-            report = (
-                None if dry_run else verify_coverage(conn, target, cagg_target)
-            )
+            parity = None
+            if not dry_run:
+                # The sweep left the session at REBUILD_STATEMENT_TIMEOUT.
+                conn.execute(
+                    f"SET statement_timeout = '{COVERAGE_PARITY_STATEMENT_TIMEOUT}'"
+                )
+                parity = compute_coverage_parity(conn, target, cagg_target)
     except PreflightError as exc:
         print_error(str(exc), json_mode=json_output)
-        raise typer.Exit(2) from None
+        raise typer.Exit(_EXIT_COVERAGE_REFUSED) from None
     except CoverageRebuildError as exc:
         print_error(str(exc), json_mode=json_output)
-        raise typer.Exit(3) from None
+        raise typer.Exit(_EXIT_COVERAGE_REFRESH_FAILED) from None
+    except _psycopg.Error as exc:
+        # Process boundary: a database error outside a window refresh.
+        print_error(f"coverage rebuild could not run: {exc}", json_mode=json_output)
+        raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
 
     if json_output:
-        import json as _json
-
         payload: dict[str, object] = {
             "family": result.family.value,
             "view": result.view_name,
@@ -4027,12 +4077,9 @@ def caggs_rebuild_coverage(
             "elapsed_seconds": round(result.elapsed_seconds, 1),
             "subwindow_days": span.days,
         }
-        if report is not None:
-            payload["verification"] = {
-                k: (str(v) if not isinstance(v, (int, bool)) else v)
-                for k, v in report.items()
-            }
-        print_result(_json.dumps(payload, indent=2, default=str), json_mode=True)
+        if parity is not None:
+            payload["verification"] = parity_payload(parity)
+        print_result(payload, json_mode=True)
         return
 
     verb = "Planned" if dry_run else "Rebuilt"
@@ -4048,8 +4095,8 @@ def caggs_rebuild_coverage(
             f"(+{result.rows_added:,}) in {result.elapsed_seconds:.1f}s.",
             json_mode=False,
         )
-    if report is not None:
-        _print_coverage_verification(report, json_output=False)
+    if parity is not None:
+        print_parity(parity, json_output=False)
         print_result(
             "\nRESUME THE PAUSED JOBS and verify from the catalog — this "
             "command does not resume them:\n"

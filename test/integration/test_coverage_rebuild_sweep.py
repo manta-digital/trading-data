@@ -8,10 +8,10 @@ before the sweep is pointed at production:
 - it is **resumable**: a second run skips what the first materialized;
 - ``--force`` re-materializes anyway;
 - the pre-flight refusals fire against a real job catalog, not a stub;
-- ``verify_coverage`` reports content parity against the source, and detects a
-  deliberately half-materialized cagg (catalog presence proves nothing — the
-  2026-08-04 incident's lesson, and what slice 170's exit refresh found about
-  the daily rollups).
+- the per-window parity check (``compute_coverage_parity``) reports every
+  window DONE after a rebuild, and detects a deliberately half-materialized
+  cagg (catalog presence proves nothing — the 2026-08-04 incident's lesson,
+  and what slice 170's exit refresh found about the daily rollups).
 
 Runs against a throwaway database created by ``ephemeral_db``. Requires
 ``MT_TIMESCALE_TEST_URL``. Never touches production or a shared database.
@@ -40,10 +40,10 @@ from manta_trading.constants import (
     MINUTE_COVERAGE_VIEW,
     Granularity,
 )
+from manta_trading.market.maintenance.coverage_parity import compute_coverage_parity
 from manta_trading.market.maintenance.coverage_rebuild import (
     CoverageFamily,
     rebuild_coverage,
-    verify_coverage,
 )
 from manta_trading.market.maintenance.rechunk import PreflightError
 
@@ -88,16 +88,12 @@ class TestRebuildFromEmpty:
         assert result.rows_after > result.rows_before
 
         with connect(swept_db) as conn:
-            report = verify_coverage(conn, family)
+            parity = compute_coverage_parity(conn, family)
 
-        # The floor is what a head-only refresh would miss entirely.
-        cov_lo = report["coverage_span"][0]
-        src_lo = report["source_span"][0]
-        assert cov_lo is not None
-        assert cov_lo <= src_lo + COVERAGE_BUCKET_INTERVAL, (
-            f"{family}: coverage starts at {cov_lo} but source starts at "
-            f"{src_lo} — history was stranded"
-        )
+        # Every judged window matches the source: a head-only refresh would
+        # leave the old end PENDING.
+        assert parity.windows
+        assert parity.ok, f"{family}: stranded windows {parity.pending}"
 
     def test_daily_covers_every_seeded_bucket(self, swept_db: str) -> None:
         """Row-level, not just span: a sweep that materialized only the first
@@ -218,19 +214,18 @@ class TestVerifyCoverage:
     def test_reports_parity_after_a_full_rebuild(self, swept_db: str) -> None:
         with connect(swept_db) as conn:
             rebuild_coverage(conn, CoverageFamily.DAILY, subwindow=SUBWINDOW)
-            report = verify_coverage(conn, CoverageFamily.DAILY)
+            parity = compute_coverage_parity(conn, CoverageFamily.DAILY)
 
-        assert report["coverage_symbols"] == report["source_symbols"]
-        assert report["coverage_rows"] == 12
-        assert report["head_within_one_bucket"] is True
+        assert parity.ok
+        assert sum(w.coverage_bars for w in parity.windows) == 12
 
     def test_detects_a_half_materialized_cagg(self, swept_db: str) -> None:
         """Catalog presence proves nothing: a cagg can be present, non-empty,
         and still missing most of its history (the 2026-08-04 lesson, and what
         slice 170's exit refresh found about the daily rollups).
 
-        Materialize only the OLD end, so the cagg has rows but its head is far
-        behind the source.
+        Materialize only the OLD end, so the cagg has rows but most of the
+        seeded span is uncounted.
         """
         with connect(swept_db) as conn:
             conn.execute(
@@ -238,11 +233,13 @@ class TestVerifyCoverage:
                 "%s::timestamptz)",
                 (DAILY_COVERAGE_VIEW, START, START + COVERAGE_BUCKET_INTERVAL * 2),
             )
-            report = verify_coverage(conn, CoverageFamily.DAILY)
+            parity = compute_coverage_parity(conn, CoverageFamily.DAILY)
 
-        assert report["coverage_rows"] > 0, "cagg is present and non-empty..."
-        assert report["head_within_one_bucket"] is False, (
-            "...but its head is far behind the source, which is exactly what a "
+        assert any(w.coverage_bars > 0 for w in parity.windows), (
+            "cagg is present and non-empty..."
+        )
+        assert parity.pending, (
+            "...but windows are short of the source, which is exactly what a "
             "presence check would miss"
         )
 
@@ -272,11 +269,13 @@ class TestNextTarget:
                 subwindow=SUBWINDOW,
                 target=CaggTarget.NEXT,
             )
-            report = verify_coverage(conn, CoverageFamily.MINUTE, CaggTarget.NEXT)
+            parity = compute_coverage_parity(
+                conn, CoverageFamily.MINUTE, CaggTarget.NEXT
+            )
             current_after = row_count(conn, MINUTE_COVERAGE_VIEW)
 
         assert result.view_name == view
         assert result.rows_after == 12
-        assert report["source"] == parent
-        assert report["head_within_one_bucket"] is True
+        assert parity.source == parent
+        assert parity.windows and parity.ok
         assert current_after == current_before == 0
