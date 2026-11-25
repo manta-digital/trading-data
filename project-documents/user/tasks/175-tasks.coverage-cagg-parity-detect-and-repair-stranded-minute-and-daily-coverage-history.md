@@ -164,27 +164,28 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 5: Refresh loop extraction, `repair_coverage`, rebuild lock (effort 2)
 
-- [ ] **Edit `market/maintenance/coverage_rebuild.py`**
-  - [ ] Extract the loop body of `rebuild_coverage` as `_refresh_windows(conn, view_name, windows, *, force, dry_run, progress, on_progress)`. It keeps the skip check, per-window `statement_timeout`, and `CoverageRebuildError`. `rebuild_coverage` calls it.
-  - [ ] In `rebuild_coverage`, enter `coverage_repair_lock(conn)` after the pre-flight and only when not `dry_run`, around the sweep, then re-run the pre-flight inside the lock. Otherwise a repair that runs between the first pre-flight and the lock resumes the jobs, and the rebuild sweeps with them scheduled. Keep the first pre-flight before the lock: `test_rebuild_daily_next_raises_before_any_query` and `test_rebuild_checks_the_targets_parent` in `test/unit/market/test_coverage_rebuild.py` depend on this position and must pass unchanged.
-  - [ ] Add `repair_coverage(conn, family, windows: list[SubWindow], *, dry_run=False, on_progress=None) -> RebuildResult`. Like `rebuild_coverage`, it requires an autocommit connection, and its docstring says so: the refresh cannot run in a transaction, and `pg_advisory_unlock` in `finally` would fail inside an aborted one and hide the original error. It returns `RebuildResult` with `windows` and `refreshed` set to the window count (0 when empty), `skipped=0`, `rows_before`/`rows_after` from `_row_count`, `span_start`/`span_end` as the first window's start and the last window's end (None when empty), `subwindow=REBUILD_SUBWINDOW`, and `elapsed_seconds` from the clock.
+- [x] **Edit `market/maintenance/coverage_rebuild.py`**
+  - [x] Extract the loop body of `rebuild_coverage` as `_refresh_windows(conn, view_name, windows, *, force, dry_run, progress, on_progress)`. It keeps the skip check, per-window `statement_timeout`, and `CoverageRebuildError`. `rebuild_coverage` calls it.
+  - [x] In `rebuild_coverage`, enter `coverage_repair_lock(conn)` after the pre-flight and only when not `dry_run`, around the sweep, then re-run the pre-flight inside the lock. Otherwise a repair that runs between the first pre-flight and the lock resumes the jobs, and the rebuild sweeps with them scheduled. Keep the first pre-flight before the lock: `test_rebuild_daily_next_raises_before_any_query` and `test_rebuild_checks_the_targets_parent` in `test/unit/market/test_coverage_rebuild.py` depend on this position and must pass unchanged.
+  - [x] Add `repair_coverage(conn, family, windows: list[SubWindow], *, dry_run=False, on_progress=None) -> RebuildResult`. Like `rebuild_coverage`, it requires an autocommit connection, and its docstring says so: the refresh cannot run in a transaction, and `pg_advisory_unlock` in `finally` would fail inside an aborted one and hide the original error. It returns `RebuildResult` with `windows` and `refreshed` set to the window count (0 when empty), `skipped=0`, `rows_before`/`rows_after` from `_row_count`, `span_start`/`span_end` as the first window's start and the last window's end (None when empty), `subwindow=REBUILD_SUBWINDOW`, and `elapsed_seconds` from the clock.
     1. Return before any lock, pause or pre-flight when `dry_run` is set (a dry run reports the windows as planned).
     2. When `windows` is empty: take `coverage_repair_lock`, enter `paused_coverage_jobs` with an empty body, and return. That resumes any coverage job a killed or failed earlier repair left paused, which is what makes rerunning the command the recovery (design state 6). There is no pre-flight and no refresh.
     3. Otherwise: `coverage_repair_lock`, then `paused_coverage_jobs(conn, family_view(family, CaggTarget.CURRENT))`, then the pre-flight (`assert_policies_paused`, plus `assert_coverage_index_scheduled` for minute), then `_refresh_windows(..., force=True)`.
     4. Docstring explains why `force` is needed (`_window_is_materialized` treats any window with a row as done, and every stranded window has rows).
-  - [ ] The module is already 606 lines; the import direction (`coverage_jobs` must not import it) keeps `repair_coverage` here. Task 10 records the final count.
-  - [ ] Update the module docstring's "What this module does NOT do" paragraph: `rebuild_coverage` still refuses; `repair_coverage` pauses, per D4.
-  - [ ] Do not delete `verify_coverage` yet (Task 7 does, after its callers move).
-- [ ] **Tests**
-  - [ ] `test/unit/market/test_coverage_rebuild.py` passes unchanged.
-  - [ ] Integration, in a new `test/integration/test_coverage_repair.py`. These are the only tests of post-repair job state, the dry-run flags and the lock; Task 7 tests only the exit-code mapping:
+  - [x] The module is already 606 lines; the import direction (`coverage_jobs` must not import it) keeps `repair_coverage` here. Task 10 records the final count.
+  - [x] Update the module docstring's "What this module does NOT do" paragraph: `rebuild_coverage` still refuses; `repair_coverage` pauses, per D4.
+  - [x] Do not delete `verify_coverage` yet (Task 7 does, after its callers move).
+- [x] **Tests**
+  - [x] `test/unit/market/test_coverage_rebuild.py` passes unchanged.
+  - [x] Integration, in a new `test/integration/test_coverage_repair.py`. These are the only tests of post-repair job state, the dry-run flags and the lock; Task 7 tests only the exit-code mapping:
     - after `strand_one_window`, `repair_coverage` with the parity check's pending windows leaves parity `ok`, and both jobs are scheduled afterwards. For the minute family, `minute_4hour_ohlcv`'s refresh job is scheduled before, during (read from the `on_progress` callback) and after the repair;
+      Note: Each coverage view has one job (its refresh policy), so 'both jobs scheduled' is asserted as every job of the repaired family.
     - an injected refresh failure (patch `_refresh_windows` to raise `CoverageRebuildError`) raises `CoverageRebuildError` and both jobs are scheduled afterwards;
     - with the minute parent's refresh paused, `PreflightError` and both coverage jobs scheduled afterwards;
     - `dry_run=True` leaves every job's `scheduled` flag unchanged and takes no lock;
     - empty `windows` with a coverage job paused beforehand leaves both jobs scheduled;
     - `rebuild_coverage` (not dry run) raises `CoverageLockHeld` while another session holds the key.
-  - [ ] `test_coverage_rebuild_sweep.py` sweep, resume, force and dry-run tests pass.
+  - [x] `test_coverage_rebuild_sweep.py` sweep, resume, force and dry-run tests pass.
 
 **Commit**: `feat: add repair_coverage and lock coverage rebuilds`
 

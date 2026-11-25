@@ -29,16 +29,19 @@ progress file: a sub-window is skipped iff the cagg already holds rows covering
 it. ``refresh_continuous_aggregate`` is idempotent, so re-running a window
 rewrites the same buckets — recovery is re-run, never rollback.
 
-**What this module does NOT do.** It does not pause or resume jobs, and it does
-not apply migrations. Both are the caller's responsibility (the CLI command
-does them) so that this module stays a pure, testable sweep. It *refuses* to run
-if the target's policies are not paused, rather than pausing them itself —
-same discipline as ``cagg_repair.preflight``.
+**What this module does NOT do.** It does not apply migrations, and
+``rebuild_coverage`` does not pause or resume jobs: it *refuses* to run if the
+target's policies are not paused, rather than pausing them itself (the same
+discipline as ``cagg_repair.preflight``), and the operator pauses them per
+runbook 310. ``repair_coverage`` is the exception (slice 175 D4): it pauses and
+resumes the family's jobs itself through ``coverage_jobs``, under the repair
+lock that ``rebuild_coverage`` also holds, so the two never overlap.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -61,6 +64,10 @@ from manta_trading.logging import get_logger
 from manta_trading.market.maintenance.cagg_repair import (
     PROC_REFRESH,
     resolve_cagg_jobs,
+)
+from manta_trading.market.maintenance.coverage_jobs import (
+    coverage_repair_lock,
+    paused_coverage_jobs,
 )
 from manta_trading.market.maintenance.rechunk import PreflightError
 
@@ -392,6 +399,74 @@ def assert_coverage_index_scheduled(
     )
 
 
+def _preflight(
+    conn: psycopg.Connection[dict[str, object]],
+    family: CoverageFamily,
+    target: CaggTarget,
+) -> None:
+    """The target paused; for minute, its parent's refresh scheduled."""
+    assert_policies_paused(conn, family_view(family, target))
+    if family is CoverageFamily.MINUTE:
+        assert_coverage_index_scheduled(conn, family_source(family, target))
+
+
+def _refresh_windows(
+    conn: psycopg.Connection[dict[str, object]],
+    view_name: str,
+    windows: list[SubWindow],
+    *,
+    force: bool,
+    dry_run: bool,
+    progress: RebuildProgress,
+    on_progress: Callable[[RebuildProgress, SubWindow], None] | None,
+) -> None:
+    """Refresh each window oldest first, updating ``progress`` as it goes.
+
+    A window already holding rows is skipped unless ``force``. Each refresh runs
+    at ``REBUILD_STATEMENT_TIMEOUT``, set per window.
+
+    Raises:
+        CoverageRebuildError: a window's refresh failed; the window is named.
+    """
+    for window in windows:
+        if not force and _window_is_materialized(conn, view_name, window):
+            progress.skipped += 1
+            if on_progress:
+                on_progress(progress, window)
+            continue
+
+        if dry_run:
+            progress.refreshed += 1
+            if on_progress:
+                on_progress(progress, window)
+            continue
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(f"SET statement_timeout = '{REBUILD_STATEMENT_TIMEOUT}'")
+            conn.execute(
+                "CALL refresh_continuous_aggregate(%s, %s::timestamptz, "
+                "%s::timestamptz)",
+                (view_name, window.start, window.end),
+            )
+        except psycopg.Error as exc:
+            # Re-raise rather than continue: a failed window usually means the
+            # host is out of headroom, and grinding through the remaining
+            # windows would turn one recoverable stop into a long failure. The
+            # sweep is resumable, so stopping loses only this window.
+            logger.exception("coverage rebuild: %s window %s failed", view_name, window)
+            raise CoverageRebuildError(
+                f"{view_name}: refresh failed on window {window} — "
+                f"{exc}. The sweep is resumable: re-run to continue from here. "
+                "If the failure was a client-side timeout, pg_cancel_backend "
+                "the server side before retrying."
+            ) from exc
+
+        progress.refreshed += 1
+        if on_progress:
+            on_progress(progress, window)
+
+
 def rebuild_coverage(
     conn: psycopg.Connection[dict[str, object]],
     family: CoverageFamily,
@@ -433,9 +508,7 @@ def rebuild_coverage(
     started = clock()
 
     if not dry_run:
-        assert_policies_paused(conn, view_name)
-        if family is CoverageFamily.MINUTE:
-            assert_coverage_index_scheduled(conn, family_source(family, target))
+        _preflight(conn, family, target)
 
     lo, hi = _source_bounds(conn, family, target)
     progress = RebuildProgress(family=family, view_name=view_name)
@@ -479,43 +552,24 @@ def rebuild_coverage(
     )
 
     errors: list[str] = []
-    for window in windows:
-        if not force and _window_is_materialized(conn, view_name, window):
-            progress.skipped += 1
-            if on_progress:
-                on_progress(progress, window)
-            continue
-
-        if dry_run:
-            progress.refreshed += 1
-            if on_progress:
-                on_progress(progress, window)
-            continue
-
-        try:
-            with conn.cursor() as cur:
-                cur.execute(f"SET statement_timeout = '{REBUILD_STATEMENT_TIMEOUT}'")
-            conn.execute(
-                "CALL refresh_continuous_aggregate(%s, %s::timestamptz, "
-                "%s::timestamptz)",
-                (view_name, window.start, window.end),
-            )
-        except psycopg.Error as exc:
-            # Re-raise rather than continue: a failed window usually means the
-            # host is out of headroom, and grinding through the remaining
-            # windows would turn one recoverable stop into a long failure. The
-            # sweep is resumable, so stopping loses only this window.
-            logger.exception("coverage rebuild: %s window %s failed", view_name, window)
-            raise CoverageRebuildError(
-                f"{view_name}: refresh failed on window {window} — "
-                f"{exc}. The sweep is resumable: re-run to continue from here. "
-                "If the failure was a client-side timeout, pg_cancel_backend "
-                "the server side before retrying."
-            ) from exc
-
-        progress.refreshed += 1
-        if on_progress:
-            on_progress(progress, window)
+    # The repair lock keeps a repair from resuming the jobs under this sweep.
+    # The pre-flight runs again inside it: a repair that ran between the first
+    # pre-flight and the lock has resumed the jobs this sweep needs paused.
+    lock: AbstractContextManager[None] = (
+        nullcontext() if dry_run else coverage_repair_lock(conn)
+    )
+    with lock:
+        if not dry_run:
+            _preflight(conn, family, target)
+        _refresh_windows(
+            conn,
+            view_name,
+            windows,
+            force=force,
+            dry_run=dry_run,
+            progress=progress,
+            on_progress=on_progress,
+        )
 
     progress.rows_after = _row_count(conn, view_name) if not dry_run else 0
     elapsed = (clock() - started).total_seconds()
@@ -534,6 +588,83 @@ def rebuild_coverage(
         subwindow=subwindow,
         errors=errors,
     )
+
+
+def repair_coverage(
+    conn: psycopg.Connection[dict[str, object]],
+    family: CoverageFamily,
+    windows: list[SubWindow],
+    *,
+    dry_run: bool = False,
+    on_progress: Callable[[RebuildProgress, SubWindow], None] | None = None,
+) -> RebuildResult:
+    """Refresh the given (stranded) windows of ``family``'s current coverage
+    cagg, pausing and resuming its jobs itself (D4: repair pauses the policies).
+
+    The connection **must be in autocommit**: the refresh cannot run inside a
+    transaction block, and ``pg_advisory_unlock`` in the lock's ``finally``
+    would fail inside an aborted transaction and hide the original error.
+
+    - ``dry_run``: returns before any lock, pause or pre-flight. A dry run never
+      touches a job; it reports the windows as planned.
+    - No windows: takes the lock and pauses-then-resumes the jobs with nothing in
+      between. That resumes any job a killed or failed earlier repair left
+      paused, which is what makes rerunning the command the recovery. No
+      pre-flight, so it cannot refuse on the minute parent.
+    - Otherwise: lock, pause, pre-flight against the paused state, then refresh
+      every window with ``force=True``. Force is required because
+      ``_window_is_materialized`` treats any window holding a row as done, and
+      every stranded window holds rows.
+
+    The lock is taken here, not by the CLI, so every caller holds it. The
+    re-check is the caller's: recompute parity afterwards.
+
+    Raises:
+        CoverageLockHeld: a repair or rebuild holds the lock (a PreflightError).
+        PreflightError: the minute parent's refresh is paused.
+        CoverageRebuildError: a window's refresh failed.
+        CoverageResumeError: a job could not be resumed or confirmed.
+    """
+    started = datetime.now(tz=UTC)
+    view_name = family_view(family, CaggTarget.CURRENT)
+    progress = RebuildProgress(
+        family=family, view_name=view_name, total_windows=len(windows)
+    )
+
+    def result() -> RebuildResult:
+        return RebuildResult(
+            family=family,
+            view_name=view_name,
+            windows=len(windows),
+            refreshed=len(windows),
+            skipped=0,
+            rows_before=progress.rows_before,
+            rows_after=progress.rows_after,
+            span_start=windows[0].start if windows else None,
+            span_end=windows[-1].end if windows else None,
+            elapsed_seconds=(datetime.now(tz=UTC) - started).total_seconds(),
+            subwindow=REBUILD_SUBWINDOW,
+        )
+
+    progress.rows_before = _row_count(conn, view_name)
+    if dry_run:
+        progress.rows_after = progress.rows_before
+        return result()
+
+    with coverage_repair_lock(conn), paused_coverage_jobs(conn, view_name):
+        if windows:
+            _preflight(conn, family, CaggTarget.CURRENT)
+            _refresh_windows(
+                conn,
+                view_name,
+                windows,
+                force=True,
+                dry_run=False,
+                progress=progress,
+                on_progress=on_progress,
+            )
+    progress.rows_after = _row_count(conn, view_name)
+    return result()
 
 
 def verify_coverage(
@@ -603,5 +734,6 @@ __all__ = [
     "family_view",
     "plan_windows",
     "rebuild_coverage",
+    "repair_coverage",
     "verify_coverage",
 ]
