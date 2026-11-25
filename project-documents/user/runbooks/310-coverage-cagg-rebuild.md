@@ -33,8 +33,11 @@ Task G step(s) it executes from
   fails partway, the recovery action is to re-run the same command, never to
   roll anything back.
 - **The repair lock (slice 175).** `rebuild-coverage` (not `--dry-run`) holds
-  the coverage repair lock, advisory key 175_000_001, for the whole sweep, and
-  exits 2 while a `repair-coverage` holds it. The converse is the trap: a
+  the family's coverage repair lock (advisory key 175_000_001 for minute,
+  175_000_002 for daily) for the whole sweep, and exits 2 while a
+  `repair-coverage` of the same family holds it. It exits 1 when its own
+  post-sweep parity table still shows a PENDING window (a skipped window that
+  was already partly materialized); run `repair-coverage` for that. The converse is the trap: a
   `repair-coverage` run in the gap between your manual pause (step 4) and the
   rebuild resumes the coverage jobs on exit. The rebuild then refuses at its
   pre-flight; re-pause and re-run. Do not run `repair-coverage` during this

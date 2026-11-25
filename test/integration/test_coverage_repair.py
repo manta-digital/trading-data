@@ -11,12 +11,12 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
-import psycopg
 import pytest
 from coverage_fixtures import (
     SUBWINDOW,
     apply_minute_migrations,
     connect,
+    hold_repair_lock,
     job_states,
     pause_coverage_jobs,
     refresh_coverage,
@@ -28,7 +28,6 @@ from manta_trading.constants import GRANULARITY_SOURCE, CaggTarget, Granularity
 from manta_trading.market.maintenance import coverage_rebuild
 from manta_trading.market.maintenance.cagg_repair import PROC_REFRESH
 from manta_trading.market.maintenance.coverage_jobs import (
-    COVERAGE_REPAIR_LOCK_KEY,
     CoverageLockHeld,
 )
 from manta_trading.market.maintenance.coverage_parity import compute_coverage_parity
@@ -64,12 +63,6 @@ def _all_scheduled(conn: Any, view: str) -> bool:
 
 def _parent_refresh_scheduled(conn: Any) -> bool:
     return job_states(conn, _PARENT)[PROC_REFRESH]
-
-
-def _hold_key(url: str) -> psycopg.Connection[Any]:
-    conn = psycopg.connect(url, autocommit=True)
-    conn.execute("SELECT pg_advisory_lock(%s)", (COVERAGE_REPAIR_LOCK_KEY,))
-    return conn
 
 
 @pytest.fixture
@@ -142,7 +135,7 @@ def test_paused_parent_refuses_and_resumes(refreshed_db: str) -> None:
 def test_dry_run_touches_no_job_and_takes_no_lock(refreshed_db: str) -> None:
     family = CoverageFamily.DAILY
     strand_one_window(refreshed_db, family)
-    holder = _hold_key(refreshed_db)
+    holder = hold_repair_lock(refreshed_db, _view(family))
     try:
         with connect(refreshed_db) as conn:
             windows = _pending_windows(conn, family)
@@ -169,7 +162,7 @@ def test_empty_windows_resume_a_job_left_paused(refreshed_db: str) -> None:
 
 
 def test_rebuild_refuses_while_the_lock_is_held(refreshed_db: str) -> None:
-    holder = _hold_key(refreshed_db)
+    holder = hold_repair_lock(refreshed_db, _view(CoverageFamily.DAILY))
     try:
         with connect(refreshed_db) as conn, pytest.raises(CoverageLockHeld):
             rebuild_coverage(conn, CoverageFamily.DAILY, subwindow=SUBWINDOW)

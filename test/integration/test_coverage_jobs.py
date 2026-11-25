@@ -13,17 +13,17 @@ from unittest.mock import patch
 
 import psycopg
 import pytest
-from coverage_fixtures import connect, job_states
+from coverage_fixtures import connect, hold_repair_lock, job_states
 
 from manta_trading.constants import DAILY_COVERAGE_VIEW, MINUTE_COVERAGE_VIEW
 from manta_trading.market.maintenance import coverage_jobs
 from manta_trading.market.maintenance.cagg_repair import CaggJob
 from manta_trading.market.maintenance.coverage_jobs import (
-    COVERAGE_REPAIR_LOCK_KEY,
     CoverageLockHeld,
     CoverageResumeError,
     coverage_job_state,
     coverage_repair_lock,
+    coverage_repair_lock_key,
     paused_coverage_jobs,
 )
 
@@ -34,20 +34,28 @@ class _BodyFailed(Exception):
     pass
 
 
-def _hold_key(url: str) -> psycopg.Connection[Any]:
-    conn = psycopg.connect(url, autocommit=True)
-    conn.execute("SELECT pg_advisory_lock(%s)", (COVERAGE_REPAIR_LOCK_KEY,))
-    return conn
-
-
-def test_lock_excludes_a_second_session(migrated_db: str) -> None:
+@pytest.mark.parametrize("view", _VIEWS)
+def test_lock_excludes_a_second_session(migrated_db: str, view: str) -> None:
+    key = str(coverage_repair_lock_key(view))
     with connect(migrated_db) as first, connect(migrated_db) as second:
-        with coverage_repair_lock(first):
-            with pytest.raises(CoverageLockHeld, match=str(COVERAGE_REPAIR_LOCK_KEY)):
-                with coverage_repair_lock(second):
+        with coverage_repair_lock(first, view):
+            with pytest.raises(CoverageLockHeld, match=key):
+                with coverage_repair_lock(second, view):
                     pass
-        with coverage_repair_lock(second):
+        with coverage_repair_lock(second, view):
             pass
+
+
+def test_families_lock_independently(migrated_db: str) -> None:
+    with connect(migrated_db) as first, connect(migrated_db) as second:
+        with coverage_repair_lock(first, DAILY_COVERAGE_VIEW):
+            with coverage_repair_lock(second, MINUTE_COVERAGE_VIEW):
+                pass
+
+
+def test_unknown_view_has_no_lock() -> None:
+    with pytest.raises(ValueError, match="no_such_view"):
+        coverage_repair_lock_key("no_such_view")
 
 
 @pytest.mark.parametrize("view", _VIEWS)
@@ -128,12 +136,32 @@ def test_resume_failure_keeps_the_body_error(migrated_db: str) -> None:
             with pytest.raises(CoverageResumeError) as excinfo:
                 with paused_coverage_jobs(conn, DAILY_COVERAGE_VIEW):
                     raise _BodyFailed("the refresh broke")
-        # Restore the jobs this test left paused, so teardown is tidy.
-        with paused_coverage_jobs(conn, DAILY_COVERAGE_VIEW):
-            pass
+        # The patched pause is a no-op, so the jobs were never paused and
+        # need no restore here.
 
     assert isinstance(excinfo.value.__cause__, _BodyFailed)
     assert "the refresh broke" in str(excinfo.value)
+
+
+def test_failed_read_back_raises_naming_the_jobs(migrated_db: str) -> None:
+    real_execute = coverage_jobs._execute
+
+    def broken_read_back(conn: Any, sql: str, params: Any = None) -> Any:
+        if "WHERE job_id = ANY" in sql:
+            raise psycopg.errors.InternalError("injected read-back failure")
+        return real_execute(conn, sql, params)
+
+    with connect(migrated_db) as conn:
+        with patch.object(coverage_jobs, "_execute", broken_read_back):
+            with pytest.raises(CoverageResumeError) as excinfo:
+                with paused_coverage_jobs(conn, DAILY_COVERAGE_VIEW) as jobs:
+                    pass
+        resumed = all(job_states(conn, DAILY_COVERAGE_VIEW).values())
+
+    message = str(excinfo.value)
+    assert jobs and all(f"job {j.job_id}" in message for j in jobs)
+    assert "unconfirmed" in message
+    assert resumed, "the resumes ran; only their confirmation failed"
 
 
 class TestCoverageJobState:
@@ -157,7 +185,7 @@ class TestCoverageJobState:
         assert state.lock_held is False
 
     def test_lock_held_by_another_session(self, migrated_db: str) -> None:
-        holder = _hold_key(migrated_db)
+        holder = hold_repair_lock(migrated_db, MINUTE_COVERAGE_VIEW)
         try:
             with connect(migrated_db) as conn:
                 state = coverage_job_state(conn, MINUTE_COVERAGE_VIEW)
@@ -168,7 +196,7 @@ class TestCoverageJobState:
     def test_lock_in_another_database_is_not_reported(
         self, migrated_db: str, session_ephemeral_db: str
     ) -> None:
-        holder = _hold_key(session_ephemeral_db)
+        holder = hold_repair_lock(session_ephemeral_db, MINUTE_COVERAGE_VIEW)
         try:
             with connect(migrated_db) as conn:
                 state = coverage_job_state(conn, MINUTE_COVERAGE_VIEW)
@@ -176,12 +204,14 @@ class TestCoverageJobState:
             holder.close()
         assert state.lock_held is False
 
-    def test_view_with_no_jobs_still_reports_the_lock(self, migrated_db: str) -> None:
-        holder = _hold_key(migrated_db)
+    def test_other_familys_lock_is_not_reported(self, migrated_db: str) -> None:
+        # A daily repair must not turn the minute row into "repair in progress".
+        holder = hold_repair_lock(migrated_db, DAILY_COVERAGE_VIEW)
         try:
             with connect(migrated_db) as conn:
-                state = coverage_job_state(conn, "no_such_view")
+                minute = coverage_job_state(conn, MINUTE_COVERAGE_VIEW)
+                daily = coverage_job_state(conn, DAILY_COVERAGE_VIEW)
         finally:
             holder.close()
-        assert state.lock_held is True
-        assert state.unscheduled == []
+        assert minute.lock_held is False
+        assert daily.lock_held is True

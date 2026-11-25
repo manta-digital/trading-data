@@ -7,8 +7,8 @@ coverage jobs itself instead (D4: repair pauses the policies itself): an opt-in
 pause would let a plain repair pass the pre-flight under someone else's pause
 and outlive their resume. Three things bound the crash risk:
 
-- :data:`COVERAGE_REPAIR_LOCK_KEY`: a repair and a rebuild hold the same
-  advisory lock, so neither can run under the other's pause;
+- :data:`COVERAGE_REPAIR_LOCK_KEYS`: a repair and a rebuild of one family hold
+  the same advisory lock, so neither can run under the other's pause;
 - the resume is unconditional, in a ``finally``, and reads the catalog back, so
   rerunning ``repair-coverage`` is the recovery after a kill;
 - ``mt data health``'s hourly ``coverage parity`` lines fail on any coverage job
@@ -28,6 +28,7 @@ from typing import Any, cast
 import psycopg
 from psycopg.rows import dict_row
 
+from manta_trading.constants import DAILY_COVERAGE_VIEW, MINUTE_COVERAGE_VIEW
 from manta_trading.logging import get_logger
 from manta_trading.market.maintenance.cagg_repair import (
     PROC_COLUMNSTORE,
@@ -41,12 +42,24 @@ logger = get_logger(__name__)
 
 # Clear of the other advisory keys in this database: 220_000_001 and
 # 220_000_002 (tick acquisition, initiative 220) and 262_000_001 (Kalshi sync).
-COVERAGE_REPAIR_LOCK_KEY = 175_000_001
-"""Advisory lock held for a whole ``repair-coverage`` or ``rebuild-coverage``."""
+COVERAGE_REPAIR_LOCK_KEYS: dict[str, int] = {
+    MINUTE_COVERAGE_VIEW: 175_000_001,
+    DAILY_COVERAGE_VIEW: 175_000_002,
+}
+"""Advisory lock per family's current coverage view, held for a whole
+``repair-coverage`` or ``rebuild-coverage`` of that family. One key per family,
+so health's "repair in progress" pass covers only the family being repaired."""
+
+
+def coverage_repair_lock_key(view_name: str) -> int:
+    """The lock key for ``view_name``, or ``ValueError`` for any other view."""
+    if view_name not in COVERAGE_REPAIR_LOCK_KEYS:
+        raise ValueError(f"no coverage repair lock for view {view_name!r}")
+    return COVERAGE_REPAIR_LOCK_KEYS[view_name]
 
 
 class CoverageLockHeld(PreflightError):
-    """Another session holds :data:`COVERAGE_REPAIR_LOCK_KEY`."""
+    """Another session holds the family's coverage repair lock."""
 
 
 class CoverageResumeError(RuntimeError):
@@ -72,22 +85,21 @@ def _execute(
 
 
 @contextmanager
-def coverage_repair_lock(conn: psycopg.Connection[Any]) -> Iterator[None]:
-    """Hold :data:`COVERAGE_REPAIR_LOCK_KEY`, or raise :class:`CoverageLockHeld`."""
-    rows = _execute(
-        conn,
-        "SELECT pg_try_advisory_lock(%s) AS acquired",
-        (COVERAGE_REPAIR_LOCK_KEY,),
-    )
+def coverage_repair_lock(
+    conn: psycopg.Connection[Any], view_name: str
+) -> Iterator[None]:
+    """Hold ``view_name``'s repair lock, or raise :class:`CoverageLockHeld`."""
+    key = coverage_repair_lock_key(view_name)
+    rows = _execute(conn, "SELECT pg_try_advisory_lock(%s) AS acquired", (key,))
     if not rows or not rows[0]["acquired"]:
         raise CoverageLockHeld(
-            f"advisory lock {COVERAGE_REPAIR_LOCK_KEY} is held by another session: "
-            "a coverage repair or rebuild is running. Wait for it to finish."
+            f"advisory lock {key} is held by another session: a coverage repair "
+            f"or rebuild of {view_name} is running. Wait for it to finish."
         )
     try:
         yield
     finally:
-        _execute(conn, "SELECT pg_advisory_unlock(%s)", (COVERAGE_REPAIR_LOCK_KEY,))
+        _execute(conn, "SELECT pg_advisory_unlock(%s)", (key,))
 
 
 def _set_scheduled(
@@ -118,12 +130,18 @@ def _resume_all(conn: psycopg.Connection[Any], jobs: list[CaggJob]) -> list[str]
     if not jobs:
         return failures
 
-    rows = _execute(
-        conn,
-        "SELECT job_id, scheduled FROM timescaledb_information.jobs "
-        "WHERE job_id = ANY(%s)",
-        ([j.job_id for j in jobs],),
-    )
+    try:
+        rows = _execute(
+            conn,
+            "SELECT job_id, scheduled FROM timescaledb_information.jobs "
+            "WHERE job_id = ANY(%s)",
+            ([j.job_id for j in jobs],),
+        )
+    except psycopg.Error as exc:
+        # Collected, not swallowed: an unconfirmed resume is raised as
+        # CoverageResumeError naming every job, like a failed resume.
+        logger.exception("coverage jobs: resume read-back failed")
+        return [*failures, *(f"{_describe(j)}: unconfirmed ({exc})" for j in jobs)]
     scheduled = {int(r["job_id"]): bool(r["scheduled"]) for r in rows}
     for job in jobs:
         if not scheduled.get(job.job_id, False):
@@ -192,14 +210,14 @@ def coverage_job_state(
     conn: psycopg.Connection[Any], view_name: str
 ) -> CoverageJobState:
     """One statement: ``view_name``'s unscheduled jobs and whether the repair
-    lock is held, so a repair starting or ending between two reads cannot
-    produce a false failure. The jobs are LEFT JOINed to the lock test, so a
-    view with no jobs still returns the lock state."""
+    lock for that view is held, so a repair starting or ending between two
+    reads cannot produce a false failure. The jobs are LEFT JOINed to the lock
+    test, so a view with no jobs still returns the lock state."""
     rows = _execute(
         conn,
         _JOB_STATE_SQL,
         {
-            "key": COVERAGE_REPAIR_LOCK_KEY,
+            "key": coverage_repair_lock_key(view_name),
             "view": view_name,
             "procs": [PROC_REFRESH, PROC_COLUMNSTORE],
         },
@@ -220,11 +238,12 @@ def coverage_job_state(
 
 
 __all__ = [
-    "COVERAGE_REPAIR_LOCK_KEY",
+    "COVERAGE_REPAIR_LOCK_KEYS",
     "CoverageJobState",
     "CoverageLockHeld",
     "CoverageResumeError",
     "coverage_job_state",
     "coverage_repair_lock",
+    "coverage_repair_lock_key",
     "paused_coverage_jobs",
 ]

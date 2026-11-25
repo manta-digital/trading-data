@@ -77,6 +77,15 @@ class TestJudgeCoverage:
         for text in (family.value, "2024-01-01", "2024-12-30", "1,200"):
             assert text in check.detail
 
+    def test_excess_coverage_reads_as_exceeds(self, family: CoverageFamily) -> None:
+        over = CoverageWindow(_START, _END, coverage_bars=12, source_bars=10)
+        check = judge_coverage(
+            family, _parity(family, [over]), _state(family, paused=False, lock=False)
+        )
+        assert not check.ok
+        assert "exceeds the_source by 2 bars" in check.detail
+        assert "-2" not in check.detail
+
     def test_paused_job_without_lock_fails_naming_it(
         self, family: CoverageFamily
     ) -> None:

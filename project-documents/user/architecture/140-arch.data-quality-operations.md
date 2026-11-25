@@ -1906,9 +1906,12 @@ trading-data checkout). While the lock is held it passes with
 
 ### Concurrency
 
-`COVERAGE_REPAIR_LOCK_KEY` (175_000_001) is a session advisory lock held for
-a whole `repair-coverage` or (non-dry-run) `rebuild-coverage`. The two cannot
-overlap: a second invocation of either exits 2. It is clear of the other
+`COVERAGE_REPAIR_LOCK_KEYS` holds one session advisory lock per family:
+175_000_001 for minute, 175_000_002 for daily. A `repair-coverage` or
+(non-dry-run) `rebuild-coverage` holds its family's lock for the whole run, so
+the two cannot overlap on one family: a second invocation of either exits 2.
+The families lock independently, so a daily repair never makes the minute
+health line read "repair in progress". The keys are clear of the other
 advisory keys in the primary database (220_000_001, 220_000_002,
 262_000_001). Health reads it from `pg_locks` in the same statement as the
 job states, so a repair starting or ending between two reads cannot give a

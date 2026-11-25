@@ -50,6 +50,7 @@ from manta_trading.providers.profiles import get_profile
 if TYPE_CHECKING:
     from manta_trading.config import Settings
     from manta_trading.constants import Granularity
+    from manta_trading.market.maintenance.coverage_parity import CoverageParity
     from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 logger = get_logger(__name__)
@@ -3958,7 +3959,8 @@ def caggs_rebuild_coverage(
     never rollback.
 
     Exit codes: 0 rebuilt, or --verify found every judged window DONE (or an
-    empty source); 1 --verify found a PENDING window; 2 refused (pre-flight,
+    empty source); 1 a PENDING window, from --verify or from the parity check
+    after a rebuild; 2 refused (pre-flight,
     or the repair lock is held); 3 a window's refresh failed; 5 could not run
     (database error, statement timeout, missing configuration, bad --family
     or --target).
@@ -3981,6 +3983,8 @@ def caggs_rebuild_coverage(
         REBUILD_SUBWINDOW,
         CoverageFamily,
         CoverageRebuildError,
+        RebuildProgress,
+        SubWindow,
         family_view,
         rebuild_coverage,
     )
@@ -4012,14 +4016,14 @@ def caggs_rebuild_coverage(
                 settings.timescale_db_url,
                 statement_timeout=COVERAGE_PARITY_STATEMENT_TIMEOUT,
             ) as conn:
-                parity = compute_coverage_parity(conn, target, cagg_target)
+                verified = compute_coverage_parity(conn, target, cagg_target)
         except _psycopg.Error as exc:
             # Process boundary: any database error, including a statement
             # timeout, means the check could not run (exit 5), never a pass.
             print_error(f"coverage parity could not run: {exc}", json_mode=json_output)
             raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
-        print_parity(parity, json_output=json_output)
-        raise typer.Exit(0 if parity.ok else _EXIT_COVERAGE_PENDING)
+        print_parity(verified, json_output=json_output)
+        raise typer.Exit(0 if verified.ok else _EXIT_COVERAGE_PENDING)
 
     span = (
         timedelta(days=subwindow_days) if subwindow_days > 0 else REBUILD_SUBWINDOW
@@ -4027,7 +4031,7 @@ def caggs_rebuild_coverage(
 
     last_counts = {"refreshed": 0, "skipped": 0}
 
-    def _emit_window(progress, window) -> None:
+    def _emit_window(progress: RebuildProgress, window: SubWindow) -> None:
         # Which action this window took is derived from which counter moved,
         # so the line reports what actually happened rather than restating the
         # request (a skipped window under --force would otherwise read as
@@ -4091,6 +4095,7 @@ def caggs_rebuild_coverage(
         if parity is not None:
             payload["verification"] = parity_payload(parity)
         print_result(payload, json_mode=True)
+        _exit_if_pending(parity)
         return
 
     verb = "Planned" if dry_run else "Rebuilt"
@@ -4117,6 +4122,13 @@ def caggs_rebuild_coverage(
             "See user/runbooks/300-cagg-maintenance-pausing.md (R4).",
             json_mode=False,
         )
+    _exit_if_pending(parity)
+
+
+def _exit_if_pending(parity: CoverageParity | None) -> None:
+    """Exit 1 when a rebuild's own parity check left a window PENDING."""
+    if parity is not None and not parity.ok:
+        raise typer.Exit(_EXIT_COVERAGE_PENDING)
 
 
 # ---------------------------------------------------------------------------
@@ -4171,6 +4183,7 @@ def caggs_repair_coverage(
     from manta_trading.market.maintenance.coverage_rebuild import (
         CoverageFamily,
         CoverageRebuildError,
+        RebuildProgress,
         SubWindow,
         repair_coverage,
     )
@@ -4185,7 +4198,7 @@ def caggs_repair_coverage(
 
     url = _get_maintenance_url(ctx, exit_code=_EXIT_COVERAGE_CANNOT_RUN)
 
-    def _emit_window(progress, window) -> None:
+    def _emit_window(progress: RebuildProgress, window: SubWindow) -> None:
         print_result(
             f"  [{progress.refreshed}/{progress.total_windows}] {window} refreshed",
             json_mode=False,

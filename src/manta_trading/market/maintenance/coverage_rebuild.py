@@ -556,7 +556,9 @@ def rebuild_coverage(
     # The pre-flight runs again inside it: a repair that ran between the first
     # pre-flight and the lock has resumed the jobs this sweep needs paused.
     lock: AbstractContextManager[None] = (
-        nullcontext() if dry_run else coverage_repair_lock(conn)
+        nullcontext()
+        if dry_run
+        else coverage_repair_lock(conn, family_view(family, CaggTarget.CURRENT))
     )
     with lock:
         if not dry_run:
@@ -651,7 +653,7 @@ def repair_coverage(
         progress.rows_after = progress.rows_before
         return result()
 
-    with coverage_repair_lock(conn), paused_coverage_jobs(conn, view_name):
+    with coverage_repair_lock(conn, view_name), paused_coverage_jobs(conn, view_name):
         if windows:
             _preflight(conn, family, CaggTarget.CURRENT)
             _refresh_windows(

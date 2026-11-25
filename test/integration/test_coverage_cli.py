@@ -16,6 +16,7 @@ import pytest
 from coverage_fixtures import (
     apply_minute_migrations,
     connect,
+    hold_repair_lock,
     job_states,
     pause_coverage_jobs,
     refresh_coverage,
@@ -27,7 +28,6 @@ from coverage_fixtures import (
 from manta_trading.constants import CaggTarget
 from manta_trading.market.maintenance import coverage_jobs, coverage_rebuild
 from manta_trading.market.maintenance.cagg_repair import PROC_REFRESH
-from manta_trading.market.maintenance.coverage_jobs import COVERAGE_REPAIR_LOCK_KEY
 from manta_trading.market.maintenance.coverage_parity import SOURCE_EMPTY
 from manta_trading.market.maintenance.coverage_rebuild import (
     CoverageFamily,
@@ -102,12 +102,6 @@ def _repair(url: str | None, family: CoverageFamily, *extra: str, **kwargs: str)
     )
 
 
-def _hold_key(url: str) -> psycopg.Connection[Any]:
-    conn = psycopg.connect(url, autocommit=True)
-    conn.execute("SELECT pg_advisory_lock(%s)", (COVERAGE_REPAIR_LOCK_KEY,))
-    return conn
-
-
 def _family_scheduled(url: str, family: CoverageFamily) -> bool:
     with connect(url) as conn:
         states = job_states(conn, family_view(family, CaggTarget.CURRENT))
@@ -144,7 +138,9 @@ class TestRepair:
 
     def test_held_lock_exits_2_for_repair_and_rebuild(self, refreshed_db: str) -> None:
         strand_one_window(refreshed_db, CoverageFamily.DAILY)
-        holder = _hold_key(refreshed_db)
+        holder = hold_repair_lock(
+            refreshed_db, family_view(CoverageFamily.DAILY, CaggTarget.CURRENT)
+        )
         try:
             repair = _repair(refreshed_db, CoverageFamily.DAILY)
             rebuild = run_caggs_cli(
@@ -155,6 +151,21 @@ class TestRepair:
         assert repair.exit_code == 2, repair.output
         assert rebuild.exit_code == 2, rebuild.output
         assert rebuild.exception is None or isinstance(rebuild.exception, SystemExit)
+
+    def test_rebuild_exits_1_when_its_parity_stays_pending(
+        self, refreshed_db: str
+    ) -> None:
+        # The stranded window already holds rows, so a plain rebuild skips it
+        # and the window stays PENDING: exit 1, not "fixed".
+        family = CoverageFamily.DAILY
+        strand_one_window(refreshed_db, family)
+        with connect(refreshed_db) as conn:
+            pause_coverage_jobs(conn, family_view(family, CaggTarget.CURRENT))
+        result = run_caggs_cli(
+            refreshed_db, "rebuild-coverage", "--family", family.value
+        )
+        assert result.exit_code == 1, result.output
+        assert "PENDING" in result.output
 
     def test_dry_run_lists_pending_windows(self, refreshed_db: str) -> None:
         strand_one_window(refreshed_db, CoverageFamily.MINUTE)

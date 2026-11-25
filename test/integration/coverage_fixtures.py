@@ -29,6 +29,7 @@ from manta_trading.constants import (
     MINUTE_COVERAGE_VIEW,
     Granularity,
 )
+from manta_trading.market.maintenance.coverage_jobs import coverage_repair_lock_key
 from manta_trading.market.maintenance.coverage_rebuild import CoverageFamily
 
 SYMBOL = "ZZREB"
@@ -208,6 +209,14 @@ def strand_one_window(url: str, family: CoverageFamily) -> datetime:
         ]
     insert_source_rows(url, family, times, STRANDED_SYMBOL)
     return bucket
+
+
+def hold_repair_lock(url: str, view: str) -> psycopg.Connection[Any]:
+    """A separate session holding ``view``'s coverage repair lock; close it to
+    release the lock."""
+    conn = psycopg.connect(url, autocommit=True)
+    conn.execute("SELECT pg_advisory_lock(%s)", (coverage_repair_lock_key(view),))
+    return conn
 
 
 def connect(url: str) -> psycopg.Connection[dict[str, object]]:

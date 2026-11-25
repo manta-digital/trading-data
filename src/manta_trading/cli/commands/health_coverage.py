@@ -60,6 +60,11 @@ def _fix(family: CoverageFamily) -> str:
     )
 
 
+def _gap(shortfall: int) -> str:
+    """A positive shortfall is coverage below source; negative is above it."""
+    return "is short of" if shortfall > 0 else "exceeds"
+
+
 def judge_coverage(
     family: CoverageFamily, parity: CoverageParity, job_state: CoverageJobState
 ) -> HealthCheck:
@@ -73,8 +78,9 @@ def judge_coverage(
             name,
             False,
             f"{family.value}: {parity.view_name} window "
-            f"{window.start:%Y-%m-%d} .. {window.end:%Y-%m-%d} is short of "
-            f"{parity.source} by {window.shortfall:,} bars "
+            f"{window.start:%Y-%m-%d} .. {window.end:%Y-%m-%d} "
+            f"{_gap(window.shortfall)} {parity.source} by "
+            f"{abs(window.shortfall):,} bars "
             f"({len(parity.pending)} window(s) pending); {_fix(family)}",
         )
     if job_state.unscheduled:
