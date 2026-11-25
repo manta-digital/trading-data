@@ -290,32 +290,40 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 9: Cutover script (effort 3)
 
-- [ ] **Write `scripts/cutover_175_coverage_parity.py`**
-  - [ ] Import `Context`, `Step`, `StepFailed`, `run_steps`, `_mt` and `_connect` from `cutover_172_eligible_rollups`, as `cutover_173_eligible_rollup_swap.py` does, and the guards from `cutover_common`. Call `_mt` without `as_owner`: `repair-coverage` reads the maintenance URL from the checkout's `.env`.
-  - [ ] New code is only: a `Context` subclass holding the before/after outputs and exit codes, the six step functions, a `_report` (173 keeps its own the same way), and `main` with the top-level handler.
-  - [ ] Reading output: `_mt` merges stderr into stdout. Read the rollup's JSON array with `cutover_172_build.json_list`, as `cutover_172`'s `step_verify` does. Read a parity object the same way: decode from the first `{` that parses (`json.JSONDecoder.raw_decode`).
-  - [ ] Exit-code meanings live in one dict in the script, keyed by code, copied from the design's table.
-  - [ ] Steps, in order. Each stop names the step, the exit code and its meaning:
+- [x] **Write `scripts/cutover_175_coverage_parity.py`**
+  - [x] Import `Context`, `Step`, `StepFailed`, `run_steps`, `_mt` and `_connect` from `cutover_172_eligible_rollups`, as `cutover_173_eligible_rollup_swap.py` does, and the guards from `cutover_common`. Call `_mt` without `as_owner`: `repair-coverage` reads the maintenance URL from the checkout's `.env`.
+  - [x] New code is only: a `Context` subclass holding the before/after outputs and exit codes, the six step functions, a `_report` (173 keeps its own the same way), and `main` with the top-level handler.
+  - [x] Reading output: `_mt` merges stderr into stdout. Read the rollup's JSON array with `cutover_172_build.json_list`, as `cutover_172`'s `step_verify` does. Read a parity object the same way: decode from the first `{` that parses (`json.JSONDecoder.raw_decode`).
+  - [x] Exit-code meanings live in one dict in the script, keyed by code, copied from the design's table.
+  - [x] Steps, in order. Each stop names the step, the exit code and its meaning:
     1. `guards`: `verify_migrate_target` with its default `PRIMARY_URL_KEYS` (the maintenance URL `repair-coverage` uses), and `verify_same_database` with key `MT_TIMESCALE_DB_URL` (the URL `rebuild-coverage --verify` uses), both from `cutover_common`. Read `cutover_common.ENV_FILE` directly, without sudo. `deploy/install-production.sh` step 4 sets it to `root:manta-trading` 0640 on every run, and the operator account's membership in `manta-trading` is an assumption: the production dry run below checks it. A `PermissionError` fails the step, naming the file.
     2. `rollup`: `verify --granularity 4h --json`. Exit 2 stops and names the out-of-parity windows, saying `caggs repair` comes first. Any other non-zero exit stops.
     3. `before`: `rebuild-coverage --verify --json` for minute, then daily. Record the code. Only 5 stops.
     4. `repair`: `repair-coverage --family minute`, then `--family daily`. Any non-zero exit stops.
     5. `after`: `rebuild-coverage --verify --json` for both families; anything but 0 stops. Then read `scheduled` for every job of both coverage views and for `minute_4hour_ohlcv`'s refresh job from `timescaledb_information.jobs`, through `_connect()`; any unscheduled job stops, naming it. The report lists each job's state.
     6. `api`: `GET {SERVE_URL}/api/v1/symbols/VIX.INDX` must have `available["1d"]["start"] == "1990-01-02"`, and `GET {SERVE_URL}/api/v1/bars/VIX.INDX?granularity=1d&limit=5` must have `len(bars) == 5` (`api_server/models/responses.py`: `AvailableRange.start`, `BarsResponse.bars`). No credentials are needed.
-  - [ ] Report: write the before/after tables, each step's outcome, and the note that coverage freshness reads stale while the repair holds the jobs paused, under `project-documents/user/notes/` (`NOTES_DIR`). Print the path.
-  - [ ] `--dry-run`: runs `guards`, `rollup` and `before`, passes `--dry-run` to `repair-coverage`, and skips `after` and `api`. It changes nothing.
-  - [ ] The top-level handler narrates any failure with its traceback and exits non-zero.
-- [ ] **Unit tests: `test/unit/test_cutover_175.py`** (`_mt` and the HTTP read stubbed, as `test_cutover_172.py` does)
-  - [ ] Order is guards, rollup, before, repair minute, repair daily, after, api.
-  - [ ] Rollup exit 2 stops before any repair.
-  - [ ] Before exit 1 continues; before exit 5 stops.
-  - [ ] Each repair exit from 1 to 5 stops, and the report names the code's meaning.
-  - [ ] After non-zero stops before the API checks; an unscheduled coverage job in `after` stops, naming the job.
-  - [ ] API: 4 bars, or an `available.1d` start other than 1990-01-02, stops.
-  - [ ] `--dry-run` passes `--dry-run` to both repairs and never calls after or api.
-- [ ] **Read-only production dry run**: from the checkout, `uv run python scripts/cutover_175_coverage_parity.py --dry-run`.
-  - [ ] It completes, which also confirms the `guards` step can read `ENV_FILE` without sudo. Expected results: the rollup guard passes, the before report shows PENDING windows in 2024 and 2025 for minute and in the windows holding November 2025 for daily, and every coverage job's `scheduled` flag is unchanged afterwards.
-  - [ ] Record the report path and the pending-window counts as a note under this task.
+  - [x] Report: write the before/after tables, each step's outcome, and the note that coverage freshness reads stale while the repair holds the jobs paused, under `project-documents/user/notes/` (`NOTES_DIR`). Print the path.
+  - [x] `--dry-run`: runs `guards`, `rollup` and `before`, passes `--dry-run` to `repair-coverage`, and skips `after` and `api`. It changes nothing.
+  - [x] The top-level handler narrates any failure with its traceback and exits non-zero.
+- [x] **Unit tests: `test/unit/test_cutover_175.py`** (`_mt` and the HTTP read stubbed, as `test_cutover_172.py` does)
+  - [x] Order is guards, rollup, before, repair minute, repair daily, after, api.
+  - [x] Rollup exit 2 stops before any repair.
+  - [x] Before exit 1 continues; before exit 5 stops.
+  - [x] Each repair exit from 1 to 5 stops, and the report names the code's meaning.
+  - [x] After non-zero stops before the API checks; an unscheduled coverage job in `after` stops, naming the job.
+  - [x] API: 4 bars, or an `available.1d` start other than 1990-01-02, stops.
+  - [x] `--dry-run` passes `--dry-run` to both repairs and never calls after or api.
+- [x] **Read-only production dry run**: from the checkout, `uv run python scripts/cutover_175_coverage_parity.py --dry-run`.
+  - [x] It completes, which also confirms the `guards` step can read `ENV_FILE` without sudo. Expected results: the rollup guard passes, the before report shows PENDING windows in 2024 and 2025 for minute and in the windows holding November 2025 for daily, and every coverage job's `scheduled` flag is unchanged afterwards.
+  - [x] Record the report path and the pending-window counts as a note under this task.
+
+    Dry run 2026-11-25 13:25 UTC, report project-documents/user/notes/2026-11-25-175-cutover-dry-run.md (renamed from -175-cutover.md so the live run does not overwrite it). Guards read /etc/manta-trading.env without sudo; rollup guard passed (minute_4hour_ohlcv at parity).
+
+    Minute: 1 of 22 windows PENDING, 2024-12-02 .. 2025-12-01, shortfall 390,100,152 bars (the window holding December 2024 and most of 2025).
+
+    Daily: 99 of 99 windows PENDING, 1927-12-26 .. 2025-12-01, wider than the design expected. Checked by hand on production: every short symbol is a .INDX symbol whose history was backfilled after its buckets were last refreshed (1928: GSPC.INDX absent from daily_coverage; 2024-08-26 .. 2025-08-25: 1,009 symbols short, 938 entirely absent, none over, shortfall 232,909). The check is right; the repair refreshes all 99 windows.
+
+    Every coverage job and minute_4hour_ohlcv's jobs still scheduled after the dry run (read from timescaledb_information.jobs).
   - If the rollup guard fails, write `BLOCKED:` under this task, naming the out-of-parity 4h windows. The fix is slice 163's `caggs repair`, which is outside this slice. Stop.
 
 **Commit**: `feat: add slice 175 coverage parity cutover script`
