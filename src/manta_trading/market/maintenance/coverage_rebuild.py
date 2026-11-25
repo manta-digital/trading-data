@@ -120,7 +120,7 @@ def family_source(family: CoverageFamily, target: CaggTarget) -> str:
     return target_view_name(FAMILY_SOURCE[family], target)
 
 
-_TIME_COLUMN: dict[CoverageFamily, str] = {
+FAMILY_TIME_COLUMN: dict[CoverageFamily, str] = {
     CoverageFamily.DAILY: "time",
     CoverageFamily.MINUTE: "time_bucket",
 }
@@ -230,7 +230,7 @@ def _source_bounds(
     database seeded later, and would silently miss anything older.
     """
     source = family_source(family, target)
-    column = _TIME_COLUMN[family]
+    column = FAMILY_TIME_COLUMN[family]
     row = conn.execute(
         f"SELECT min({column}) AS lo, max({column}) AS hi FROM {source}"  # noqa: S608
     ).fetchone()
@@ -556,7 +556,7 @@ def verify_coverage(
     """
     view_name = family_view(family, target)
     source = family_source(family, target)
-    column = _TIME_COLUMN[family]
+    column = FAMILY_TIME_COLUMN[family]
 
     src = conn.execute(
         f"SELECT min({column}) AS lo, max({column}) AS hi, "  # noqa: S608
@@ -592,6 +592,7 @@ __all__ = [
     "REBUILD_STATEMENT_TIMEOUT",
     "REBUILD_SUBWINDOW",
     "CoverageFamily",
+    "FAMILY_TIME_COLUMN",
     "CoverageRebuildError",
     "RebuildProgress",
     "RebuildResult",

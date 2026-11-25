@@ -171,34 +171,42 @@ def refresh_coverage(url: str) -> None:
     _refresh(url, _COVERAGE_VIEWS)
 
 
+def insert_source_rows(
+    url: str,
+    family: CoverageFamily,
+    times: list[datetime],
+    symbol: str = SYMBOL,
+) -> None:
+    """Insert one source bar per time for ``family``, without touching coverage.
+
+    For the minute family the rows go into ``minute_ohlcv`` and the 4h parent
+    is refreshed, because the parity check reads the parent, not the raw table.
+    """
+    table = "daily_ohlcv" if family is CoverageFamily.DAILY else "minute_ohlcv"
+    with psycopg.connect(url) as conn:
+        with conn.cursor() as cur:
+            _insert_instrument(cur, symbol)
+            _insert_bars(cur, table, [(t, symbol) for t in times])
+        conn.commit()
+    if family is CoverageFamily.MINUTE:
+        _refresh(url, (_MINUTE_PARENT,))
+
+
 def strand_one_window(url: str, family: CoverageFamily) -> datetime:
     """Add :data:`STRANDED_BARS` source rows to one bucket; return its start.
 
     Call after :func:`refresh_coverage`. The coverage cagg is not refreshed, so
     its total for the bucket falls short of the source by exactly
-    :data:`STRANDED_BARS`. For the minute family the raw rows go into
-    ``minute_ohlcv`` and the 4h parent is refreshed, because the parity check
-    reads the parent, not the raw table.
+    :data:`STRANDED_BARS`.
     """
     bucket = START + COVERAGE_BUCKET_INTERVAL * STRANDED_BUCKET_INDEX
-    with psycopg.connect(url) as conn:
-        with conn.cursor() as cur:
-            _insert_instrument(cur, STRANDED_SYMBOL)
-            if family is CoverageFamily.DAILY:
-                rows = [
-                    (bucket + timedelta(days=i, hours=12), STRANDED_SYMBOL)
-                    for i in range(STRANDED_BARS)
-                ]
-                _insert_bars(cur, "daily_ohlcv", rows)
-            else:
-                rows = [
-                    (bucket + timedelta(hours=14, minutes=31 + i), STRANDED_SYMBOL)
-                    for i in range(STRANDED_BARS)
-                ]
-                _insert_bars(cur, "minute_ohlcv", rows)
-        conn.commit()
-    if family is CoverageFamily.MINUTE:
-        _refresh(url, (_MINUTE_PARENT,))
+    if family is CoverageFamily.DAILY:
+        times = [bucket + timedelta(days=i, hours=12) for i in range(STRANDED_BARS)]
+    else:
+        times = [
+            bucket + timedelta(hours=14, minutes=31 + i) for i in range(STRANDED_BARS)
+        ]
+    insert_source_rows(url, family, times, STRANDED_SYMBOL)
     return bucket
 
 

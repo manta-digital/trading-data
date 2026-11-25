@@ -107,29 +107,31 @@ Test infrastructure first: Tasks 3 to 8 build their throwaway databases from the
 
 ### Task 3: Parity check module (effort 3)
 
-- [ ] **Implement `market/maintenance/coverage_parity.py`** (read-only; no `CALL`, `INSERT`, `UPDATE`, `alter_job` or DDL anywhere in it)
-  - [ ] Dataclasses: `CoverageWindow(start, end, coverage_bars, source_bars)` with a `shortfall` property (`source_bars − coverage_bars`) and a `status` property returning `cagg_parity.WindowParity` (DONE or PENDING); `CoverageParity(family, view_name, source, boundary, judged_start, windows, pending: list[CoverageWindow], empty_reason: str | None)` with an `ok` property (no pending windows).
-  - [ ] Empty-case reasons are module constants (`SOURCE_EMPTY = "source empty"`, `NO_HISTORY = "no history older than the refresh policy window"`); printers and tests reference the constants, never the strings.
-  - [ ] `coverage_boundary(family, now) -> datetime`: start of the first coverage bucket (grid anchored at `COVERAGE_BUCKET_ORIGIN`, width `COVERAGE_BUCKET_INTERVAL`) that begins at or after `now − START_OFFSET`, where `START_OFFSET` is `MINUTE_COVERAGE_REFRESH_START_OFFSET` or `DAILY_COVERAGE_REFRESH_START_OFFSET`. Keep the family-to-offset map in one dict.
-  - [ ] `compute_coverage_parity(conn, family, target=CaggTarget.CURRENT, *, now: Callable[[], datetime] | None = None) -> CoverageParity` (the same clock seam as `rebuild_coverage`). The caller owns the statement timeout. Steps:
+- [x] **Implement `market/maintenance/coverage_parity.py`** (read-only; no `CALL`, `INSERT`, `UPDATE`, `alter_job` or DDL anywhere in it)
+  - [x] Dataclasses: `CoverageWindow(start, end, coverage_bars, source_bars)` with a `shortfall` property (`source_bars − coverage_bars`) and a `status` property returning `cagg_parity.WindowParity` (DONE or PENDING); `CoverageParity(family, view_name, source, boundary, judged_start, windows, pending: list[CoverageWindow], empty_reason: str | None)` with an `ok` property (no pending windows).
+  - [x] Empty-case reasons are module constants (`SOURCE_EMPTY = "source empty"`, `NO_HISTORY = "no history older than the refresh policy window"`); printers and tests reference the constants, never the strings.
+  - [x] `coverage_boundary(family, now) -> datetime`: start of the first coverage bucket (grid anchored at `COVERAGE_BUCKET_ORIGIN`, width `COVERAGE_BUCKET_INTERVAL`) that begins at or after `now − START_OFFSET`, where `START_OFFSET` is `MINUTE_COVERAGE_REFRESH_START_OFFSET` or `DAILY_COVERAGE_REFRESH_START_OFFSET`. Keep the family-to-offset map in one dict.
+  - [x] `compute_coverage_parity(conn, family, target=CaggTarget.CURRENT, *, now: Callable[[], datetime] | None = None) -> CoverageParity` (the same clock seam as `rebuild_coverage`). The caller owns the statement timeout. Steps:
     1. Find the source's first row (`family_source`, and the time column from `coverage_rebuild._TIME_COLUMN`, renamed to public `FAMILY_TIME_COLUMN` with its existing callers updated; do not declare a second map). None → `SOURCE_EMPTY`.
     2. First row at or after the boundary → `NO_HISTORY`.
     3. Plan windows with `plan_windows(first_time, boundary, REBUILD_SUBWINDOW)`, where `first_time` is the first row's time value.
     4. Count both sides per window over `[window.start, min(window.end, boundary))` with one grouped query per side, not one query per window: daily is `SUM(bars)` of `daily_coverage` vs `COUNT(*)` of `daily_ohlcv`; minute is `SUM(bars)` of `minute_coverage` vs `SUM(minute_count)` of `minute_4hour_ohlcv` (design, Data Flow table).
+
+       Implemented as one grouped scan per side by coverage bucket (time_bucket on the COVERAGE_BUCKET_ORIGIN grid), summed into windows in Python, so the query does not depend on the window layout.
     5. A window whose totals differ is added to `pending`. `CoverageWindow.end` is the planned window end, so the repair call derives `SubWindow(w.start, w.end)` from each pending window.
-  - [ ] Every query runs on `conn.cursor(row_factory=dict_row)`, never on `conn.execute`, so the function works on health's tuple-row connection (Task 8). For the same reason, do not call `_source_bounds`, which reads `conn.execute` rows by name.
-  - [ ] Module docstring: what is judged and why (the boundary rule), what is not detected (rollup stranding is slice 163's), and that it has no mutation path.
-  - [ ] Keep the module under about 300 lines.
-- [ ] **Unit tests: `test/unit/market/test_coverage_parity.py`**
-  - [ ] `coverage_boundary`: on 2026-11-23 it returns 2025-11-24 00:00 UTC for both families; a `now` exactly on a bucket start returns that bucket; the result always lies on the bucket grid. Parametrize.
-  - [ ] `CoverageWindow.shortfall` and `CoverageParity.ok` for equal, short and over counts.
-  - [ ] No mutation path: parse `coverage_parity.py` with `ast` and assert that no string literal other than a docstring contains `CALL`, `INSERT`, `UPDATE`, `DELETE`, `alter_job`, `CREATE`, `DROP`, `ALTER` or `TRUNCATE` (case-insensitive, whole word). It errs toward false positives: keep those words out of messages. It misses SQL split across literals, which is acceptable for a guard.
-- [ ] **Integration tests: `test/integration/test_coverage_parity.py`** (fixtures from Task 2)
-  - [ ] After `refresh_coverage`: both families `ok`, no pending windows.
-  - [ ] After `strand_one_window(family)`: exactly one pending window for that family, containing the returned bucket, with shortfall equal to the inserted bars; the other family stays `ok`. Run for both families.
-  - [ ] After `refresh_coverage`, insert one source row 7 days before real `now` and do not refresh the coverage cagg (for minute, refresh only `minute_4hour_ohlcv`). Assert `ok`, `empty_reason` is None, at least one judged window, and the new row's bucket starts at or after `boundary`, so no judged window contains it.
-  - [ ] Empty source → `SOURCE_EMPTY`; source with only rows newer than the boundary → `NO_HISTORY`.
-  - [ ] Fixtures use the real source shapes: `daily_ohlcv` rows and `minute_4hour_ohlcv` with `minute_count`.
+  - [x] Every query runs on `conn.cursor(row_factory=dict_row)`, never on `conn.execute`, so the function works on health's tuple-row connection (Task 8). For the same reason, do not call `_source_bounds`, which reads `conn.execute` rows by name.
+  - [x] Module docstring: what is judged and why (the boundary rule), what is not detected (rollup stranding is slice 163's), and that it has no mutation path.
+  - [x] Keep the module under about 300 lines.
+- [x] **Unit tests: `test/unit/market/test_coverage_parity.py`**
+  - [x] `coverage_boundary`: on 2026-11-23 it returns 2025-11-24 00:00 UTC for both families; a `now` exactly on a bucket start returns that bucket; the result always lies on the bucket grid. Parametrize.
+  - [x] `CoverageWindow.shortfall` and `CoverageParity.ok` for equal, short and over counts.
+  - [x] No mutation path: parse `coverage_parity.py` with `ast` and assert that no string literal other than a docstring contains `CALL`, `INSERT`, `UPDATE`, `DELETE`, `alter_job`, `CREATE`, `DROP`, `ALTER` or `TRUNCATE` (case-insensitive, whole word). It errs toward false positives: keep those words out of messages. It misses SQL split across literals, which is acceptable for a guard.
+- [x] **Integration tests: `test/integration/test_coverage_parity.py`** (fixtures from Task 2)
+  - [x] After `refresh_coverage`: both families `ok`, no pending windows.
+  - [x] After `strand_one_window(family)`: exactly one pending window for that family, containing the returned bucket, with shortfall equal to the inserted bars; the other family stays `ok`. Run for both families.
+  - [x] After `refresh_coverage`, insert one source row 7 days before real `now` and do not refresh the coverage cagg (for minute, refresh only `minute_4hour_ohlcv`). Assert `ok`, `empty_reason` is None, at least one judged window, and the new row's bucket starts at or after `boundary`, so no judged window contains it.
+  - [x] Empty source → `SOURCE_EMPTY`; source with only rows newer than the boundary → `NO_HISTORY`.
+  - [x] Fixtures use the real source shapes: `daily_ohlcv` rows and `minute_4hour_ohlcv` with `minute_count`.
 
 **Commit**: `feat: add coverage cagg parity check`
 
