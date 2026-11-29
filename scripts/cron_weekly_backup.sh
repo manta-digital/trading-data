@@ -11,8 +11,9 @@
 #   2. checksum check, abort on any difference (sync_wal_offsite.sh --verify)
 #   3. local prune, capturing its PRUNED line  (prune_wal_archive.sh)
 #   4. reconcile_guards.sh — refuse loudly on any failed guard
-#   5. ONLY IF --armed exists: rclone sync with --max-delete (pruned wal count
-#      + MAX_DELETE_MARGIN), then purge each offsite base/<date> absent
+#   5. ONLY IF --armed exists: rclone sync with --max-delete (every offsite
+#      file absent locally, all checked older than the oldest local segment by
+#      offsite_wal_orphans.sh, + MAX_DELETE_MARGIN), then purge each offsite base/<date> absent
 #      locally, logging every removal. Otherwise log `reconcile skipped: not
 #      armed` and exit 0 — the destructive step never runs unwatched.
 #   6. final checksum check.
@@ -136,13 +137,17 @@ reconcile_guards.sh --db-url "$DB_URL" --backup-root "$BACKUP_ROOT" --wal-dir "$
 
 if [ ! -e "$ARMED" ]; then
   echo "reconcile skipped: not armed ($ARMED absent; create it after watching a reconcile by hand — see runbook)"
+  touch "$BACKUP_ROOT/weekly-ok.stamp"
   echo "=== weekly backup done (unarmed): $(date -Is) ==="
   exit 0
 fi
 
-echo "--- 5. offsite mirror (armed; max-delete $((PRUNED_WAL + MAX_DELETE_MARGIN)))"
+ORPHANS_LINE=$(offsite_wal_orphans.sh --wal-dir "$WAL_DIR" --remote "$REMOTE_WAL") \
+  || die "offsite orphan check refused; offsite left untouched"
+ORPHANS=${ORPHANS_LINE#ORPHANS }
+echo "--- 5. offsite mirror (armed; pruned $PRUNED_WAL this run, $ORPHANS offsite to delete, max-delete $((ORPHANS + MAX_DELETE_MARGIN)))"
 SYNC_START=$(date +%s)
-"${WAL_SYNC[@]}" --sync-max-delete $((PRUNED_WAL + MAX_DELETE_MARGIN))
+"${WAL_SYNC[@]}" --sync-max-delete $((ORPHANS + MAX_DELETE_MARGIN))
 mapfile -t OFFSITE_BASES < <(rclone lsf --dirs-only "$REMOTE_BASE" | tr -d / | grep -E '^[0-9]{8}$' || true)
 for b in "${OFFSITE_BASES[@]}"; do
   if [ ! -d "$BASE_DIR/$b" ]; then
@@ -153,4 +158,7 @@ for b in "${OFFSITE_BASES[@]}"; do
 done
 echo "--- 6. final offsite check"
 check_since "$SYNC_START" || die "offsite WAL differs from local after reconcile"
+# The only success marker: check_backup_health.sh fails weekly_run_failed
+# when it ages past one missed week.
+touch "$BACKUP_ROOT/weekly-ok.stamp"
 echo "=== weekly backup done: $(date -Is) ==="

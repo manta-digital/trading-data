@@ -90,6 +90,7 @@ def healthy(tmp_path: Path) -> Layout:
     (layout.base / date.today().strftime("%Y%m%d")).mkdir()
     layout.stamp.touch()
     layout.system_stamp.touch()
+    (tmp_path / "weekly-ok.stamp").touch()
     layout.stub_inner([INNER_PASS], 0)
     layout.stub_psql("f", _LAST_ARCHIVED, "")
     return layout
@@ -322,6 +323,21 @@ class TestStaleChecks:
         result = healthy.run()
         assert _fail_names(result.stdout) == ["weekly_base_stale"]
 
+    def test_missing_weekly_ok_stamp(self, healthy: Layout) -> None:
+        (healthy.root / "weekly-ok.stamp").unlink()
+        result = healthy.run()
+        assert _fail_names(result.stdout) == ["weekly_run_failed"]
+        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=1"
+
+    def test_weekly_run_missed_a_week(self, healthy: Layout) -> None:
+        _age(healthy.root / "weekly-ok.stamp", minutes=8 * 1440 + 1)
+        result = healthy.run()
+        assert _fail_names(result.stdout) == ["weekly_run_failed"]
+
+    def test_weekly_run_within_limit_passes(self, healthy: Layout) -> None:
+        _age(healthy.root / "weekly-ok.stamp", minutes=7 * 1440)
+        assert healthy.run().returncode == 0
+
 
 class TestSummaryLine:
     def test_mixed_faults_count_by_class(self, healthy: Layout) -> None:
@@ -518,7 +534,7 @@ def _runbook_alarm_names() -> set[str]:
 
 def test_runbook_alarm_table_names_exactly_the_class_array() -> None:
     script_names = _class_array_names()
-    assert len(script_names) == 10, script_names
+    assert len(script_names) == 11, script_names
     assert _runbook_alarm_names() == script_names
 
 

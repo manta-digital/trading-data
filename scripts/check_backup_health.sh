@@ -7,7 +7,7 @@
 # the cron glue turns into the two flag files. Read-only apart from a canary
 # file it creates and deletes in --wal-dir.
 #
-# The ten checks, their class, and the flag the class drives:
+# The eleven checks, their class, and the flag the class drives:
 #   archive_mode_off      archive  ARCHIVE-BROKEN  archiving not enabled (inner)
 #   archiver_failing      archive  ARCHIVE-BROKEN  last archive attempt failed (inner)
 #   unarchived_backlog    archive  ARCHIVE-BROKEN  unarchived WAL over threshold (inner)
@@ -18,6 +18,7 @@
 #   offsite_wal_stale     stale    BACKUP-STALE    --stamp missing or older than --stale-after
 #   system_backup_stale   stale    BACKUP-STALE    --system-stamp missing or older than the limit
 #   weekly_base_stale     stale    BACKUP-STALE    newest base/<YYYYMMDD> older than the limit
+#   weekly_run_failed     stale    BACKUP-STALE    weekly-ok.stamp (beside --base-dir) missing or older than the limit
 #
 # When anything failed, the line before FLAGS is `FAILED archive=<names,csv>
 # stale=<names,csv>` so the glue's journal lines name each flag's own failures.
@@ -39,6 +40,10 @@ WAL_SEGMENT_BYTES=16777216
 TMP_LEFTOVER_MAX_AGE_MIN=10
 SYSTEM_BACKUP_STALE_DAYS=2
 WEEKLY_BASE_STALE_DAYS=9
+# cron_weekly_backup.sh touches this only when the whole run (base, prune,
+# offsite mirror, final check) finished; 8 days = one missed Sunday (issue #84).
+WEEKLY_RUN_STALE_DAYS=8
+WEEKLY_OK_STAMP_NAME=weekly-ok.stamp
 PRUNE_CANARY=.prune-canary.tmp
 
 # The one place a check's class is defined. Counted into the FLAGS line by
@@ -55,6 +60,7 @@ declare -A CHECK_CLASS=(
   [offsite_wal_stale]=stale
   [system_backup_stale]=stale
   [weekly_base_stale]=stale
+  [weekly_run_failed]=stale
 )
 UNLISTED_CLASS=archive
 
@@ -175,6 +181,16 @@ else
   if [ "$BASE_AGE_DAYS" -gt "$WEEKLY_BASE_STALE_DAYS" ]; then
     FAILURES+=("weekly_base_stale: newest base backup $BASE_DIR/$NEWEST_BASE is ${BASE_AGE_DAYS} days old (limit ${WEEKLY_BASE_STALE_DAYS} days)")
   fi
+fi
+
+# A base can exist while the rest of the weekly run failed (the offsite mirror
+# cancelled every week from 2026-10-25 to 2026-11-15 and nothing said so).
+WEEKLY_OK_STAMP="$(dirname "$BASE_DIR")/$WEEKLY_OK_STAMP_NAME"
+WEEKLY_RUN_STALE_MIN=$((WEEKLY_RUN_STALE_DAYS * 1440))
+if [ ! -f "$WEEKLY_OK_STAMP" ]; then
+  FAILURES+=("weekly_run_failed: $WEEKLY_OK_STAMP does not exist — no weekly backup run has finished end to end; tail base.log beside it")
+elif [ "$(stamp_age_min "$WEEKLY_OK_STAMP")" -gt "$WEEKLY_RUN_STALE_MIN" ]; then
+  FAILURES+=("weekly_run_failed: last complete weekly backup run was $(( $(stamp_age_min "$WEEKLY_OK_STAMP") / 1440 )) days ago (limit ${WEEKLY_RUN_STALE_DAYS} days); tail base.log beside $WEEKLY_OK_STAMP")
 fi
 
 # --- Report: our own FAIL lines (the inner's were already printed), then the

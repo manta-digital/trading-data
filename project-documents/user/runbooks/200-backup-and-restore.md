@@ -274,13 +274,14 @@ The ten named failures:
 | `offsite_wal_stale` | stale → `BACKUP-STALE` | `wal-offsite.stamp` missing or older than 3 × the push interval (three missed hourly pushes) | `tail /data/backup/wal-offsite.log`; run the push line from cron.d by hand; check B2 credentials/reachability |
 | `system_backup_stale` | stale → `BACKUP-STALE` | `system-backup.stamp` missing or older than 2 days | `tail /data/backup/system-backup.log`; run the restic line from cron.d by hand as root; a stale restic lock is cleared by the job itself (`restic unlock`) |
 | `weekly_base_stale` | stale → `BACKUP-STALE` | newest `base/<YYYYMMDD>` is older than 9 days (the weekly job aborted — its guards are abort paths — or never ran) | `tail /data/backup/base.log` for the refusal reason; fix it; run the weekly line by hand |
+| `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end (base, prune, offsite mirror, final check). Catches a run whose base succeeded but whose offsite mirror cancelled — five weeks of that went unseen until 2026-11-29 (#84) | `tail /data/backup/base.log` for the step that died; fix it; run the weekly line by hand |
 
 Thresholds are named constants at the top of `check_backup_health.sh`
 (`WAL_SEGMENT_BYTES`, `TMP_LEFTOVER_MAX_AGE_MIN`, `SYSTEM_BACKUP_STALE_DAYS`,
 `WEEKLY_BASE_STALE_DAYS`) and `check_archive_health.sh`
 (`MAX_UNARCHIVED_BYTES`, `MIN_FREE_PCT`). The class of each name lives in one
 array in `check_backup_health.sh`; a unit test asserts this table names the
-same ten.
+same eleven.
 
 By hand, the underlying query:
 
