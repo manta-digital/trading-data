@@ -59,7 +59,7 @@ ARCHIVE_MODE=on
 WAL_COMPRESSION=zstd
 # D2 + D3 (go, 1.88x measured): atomic, compressed. @WAL_DIR@ is substituted
 # with <cluster root>/wal; the runbook prints the rendered form.
-ARCHIVE_COMMAND_TEMPLATE='test ! -f @WAL_DIR@/%f.zst && zstd -q -T2 %p -o @WAL_DIR@/%f.zst.tmp && mv @WAL_DIR@/%f.zst.tmp @WAL_DIR@/%f.zst && chmod 644 @WAL_DIR@/%f.zst'
+ARCHIVE_COMMAND_TEMPLATE='test ! -f @WAL_DIR@/%f.zst && zstd -q -f -T2 %p -o @WAL_DIR@/%f.zst.tmp && mv @WAL_DIR@/%f.zst.tmp @WAL_DIR@/%f.zst && chmod 644 @WAL_DIR@/%f.zst'
 TIMESHIFT_COUNT_WEEKLY=2
 TIMESHIFT_EXCLUDES=('/home/manta/**' '/var/lib/postgresql/**' '/var/lib/libvirt/**' '/root/**')
 TIMESHIFT_CONFIG=/etc/timeshift/timeshift.json

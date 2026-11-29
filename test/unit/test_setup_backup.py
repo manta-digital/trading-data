@@ -466,7 +466,7 @@ class TestSetupLifecycle:
 # --- deploy/lib/pg_settings.sh -----------------------------------------------
 
 _PG = _LIB / "pg_settings.sh"
-_ARCHIVE_CMD = "test ! -f /d/wal/%f.zst && zstd -q -T2 %p -o /d/wal/%f.zst.tmp"
+_ARCHIVE_CMD = "test ! -f /d/wal/%f.zst && zstd -q -f -T2 %p -o /d/wal/%f.zst.tmp"
 
 
 def _pg_rows(archive_command: str, source: str, pending: str = "f") -> str:
@@ -1109,3 +1109,32 @@ class TestRunbookConsistency:
         text = _RUNBOOK.read_text(encoding="utf-8")
         assert text.count("zstd -dq") >= 1
         assert "|| cp /data/backup/wal/%f %p" in text
+
+
+class TestArchiveCommandRecovers:
+    """The 2026-11-26 wedge: a dead zstd left %f.zst.tmp, and every retry
+    failed on `already exists; not overwritten` for three days."""
+
+    def _run(self, tmp_path: Path) -> tuple[subprocess.CompletedProcess[str], Path]:
+        wal = tmp_path / "wal"
+        wal.mkdir()
+        pg_wal = tmp_path / "pg_wal"
+        pg_wal.mkdir()
+        segment = "0000000100001914000000CF"
+        (pg_wal / segment).write_bytes(b"segment" * 1000)
+        (wal / f"{segment}.zst.tmp").write_bytes(b"half-written")
+        command = (
+            _archive_command_from_script(str(wal))
+            .replace("%p", str(pg_wal / segment))
+            .replace("%f", segment)
+        )
+        result = subprocess.run(
+            ["bash", "-c", command], capture_output=True, text=True, timeout=30
+        )
+        return result, wal / f"{segment}.zst"
+
+    def test_leftover_tmp_does_not_wedge_the_archiver(self, tmp_path: Path) -> None:
+        result, archived = self._run(tmp_path)
+        assert result.returncode == 0, result.stderr
+        assert archived.exists()
+        assert not archived.with_name(archived.name + ".tmp").exists()

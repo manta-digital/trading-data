@@ -143,7 +143,7 @@ its `conf.d`:
 ```
 archive_mode = on
 wal_compression = zstd
-archive_command = 'test ! -f /data/backup/wal/%f.zst && zstd -q -T2 %p -o /data/backup/wal/%f.zst.tmp && mv /data/backup/wal/%f.zst.tmp /data/backup/wal/%f.zst && chmod 644 /data/backup/wal/%f.zst'
+archive_command = 'test ! -f /data/backup/wal/%f.zst && zstd -q -f -T2 %p -o /data/backup/wal/%f.zst.tmp && mv /data/backup/wal/%f.zst.tmp /data/backup/wal/%f.zst && chmod 644 /data/backup/wal/%f.zst'
 ```
 
 (The command string above is copied from the script's `ARCHIVE_COMMAND_TEMPLATE`
