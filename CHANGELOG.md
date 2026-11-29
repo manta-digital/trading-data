@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.2] - 2026-11-29
+
 ### Added
 - **Coverage parity check and repair** (issue #18). `mt data caggs rebuild-coverage --family daily|minute --verify` now compares `daily_coverage` / `minute_coverage` per window with their source (`daily_ohlcv` rows; `minute_4hour_ohlcv` minute counts) over the history older than the 365-day refresh window, which is the only place coverage can strand. It prints every window as DONE or PENDING with its shortfall. New `mt data caggs repair-coverage --family F [--dry-run]` refreshes only the PENDING windows, pausing and resuming that family's coverage jobs itself under that family's advisory lock (`rebuild-coverage` takes the same lock, so the two cannot overlap on one family), then re-checks. Rerunning it with nothing pending resumes any coverage job a killed run left paused. Run it from the checkout; it needs `MT_TIMESCALE_MAINTENANCE_URL`.
 - **`mt data health` judges coverage history**: new `coverage parity minute` and `coverage parity daily` lines fail on a stranded window (naming it and its shortfall) or on a coverage job left paused with no repair running, and give the `repair-coverage` command. While a repair runs they pass with `repair in progress`. A parity timeout (90 s) fails the line rather than passing it.
