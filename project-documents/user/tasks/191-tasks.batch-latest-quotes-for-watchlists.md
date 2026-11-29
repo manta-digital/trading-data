@@ -50,12 +50,12 @@ revision_number: 2
 - Effort: 2/5. One task file, one slice branch: `191-slice.batch-latest-quotes-for-watchlists`, created from `main` before Task 0 (Git Rules, slice implementation steps; not a task).
 - Conventions:
   - Run pytest with `MT_TIMESCALE_TEST_URL` exported from `.env` (quotes stripped). Integration tests use `migrated_db` / `ephemeral_db` only. Tests never read the production URL variable.
-  - The migrated test database already holds NYSE and NASDAQ `trading_sessions` through 2028 and no `instruments` rows (the index-symbols migration only renames existing rows). Tests never insert `trading_sessions` rows (they collide), and seed every instrument they need, equity or index, under test-only symbols (e.g. a `Q191` prefix).
-  - Run mypy over `src/manta_trading`, `test/kalshi_support` and every touched test file in **one** invocation (narrower runs give false errors).
+  - The migrated test database already holds NYSE and NASDAQ `trading_sessions` through 2028 and no `instruments` rows (the index-symbols migration only renames existing rows). Tests never insert `trading_sessions` rows (they collide), and seed every instrument they need, equity or index, under test-only symbols (e.g. a `Q191` prefix). `instruments` requires `canonical_id` (unique), `venue` and `asset_class`; give every seeded row its own `canonical_id`, including two rows that share a symbol.
+  - Run mypy in **one** invocation over `src/manta_trading`, `test/kalshi_support`, `test/unit/api_server/`, the universe rebuild unit tests, `test/integration/api_server/`, `test/integration/test_api_docs_examples.py` and `test/load/` (narrower runs give false errors). Task 0 and Task 8 use this same path list.
   - Format and fix only the files you touched (`ruff format <files>`, `ruff check --fix <files>`), then check `git diff` for unrelated deletions before each commit.
-  - Building the app in tests: unit tests use a fixture like `test_app` in `test/unit/api_server/test_bars.py` (`create_app()`, a sentinel `app.state.db_pool`, `dependency_overrides[get_db_pool]`); the lifespan is not entered. Integration and load tests use `with TestClient(create_app(db_url=...)) as client:`, as `_client` in `test/integration/test_api_docs_examples.py` does, so the lifespan opens the pool. A bare `TestClient(...)` without `with` has no pool and fails in `get_db_pool`.
+  - Building the app in tests: unit tests use a fixture like `test_app` in `test/unit/api_server/test_bars.py` (`create_app()`, a sentinel `app.state.db_pool`, `dependency_overrides[get_db_pool]`); the lifespan is not entered. Integration tests use `with TestClient(create_app(db_url=...)) as client:`, as the call sites of `_client` in `test/integration/test_api_docs_examples.py` do (`with _client(migrated_db) as client:`), so the lifespan opens the pool. The load test builds its client as Task 7 says. A bare `TestClient(...)` without `with` has no pool and fails in `get_db_pool`.
   - Every SQL bound is an aware UTC `datetime`. Ad hoc production SQL needs `SET timezone = 'UTC'` (the session default is America/Denver).
-  - Production URL, for the read-only work in Tasks 2 and 6 only: in one shell, `export MT_TIMESCALE_DB_URL` from the `MT_TIMESCALE_DB_URL=` line of `sudo cat /etc/manta-trading.env` (quotes stripped) inside a single command substitution, so neither the file nor the URL is printed. Never `echo` it, write it to `.env` or any file, or paste it into a note. `unset` it and close the shell when done.
+  - Production URL, for the read-only work in Tasks 2 and 5 only: in one shell, `export MT_TIMESCALE_DB_URL` from the `MT_TIMESCALE_DB_URL=` line of `sudo cat /etc/manta-trading.env` (quotes stripped) inside a single command substitution, so neither the file nor the URL is printed. Never `echo` it, write it to `.env` or any file, or paste it into a note. `unset` it and close the shell when done.
   - No `try/except` in the route or the read (D9, failure modes). The app-level handlers turn `QueryCanceled` into `504` and anything else into a sanitized `500`.
 - Known pre-existing failures (do not investigate unless they change; re-run a failure in isolation first):
   - integration tier flakes: the priority1 list mismatch, the rebuild_orchestrator INDX venue test, the "tuple concurrently deleted" race, and setup errors under concurrent database churn;
@@ -72,7 +72,7 @@ revision_number: 2
 - [ ] **Record the pre-change state of the touched area**
   - [ ] Run `test/unit/api_server/`, the universe rebuild unit tests (`grep -rl rebuild test/unit` to find them), and `test/integration/test_api_docs_examples.py`.
   - [ ] Run `uv run python scripts/check_api_docs.py --check` and `uv run python scripts/dump_openapi.py --check`.
-  - [ ] Run mypy as the Conventions describe, over the test files this slice will touch (`test/unit/api_server/`, `test/integration/test_api_docs_examples.py`).
+  - [ ] Run mypy exactly as the Conventions describe (the full path list), before Task 1 changes anything.
   - [ ] Write the pass/fail counts, both exit codes and the mypy error count as a note under this task. Any failure here is pre-existing and must not be blamed on this slice.
 
 ### Task 1: Constants and calendar guard tests (effort 2)
@@ -92,11 +92,11 @@ revision_number: 2
   - [ ] A unit test pins the wire values of `AssetClass`, `QuoteStatus` and `QuoteBasis` (they are API contract and stored data).
   - [ ] The universe rebuild unit tests from Task 0 pass with the same counts.
 
-- [ ] **Calendar identity and equity-calendar test** (D8, one calendar): a new integration test under `test/integration/api_server/` on `migrated_db`. Over the populated `trading_sessions` range it asserts:
+- [ ] **Calendar identity and equity-calendar test** (D8, one calendar): in a new `test/integration/api_server/test_quotes_calendar.py` on `migrated_db`. Over the populated `trading_sessions` range it asserts:
   1. the NYSE and NASDAQ session rows (`session_date`, open, close) are identical;
   2. every `instruments` row with `asset_class = AssetClass.EQUITY` has a non-null `trading_calendar_id` in `US_EQUITY_CALENDAR_IDS` (`market/schema/nyse_calendar_history.py`). A NULL counts as a failure; write the check so NULL cannot slip through `IN`/`NOT IN`. Seed two test-only equity instruments the way the rebuild writes them, so the assertion is not vacuous.
   - It does not repeat `test_migration_nyse_session_bounds.py`, which checks bounds, not identity.
-- [ ] **Allowance guard test** (D8, the guard test), over every NYSE session in the test calendar:
+- [ ] **Allowance guard test** (D8, the guard test), in the same file on `migrated_db`, reading every NYSE `trading_sessions` row:
   - [ ] close + `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` is at or after the first `DAILY_PASS_FIRING_TIMES_UTC` firing after that close, plus one hour;
   - [ ] close + allowance is before the *second* firing after that close;
   - [ ] firings are computed from `DAILY_PASS_FIRING_TIMES_UTC` itself, never from literal times.
@@ -107,7 +107,11 @@ revision_number: 2
 ### Task 2: Read module `market/latest_quotes.py` (effort 3)
 
 - [ ] **Implement `read_latest_quotes(conn, symbols, now)`** (design Architecture table, Read row; Data Flow step 2)
-  - [ ] Returns a frozen dataclass of raw results with no presentation logic: per symbol in request order, the `known` flag and up to two bars (`session_date`, `close`, `volume`); the split rows as `Split` (`data/adjustment/k_factor.py`: `symbol`, `ex_date`, `ratio_to`, `ratio_from`); and `expected_session_date: date | None`. Prices and ratios stay `Decimal`, as psycopg returns them.
+  - [ ] Returns frozen dataclasses of raw results with no presentation logic, defined in this module:
+    1. `RawBar(session_date: date, close: Decimal, volume: int)`;
+    2. `SymbolRead(symbol: str, known: bool, bars: tuple[RawBar, ...])`, with at most two bars, newest first;
+    3. `LatestQuotesRead(symbols: tuple[SymbolRead, ...], splits: tuple[Split, ...], expected_session_date: date | None)`, `symbols` in request order, `splits` as `Split` from `data/adjustment/k_factor.py`.
+  - [ ] Prices and ratios stay `Decimal`, as psycopg returns them.
   - [ ] Bars statement exactly as D1 (bars and known symbols in one statement): `known` is an `EXISTS`, never a join; `asset_class` is bound as `AssetClass.EQUITY`; `since = now - timedelta(days=QUOTE_LOOKBACK_DAYS)`; the session date uses `AT TIME ZONE 'UTC'`.
   - [ ] Splits statement as D2 runs only when at least one symbol has two bars, with `earliest_previous` the oldest previous-session date among those symbols and `latest` the newest session date. Per-symbol window filtering is `quote_rows`' job.
   - [ ] Expected-session statement as D8, with `calendar = US_EQUITY_CALENDAR_ID`, `cutoff = now - timedelta(hours=DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS)`, `floor = now - timedelta(days=EXPECTED_SESSION_SEARCH_DAYS)`.
@@ -123,9 +127,9 @@ revision_number: 2
 
 **Commit**: `feat: add batched latest quotes read`
 
-### Task 3: Response models `api_server/models/quotes.py` (effort 1)
+### Task 3: Response models and rules (effort 3)
 
-- [ ] **Implement `Quote` and `QuotesResponse`** (API Contract section)
+- [ ] **Implement `Quote` and `QuotesResponse` in `api_server/models/quotes.py`** (API Contract section)
   - [ ] `Quote` fields in contract order: `symbol`, `status` (`QuoteStatus`), `basis` (`QuoteBasis | None`), `session_date`, `previous_session_date`, `close`, `previous_close`, `change`, `change_pct` (`float | None`), `volume` (`int | None`).
   - [ ] Price fields are floats on the wire; the model accepts the quantized `Decimal`s from `quote_rows` and converts (D2, Decimal arithmetic).
   - [ ] `QuotesResponse`: `expected_session_date: date | None`, `count: int`, `quotes: list[Quote]`.
@@ -133,10 +137,8 @@ revision_number: 2
   - [ ] A null-price row serializes every nullable field as `null` (not omitted).
   - [ ] `Decimal("228.4100")` serializes as `228.41`.
 
-### Task 4: Rules `api_server/quote_rows.py` (effort 3)
-
-- [ ] **Implement the pure rules** (design Architecture table, Rules row). No database, no I/O beyond one WARNING log line per bad row.
-  - [ ] One entry function takes Task 2's read result and `realtime: bool` and returns `list[Quote]` in request order.
+- [ ] **Implement the pure rules in `api_server/quote_rows.py`** (design Architecture table, Rules row). No database, no I/O beyond one WARNING log line per bad row.
+  - [ ] Entry function `build_quotes(read: LatestQuotesRead, realtime: bool) -> list[Quote]`, in request order.
   - [ ] Status precedence exactly as D3, first match wins: `UNKNOWN_SYMBOL` → `NO_RECENT_CLOSE` → `REALTIME_UNAVAILABLE` → `OK`. `basis` is `QuoteBasis.DAILY_CLOSE` on filled rows, `None` on null-price rows.
   - [ ] Split window per symbol: keep the `Split`s with `previous_session_date < ex_date <= session_date` (D2). Pass only those to `compute_k_factor(symbol, previous_session_date, splits=<in-window Splits>, dividends=(), prev_closes={})` (design Architecture table, Split factor row). Dividends are never applied.
   - [ ] Bad data stays on its row (D2): before calling `compute_k_factor`, check the previous close is positive and every in-window split ratio is positive. If not, serve the row with its own `close`, `session_date` and `volume`, null `previous_close`, `previous_session_date`, `change`, `change_pct`, and log one WARNING naming the symbol and the reason.
@@ -151,13 +153,13 @@ revision_number: 2
 
 **Commit**: `feat: add quote models and row rules`
 
-### Task 5: Route `api_server/routes/quotes.py` (effort 3)
+### Task 4: Route `api_server/routes/quotes.py` (effort 3)
 
 - [ ] **Symbol parser** (Data Flow step 1, D5): a pure function in the route module. Split on commas, trim, drop empties and duplicates, keep request order, keep case.
 - [ ] **Route `GET /api/v1/quotes`**
   - [ ] `symbols: str` is a required query parameter; `realtime: bool = False`. Both appear in the schema with descriptions.
   - [ ] More than one `symbols` key (from `request.query_params.getlist("symbols")`), nothing left after parsing, or more than `API_MAX_QUOTE_SYMBOLS` distinct symbols → `422` via `HTTPException`, so the body is `{"error": ...}`. The over-cap message names the cap and the count received. All before any database work.
-  - [ ] Depend on `get_db_pool` as `routes/kalshi_timeseries.py` does (`pool: Annotated[ConnectionPool[...], Depends(get_db_pool)]`), so no connection is held during parsing. Take `now = datetime.now(UTC)` once. One `loop.run_in_executor` call checks out one connection with `pool.connection()` and runs `read_latest_quotes`. Back on the loop, pass the result and `realtime` to `quote_rows`.
+  - [ ] Depend on `get_db_pool` as `routes/kalshi_timeseries.py` does (`pool: Annotated[ConnectionPool[...], Depends(get_db_pool)]`), so no connection is held during parsing. Take `now = datetime.now(UTC)` once. One `loop.run_in_executor` call checks out one connection with `pool.connection()` and runs `read_latest_quotes`. Back on the loop, call `build_quotes(read, realtime)`.
   - [ ] `response_model=QuotesResponse`; return the model instance (D6, response declarations).
   - [ ] Declare the `504` with the quotes-specific description "the database did not answer in time; retry later" (D6): a copy of `GATEWAY_TIMEOUT_RESPONSE` (`models/responses.py`) with the description replaced. The shared constant and `/bars`' description do not change. The `422` declaration matches the other routes' (`test_openapi_error_contract.py` shows the expected `anyOf`).
   - [ ] Register the router in `app.py` beside the other `include_router` calls. No `try/except` (D9).
@@ -171,35 +173,36 @@ revision_number: 2
   - [ ] `realtime=true` reaches `quote_rows` (rows come back `realtime_unavailable`).
   - [ ] `/api/v1/quotes` added to the path list in `test_query_canceled.py::test_504_is_declared_on_every_data_route`.
   - [ ] The schema's `504` description for quotes is the quotes-specific one; `/api/v1/bars/{symbol}`'s is unchanged.
-- [ ] `test/unit/api_server/` passes except `test_api_docs.py::test_gate_passes_on_the_committed_tree`, which runs the doc gate and fails until Task 6 documents the route. No commit here, so no commit leaves the unit suite red.
+- [ ] `test/unit/api_server/` passes except `test_api_docs.py::test_gate_passes_on_the_committed_tree`, which runs the doc gate and fails until Task 5 documents the route. No commit here, so no commit leaves the unit suite red.
 
-### Task 6: Reference and agent docs (effort 3)
+### Task 5: Reference and agent docs (effort 3)
 
 - [ ] **Capture real examples from production** (design Docs section, "Capturing the examples"), as one small shell script run once, outside the repo:
   1. `export MT_TIMESCALE_DB_URL` as the Conventions describe.
-  2. Start `uv run mt serve --host 127.0.0.1 --port 8101` in the background and keep its PID (loopback only, because the app allows CORS `*`; 8101 avoids the service's 8100). Set `trap 'kill $PID' EXIT` right after, so the server stops when the script ends for any reason, including a failed capture.
-  3. Capture these requests against `127.0.0.1:8101`: `symbols=AAPL,SPY,NOPE` (`ok` and `unknown_symbol` rows); `symbols=AAPL,SPY&realtime=true` (`realtime_unavailable`); `symbols=AAPL&symbols=SPY` (the `{"error": ...}` `422`); no `symbols` key (the `{"detail": [...]}` `422`).
-  4. The script exits; the trap kills the server and the variable dies with the script's shell.
-  - [ ] Afterwards, `ss -ltn` shows nothing listening on 8101.
+  2. Start `.venv/bin/mt serve --host 127.0.0.1 --port 8101` in the background (directly, not through `uv run`, so `$!` is the server's own PID) and keep its PID (loopback only, because the app allows CORS `*`; 8101 avoids the service's 8100). Set `trap 'kill $PID' EXIT` right after, so the server stops when the script exits normally or on an error. It does not run on SIGKILL; step 5 covers that.
+  3. Poll `http://127.0.0.1:8101/api/v1/health` until it answers `200`, giving up after 30 seconds with an error, before the first capture.
+  4. Capture these requests against `127.0.0.1:8101`: `symbols=AAPL,SPY,NOPE` (`ok` and `unknown_symbol` rows); `symbols=AAPL,SPY&realtime=true` (`realtime_unavailable`); `symbols=AAPL&symbols=SPY` (the `{"error": ...}` `422`); no `symbols` key (the `{"detail": [...]}` `422`).
+  5. The script exits; the trap kills the server and the variable dies with the script's shell.
+  - [ ] Afterwards, `ss -ltn 'sport = :8101'` shows no listener. If one remains, `ss -ltnp 'sport = :8101'` names its PID; `kill` it and check again.
   - Every example in the docs is pasted from a captured response. If a capture fails, the example is not written; record the error under this task.
 - [ ] **`docs/api/reference.md`**: a quotes section covering every item in the design's Docs list:
   - [ ] the route, every status and the precedence order, and `basis`;
   - [ ] the split-only rule and how it differs from `/bars` `adjusted=true` and `adjusted=false`;
   - [ ] that quotes counts only equities as known, where `/bars` accepts any instrument row;
   - [ ] the difference from `/api/v1/status`'s `data_status` view (`LATE_BAR_GRACE_PERIOD`, D7), and that a watchlist uses `expected_session_date`;
-  - [ ] what a `null` expected session means: "the server's trading calendar is damaged; the rows are still current as of their `session_date`" (D8); the repair is `populate_trading_sessions`, not `mt data extend`;
+  - [ ] what a `null` expected session means: "the server's trading calendar is damaged; the rows are still current as of their `session_date`" (D8); the repair is a developer step, not an operator command: regenerate the missing rows with `populate_trading_sessions` (`data/base/session_population.py`; it returns rows and the caller inserts them, as migration 026 does). `mt data extend` cannot repair it;
   - [ ] that the shared `504` body's advice to narrow a range or granularity does not apply to quotes;
   - [ ] both `422` shapes and which cases produce each.
 - [ ] **`docs/api/agents.md`**: a matching quotes section with the same facts, in that file's terser style.
 - [ ] **Doc gate mechanics**, both files:
-  - [ ] the marker is `<!-- endpoint: /api/v1/quotes` with `params: symbols:string, realtime:boolean` and `errors: 422, 504` (the gate requires `name:type`; `500` is left out because no route declares it), following the `/api/v1/symbols` marker's layout;
+  - [ ] the marker is `<!-- endpoint: /api/v1/quotes` with `params: symbols:string, realtime:boolean` and `errors: 200, 422, 504`, as the design lists (the gate requires `name:type`; `500` is left out because no route declares it), following the `/api/v1/symbols` marker's layout;
   - [ ] `API_MAX_QUOTE_SYMBOLS`, `QUOTE_LOOKBACK_DAYS` and `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` carry `<!-- from: manta_trading.constants.… -->` markers;
-  - [ ] every example sits in a ```` ```sh ```` fence whose first line starts with `curl ` and is followed by `*Captured YYYY-MM-DD`. Another fence tag (`bash`, `shell`) is not seen by the capture-date test in `test_api_docs_examples.py`, which matches only `sh` fences.
+  - [ ] every example sits in a ```` ```sh ```` fence whose first line starts with `curl ` and is followed by `*Captured YYYY-MM-DD` within 2000 characters (the capture-date test's lookahead); keep captured output compact, e.g. a two-row response, so the date line stays inside it. Another fence tag (`bash`, `shell`) is not seen by the capture-date test in `test_api_docs_examples.py`, which matches only `sh` fences.
 - [ ] `uv run python scripts/check_api_docs.py --check` exits 0, and all of `test/unit/api_server/` passes.
 
 **Commit**: `feat: add GET /api/v1/quotes with reference and agent docs`
 
-### Task 7: End-to-end integration tests (effort 2)
+### Task 6: End-to-end integration tests (effort 2)
 
 - [ ] **Quotes through `TestClient`** on `migrated_db` (app built as the Conventions describe), new file under `test/integration/api_server/`. Seed `instruments`, `daily_ohlcv` and `splits` under test-only symbols, with bars dated on recent sessions from the migrated calendar:
   - [ ] known equities return `ok` rows in request order with values equal to the seeded `daily_ohlcv`; `realtime=true` returns the same prices with `realtime_unavailable`;
@@ -212,21 +215,21 @@ revision_number: 2
 
 **Commit**: `test: add quotes integration and envelope tests`
 
-### Task 8: Load test `test/load/test_191_quotes_nfr.py` (effort 2)
+### Task 7: Load test `test/load/test_191_quotes_nfr.py` (effort 2)
 
 - [ ] **Fixture** in the test module: `migrated_db` (`test/conftest.py`), seeded with 100 test-only equities, each with two daily bars on the two latest closed sessions of the migrated calendar and at least one split inside its window. No `trading_sessions` inserts.
-- [ ] The app is built as the Conventions describe, on that database, never the production URL.
-- [ ] Repeated sequential 100-symbol requests: every response is `200` with 100 `ok` rows, and the median is under 500 ms (D9, latency target).
+- [ ] Client and timing as `test/load/test_187_api_nfr.py` builds them: `create_app(db_url=...)` on that database (never the production URL), entered with `app.router.lifespan_context(app)`, driven in-process through `httpx.ASGITransport`, each GET timed with `time.perf_counter()`.
+- [ ] Protocol: one warm-up 100-symbol request, discarded; then 10 sequential timed 100-symbol requests. Every response is `200` with 100 `ok` rows, and `statistics.median` of the 10 is under 500 ms (D9, latency target).
 - [ ] Run with `MT_RUN_LOAD_TESTS=1 uv run python scripts/run_tests.py load -- test/load/test_191_quotes_nfr.py`. It passes on the dedicated test-database machine.
 - [ ] Record the measured median and date in a comment beside the bound.
-- Deferred: no CI gate. CI runs no test tiers today (`.github/workflows/ci.yml` only publishes on tags), and a gate for the load tier against the test cluster is [issue #32](https://github.com/manta-digital/trading-data/issues/32). This slice's gate is the run above.
+- Exception, no CI wiring task: CI runs no test tiers today (`.github/workflows/ci.yml` only publishes on tags), and GitHub runners cannot reach the LAN test cluster the load tier needs (`test/load/conftest.py`). Running the integration and load tiers against that cluster is [issue #32](https://github.com/manta-digital/trading-data/issues/32). This slice's gate is the run above.
 
 **Commit**: `test: add 100-symbol quotes load test`
 
-### Task 9: Full validation and architecture amendments (effort 1)
+### Task 8: Full validation and architecture amendments (effort 1)
 
 - [ ] `ruff format` and `ruff check` are clean on every touched file; `git diff main` shows no unrelated deletions.
-- [ ] mypy (one invocation) reports no more errors than the count recorded in Task 0.
+- [ ] mypy, run as the Conventions describe, reports no more errors than the count recorded in Task 0.
 - [ ] `test/unit/` passes apart from the known pre-existing failures in the Context Summary.
 - [ ] `test/integration/api_server/` and `test/integration/test_api_docs_examples.py` pass.
 - [ ] `dump_openapi.py --check` and `check_api_docs.py --check` exit 0.

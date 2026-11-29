@@ -300,3 +300,22 @@ Task 7's DELETE on `trading_sessions` (L209) runs on `migrated_db`, which is bui
 - Finding-shaped matches — inside fences: 0
 - Finding-shaped matches — in findings section: 16
 - Finding-shaped matches — surviving validation: 16
+
+## Resolution
+
+- [CONCERN] Task 0 mypy baseline vs Task 9 gate: changed. Conventions now hold one full mypy path list (src, kalshi_support, api_server unit tests, rebuild unit tests, integration api_server, docs examples, test/load); Task 0 runs it verbatim before Task 1 and the validation task compares against that count.
+- [CONCERN] Load test has no CI task: recorded as an exception in the load-test task, not a task: CI runs no test tiers (tag-only publish) and GitHub runners cannot reach the LAN test cluster; scheduled tier runs are existing issue #32.
+- [CONCERN] Task 6 capture can leave a server listening: changed. Server starts as `.venv/bin/mt serve` so `$!` is its PID; a 30 s readiness poll on `/api/v1/health` precedes the first capture; the trap is stated as covering normal exit and errors, not SIGKILL; a recovery step finds a leftover listener with `ss -ltnp 'sport = :8101'` and kills it.
+- [CONCERN] Reference names a repair no operator can run: changed. The reference now calls it a developer step: regenerate rows with `populate_trading_sessions` (which returns rows; the caller inserts them, as migration 026 does), and `mt data extend` cannot repair it.
+- [CONCERN] Cross-task interfaces are unnamed: changed. Task 2 names `RawBar`, `SymbolRead` and `LatestQuotesRead` with fields; the rules entry is `build_quotes(read, realtime) -> list[Quote]`; the route calls it by name.
+- [CONCERN] Load-test median has no sample protocol: changed. One discarded warm-up, then 10 sequential timed 100-symbol requests, in-process via `lifespan_context` + `httpx.ASGITransport` as `test_187_api_nfr.py` does, `time.perf_counter`, `statistics.median`.
+- [NOTE] Doc-gate `errors:` marker omits 200: changed to `errors: 200, 422, 504`, as the design lists.
+- [NOTE] Task 3 could fold into Task 4: changed. Models and rules are one task; later tasks renumbered (now 0–8).
+- [NOTE] Seeded instruments need `canonical_id`: changed. Conventions state `canonical_id` (unique), `venue` and `asset_class` are required and every seeded row, including two sharing a symbol, gets its own `canonical_id`.
+- [NOTE] Allowance guard names no file or database: changed. Both calendar tests live in `test/integration/api_server/test_quotes_calendar.py` on `migrated_db`, reading NYSE `trading_sessions`.
+- [NOTE] Capture-date lookahead is 2000 characters: changed. The doc task requires the `*Captured` line within 2000 characters and compact captured output.
+- [NOTE] `_client` does not itself use `with`: changed. The attribution now points at `_client`'s call sites (`with _client(migrated_db) as client:`).
+- [PASS] `compute_k_factor` call matches its signature: no change needed.
+- [PASS] No existing test is broken without being named: no change needed.
+- [PASS] Trading-sessions delete is within the destructive-SQL rule: no change needed.
+- [PASS] Error bodies match the plan: no change needed.
