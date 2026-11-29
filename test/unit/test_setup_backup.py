@@ -52,7 +52,8 @@ _LIVE_TIMESHIFT = """{
     "/home/manta/**",
     "/var/lib/libvirt/**",
     "/var/lib/postgresql/**",
-    "/root/**"
+    "/root/**",
+    "/var/log/**"
   ],
   "exclude-apps" : []
 }
@@ -71,6 +72,7 @@ _EXCLUDES = (
     "/var/lib/postgresql/**",
     "/var/lib/libvirt/**",
     "/root/**",
+    "/var/log/**",
 )
 
 

@@ -61,7 +61,9 @@ WAL_COMPRESSION=zstd
 # with <cluster root>/wal; the runbook prints the rendered form.
 ARCHIVE_COMMAND_TEMPLATE='test ! -f @WAL_DIR@/%f.zst && zstd -q -f -T2 %p -o @WAL_DIR@/%f.zst.tmp && mv @WAL_DIR@/%f.zst.tmp @WAL_DIR@/%f.zst && chmod 644 @WAL_DIR@/%f.zst'
 TIMESHIFT_COUNT_WEEKLY=2
-TIMESHIFT_EXCLUDES=('/home/manta/**' '/var/lib/postgresql/**' '/var/lib/libvirt/**' '/root/**')
+# /var/log: on 2026-11-29 a browser's log spam (41 GB/day) made each weekly
+# snapshot ~440 GB. Logs are never worth restoring from a system snapshot.
+TIMESHIFT_EXCLUDES=('/home/manta/**' '/var/lib/postgresql/**' '/var/lib/libvirt/**' '/root/**' '/var/log/**')
 TIMESHIFT_CONFIG=/etc/timeshift/timeshift.json
 CRON_TEMPLATE="$SCRIPT_DIR/cron.d/manta-trading-backup"
 CRON_CLUSTER_TEMPLATE="$SCRIPT_DIR/cron.d/manta-trading-backup.cluster"
