@@ -6,7 +6,7 @@ slice: batch-latest-quotes-for-watchlists
 conventionsSource: none
 projectRules: [general.md]
 project: trading-data
-verdict: FAIL
+verdict: CONCERNS
 verdictSource: stated
 sourceDocument: project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md
 aiModel: claude-haiku-5-5
@@ -14,17 +14,17 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261129
 dateUpdated: 20261129
-reviewedSha: a54f393bc53391b376cb254faed1f78eb968cc31
-reviewedBlob: abfeeb8361595d1103357b3fa3b52108a8131a92
+reviewedSha: 17e04dd7fecc0be96f184c46d6af3f6b32e84306
+reviewedBlob: a096fc9213b9c0fcc642c150b274daff794bba25
 reviewedBlobCurrent: false
-revision_number: 1
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 62
+toolCallsMade: 69
 injected:
   - key: input
     path: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md"
-    chars: 24316
-    sha256: 4335cb97b3a8281ddf4e4ab4ad226b629eb9888f548d80ee82cadcbd968305d4
+    chars: 25394
+    sha256: 26aff9e0713be5e45e3f4110597d054f1b9890b3646a17240df159a8e827c285
     whole: true
   - key: against
     path: "project-documents/user/slices/191-slice.batch-latest-quotes-for-watchlists.md"
@@ -32,222 +32,257 @@ injected:
     sha256: 1fb152202a9aff6d8cbe9a4b426291796a05bd6cea032e274d635393f42cf69f
     whole: true
 filesRead:
-  - "src/manta_trading/constants.py"
   - "src/manta_trading/data/adjustment/k_factor.py"
-  - "src/manta_trading/api_server/app.py"
-  - "test/conftest.py"
   - "src/manta_trading/api_server/routes/kalshi_timeseries.py"
-  - "scripts/check_api_docs.py"
+  - "src/manta_trading/api_server/app.py"
   - "src/manta_trading/api_server/models/responses.py"
-  - "test/unit/api_server/test_query_canceled.py"
-  - "test/unit/api_server/test_status.py"
-  - "test/unit/api_server/test_health.py"
-  - "src/manta_trading/market/schema/migrations/minute.py"
-  - "src/manta_trading/market/schema/migrations/index_symbols.py"
-  - "src/manta_trading/cli/commands/serve.py"
-  - "project-documents/user/architecture/180-arch.data-serving.md"
   - "src/manta_trading/api_server/deps.py"
+  - "scripts/check_api_docs.py"
+  - "test/unit/api_server/test_openapi_artifact.py"
+  - "src/manta_trading/cli/commands/serve.py"
   - "test/integration/test_api_docs_examples.py"
-  - "scripts/run_tests.py"
+  - "test/load/conftest.py"
+  - "src/manta_trading/data/universe/rebuild.py"
   - "src/manta_trading/data/tick/tick_bar_reads.py"
-  - "src/manta_trading/data/tick/tick_bars.py"
+  - "test/unit/api_server/test_health.py"
+  - "test/unit/api_server/test_openapi_operations_schema.py"
+  - "src/manta_trading/constants.py"
+  - "src/manta_trading/market/schema/migrations/minute.py"
 searches:
-  - "list_files src/**/constants.py in ."
-  - "list_files src/**/k_factor.py in ."
-  - "list_files src/**/nyse_calendar_history.py in ."
-  - "list_files src/**/universe/rebuild.py in ."
-  - "list_files src/**/api_server/**/*.py in ."
-  - "list_files test/**/conftest.py in ."
-  - "grep DAILY_PASS_FIRING_TIMES_UTC|MINUTE_PROVIDER_PUBLICATION_LAG|LATE_BAR_GRACE_PERIOD|US_EQUITY_CALENDAR_ID|US_EQUITY_CALENDAR_IDS|class AssetClass|class QuoteStatus|class QuoteBasis|API_MAX_QUOTE|QUOTE_LOOKBACK|EXPECTED_SESSION_SEARCH|DAILY_CLOSE_PUBLICATION in /home/manta/source/repos/manta/trading-data"
-  - "grep \\((StrEnum|IntFlag|Enum)\\)|^class |EXPECTED_ARTIFACT_PATH_COUNT|def test_504_is_declared_on_every_data_route|def migrated_db|def ephemeral_db|def get_db_pool|GATEWAY_TIMEOUT_RESPONSE\\s*=|def timeseries_200|asset_class in /home/manta/source/repos/manta/trading-data"
-  - "grep \"equity\"|'equity'|\"index\"|'index'|asset_class in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep GATEWAY_TIMEOUT|504 in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
-  - "grep route layer|instrument SQL|symbol_exists|Thin Wrapper in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/queries.py"
-  - "grep ^def |^async def |MIGRATIONS|apply_migrations|schema|MT_RUN_LOAD|LAN|dedicated|ephemeral_db|statement_timeout|@pytest.fixture in /home/manta/source/repos/manta/trading-data/test/load/conftest.py"
-  - "grep endpoint|params|errors|from:|Captured|from_marker|re\\.compile|def _parse|sh\\b in /home/manta/source/repos/manta/trading-data/scripts/check_api_docs.py"
-  - "grep Captured|```sh|```bash|shape\\(|def test_.*shape|startswith\\(\"curl|re\\.compile in /home/manta/source/repos/manta/trading-data/test/integration/test_api_docs_examples.py"
-  - "list_files test/load/**/*.py in /home/manta/source/repos/manta/trading-data"
-  - "grep GATEWAY_TIMEOUT|504|Narrow the requested|description\"\\]|\\[\"description\"\\]|app\\.routes|openapi\\(\\)|get_routes|\\.routes\\b in /home/manta/source/repos/manta/trading-data/test"
-  - "grep ^#+ |Kalshi \\(188\\)|Revised by slice|A third basis|Aggregation or computation|Error Handling|What This Does NOT Include|Why This Exists|adjustment in /home/manta/source/repos/manta/trading-data/project-documents/user/architecture/180-arch.data-serving.md"
-  - "grep GATEWAY_TIMEOUT|504|description|app\\.routes|\\.routes\\b|openapi in /home/manta/source/repos/manta/trading-data/test/unit/api_server"
-  - "grep test_gate_passes_on_the_committed_tree|markers_checked|statuses_checked|params_checked|== \\d+|EXPECTED_|committed_tree in /home/manta/source/repos/manta/trading-data/test"
-  - "grep US_EQUITY_CALENDAR_IDS|def populate_trading_sessions|idx_trading_sessions_close|UNIQUE|trading_calendar_id|class AssetClass|API_MAX_QUOTE|QUOTE_LOOKBACK|EXPECTED_SESSION_SEARCH in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "list_files {src/**/latest_quotes.py,src/**/quote_rows.py,src/**/quotes.py,src/**/routes/quotes.py,docs/api/*.md,docs/api/*.json,test/integration/test_migration_nyse_session_bounds.py,scripts/run_tests.py,scripts/dump_openapi.py,.github/workflows/*.yml,test/integration/api_server/*.py} in /home/manta/source/repos/manta/trading-data"
-  - "grep @app\\.command|def serve|--port|--host|\"serve\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli"
-  - "grep on:|push:|pull_request|run:|pytest|tier|uv run|tags in /home/manta/source/repos/manta/trading-data/.github/workflows/ci.yml"
-  - "grep test_gate_passes_on_the_committed_tree in /home/manta/source/repos/manta/trading-data/test/unit/api_server"
-  - "grep endpoint:|from:  in /home/manta/source/repos/manta/trading-data/docs/api"
-  - "grep add_argument|typer\\.Option|def serve|host|port in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/serve.py"
-  - "grep INDX|EODHD_INDEX_EXCHANGE|INSERT INTO instruments|INSERT INTO trading_calendars|INSERT INTO trading_sessions in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep CREATE TABLE IF NOT EXISTS (daily_ohlcv|splits|trading_sessions)\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "grep dependency_overrides|statement_timeout|TestClient\\(|def test_app|get_db_pool|raise_server_exceptions|with TestClient in /home/manta/source/repos/manta/trading-data/test/unit/api_server"
-  - "grep AssetClass|QuoteStatus|QuoteBasis|QuotesResponse|\\bQuote\\b in /home/manta/source/repos/manta/trading-data"
-  - "grep load|MT_RUN_LOAD_TESTS|\"--\"|argv in /home/manta/source/repos/manta/trading-data/scripts/run_tests.py"
-  - "grep inspect\\.getmembers|vars\\(constants|dir\\(constants|from manta_trading import constants|import manta_trading\\.constants|route layer|Thin Wrapper|instrument SQL|StrEnum in /home/manta/source/repos/manta/trading-data/test"
-  - "grep \\[tool\\.mypy\\]|files\\s*=|mypy_path|tick_support|kalshi_support|testpaths|pythonpath in /home/manta/source/repos/manta/trading-data/pyproject.toml"
-  - "grep \"068_|\"026_trading|TRADING_SESSIONS_EXTENSION_YEARS|populate_trading_sessions\\(|end_year|extension_years in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "list_files {tick_support,kalshi_support}/__init__.py in /home/manta/source/repos/manta/trading-data"
-  - "list_files **/{kalshi_support,tick_support}/**/*.py in /home/manta/source/repos/manta/trading-data"
-  - "grep INTO\\s+instruments|def _seed\\w*instrument|INDX.*VALUES|index instruments in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
-  - "list_files project-documents/user/architecture/180-slices.data-serving-api.md in /home/manta/source/repos/manta/trading-data"
-  - "grep ^\\[project\\.scripts\\]|^mt\\s*= in /home/manta/source/repos/manta/trading-data/pyproject.toml"
-  - "list_files .venv/bin/mt in /home/manta/source/repos/manta/trading-data"
-  - "grep API_MAX_QUOTE|QUOTE_LOOKBACK|EXPECTED_SESSION_SEARCH|DAILY_CLOSE_PUBLICATION|class AssetClass|class QuoteStatus|class QuoteBasis|class QuotesResponse|latest_quotes|quote_rows in /home/manta/source/repos/manta/trading-data/src"
-  - "grep API_MAX_QUOTE|QUOTE_LOOKBACK|EXPECTED_SESSION_SEARCH|DAILY_CLOSE_PUBLICATION|class AssetClass|class QuoteStatus|class QuoteBasis|latest_quotes|quote_rows|191 in /home/manta/source/repos/manta/trading-data/test"
-sectionsInDocument: 14
-sectionsCovered: 14
+  - "grep class .*\\(StrEnum\\)|class .*\\(str, Enum\\)|class .*\\(Enum\\) in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
+  - "grep \"equity\"|\"index\"|'equity'|'index' in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def compute_k_factor|class Split|ratio_to|ratio_from|dividends|prev_closes in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/k_factor.py"
+  - "grep US_EQUITY_CALENDAR|DAILY_PASS_FIRING_TIMES_UTC|MINUTE_PROVIDER_PUBLICATION_LAG|LATE_BAR_GRACE_PERIOD in /home/manta/source/repos/manta/trading-data/src"
+  - "list_files src/manta_trading/{market/latest_quotes.py,api_server/quote_rows.py,api_server/models/quotes.py,api_server/routes/quotes.py,api_server/routes/kalshi_timeseries.py,data/base/session_population.py,data/base/symbol_calendar.py} in /home/manta/source/repos/manta/trading-data"
+  - "grep GATEWAY_TIMEOUT_RESPONSE|def timeseries_200|def get_db_pool|run_in_executor|exception_handler|HTTPException|include_router in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
+  - "grep def test_app|db_pool|dependency_overrides|create_app|TestClient\\( in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_bars.py"
+  - "grep EXPECTED_ARTIFACT_PATH_COUNT|def test_504_is_declared_on_every_data_route|/api/v1/|def test_gate_passes_on_the_committed_tree in /home/manta/source/repos/manta/trading-data/test/unit/api_server"
+  - "grep _client|def test_.*shape|sh\\b|Captured|captured|``` in /home/manta/source/repos/manta/trading-data/test/integration/test_api_docs_examples.py"
+  - "list_files {scripts/check_api_docs.py,scripts/dump_openapi.py,scripts/run_tests.py,test/load/conftest.py,test/conftest.py,.github/workflows/ci.yml,test/integration/api_server,test/load,test/integration/test_migration_nyse_session_bounds.py,docs/api/reference.md,docs/api/agents.md} in /home/manta/source/repos/manta/trading-data"
+  - "grep EXPECTED_ARTIFACT_PATH_COUNT\\s*[:=]|test_504_is_declared_on_every_data_route|kalshi|\"/api/v1/symbols\"|/api/v1/futures in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_openapi_artifact.py"
+  - "grep def test_504_is_declared_on_every_data_route in /home/manta/source/repos/manta/trading-data/test/unit/api_server"
+  - "list_files test/integration/api_server/*.py in /home/manta/source/repos/manta/trading-data"
+  - "grep endpoint:|from:|params:|errors:|Captured in /home/manta/source/repos/manta/trading-data/scripts/check_api_docs.py"
+  - "grep 500|responses=|HTTP_500 in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/routes/bars.py"
+  - "grep def artifact_statuses|def artifact_parameters|\"500\"|500 in /home/manta/source/repos/manta/trading-data/scripts/check_api_docs.py"
+  - "grep \\b500\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
+  - "grep errors: .*500|<!-- endpoint: /api/v1/symbols|<!-- endpoint: /api/v1/status in /home/manta/source/repos/manta/trading-data/docs/api"
+  - "grep def migrated_db|def ephemeral_db|scope=|CREATE DATABASE|DROP DATABASE|MT_TIMESCALE_TEST_URL|yield in /home/manta/source/repos/manta/trading-data/test/conftest.py"
+  - "grep MT_RUN_LOAD_TESTS|LAN|def |fixture|MT_TIMESCALE|environ|skip in /home/manta/source/repos/manta/trading-data/test/load/conftest.py"
+  - "grep load|MT_RUN_LOAD_TESTS|argparse|add_argument|tier|-- in /home/manta/source/repos/manta/trading-data/scripts/run_tests.py"
+  - "grep on:|tags|pytest|run_tests|test in /home/manta/source/repos/manta/trading-data/.github/workflows/ci.yml"
+  - "grep idx_trading_sessions_close|CREATE TABLE.*instruments|trading_calendar_id|asset_class in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep route layer|instrument SQL|symbol_exists|instrument in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/queries.py"
+  - "grep def populate_trading_sessions|^def |^class  in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/base/session_population.py"
+  - "grep def serve|add_argument\\(\\s*\"--(port|host)\"|\"--port\"|\"--host\" in /home/manta/source/repos/manta/trading-data/src"
+  - "grep idx_trading_sessions_close in /home/manta/source/repos/manta/trading-data"
+  - "grep create_app\\(|TestClient\\(|lifespan|db_url in /home/manta/source/repos/manta/trading-data/test/load"
+  - "grep populate_trading_sessions|session_population in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep CREATE TABLE IF NOT EXISTS instruments|PRIMARY KEY|UNIQUE in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "grep . in /home/manta/source/repos/manta/trading-data/test/integration/api_server/conftest.py"
+  - "grep extend|populate|sessions|repair in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli"
+  - "grep \"index\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick/tick_bars.py"
+  - "list_files test/unit/api_server/test_openapi_error_contract.py in /home/manta/source/repos/manta/trading-data"
+  - "grep paths_checked|markers_checked|== 27|== 26|len\\(.*routes|app\\.routes|routes\\)|__all__|getmembers|vars\\(constants|dir\\(constants|route layer|Instrument and gap SQL in /home/manta/source/repos/manta/trading-data/test"
+  - "grep len\\(|endpoint|CURL_BLOCK|CAPTURE_DATE|Captured in /home/manta/source/repos/manta/trading-data/test/integration/test_api_docs_examples.py"
+  - "grep GATEWAY_TIMEOUT_RESPONSE|Narrow the requested|narrow the|description.*504|504.*description|\"504\"\\]\\[\"description\"\\]|\\[504\\] in /home/manta/source/repos/manta/trading-data/test"
+  - "grep \"\"\"|def test_|quotes|symbols in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_query_canceled.py"
+  - "grep ^#+ |404|Aggregation or computation|What This Does NOT Include|Why This Exists|adjustment|188 in /home/manta/source/repos/manta/trading-data/project-documents/user/architecture/180-arch.data-serving.md"
+  - "grep INSERT INTO instruments|UPDATE instruments|def |symbol_name|ALTER|RENAME in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/index_symbols.py"
+  - "grep \"extend\"|def data_extend|name=\"extend\"|command\\(\"extend\"\\) in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli"
+  - "grep MT_TIMESCALE_DB_URL in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
+  - "grep CREATE TABLE IF NOT EXISTS (trading_sessions|splits|daily_ohlcv)|session_open_utc|session_close_utc\\s|ratio_to\\s|ex_date\\s|session_date\\s in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "list_files {test/integration/test_policy_advances_head.py,test/integration/**/test_policy_advances_head.py,test/kalshi_support/**/__init__.py} in /home/manta/source/repos/manta/trading-data"
+  - "grep 180-arch|data-serving\\.md|What This Does NOT|include_router|Revised by slice|architecture/ in /home/manta/source/repos/manta/trading-data/test"
+  - "grep QUOTE_LOOKBACK|API_MAX_QUOTE|DAILY_CLOSE_|EXPECTED_SESSION_SEARCH|class AssetClass|class QuoteStatus|class QuoteBasis|QuoteStatus|QuoteBasis|\\bAssetClass\\b|API_MAX_ in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+sectionsInDocument: 12
+sectionsCovered: 2
+sectionsNotCovered:
+  - "Task 0: Baseline (effort 1)"
+  - "Task 1: Constants and calendar guard tests (effort 2)"
+  - "Task 2: Read module `market/latest_quotes.py` (effort 3)"
+  - "Task 3: Response models `api_server/models/quotes.py` (effort 1)"
+  - "Task 4: Rules `api_server/quote_rows.py` (effort 3)"
+  - "Task 5: Route `api_server/routes/quotes.py` (effort 3)"
+  - "Task 6: Reference and agent docs (effort 3)"
+  - "Task 7: End-to-end integration tests (effort 2)"
+  - "Task 8: Load test `test/load/test_191_quotes_nfr.py` (effort 2)"
+  - "Task 9: Full validation and architecture amendments (effort 1)"
 effort: xhigh
-turns: 63
-promptTokens: 3443666
-cachedTokens: 3224035
-cacheWriteTokens: 219585
-completionTokens: 128644
-durationSeconds: 539.3
-costUsd: 0.590286
+turns: 70
+promptTokens: 3054193
+cachedTokens: 2876574
+cacheWriteTokens: 177569
+completionTokens: 125067
+durationSeconds: 526.0
+costUsd: 0.477237
 costBasis: provider
 runId: run-20261129-p5-b76726bc
 squadronVersion: 0.24.40
 findings:
   - id: F001
-    severity: fail
-    category: correctness
-    summary: "Task 8's index-symbol case relies on a row the migrated database does not have"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:209"
+    severity: concern
+    category: verification
+    summary: "Task 0 mypy baseline does not match the gate in Task 9"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:75"
   - id: F002
     severity: concern
-    category: test-setup
-    summary: "Route, integration and load tests don't say how to build a working app"
-    location: "src/manta_trading/api_server/deps.py:42"
+    category: rule-compliance
+    summary: "Load test has no CI task"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:222"
   - id: F003
     severity: concern
-    category: process
-    summary: "The load test has no CI gate"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:225"
+    category: operations
+    summary: "Task 6 capture can leave a server listening"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:180-183"
   - id: F004
     severity: concern
-    category: scope
-    summary: "The 200 ms contingency is not in the design and has no defined action"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:126"
+    category: accuracy
+    summary: "Reference names a repair no operator can run"
+    location: "src/manta_trading/data/base/session_population.py:49"
   - id: F005
     severity: concern
-    category: ops
-    summary: "The server kill step and the failure path can leave a production-connected server running"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:184-187"
+    category: interface
+    summary: "Cross-task interfaces are unnamed"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:110"
   - id: F006
     severity: concern
-    category: correctness
-    summary: "Step 1 says \"export,\" the Conventions say \"assign\""
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:183"
+    category: verification
+    summary: "Load-test median has no sample protocol"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:219"
   - id: F007
-    severity: concern
-    category: tooling
-    summary: "The mypy invocation names a path that does not exist"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:54"
+    severity: note
+    category: accuracy
+    summary: "Doc-gate `errors:` marker omits 200"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:195"
   - id: F008
     severity: note
-    category: docs
-    summary: "Task 7 doesn't list which requests to capture"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:182"
+    category: sizing
+    summary: "Task 3 could fold into Task 4"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:126"
   - id: F009
     severity: note
-    category: test-setup
-    summary: "\"As test/load/conftest.py does\" points to a private helper"
-    location: "test/load/conftest.py:115"
+    category: gap
+    summary: "Seeded instruments need `canonical_id`"
+    location: "src/manta_trading/market/schema/migrations/minute.py:1138"
   - id: F010
     severity: note
-    category: process
-    summary: "No step creates the slice branch"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:50"
+    category: gap
+    summary: "Allowance guard names no file or database"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:99"
   - id: F011
     severity: note
-    category: proportionality
-    summary: "Task 2 and Task 10 can fold into their neighbours"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:94"
+    category: verification
+    summary: "Capture-date lookahead is 2000 characters"
+    location: "test/integration/test_api_docs_examples.py:251"
   - id: F012
     severity: note
-    category: docs
-    summary: "The design says three 180-arch amendments but lists four"
-    location: "project-documents/user/slices/191-slice.batch-latest-quotes-for-watchlists.md:291"
+    category: accuracy
+    summary: "`_client` does not itself use `with`"
+    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:56"
   - id: F013
     severity: pass
-    category: coverage
-    summary: "Every success criterion has a task, and tests follow implementation"
-    location: "project-documents/user/tasks/191-tasks.batch-latest-quotes-for-watchlists.md:110"
+    category: accuracy
+    summary: "`compute_k_factor` call matches its signature"
+    location: "src/manta_trading/data/adjustment/k_factor.py:119"
   - id: F014
     severity: pass
-    category: verification
-    summary: "The code the plan names matches the repo"
-    location: "src/manta_trading/data/adjustment/k_factor.py:119-198"
+    category: coverage
+    summary: "No existing test is broken without being named"
+    location: "test/unit/api_server/test_query_canceled.py:198"
+  - id: F015
+    severity: pass
+    category: rule-compliance
+    summary: "Trading-sessions delete is within the destructive-SQL rule"
+    location: "test/conftest.py:255"
+  - id: F016
+    severity: pass
+    category: accuracy
+    summary: "Error bodies match the plan"
+    location: "src/manta_trading/api_server/app.py:224"
 ---
 
 # Review: tasks — slice 191
 
-**Verdict:** FAIL
+**Verdict:** CONCERNS
 **Model:** claude-haiku-5-5
 
 ## Findings
 
-### [FAIL] Task 8's index-symbol case relies on a row the migrated database does not have
+### [CONCERN] Task 0 mypy baseline does not match the gate in Task 9
 
-Line 209 requires "an index symbol (one the index-symbols migration seeded)" to return `unknown_symbol`. Line 53 says the migrated test database already holds "the index instruments from the index-symbols migration." It does not. `index_symbols.py` only renames INDX rows that already exist: its `_MOVING` select reads `instruments` where `eodhd_exchange = 'INDX'` (lines 42-51), and the UPDATEs at lines 76-83 touch only those rows. No migration inserts into `instruments`; the inserts are in `data/base/instrument_registry.py:271` and `:355`. On a fresh `migrated_db` the migration is a no-op. A junior following the file will either use a symbol that is absent from the table, which returns `unknown_symbol` whether or not the asset-class filter works, or find no index row and stop. Fix: have Task 8 seed one test-only instrument with `asset_class = AssetClass.INDEX` (the rebuild writes index rows that way, `data/universe/rebuild.py:211`), and remove the migration claim from line 53.
+L75 narrows mypy to `test/unit/api_server/` and `test/integration/test_api_docs_examples.py`. The Conventions (L54) require one invocation over `src/manta_trading`, `test/kalshi_support` and every touched test file, because narrower runs give false errors. Task 9 (L229) then requires "no more errors than the count recorded in Task 0". Task 1 edits `src/manta_trading/data/universe/rebuild.py` (L90), which the baseline does not cover. The rebuild unit tests (L93) and the new paths (`test/integration/api_server/`, `test/load/test_191_quotes_nfr.py`) are missing too. The two counts measure different scopes. Make L75 the Conventions invocation verbatim and run it before Task 1.
 
-### [CONCERN] Route, integration and load tests don't say how to build a working app
+### [CONCERN] Load test has no CI task
 
-`get_db_pool` returns `request.app.state.db_pool`, and the 504 handler reads `request.app.state.statement_timeout` (`app.py:266`). Both are set only in lifespan (`app.py:109`, `:124-134`). Task 6's route unit tests (lines 170-177) say only "TestClient, `read_latest_quotes` patched." A bare `TestClient(create_app())` fails inside the pool dependency. FastAPI resolves sub-dependencies before it validates the route's own parameters, so the 422 cases also return 500. The existing pattern is `test_query_canceled.py:66-75`, which overrides `get_db_pool` and sets `statement_timeout`. Tasks 8 (line 207) and 9 (line 221) say `create_app(db_url=...)` without saying to enter the client with `with TestClient(app) as client`. That is how `test_api_docs_examples.py:44-46` and `:72` get lifespan to open the pool. Name the fixture to copy.
+Task 8 adds a load test, and L222 defers the CI gate to issue #32. The deferral is explicit and accurate: `.github/workflows/ci.yml:3-5` triggers only on `v*` tags, so no test tier runs in CI. The rule still requires a CI wiring task whenever a load test exists. Add one, even if it can only be a `BLOCKED:` line (CI cannot reach the LAN test cluster described in `test/load/conftest.py:3-8`). Otherwise record the exception. I could not check issue #32 from here.
 
-### [CONCERN] The load test has no CI gate
+### [CONCERN] Task 6 capture can leave a server listening
 
-Line 225 says the load test is "Not wired into CI" and points to issue #32. This file's own rule requires a CI wiring task whenever a load test task exists. The deferral is written down rather than implicit, but nothing gates the 500 ms bound. `.github/workflows/ci.yml` runs only on `v*` tags (lines 3-5) and runs no test tier. Either add a CI task that says where the job runs (the test database is a dedicated LAN machine, `test/load/conftest.py:6`), or record the deferral as an accepted gap.
+- `$!` is the PID of `uv run`, not necessarily the uvicorn process. `kill $PID` reaches the server only if uv forwards the signal, and the task does not check that. Starting `.venv/bin/mt serve` directly would make `$!` the server (`src/manta_trading/cli/commands/serve.py:9`).
+- An `EXIT` trap does not run on SIGKILL, so "for any reason" (L180) overstates it.
+- There is no readiness wait between start (L180) and the first curl (L181). A slow start would record spurious capture errors (L184).
+- If the `ss -ltn` check at L183 still shows 8101, no step says how to find and stop the process.
 
-### [CONCERN] The 200 ms contingency is not in the design and has no defined action
+The primary lifespan only opens pools (`src/manta_trading/api_server/app.py:124-134`), so the risk is a stray listener, not a data write. Add a readiness poll and a recovery step.
 
-Design D1 says to measure the statement on production and record the result. Line 126 adds a 200 ms threshold and says to "write the plan under this task and cite it beside the recorded median in Task 9." The design has no threshold, "the plan" is not defined, and Task 9 (line 224) records the API median against the 500 ms bound, not statement timing, so the citation has no place to go. The production run (lines 121-126) is also ops work inside an implementation task, so the Task 3 commit (line 128) waits on production access. Either drop the threshold, or define the action and split the measurement out.
+### [CONCERN] Reference names a repair no operator can run
 
-### [CONCERN] The server kill step and the failure path can leave a production-connected server running
+L190 requires the reference to say the repair is `populate_trading_sessions`. The design (L160) calls running it a manual repair. No CLI command wraps it: `src/manta_trading/cli/commands/data.py` has no session-population command. It has `data extend` (L1287), which the design says only writes forward, and the read-only `calendars sessions` view. The doc would name a Python function with no documented way to call it. Either name an entry point, or have the reference say this is a developer step and give the call.
 
-`$!` after `uv run mt serve ... &` is the PID of the uv launcher. The plan never checks that the Python child serving port 8101 has exited or released the port when that PID is killed. `mt serve` runs uvicorn in-process, with reload and workers off (`src/manta_trading/cli/commands/serve.py:9-34`). `.venv/bin/mt` exists as a console script (`pyproject.toml:47-48`), so `.venv/bin/mt serve ... &` would make `$!` the server itself. Line 187 says a failed capture is recorded "under this task," with no instruction to stop the server first. The server would then keep the production URL in its environment and stay bound to loopback until someone clears it by hand. The general rules call for `BLOCKED:` and a stop instead. Specify that the server is killed and port 8101 confirmed free (for example with `ss -ltn`) on every exit path.
+### [CONCERN] Cross-task interfaces are unnamed
 
-### [CONCERN] Step 1 says "export," the Conventions say "assign"
+Task 2 (L110) says "a frozen dataclass of raw results" and names no class or fields. Task 4 (L139) says "one entry function" and names none. Task 5 (L160) passes "the result" to `quote_rows` without naming a function. Task 4's patch test (L148) and Task 5's route tests depend on these names. Each task should be completable on its own, but a fresh agent doing Task 5 cannot match Task 4 without guessing. Name the dataclass, its fields and the rules entry function once. The design names only `read_latest_quotes`.
 
-Conventions line 57 say to "assign `MT_TIMESCALE_DB_URL` ... inside a single command substitution." Line 183 says "Export the production URL as the Conventions describe," but the Conventions never say export. A plain shell assignment does not reach the `uv run mt serve` child process. The lifespan then raises `RuntimeError` when the URL is missing (`app.py:98-100`), so every capture fails. Use `export` in both places, and keep the command substitution so the URL is never printed.
+### [CONCERN] Load-test median has no sample protocol
 
-### [CONCERN] The mypy invocation names a path that does not exist
+L219 requires "the median of repeated 100-symbol requests" under 500 ms, and L221 records it. The task does not give the request count, a warm-up, or whether timing is in-process through `TestClient` or over HTTP. Without a fixed sample, the slice's only latency gate can be met by an arbitrary run. The design (L267) has the same gap; state the protocol in the task.
 
-Line 54, and Task 0 at line 74, say to run mypy over "src, kalshi_support and test." `kalshi_support` is not at the repo root. It lives at `test/kalshi_support`, as does `tick_support`. `mypy src kalshi_support test` names a missing path, so Task 0 cannot record a usable baseline, and the count comparison in Task 10 (line 232) is meaningless. Use `test` alone, which covers both packages. Also, `pyproject.toml:75` sets `files = ["src/manta_trading"]`, so a bare `uv run mypy` checks only the source.
+### [NOTE] Doc-gate `errors:` marker omits 200
 
-### [NOTE] Task 7 doesn't list which requests to capture
+Design L282 says the section lists statuses 200, 422 and 504. L195 writes `errors: 422, 504`. The gate checks subsets only (`scripts/check_api_docs.py`, `check_statuses`), so both pass, and the `/api/v1/symbols` marker (`docs/api/reference.md:603`) uses the shorter form. Pick one and say so.
 
-Line 187 requires every example to be "pasted from a captured response," but the file names no requests. Name them: the `AAPL,SPY,NOPE` call and the `realtime=true` variant from the design's production check (design lines 298-299), and the two 422 requests. The null `expected_session_date` case cannot be captured from production, because the design says it appears only when the calendar is damaged. The file should say that case is described in prose and not shown. Otherwise a hand-made example could slip in.
+### [NOTE] Task 3 could fold into Task 4
 
-### [NOTE] "As test/load/conftest.py does" points to a private helper
+Task 3 is two small models and two tests at effort 1, with no commit marker. Its only commit is Task 4's (L152). Merging them removes a task without changing what is committed. Otherwise the file (10 tasks, effort 2/5) is proportionate to the design's contract.
 
-`_apply_schema` is a private helper (`test/load/conftest.py:115-117`), and test modules should not import from conftest. Line 220 should name the call instead: a `ConnectionPool` plus `apply_migrations(pool, MINUTE_MIGRATIONS)`, as `test/conftest.py:262-268` does for `migrated_db`.
+### [NOTE] Seeded instruments need `canonical_id`
 
-### [NOTE] No step creates the slice branch
+`instruments.canonical_id` is `NOT NULL UNIQUE` (L1140), and `venue` and `asset_class` are `NOT NULL` too. Task 7's "a symbol with two `instruments` rows" (L208) needs two distinct `canonical_id` values. Neither Task 7 (L204) nor Task 8 (L217) says so. Task 1 (L97) points to "the way the rebuild writes them", which is clear. A junior agent will hit an integrity error on Tasks 7 and 8.
 
-Line 50 says "one slice branch: `191-slice.batch-latest-quotes-for-watchlists`," but no task creates or checks it out, and `git status` shows `main`. Add the step to Task 0, or say where commits go.
+### [NOTE] Allowance guard names no file or database
 
-### [NOTE] Task 2 and Task 10 can fold into their neighbours
+L99-102 require a test "over every NYSE session in the test calendar" but name neither a file nor a fixture, unlike the calendar test (L95). It presumably needs `migrated_db` and a read of `trading_sessions`. Name them.
 
-Task 2 already shares its commit with Task 1 (line 108), so it can be a sub-step of Task 1. Task 10 repeats the per-task gates (ruff, mypy, unit suite) and can be the last step of Task 11. The file is otherwise a reasonable size for this slice.
+### [NOTE] Capture-date lookahead is 2000 characters
 
-### [NOTE] The design says three 180-arch amendments but lists four
+The capture-date test accepts a `*Captured` line only within 2000 characters after each curl block. Full pretty-printed JSON could exceed that and fail `test_every_curl_block_is_followed_by_a_capture_date`. Keep captured output compact, or place the date line closer to the block.
 
-Line 291 says "The three 180-arch amendments above are in the file," but the section at lines 213-231 lists four. The Context Summary (line 47) and Task 11 (lines 239-243) follow the four. Fix the design sentence.
+### [NOTE] `_client` does not itself use `with`
 
-### [PASS] Every success criterion has a task, and tests follow implementation
+L56 says tests use `with TestClient(create_app(db_url=...)) as client:`, "as `_client` ... does". `_client` (`test/integration/test_api_docs_examples.py:44-46`) returns an unentered `TestClient`. The `with` sits at each call site (e.g. L72). The pattern is right, but the attribution is not.
 
-Each functional, technical and docs criterion maps to a task: statuses and precedence and the bad-data rows (Task 5, Task 8), the split window and Decimal rounding (Task 5), the 422 and 504 cases (Task 6), the null expected session and the calendar tests (Tasks 2 and 8), the envelope test (Task 8), the load test (Task 9), the OpenAPI count (Task 6), and the doc gate (Task 7). The index case is covered in form only; see the FAIL above. Each implementation task is followed by its unit tests. The commit markers sit at green points. Task 6 is deliberately uncommitted and is the only red state, and it is red only until Task 7.
+### [PASS] `compute_k_factor` call matches its signature
 
-### [PASS] The code the plan names matches the repo
+The call at L141 works: `splits`, `dividends` and `prev_closes` are keyword-accepted, and `()` and `{}` pass the `is None` check at line 156. The function returns `Decimal`, so the arithmetic in L144 holds. Its non-positive-ratio `ValueError` (line 172) is what the bad-data check at L142 must prevent, and the task orders it correctly.
 
-These match what the tasks assume: the `Split` fields (`k_factor.py:36-49`); `compute_k_factor`'s signature and Decimal return, which raises `ValueError` on a non-positive split ratio (so Task 5's bad-data check is needed); `US_EQUITY_CALENDAR_ID = "NYSE"` (`constants.py:129`); `DAILY_PASS_FIRING_TIMES_UTC` (`constants.py:249`); `US_EQUITY_CALENDAR_IDS` (`nyse_calendar_history.py:42`); `idx_trading_sessions_close` (`minute.py:1700`); `daily_ohlcv.time` as `TIMESTAMPTZ` (`minute.py:1633`); `instruments.symbol` with no unique constraint (`minute.py:1138-1147`); `populate_trading_sessions` (`session_population.py:49`); `EXPECTED_ARTIFACT_PATH_COUNT = 27` (`test_openapi_artifact.py:126`); the 504 pin test (`test_query_canceled.py:198-208`); `GATEWAY_TIMEOUT_RESPONSE` as a dict (`responses.py:347`); the `queries.py` sentence (`queries.py:3-5`); the router registrations (`app.py:210-222`); and the `run_tests.py` argument forwarding (`run_tests.py:92-123`). No new name collides with existing source. The rebuild literal at `rebuild.py:211` is the only `asset_class` literal to switch.
+### [PASS] No existing test is broken without being named
+
+`EXPECTED_ARTIFACT_PATH_COUNT` is 27 at `test_openapi_artifact.py:126` (covered by L165). The 504 path list (lines 201-208) is covered by L172. `test_health.py:142` checks membership only. `test_openapi_operations_schema.py:72-87` pins only credits. No test pins the shared 504 description, so L162 and L173 are safe. `test_api_docs.py` derives `paths_checked` from the artifact. No test pins 180-arch text.
+
+### [PASS] Trading-sessions delete is within the destructive-SQL rule
+
+Task 7's DELETE on `trading_sessions` (L209) runs on `migrated_db`, which is built on the function-scoped `ephemeral_db` (lines 242-269). The fixture creates and drops that database, which the Conventions allow.
+
+### [PASS] Error bodies match the plan
+
+`HTTPException` becomes `{"error": ...}` (224-242), so the 422 bodies at L159 are right. FastAPI's `RequestValidationError` keeps `{"detail": [...]}` (L168 is right). `QueryCanceled` becomes a 504 that reads `app.state.statement_timeout` (244-283), so the unit fixture must set it, and `test_app` does (`test/unit/api_server/test_bars.py:125`). The sanitized 500 is at 329-336.
 
 ### Run Digest
 
-- Response length: 18166 chars
+- Response length: 16645 chars
 - Response is newline-free: no
-- Tool calls made: 62
+- Tool calls made: 69
 - Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
@@ -255,13 +290,13 @@ These match what the tasks assume: the `Split` fields (`k_factor.py:36-49`); `co
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 63
-- Tokens — prompt / cached / cache write / completion / reasoning: 3443666 / 3224035 / 219585 / 128644 / not computed
-- Duration: 539.3 s
-- Cost: $0.59 (provider)
+- Turns: 70
+- Tokens — prompt / cached / cache write / completion / reasoning: 3054193 / 2876574 / 177569 / 125067 / not computed
+- Duration: 526.0 s
+- Cost: $0.48 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 14
+- Finding-shaped matches — whole response: 16
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 14
-- Finding-shaped matches — surviving validation: 14
+- Finding-shaped matches — in findings section: 16
+- Finding-shaped matches — surviving validation: 16
