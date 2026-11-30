@@ -109,12 +109,13 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 3: Shared libpq environment helper (effort 2)
 
-- [ ] **Add `deploy/lib/pg_env.sh`, sourced the same way as `env_value.sh`**
-  - [ ] One function takes a `postgresql://` or `postgres://` URL and exports `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. It handles a missing port, a missing password, a query string (`?sslmode=…`, kept as `PGSSLMODE`; any other parameter is an error), and percent-encoded user and password.
-  - [ ] An unparseable URL returns non-zero with a message that never includes the URL. No exported variable falls back to a guess.
-- [ ] **Unit tests (`test/unit/test_pg_env.py`)**
-  - [ ] Cover the URL shapes in the env files: the `MT_TIMESCALE_MAINTENANCE_URL` and `MT_TICK_MAINTENANCE_URL` shapes, with values replaced. Also a percent-encoded password containing `@`, `:` and `$`, no port, `?sslmode=require`, and two refusals (an unknown scheme, an unknown query parameter).
-  - [ ] Assert that the refusal message does not contain the password.
+- [x] **Add `deploy/lib/pg_env.sh`, sourced the same way as `env_value.sh`**
+  - [x] One function takes a `postgresql://` or `postgres://` URL and exports `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. It handles a missing port, a missing password, a query string (`?sslmode=…`, kept as `PGSSLMODE`; any other parameter is an error), and percent-encoded user and password.
+  - [x] An unparseable URL returns non-zero with a message that never includes the URL. No exported variable falls back to a guess.
+- [x] **Unit tests (`test/unit/test_pg_env.py`)**
+  - [x] Cover the URL shapes in the env files: the `MT_TIMESCALE_MAINTENANCE_URL` and `MT_TICK_MAINTENANCE_URL` shapes, with values replaced. Also a percent-encoded password containing `@`, `:` and `$`, no port, `?sslmode=require`, and two refusals (an unknown scheme, an unknown query parameter).
+  - [x] Assert that the refusal message does not contain the password.
+  - Note (Task 3): the function is `pg_env_export <url>`. A URL must name a user, host and single database; a missing port, password or sslmode leaves that variable unset, and inherited PG* values are dropped.
 
 **Commit**: `feat: add a shared helper that hands a database URL to libpq through PG variables`
 
