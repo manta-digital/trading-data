@@ -15,7 +15,7 @@ projectState: Slice design revised after review (CONCERNS, c8b07f78). Release 0.
   no prune. The 2026-11-29 base upload was restarted by hand (base-offsite-925.log).
 dateCreated: 20261129
 dateUpdated: 20261130
-status: in_progress
+status: complete
 turns: 84
 promptTokens: 8819557
 cachedTokens: 8491977

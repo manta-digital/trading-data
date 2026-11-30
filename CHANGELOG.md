@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Daily growth alarm.** The half-hourly backup health check now records WAL written, database size, and (for `17/main`) used space on `/` and on the backup disk outside the backup root. When any of them grows in 24 hours by more than 3x the median of the prior days and more than 5 GiB, it raises `GROWTH-ANOMALY` in that cluster's backup root; Claude sessions and `mt data health` report it. A failed sample raises it too. It needs three days of history before it judges.
+- `scripts/cutover_925_no_wal_archive.sh`: one root run, right after the release is deployed, that turns archiving off, restarts both clusters with the passes held, deletes the local and B2 WAL archives, and rotates both maintenance passwords. Rerunnable from any step.
+
+### Changed
+- **Backups are one verified weekly base per cluster**, kept locally and on B2. After the checksum check the B2 copy gets an `OFFSITE-VERIFIED` marker, and older bases are removed only then, so a failed run keeps the previous one. A restore uses the newest marked base. A rerun on the same day verifies the base it already has and goes on to the upload. Uploads use 16 parts of 64 MiB.
+- `backup_prod.sh` and `backup_metadata.sh` take `--env-file` and `--url-key` in place of `--db-url` (`backup_prod.sh` also `--replication-host`, and no longer `--remote`). The URL is handed to PostgreSQL in the environment, so no backup job shows a password in the process list (issue #85; closed once the cutover has rotated the passwords).
+- The quarterly tick restore drill restores from the base alone and compares row counts per archive unit for the units that base holds. It no longer takes the tick locks.
+- `BACKUP-STALE` now also covers low free space on the `pg_wal` filesystem and a health check that cannot run.
+
+### Removed
+- **WAL archiving and point-in-time recovery.** A restore goes to the newest weekly base; up to 7 days of data has to be fetched again after a total loss. The hourly WAL push, the WAL prune and offsite reconcile, `RECONCILE-ARMED`, the `ARCHIVE-BROKEN` flag and the one-shot slice 227 cutover are gone. Requires the cutover script above; until it runs, production keeps archiving.
+
 ## [0.28.2] - 2026-11-29
 
 ### Added

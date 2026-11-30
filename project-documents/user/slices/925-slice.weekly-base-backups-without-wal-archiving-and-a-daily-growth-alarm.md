@@ -9,8 +9,8 @@ dependencies:
 - 227
 interfaces: []
 dateCreated: 20261129
-dateUpdated: 20261129
-status: not-started
+dateUpdated: 20261130
+status: complete
 ---
 
 # Slice Design: Weekly Base Backups Without WAL Archiving, and a Daily Growth Alarm
@@ -105,3 +105,148 @@ One root script, `scripts/cutover_925_no_wal_archive.sh`, run once by the PM (ro
 - `GROWTH-ANOMALY` appears in a Claude session (hook) and as a failed check in `mt data health`. A missing URL or a checker that prints no `FLAGS` line raises `BACKUP-STALE`.
 - Restore drill: the tick cluster's newest verified base restored into a scratch data directory on the test cluster and started. Per-`unit_id` row counts for the units the base holds match production.
 - Runbook 200 updated; `mt data health` clean on both clusters after cutover.
+
+## Verification Walkthrough
+
+Written at the end of Phase 6 (2026-11-30). Part A was run then, with the output
+shown. Part B changes production and belongs to Phase 7: **it has not been run.**
+
+Before the cutover, run Part A from a clone or worktree of the slice branch,
+**never by checking the branch out in `~/source/repos/manta/trading-data`**:
+`/etc/cron.d/manta-trading-backup` runs the scripts from that checkout, so a
+branch checked out there changes production's backup jobs at once.
+
+### Part A: without changing production
+
+**A1. Tests.** `MT_TIMESCALE_TEST_URL` exported (from `.env`, quotes stripped).
+Unit and integration files run separately.
+
+```bash
+bash -c 'shopt -s nullglob
+uv run pytest -q test/unit/test_backup*.py test/unit/test_offsite*.py \
+  test/unit/test_setup_backup.py test/unit/test_system_backup.py \
+  test/unit/test_cutover_234.py test/unit/test_cutover_common.py \
+  test/unit/test_cutover_925.py test/unit/test_drill*.py test/unit/test_pg_env.py \
+  test/unit/test_weekly_backup.py test/unit/test_growth_tsv.py \
+  test/unit/test_claude_backup_alert.py \
+  test/unit/cli/commands/test_health_backup.py \
+  test/unit/cli/commands/test_data_health.py
+uv run pytest -q test/integration/data/test_drill_228_*.py \
+  test/integration/data/test_backup_metadata.py'
+```
+
+Expected: `505 passed`, then `37 passed`. The whole unit tier gave `5972 passed,
+5 skipped, 2 failed`; the two failures are
+`test_cutover_267.py::TestVerifyMigrateTarget`, which also fail on `main` in a
+shell that exports `MT_TIMESCALE_MAINTENANCE_URL`.
+
+**A2. Shell lint.**
+
+```bash
+shellcheck scripts/*.sh deploy/*.sh deploy/lib/*.sh -f gcc | grep -v SC1091
+```
+
+Expected: no output.
+
+**A3. The growth check on the recorded WAL history.**
+
+```bash
+F=test/unit/fixtures/growth/wal_main_2026-11-15_to_2026-11-29.tsv
+W=$(mktemp -d)
+for t in 2026-11-17T00:00:00Z 2026-11-21T13:30:00Z 2026-11-21T14:00:00Z \
+         2026-11-25T13:00:00Z 2026-11-25T13:30:00Z; do
+  awk -F'\t' -v t="$t" '/^#/ || $1 <= t' "$F" > "$W/upto.tsv"
+  echo "== $t"
+  scripts/growth_tsv.py check --file "$W/upto.tsv" --ratio 3 --floor-gib 5 \
+    --min-history-days 3 | head -1
+done
+rm -rf "$W"
+```
+
+Expected first lines, in order:
+
+```
+WARN growth: insufficient history (1.6 days)
+PASS growth: wal 24h 58.2 GiB
+FAIL growth_wal: 24h 78.7 GiB, median 20.9 GiB (ratio 3, floor 5 GiB)
+FAIL growth_wal: 24h 108.8 GiB, median 25.2 GiB (ratio 3, floor 5 GiB)
+PASS growth: wal 24h 111.2 GiB
+```
+
+The jump (onset 2026-11-21T13:30Z) flags 30 minutes later and clears on
+11-25T13:30Z, once the new rate is the week's median.
+
+**A4. Nothing of the WAL chain is left, and no URL is on a command line.**
+
+```bash
+grep -rnE 'sync_wal_offsite|prune_wal_archive|reconcile_guards|offsite_wal_orphans|wal_segment_name|check_archive_health|cutover_227_helpers|cutover_227_tick_backup|ARCHIVE-BROKEN|RECONCILE-ARMED|BACKUP_ARCHIVE_FLAG|wal-offsite' \
+  scripts src deploy test .claude --exclude-dir=__pycache__ | cut -d: -f1 | sort | uniq -c
+grep -rn -- '--db-url' scripts/*.sh deploy
+```
+
+Expected files for the first command: `scripts/cutover_925_no_wal_archive.sh` and
+its test (the cutover names what it removes), `test/unit/test_setup_backup.py`
+(asserts a render names none of it) and
+`test/unit/fixtures/cron_main_pre227.txt` (a historical capture). The second
+prints nothing. The argv assertions themselves are in A1.
+
+**A5. The new health check against production, read-only.** Only `SELECT`, `df`
+and `du` touch production; every file it writes is in the scratch directory. A
+raised scratch flag writes one `manta-backup` journal line.
+
+```bash
+S=$(mktemp -d); E=~/source/repos/manta/trading-data/.env
+scripts/backup_health_cron.sh --env-file "$E" --url-key MT_TIMESCALE_MAINTENANCE_URL \
+  --pgdata /var/lib/postgresql/17/main --system-stamp /data/backup/system-backup.stamp \
+  --base-dir /data/backup/base --backup-root /data/backup --sample-filesystems \
+  --growth-file "$S/growth.tsv" --stale-flag "$S/BACKUP-STALE" \
+  --growth-flag "$S/GROWTH-ANOMALY" --log "$S/health.log"; echo "exit $?"
+cat "$S/health.log" "$S/growth.tsv"; ls "$S"; rm -rf "$S"
+```
+
+Observed 2026-11-30 05:22 MST: exit 1; `WARN growth: insufficient history (0.0
+days)`, `FAIL weekly_run_failed: …weekly-ok.stamp does not exist…`, `FLAGS
+stale=1 growth=0`; one row with all four values; `BACKUP-STALE` present,
+`GROWTH-ANOMALY` absent. After the first post-cutover weekly run, expect exit 0
+and `FLAGS stale=0 growth=0`. For `17/tick` (key `MT_TICK_MAINTENANCE_URL`,
+`--pgdata /data/postgresql/17/tick`, base and root under `/data/backup/17-tick`,
+no `--sample-filesystems`): exit 0, `-` in both filesystem columns.
+
+### Part B: Phase 7, on production (not yet run)
+
+Run from the released checkout, in order.
+
+| Step | Command | Expected |
+|---|---|---|
+| B1 cutover | `sudo scripts/cutover_925_no_wal_archive.sh --checkout "$PWD" --env-file "$PWD/.env" --backup-root /data/backup` | `PASS step 1` to `PASS step 7`, then `cutover 925 complete`; log in `/data/backup/cutover-925.log`. On a failure, fix it and rerun with `--from <step>` |
+| B2 archiving off | `sudo deploy/setup-backup.sh --checkout "$PWD" --env-file "$PWD/.env" --backup-root /data/backup --check`; `grep -c sync_wal /etc/cron.d/manta-trading-backup` | exit 0 (`SUMMARY applied=0 not-ok=0`); `0` |
+| B3 weekly run, each cluster | the weekly line of each `# cluster` block of `/etc/cron.d/manta-trading-backup`, as `manta` (or wait for Sunday) | `=== weekly backup done`; one directory under `base/`; `rclone lsf -R --files-only b2:<bucket>[/17-tick]/base/` shows one date, including `OFFSITE-VERIFIED`; `weekly-ok.stamp` is new |
+| B4 health | `sudo mt-run data health` | both `backup <root>` rows pass; no flag files. Holds only after B3 |
+| B5 restore drill | `uv run python scripts/drill_tick_restore.py` | report ends `PASS: archive, database, fallback` |
+| B6 issue #85 | close it | after B1 step 6 rotated both passwords |
+
+Until B1, `17/main`'s WAL archive grows with no prune (about 46 GiB a day, 810 GiB
+free on 2026-11-30). Deploy and run B1 before the next Sunday weekly job,
+2026-12-06 03:00, which is still the old job until the cutover replaces the cron
+file.
+
+### Caveats found during implementation
+
+- **`argv` criterion, narrowed.** `check_backup_health.sh` takes no URL at all;
+  the one connection in the health path is the sampler in `backup_health_cron.sh`.
+- **Recorded history, narrowed.** It starts 2026-11-15 (older WAL had been
+  pruned), and the jump is on 11-21, 13:30Z. A single 30-minute spike days
+  earlier is why the onset is the first of two consecutive rows over three times
+  the median.
+- **A step of exactly 3x never flags** (the comparison is "exceeds"), and a rate
+  that steps up and stays clears after about four days.
+- **Interim lock.** `wal-offsite.HELD-BY-925` holds the PID of the `sleep` that
+  `flock` runs, not of the `flock`. The cutover kills it only if it holds the lock
+  open and it or its parent is a `flock` on that file, then requires the lock free.
+- **Cutover step 2** also accepts `MISSING <cluster> lifecycle …` lines, which
+  `setup-backup.sh` never counts. Step 7 accepts a health exit of 0 or 1.
+- **Old password copies** outside the two rotated keys stop connecting: the
+  retired `MT_PROOF_226_MAINTENANCE_URL` in this project's `.env`, and the
+  maintenance URLs in the `trading-data-api` checkout's `.env`.
+- **Drill.** A restore holding no rows fails. A job the base knows whose files
+  arrived after the base is adopted whole and shows as a rebuild difference.
