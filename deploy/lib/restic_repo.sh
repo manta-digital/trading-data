@@ -3,7 +3,7 @@
 # are assembled from the env file (slice 920, D9).
 #
 # Repository: s3:<MT_BACKUP_S3_ENDPOINT>/<MT_BACKUP_S3_BUCKET>/<prefix>, the
-# same bucket-scoped key the WAL/base/metadata tiers use, with the password
+# same bucket-scoped key the base and metadata tiers use, with the password
 # from MT_BACKUP_RESTIC_PASSWORD. Values are grep'd from the env file, never
 # sourced, and reach restic only through its environment.
 #

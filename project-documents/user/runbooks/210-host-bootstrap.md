@@ -2,10 +2,10 @@
 docType: runbook
 project: trading-data
 parent: user/slices/920-slice.backup-hardening-and-host-bootstrap.md
-relatedSlices: [913, 915, 916, 917, 919, 920, 227]
+relatedSlices: [913, 915, 916, 917, 919, 920, 227, 925]
 host: <prod_host>
 dateCreated: 20260906
-dateUpdated: 20261004
+dateUpdated: 20261130
 status: complete
 ---
 
@@ -52,18 +52,17 @@ findmnt -n -o SOURCE,FSTYPE /data   # a device line — /data is a mount, not a 
 
 PostgreSQL 17 and TimescaleDB at the pinned versions: runbook 400 Steps 1–3
 (package repositories, pinned install, `apt-mark hold`). `pg_lsclusters`
-must show the cluster **online** before Step 7; the reconcile guard refuses
-a backup root that lives on the root filesystem, which is what an unmounted
-`/data` looks like.
+must show the cluster **online** before Step 7, and `/data` must be mounted:
+nothing stops an unmounted `/data` from taking backups onto the root disk.
 
 ## Step 1 — Packages (sudo)
 
 ```bash
-sudo apt install -y git jq zstd acl rclone restic postgresql-client-17
+sudo apt install -y git jq zstd rclone restic postgresql-client-17
 restic version        # restic 0.18.1 … on Ubuntu 26.04; 0.16.4 on 24.04 (works with the repository)
 rclone version | head -1   # rclone v1.75 or newer — v1.60 hangs on large B2 objects (runbook 200).
                            # Ubuntu 24.04's apt ships 1.60: install from https://rclone.org/install.sh instead
-jq --version; zstd --version | head -1; getfacl --version | head -1
+jq --version; zstd --version | head -1
 curl -LsSf https://astral.sh/uv/install.sh | sh && uv --version
 ```
 
@@ -99,9 +98,10 @@ greps its keys out, as above.
 ## Step 4 — rclone remote `b2:`
 
 ```bash
-rclone config      # new remote, name: b2, type: b2, the bucket-scoped key id + application key
+rclone config      # new remote, name: b2, type: s3, provider Other, the bucket-scoped
+                   # key id + application key and the endpoint (block in runbook 200 Step 5)
 BUCKET=$(grep '^MT_BACKUP_S3_BUCKET' "$ENV" | sed 's/^[^=]*=//' | tr -d '"')
-rclone lsf "b2:$BUCKET/"     # base/  metadata/  wal/
+rclone lsf "b2:$BUCKET/"     # 17-tick/  base/  metadata/  system/
 ```
 
 ## Step 5 — Production install (sudo; runbook 100)
@@ -117,11 +117,10 @@ Cutover of the acquisition units is runbook 100's, and separate. Use a tag
 
 ## Step 6 — Restore the database (rebuild only)
 
-Runbook 200: Step 6 for the newest base backup from B2 plus WAL replay, or
-its PITR section for a point in time; the "Local disk gone" row of its quick
-reference is the order. Skip on a host that keeps its cluster. Expected at
-the end: `pg_lsclusters` online, and `psql "$MAINT" -Atc "select count(*) from
-pg_stat_user_tables"` is non-zero.
+Runbook 200, Step 6: pull the newest base marked `OFFSITE-VERIFIED` from B2,
+unpack it and start; its quick reference gives the order. Skip on a host that
+keeps its cluster. Expected at the end: `pg_lsclusters` online, and `psql
+"$MAINT" -Atc "select count(*) from pg_stat_user_tables"` is non-zero.
 
 ## Step 7 — Provision the backup tier (sudo; the one script)
 
@@ -138,27 +137,23 @@ before changing anything (`cluster 17/tick is in … but not in pg_lsclusters`):
 on a rebuilt host run `sudo scripts/provision_tick_cluster.sh` first.
 
 Read the report. Per-cluster items carry the cluster name
-(`17/tick dir-wal`); host items do not. First run on a bare host: `APPLIED`
-for `dir-system`, and per cluster `dir-root`, `dir-base`, `dir-metadata`,
-`dir-wal` (each with its `-owner-mode` item), `wal-acl-manta`,
-`archive_mode`, `archive_command`, `wal_compression`; then `cron.d`, the
-timeshift keys (if timeshift is installed), `restic-repo`; then
-`SUMMARY applied=<n> not-ok=<m>` where the not-OK lines are exactly:
+(`17/tick dir-base`); host items do not. First run on a bare host: `APPLIED`
+for `dir-system`; per cluster `dir-root`, `dir-base`, `dir-metadata` (each with
+its `-owner-mode` item) and three PostgreSQL settings (`archive_mode` off, an
+empty archive command, `wal_compression` zstd); then `cron.d`, the
+timeshift keys (if timeshift is installed) and `restic-repo`; then `SUMMARY
+applied=<n> not-ok=<m>`. The lines that may be not-OK:
 
 | Line | Meaning |
 |---|---|
-| `PENDING RESTART <cluster> archive_mode` | archiving was off; Step 8 |
-| `MISSING <cluster> arm-file <root>/RECONCILE-ARMED …` | expected until Step 14 |
+| `PENDING RESTART <cluster> archive_mode` | the cluster was archiving WAL (a rebuilt host that brought old settings); Step 8 |
 | `MISSING timeshift-config /etc/timeshift/timeshift.json` | only on a host without timeshift (see the Timeshift section) |
 | `DRIFT user-crontab still runs: …` | only if 915-era crontab lines exist; Step 9 |
 
-Run it a second time: **`SUMMARY applied=0`** — nothing changes on a
-re-run. One exception, only on a host where archiving was off: until the
-Step 8 restart, PostgreSQL shows `archive_command` as `(disabled)`, which
-the script reports as `PENDING RESTART archive_command` (not drift, not
-re-applied; before 2026-09-07 it was re-applied on every run). After the
-restart a third run prints `applied=0`. Anything else in either report is
-investigated before continuing.
+Settings are applied with `ALTER SYSTEM` on the first run even when the value
+already matches, so that they are persisted in `postgresql.auto.conf`. Run the
+script a second time: **`SUMMARY applied=0`** — nothing changes on a re-run.
+Anything else in either report is investigated before continuing.
 
 ## Step 8 — Restart PostgreSQL, only if reported (sudo)
 
@@ -169,21 +164,17 @@ no timers write to it):
 ```bash
 sudo systemctl stop mt-daily-pass.timer mt-minute-pass.timer mt-kalshi-pass.timer   # runbook 100: pause acquisition
 sudo systemctl restart postgresql@17-main
-sudo -u postgres psql -Atc "select setting from pg_settings where name='archive_mode'"   # on
+sudo -u postgres psql -Atc "select setting from pg_settings where name='archive_mode'"   # off
 sudo systemctl start mt-daily-pass.timer mt-minute-pass.timer mt-kalshi-pass.timer
 ```
 
-`archive_command` and `wal_compression` are reload-only; the script reloaded.
+## Step 9 — Remove leftover crontab lines
 
-## Step 9 — Remove what the script must not edit (sudo / PM)
-
-Only when Step 7 reported them:
+Only when Step 7 reported `DRIFT user-crontab`:
 
 ```bash
 crontab -e     # delete every line that invokes trading-data/scripts/ (the 915-era backup entries); keep "@reboot rclone mount"
 crontab -l | grep -c 'trading-data/scripts'   # 0
-sudo rm /etc/postgresql/17/main/conf.d/915-archiving.conf     # the hand-set archive lines; postgresql.auto.conf now holds them
-sudo systemctl reload postgresql@17-main
 ```
 
 ## Step 10 — `--check` green
@@ -192,21 +183,12 @@ sudo systemctl reload postgresql@17-main
 sudo "$CHECKOUT/deploy/setup-backup.sh" --checkout "$CHECKOUT" --env-file "$ENV" --backup-root /data/backup --check
 ```
 
-Every line `OK` except `MISSING <cluster> arm-file`, `MISSING <cluster>
-lifecycle …` (a B2 console rule to add; never counted in the exit code,
-runbook 200 Step 7) (and `MISSING timeshift-config` on
-a host without timeshift). Exit code 1 for those alone is the expected
-pre-arm state; anything else is drift to fix and re-check.
+Every line `OK` except `MISSING <cluster> lifecycle …` (a B2 console rule to
+add; never counted in the exit code, runbook 200 Step 7) and, on a host without
+timeshift, `MISSING timeshift-config`, which alone makes the exit code 1.
+Anything else is drift to fix and re-check.
 
-## Step 11 — Prove archiving lands compressed and atomic
-
-```bash
-psql "$MAINT" -c "SELECT pg_switch_wal();"; sleep 5
-ls -t /data/backup/wal | head -2          # newest name ends in .zst; no .tmp
-getfacl -p --omit-header /data/backup/wal | grep manta   # user:manta:rwx and default:user:manta:rwx
-```
-
-## Step 12 — First restic snapshot (sudo)
+## Step 11 — First restic snapshot (sudo)
 
 Copy the `0 4 * * *` line's arguments from `cat /etc/cron.d/manta-trading-backup`:
 
@@ -221,39 +203,35 @@ First snapshot on manta9000: ~108 GB of home plus `/etc`, `/root`, crontabs
 (measured 2026-09-06, `du` with the exclude file; the true `--dry-run`
 number is in runbook 200's drill record once taken).
 
-## Step 13 — Health check PASS
+## Step 12 — First base backups and a clean health check
 
-Copy the `*/30` line's arguments from `cat /etc/cron.d/manta-trading-backup`
-and run it as `manta`, or wait for the next half hour:
+Take each cluster's first base now: copy the weekly line (`0 3 * * 0` for
+`17/main`, `30 2 * * 0` for `17/tick`) from
+`cat /etc/cron.d/manta-trading-backup` and run it as `manta`. It ends with
+`=== weekly backup done: <timestamp> ===`.
+
+Then copy each `*/30` line's arguments and run it as `manta`, or wait for the
+next half hour:
 
 ```bash
-tail -1 /data/backup/backup-health.log        # … PASS archive healthy … FLAGS archive=0 stale=0
-ls /data/backup/*-BROKEN /data/backup/*-STALE 2>/dev/null    # nothing
+tail -1 /data/backup/backup-health.log        # … FLAGS stale=0 growth=0
+find /data/backup -maxdepth 2 \( -name BACKUP-STALE -o -name GROWTH-ANOMALY \)    # nothing
 ```
 
-On a fresh host two stale checks need their first success first:
-`offsite_wal_stale` clears after the first hourly push (run the `0 * * * *`
-line by hand to hurry it), and `weekly_base_stale` needs a `base/<date>`
-younger than 9 days (run the `0 3 * * 0` line by hand — it runs unarmed and
-takes a base backup, ~2.5 h on manta9000).
-
-## Step 14 — Arm the offsite reconcile (after watching one)
-
-Runbook 200, Step 7, "The reconcile arm file": watch an unarmed weekly run
-(`reconcile guards passed`, `reconcile skipped: not armed`), then
-`touch /data/backup/RECONCILE-ARMED` and watch the armed run's sync. Then
-Step 10's `--check` exits 0 with every item `OK`. A rebuilt host starts
-unarmed on purpose.
+For the first three days the line also reads `WARN growth: insufficient history`,
+which raises nothing (runbook 200, "The growth alarm").
 
 ## Timeshift (the OS rollback layer only)
 
 - Snapshots live on `/data` (`backup_device_uuid` in
-  `/etc/timeshift/timeshift.json`), the same device as the archive: each is
+  `/etc/timeshift/timeshift.json`), the same device as the backups: each is
   ~35 GB, so the count is a disk-space term. `count_weekly` is 2 (PM:
   "1–2 local snapshots"; it was 3).
 - Excludes, exactly as measured on manta9000: `/home/manta/**`,
-  `/var/lib/postgresql/**`, `/var/lib/libvirt/**`, `/root/**`. Everything
-  timeshift excludes is restic's or PostgreSQL's job. **History:**
+  `/var/lib/postgresql/**`, `/var/lib/libvirt/**`, `/root/**`, `/var/log/**`
+  (added after the 2026-11-29 incident: a log spam made each snapshot ~440 GB).
+  What timeshift excludes is restic's or PostgreSQL's job, or not worth
+  restoring. **History:**
   `/home/manta/**` was an *include* until 2026-09-03 and made snapshots
   ~570 GB; do not "fix" it back.
 - `setup-backup.sh` step 5 merges only the managed keys (`schedule_*`,
@@ -279,7 +257,10 @@ decision 2026-09-06; `/home/manta/Pictures` is **included** by the same
 decision; and `/data/tick-archive/**/*.partial`, unfinished copies). Encryption is what makes include-by-default safe: home holds
 `~/.ssh` and `.env`, and B2 only ever sees ciphertext.
 
-## Acceptance test record (design D10; Task 10.1)
+## Acceptance test record (history: slice 920, 2026-09-07)
+
+**History.** This run predates slice 925: its step numbers, its WAL archive
+items and its health summary no longer exist.
 
 Filled in by the run from clean state on hammerhead (PM go) or a fresh VM,
 following the backup sections of this runbook verbatim with a throwaway

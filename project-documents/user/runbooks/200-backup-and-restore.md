@@ -2,14 +2,14 @@
 docType: runbook
 project: trading-data
 parent: user/slices/915-slice.backup-and-restore-procedures.md
-relatedSlices: [913, 915, 920, 223, 227, 228]
+relatedSlices: [913, 915, 920, 223, 227, 228, 925]
 host: <prod_host>
 dateCreated: 20260816
-dateUpdated: 20261007
+dateUpdated: 20261130
 status: current
 ---
 
-# Runbook — Backup and Restore (slices 915, 920, 227, 228)
+# Runbook — Backup and Restore (slices 915, 920, 227, 228, 925)
 
 Run every step **on the prod host, from the prod checkout**
 (`~/source/repos/manta/trading-data`). Steps are ordered; each is standalone.
@@ -24,29 +24,53 @@ MAINT=$(grep '^MT_TIMESCALE_MAINTENANCE_URL' .env | sed 's/^[^=]*=//' | tr -d '"
 **Never `source .env`** — a `$` in a password gets shell-expanded and silently
 mangles the credential. Always `grep` it out like the line above.
 
+## What the backups are
+
+| Tier | When | Where it ends up |
+|---|---|---|
+| Base backup of each cluster (`pg_basebackup -Xs`, verified) | weekly, Sunday | one local, one on B2 |
+| Metadata dump of each cluster (the tables with no external source) | nightly | local and B2 |
+| System backup (restic: `/etc`, `/root`, crontabs, home, the tick archive) | nightly | B2 |
+
+A base carries the WAL it needs, so it restores on its own. There is no
+continuous WAL archive (removed by slice 925).
+
+**What is given up** (slice 925 design, "Value"):
+
+- **Restoring to a chosen moment.** A restore goes to the newest weekly base,
+  and no further. Recovering from a bad migration means restoring Sunday's base
+  and re-fetching the week.
+- **Up to 7 days of data on a total disk loss.** Almost everything can be
+  fetched again from its provider or derived: EODHD minute bars for one week of
+  the universe cost about one day of normal quota, purchased Databento data
+  downloads again for free, Kalshi re-syncs through its API. The tables that
+  cannot be re-fetched are in the nightly metadata dump.
+- **An offsite copy of the current week.** B2 holds the last verified weekly
+  base and the nightly metadata.
+
 ## Where things live
 
 | Thing | Path / value |
 |---|---|
 | `PGDATA` | `/var/lib/postgresql/17/main` on `/dev/nvme0n1p2` (`/`) |
-| Backup + archive target | `/data` on `/dev/nvme1n1p1` — **separate physical device** |
+| Backup target | `/data` on `/dev/nvme1n1p1` — **separate physical device** |
 | `pg_verifybackup` | `/usr/lib/postgresql/17/bin/pg_verifybackup` — **no `/usr/bin` wrapper** |
-| Base backups | `/data/backup/base/<date>` |
-| WAL archive | `/data/backup/wal` |
+| Base backups | `/data/backup/base/<date>`; the B2 copy that passed its checksum check holds an empty `OFFSITE-VERIFIED` file |
 | Metadata dumps | `/data/backup/metadata` |
-| Cluster table (slice 227) | `deploy/backup-clusters.conf`: one row per backed-up cluster (env key, backup root, B2 sub-prefix, replication host, metadata and weekly schedules); read by `setup-backup.sh`, the cron render and the 227 cutover |
-| Tick cluster `17/tick` (slices 226, 227) | data `/data/postgresql/17/tick` (port 5433); backups `/data/backup/17-tick/{base,wal,metadata}` with its own logs, stamps, flags and arm file; offsite `b2:$BUCKET/17-tick/{base,wal,metadata}`; URL `MT_TICK_MAINTENANCE_URL` (`tick_migrate`, REPLICATION) |
+| Per cluster root | `base.log`, `metadata.log`, `backup-health.log`, `weekly-ok.stamp`, `weekly.lock`, `growth.tsv`, the flags `BACKUP-STALE` and `GROWTH-ANOMALY` |
+| Cluster table (slice 227) | `deploy/backup-clusters.conf`: one row per backed-up cluster (env key, backup root, B2 sub-prefix, replication host, metadata and weekly schedules); read by `setup-backup.sh`, the cron render, the 925 cutover and the restore drill |
+| Tick cluster `17/tick` (slices 226, 227) | data `/data/postgresql/17/tick` (port 5433); backups `/data/backup/17-tick/{base,metadata}` with its own logs, stamps and flags; offsite `b2:$BUCKET/17-tick/{base,metadata}`; URL `MT_TICK_MAINTENANCE_URL` (`tick_migrate`, REPLICATION) |
 | Tick archive (slice 223) | `/data/tick-archive` (`MT_TICK_ARCHIVE_DIR`): purchased Databento batch files, `<job_id>/<file>`; in the nightly restic backup |
-| Replication | admitted from **localhost only** — backups run on this host |
-| Backup scripts | `scripts/backup_prod.sh`, `scripts/backup_metadata.sh`, `scripts/check_archive_health.sh` — each requires explicit `--db-url`/`--dest`, none reads the environment |
+| Replication | `17/main` admits it from **localhost only** — backups run on this host |
+| Backup scripts | `scripts/backup_prod.sh` and `scripts/backup_metadata.sh` — each requires `--env-file`, `--url-key` and `--dest`; neither takes a URL on the command line or reads one from the environment |
 
 `/data` is owned by `manta`, so backup directories and the backups themselves
-need **no sudo** — everything below except Step 4 runs as the operator.
+need **no sudo**.
 
 **The `$MAINT` URL points at `192.168.1.144`, but replication connections are
-only admitted from localhost** — anything invoking `pg_basebackup` must swap
-the host: `"${MAINT/@192.168.1.144:/@127.0.0.1:}"`. Verified 2026-08-16:
-`IDENTIFY_SYSTEM` succeeds via `127.0.0.1` and is refused via the LAN address.
+only admitted from localhost** — `backup_prod.sh --replication-host 127.0.0.1`
+replaces the host. Verified 2026-08-16: `IDENTIFY_SYSTEM` succeeds via
+`127.0.0.1` and is refused via the LAN address.
 
 ---
 
@@ -83,26 +107,37 @@ ROLE` (guard held). `trading_migrate` is `rolreplication=t`, still
 
 ## Step 2 — Take a base backup (live; daemon stays up)
 
-Use the wrapper — it refuses missing arguments, streams WAL during the copy
-(`-Xs`, what makes a live backup consistent), and verifies with
-`pg_verifybackup` by **extracting to a sibling scratch dir first** — measured
-2026-08-16: PG17's `pg_verifybackup` handles plain format only (tar support
-is PG18). The destination only appears once verification passes. A failed
-copy removes its partial, and so does a completed copy that fails
-verification (a failed base is not restorable and ~100 GB). The script checks
-before the copy that the disk has room for the dump plus the extracted
-verification tree (twice the cluster size):
+The weekly job (Step 7) does this and everything after it. To take only a base
+by hand, use the wrapper under the weekly job's lock, so it cannot overlap a
+scheduled run:
 
 ```bash
 mkdir -p /data/backup/base
-./scripts/backup_prod.sh \
-  --db-url "${MAINT/@192.168.1.144:/@127.0.0.1:}" \
+flock -n /data/backup/weekly.lock ./scripts/backup_prod.sh \
+  --env-file .env --url-key MT_TIMESCALE_MAINTENANCE_URL \
+  --replication-host 127.0.0.1 \
   --dest /data/backup/base/$(date +%Y%m%d)
 ```
 
-Expect a long run — 141 GB source. The script prints start/end timestamps and
-the verified compressed size; record them. A directory named `*.inprogress`
-is a crashed or running backup, never a restorable one.
+For the tick cluster: lock `/data/backup/17-tick/weekly.lock`, key
+`MT_TICK_MAINTENANCE_URL`, no `--replication-host`, destination under
+`/data/backup/17-tick/base/`. If `flock` exits 1 and the script printed
+nothing, another run holds the lock.
+
+The script hands the URL to libpq in `PG*` variables, streams WAL during the
+copy (`-Xs`, what makes a live backup consistent), and verifies with
+`pg_verifybackup` by **extracting to a sibling scratch directory first**
+(PostgreSQL 17 verifies plain format only). The destination appears only once
+verification passes. A failed copy removes its partial, and so does a completed
+copy that fails verification. Before copying it checks that the disk has room
+for the dump plus the extracted tree (twice the databases' size).
+
+If `--dest` already exists it is verified the same way and no new backup is
+taken (`existing base verified: …`). A failed verification leaves the directory
+for inspection.
+
+A directory named `*.inprogress` or `*.verify` is a running or killed run,
+never a restorable backup. The next weekly run removes them.
 
 ---
 
@@ -112,7 +147,8 @@ These are the tables with no external source — losing them forces a mass
 re-pull. This is what the 2026-08-04 incident destroyed.
 
 ```bash
-./scripts/backup_metadata.sh --db-url "$MAINT" --dest /data/backup/metadata
+./scripts/backup_metadata.sh --env-file .env --url-key MT_TIMESCALE_MAINTENANCE_URL \
+  --dest /data/backup/metadata
 ```
 
 The table list is derived from the catalog at run time, so a table added by a
@@ -126,103 +162,16 @@ a throwaway database, exact `count(*)` matched source on all 12 tables.
 
 ---
 
-## Step 4 — Enable WAL archiving (REQUIRES RESTART)
-
-Stop the daemon before restarting. If this restart interrupts acquisition during
-the week of the slice-169 criterion-18 check, that check simply gets re-run the
-following Monday — it is one query, not a blocker.
-
-**Applied by `deploy/setup-backup.sh` step 3, once per cluster in the table (slice 920, 2026-09; per cluster since 227).** The
-directory, its ownership (`postgres:postgres` 0775 — the group bits are the
-ACL mask, see Step 7), and the three settings below are check-then-act items
-of that script; run `sudo deploy/setup-backup.sh --check …` to audit them and
-without `--check` to apply. The settings go in via `ALTER SYSTEM`
-(`postgresql.auto.conf`), which takes precedence over `postgresql.conf` and
-its `conf.d`:
-
-```
-archive_mode = on
-wal_compression = zstd
-archive_command = 'test ! -f /data/backup/wal/%f.zst && zstd -q -f -T2 %p -o /data/backup/wal/%f.zst.tmp && mv /data/backup/wal/%f.zst.tmp /data/backup/wal/%f.zst && chmod 644 /data/backup/wal/%f.zst'
-```
-
-(The command string above is copied from the script's `ARCHIVE_COMMAND_TEMPLATE`
-constant with the backup root filled in; a unit test asserts the two match.)
-Atomic: the segment is written to `%f.zst.tmp` and renamed, so a disk-full or
-kill mid-write leaves only a `.tmp` (named by the `archive_tmp_leftover`
-check), never a short file under the final name that `test ! -f` would then
-honour as "already archived" — the 2026-09-02 wedge. Compressed: measured
-1.88× over 200 segments at 56 ms/segment (slice 920 D3).
-
-**Remove the hand-set lines once `--check` is green.** Before slice 920,
-`archive_mode` and `archive_command` were set by hand in
-`/etc/postgresql/17/main/conf.d/915-archiving.conf`. `postgresql.auto.conf`
-overrides them, so they are inert, but the file lies about the effective
-value and `--check` reports `DRIFT archive_command conf-line` until they are
-gone: delete the two lines (or the file), then `sudo systemctl reload
-postgresql@17-main`, **then run the script once more in apply mode**. A
-setting whose value already matched at the first run but was served from the
-removed file is only persisted into `postgresql.auto.conf` by that second
-run (the script applies on value drift *or* source drift). Skipping it
-leaves `PENDING RESTART archive_mode` in `--check` — and archiving would
-switch off at the next restart. Found 2026-09-07 on manta9000.
-
-Leave `wal_level = replica`. **Never set it to `minimal`** — that silently
-breaks archiving and `pg_basebackup` both.
-
-The `test ! -f` is what stops an existing segment being overwritten. A command
-that overwrites can corrupt the archive. (With the atomic form above it tests
-the final `.zst` name; the only file that can be partial is the `.tmp`.)
-
-The `chmod 644` makes each segment operator-readable, so a PITR restore runs
-as `manta` without root. Learned the hard way 2026-08-18: a default ACL on
-the directory does NOT survive — `cp` creates segments mode 600 and POSIX ACL
-masking strips the named-user entry on every new file. WAL is no more
-sensitive than the base backups, which are already operator-readable.
-`archive_command` is reload-only (`systemctl reload`), no restart.
-
-Only a change to `archive_mode` itself needs a restart (`--check` reports
-`PENDING RESTART archive_mode`; the script never restarts). On a host where
-archiving is already on, `archive_command` and `wal_compression` take effect
-on the reload the script performs. First-time enable: stop the daemon,
-restart Postgres, bring it back:
-
-```bash
-sudo systemctl restart postgresql@17-main
-sudo systemctl status postgresql@17-main --no-pager | head -5
-psql "$MAINT" -c "SELECT name, setting FROM pg_settings WHERE name IN ('archive_mode','archive_command','wal_level');"
-```
-
-**This host does not auto-start Postgres reliably and has a `listen_addresses`
-boot race.** Confirm it is reachable from `.102`, not just locally, before
-walking away. Then restart the daemon and confirm acquisition resumes.
-
-Verify segments actually land:
-
-```bash
-psql "$MAINT" -c "SELECT pg_switch_wal();"
-sleep 5
-psql "$MAINT" -c "SELECT archived_count, last_archived_wal, failed_count, last_failed_wal FROM pg_stat_archiver;"
-ls -la /data/backup/wal/ | tail -5
-```
-
-Expect `archived_count` climbing, `last_failed_wal` NULL (or, after the
-2026-09-02 incident, still naming segment `…1217…83` — see the quick
-reference), and `.zst` files present in the directory. The counter alone is
-not evidence — check the directory.
+Step 4 (continuous WAL archiving) was removed by slice 925. The later step
+numbers are unchanged so that references to them stay valid.
 
 ---
 
 ## Step 5 — Offsite to B2
 
-Credentials go in `.env` on this host as `MT_BACKUP_S3_*` — **not yet
-present on `.144` as of 2026-08-16** (the PM populated the workstation copy
-only; measured zero `MT_BACKUP_S3` lines here). PM action before this step:
-copy the four values into this host's `.env`. Use a **bucket-scoped**
-application key, never the account master key.
-
-`rclone` here is v1.60.1-DEV (2022 build) — test it against B2 before relying
-on it.
+Credentials are the four `MT_BACKUP_S3_*` keys in this host's `.env`. Use a
+**bucket-scoped** application key, never the account master key. `rclone` must be
+v1.75 or newer (v1.60 hangs on large objects).
 
 Configure the remote once (`rclone config`, or write `~/.config/rclone/rclone.conf`):
 
@@ -235,31 +184,42 @@ secret_access_key = <MT_BACKUP_S3_APPLICATION_KEY>
 endpoint = <MT_BACKUP_S3_ENDPOINT>
 ```
 
-Push and verify **by checksum** — a clean exit from `sync` is not evidence:
+`scripts/offsite_sync.sh` pushes a directory and verifies it **by checksum** — a
+clean exit from `sync` alone is not evidence. It sets the upload part count and
+size (rclone's defaults used about half the uplink on a 112 GiB file). To push a
+base by hand, then mark it:
 
 ```bash
 BUCKET=$(grep '^MT_BACKUP_S3_BUCKET' .env | sed 's/^[^=]*=//' | tr -d '"')
-rclone sync /data/backup/base/<date> b2:$BUCKET/base/<date> --progress
-rclone check /data/backup/base/<date> b2:$BUCKET/base/<date> --one-way
+./scripts/offsite_sync.sh --source /data/backup/base/<date> --remote b2:$BUCKET/base/<date> \
+  && rclone touch b2:$BUCKET/base/<date>/OFFSITE-VERIFIED
 ```
 
-Expect zero differences. Same for `metadata/`.
+Upload the marker only after the script succeeds: it is what tells a restore
+that this copy is complete.
 
 ---
 
 ## Step 6 — Restore drill (the actual deliverable)
 
-A backup that has never been restored is a hypothesis. Do this once before
-trusting any of the above, and repeat it periodically. Executed successfully
-2026-08-17; the procedure below is as-run (no sudo anywhere — `/data` is
-manta-owned and the drill cluster runs as the operator).
+A backup that has never been restored is a hypothesis. Repeat this
+periodically. Executed successfully 2026-08-17; `/data` is manta-owned and the
+drill cluster runs as the operator, so no sudo is needed.
+
+**Which base.** Locally, any dated directory under `base/` passed
+`pg_verifybackup`. From B2, **use the newest base that holds
+`OFFSITE-VERIFIED`** — an upload killed partway has no marker:
+
+```bash
+rclone lsf -R --files-only b2:$BUCKET/base/ | grep '/OFFSITE-VERIFIED$' | sort | tail -1
+rclone copy b2:$BUCKET/base/<date> /data/restore-pull/<date> --progress
+```
 
 **Separation from production, verbatim** (this is where an operator under
 pressure can do damage): distinct PGDATA (`/data/restore-test`, owned by
 `manta`, not `postgres`); **no TCP at all** (`listen_addresses=''`, socket
 only, in a directory only `manta` can reach); distinct invocation (`pg_ctl`
-as `manta` — never systemd, never the `postgres` user); `archive_mode = off`
-so it cannot write into the production WAL archive. The restored data dir is
+as `manta` — never systemd, never the `postgres` user). The restored data dir is
 self-contained: Debian keeps prod's configs in `/etc/postgresql`, which the
 backup deliberately does not carry, so the drill cluster inherits nothing.
 
@@ -294,17 +254,20 @@ operator can connect):
 local all all trust
 ```
 
-**Since slice 920, empty the restored `postgresql.auto.conf` first.** The
-production settings now live in `postgresql.auto.conf` (`ALTER SYSTEM`),
-which the base backup carries and which overrides `postgresql.conf` — so a
-restored tree started as-is would have `archive_mode = on` and the
-production `archive_command`, and could write into the live archive. The
-915 drills did not have this hazard because the settings were in `conf.d`,
-which the backup does not carry.
+Add to that file production's lock-table setting, so that queries touching
+every chunk have the lock slots they have on production:
+
+```
+max_locks_per_transaction = 2048         # production's value, 2026-09-07
+```
+
+**Empty the restored `postgresql.auto.conf` first.** It holds production's
+`ALTER SYSTEM` settings, which override `postgresql.conf`, and a scratch server
+must start with none of them. (A base taken before the slice 925 cutover also
+carries the retired WAL archive settings.)
 
 ```bash
 : > /data/restore-test/postgresql.auto.conf     # must be empty before every start
-grep -c archive /data/restore-test/postgresql.auto.conf   # 0
 ```
 
 Then `touch /data/restore-test/pg_ident.conf` and start:
@@ -314,7 +277,9 @@ Then `touch /data/restore-test/pg_ident.conf` and start:
   -l /data/restore-test/startup.log -w -t 600 start
 ```
 
-Recovery replays from `backup_label` + the streamed `pg_wal` (42 s measured).
+Do **not** create `recovery.signal`: with nowhere to fetch further WAL from,
+archive recovery would never end. The server runs crash recovery from
+`backup_label` and the streamed `pg_wal` (42 s measured) and opens.
 Connect with `psql -h /data/restore-test/sock -p 5433 -U postgres -d trading`.
 
 Compare content against source. **Exact counts only** —
@@ -357,108 +322,68 @@ copy can be deleted.** It is torn, unverified, and superseded.
 
 ## Step 7 — Schedule it (cron.d, slice 920)
 
-Backups stay on cron — decided 2026-08-22 (slice 916): cron is installed and
-proven, and acquisition's move to systemd timers does not pull the backup
-jobs with it. **Amended by slice 920:** the schedule is no longer hand-edited
-into the `manta` crontab; it is the root-owned file
-`/etc/cron.d/manta-trading-backup`, rendered by `deploy/setup-backup.sh`
-(step 4). Since slice 227 it is two templates: `deploy/cron.d/manta-trading-backup`
-holds the header and the host block, and
+Backups stay on cron — decided 2026-08-22 (slice 916). The schedule is the
+root-owned file `/etc/cron.d/manta-trading-backup`, rendered by
+`deploy/setup-backup.sh` (step 4) from two templates:
+`deploy/cron.d/manta-trading-backup` holds the header and the host block, and
 `deploy/cron.d/manta-trading-backup.cluster` is rendered once per row of
-`deploy/backup-clusters.conf` into the host template's `@CLUSTER_BLOCKS@`
-line, each block opened by a `# cluster <name>` comment. Order: header,
-`17/main`, `17/tick`, host. Change a template, the table or the script's
-constants and re-run the script; `--check` reports `DRIFT cron.d` when the
-installed file differs from a fresh render. Ten entries:
+`deploy/backup-clusters.conf`, each block opened by a `# cluster <name>` comment.
+Change a template, the table or the script's constants and re-run the script;
+`--check` reports `DRIFT cron.d` when the installed file differs from a fresh
+render. Eight jobs. The table shows each script with the arguments that tell the
+blocks apart, not the full command: the jobs also take `--env-file`, paths, logs
+and flag locations, all of them required. Run a job by hand with the complete
+line from the cron file.
 
 | When | User | Block | Job |
 |---|---|---|---|
-| `*/30 * * * *` | manta | each cluster | `backup_health_cron.sh --url-key <key>` — the ten checks, two flags (above), in that cluster's root |
-| `0 * * * *` (from `WAL_OFFSITE_INTERVAL_MIN=60`) | manta | each cluster | `sync_wal_offsite.sh` — additive `rclone copy` of `wal/` to `<remote>/wal`, touches `wal-offsite.stamp` |
+| `*/30 * * * *` | manta | each cluster | `backup_health_cron.sh --url-key <key>` — takes a growth sample (`--sample-filesystems` on `17/main` only), runs the checks, sets the two flags in that cluster's root |
 | `0 2 * * *` / `15 2 * * *` | manta | 17/main / 17/tick | `cron_nightly_metadata.sh --url-key <key> --remote <remote>` |
-| `0 3 * * 0` / `30 2 * * 0` | manta | 17/main / 17/tick | `cron_weekly_backup.sh --url-key <key> [--replication-host 127.0.0.1] --keep-days 7` — base backup, catch-up push, check, prune, guards, and (only while that cluster's `RECONCILE-ARMED` exists) the offsite mirror |
+| `0 3 * * 0` / `30 2 * * 0` | manta | 17/main / 17/tick | `cron_weekly_backup.sh --url-key <key> [--replication-host 127.0.0.1] --backup-root <root> --base-dir <root>/base --remote-base <remote>/base` |
 | `0 4 * * *` | root | host | `cron_system_backup.sh` — restic snapshot of `/etc`, `/root`, crontabs, `/home/manta`, `/data/tick-archive` |
 | `0 5 1 * *` | root | host | `cron_system_backup.sh --check` — `restic check --read-data-subset=5%` |
 
 `<key>` and `<remote>` come from the table: `17/main` is
-`MT_TIMESCALE_MAINTENANCE_URL` and `b2:$BUCKET` (production's paths and
-prefixes never moved), with `--replication-host 127.0.0.1` because its
-replication is admitted from localhost only; `17/tick` is
-`MT_TICK_MAINTENANCE_URL` and `b2:$BUCKET/17-tick`, URL used as written
-(its `pg_hba` admits replication from the address the host's own
-connections arrive from). Both health jobs read the host's
-`system-backup.stamp`.
+`MT_TIMESCALE_MAINTENANCE_URL` and `b2:$BUCKET`, with
+`--replication-host 127.0.0.1`; `17/tick` is `MT_TICK_MAINTENANCE_URL` and
+`b2:$BUCKET/17-tick`, URL used as written. Both health jobs read the host's
+`system-backup.stamp`. `cat /etc/cron.d/manta-trading-backup` is the literal,
+argument-complete form of every job — copy a line from there to run a job by
+hand. `--check` reports `DRIFT user-crontab …` while lines from slice 915 remain
+in the `manta` crontab; delete them, keeping the `@reboot rclone mount
+google-drive:` line.
 
-The push interval appears in exactly one place in the repository
-(`WAL_OFFSITE_INTERVAL_MIN` in `setup-backup.sh`); it renders the schedule,
-and the health check's `--stale-after` (3 ×). The push has no `--timeout`; the lock skips an overlapping run.
-`cat /etc/cron.d/manta-trading-backup` is the literal, argument-complete
-form of every job — copy a line from there to run a job by hand.
+### The weekly run
 
-**One-time removal of the 915 user-crontab lines (done 2026-09-06).** The
-three entries the 2026-08-18 install put in `crontab -e` (half-hourly health
-check, nightly metadata, weekly base) must be deleted once cron.d is
-installed, or the jobs run twice; their two glue scripts were deleted from
-the repository after cron.d was observed firing. The script never edits the user
-crontab; `--check` reports `DRIFT user-crontab still runs: …` while they
-remain. Keep the `@reboot rclone mount google-drive:` line.
+`cron_weekly_backup.sh`, in order. The first failure exits non-zero before the
+next step, logs to `base.log` and to the journal (`manta-backup`):
 
-**Retention (slice 920 D4a):** `--keep-days 7`, derived from capacity at the
-incident rate, not from the 21 days 915 chose at the steady-state rate:
+1. Take `<root>/weekly.lock` (a held lock stops the run and removes nothing),
+   then remove leftover `*.inprogress` and `*.verify` directories.
+2. Base backup, verified (`backup_prod.sh`). A base already there for today is
+   verified again and kept, so a rerun goes straight to the upload.
+3. Offsite copy, verified by checksum (`offsite_sync.sh`).
+4. Upload `<remote>/base/<date>/OFFSITE-VERIFIED`.
+5. Purge every other offsite `base/<date>`.
+6. Remove every other local `base/<date>`.
+7. Touch `weekly-ok.stamp`.
 
-| Rate | 7 days: 2 bases + WAL | 21 days: 4 bases + WAL | Fits 1.8 TB `/data`? |
-|---|---|---|---|
-| 16 GiB/day (measured 2026-09-05) | ~200 + 112 = ~310 GB | ~400 + 336 = ~740 GB | both |
-| ~100 GB/day (the 2026-09 drain) | ~200 + 700 = ~900 GB | ~400 + 2,100 = ~2.5 TB | **7 only** |
+**Retention: one verified base per cluster, locally and offsite.** Deletion
+comes last, so a failed run leaves the previous base in both places. Only
+directories named `YYYYMMDD` are deleted. While a run is in progress the disk
+holds the previous base, the new one and its verification tree.
 
-`/data` also holds timeshift's two snapshots (~35 GB each). Offsite retention
-equals local retention — one knob — because the weekly reconcile mirrors
-`wal/` and purges every `base/<date>` prefix that is no longer retained
-locally. Watch `df -h /data` on the monthly pass anyway.
-
-**B2 lifecycle rule (server-side backstop, set once by the PM at cutover):**
-catches the case where the host itself is gone for weeks and nothing
-reconciles. In the B2 console: Buckets → `manta.trading.data` → Lifecycle
-Settings → "Use custom lifecycle rules" → add one rule per prefix, `wal/`
-and `base/`, preset **"Keep prior versions for this number of days: 30"**
-— that is `daysFromHidingToDeleting = 30` with `daysFromUploadingToHiding`
-**unset**. It physically deletes versions the reconcile already hid (an
-rclone delete on B2 hides, it does not remove) 30 days later, and never
-touches the current version of a live object. **Do not set "days till
-hide"**: that hides every current object N days after upload — a hard cap
-on how long a dead host's last backups survive, the opposite of a backstop.
-No rules on `metadata/` or `system/` (rclone sync and restic manage their
-own; restic must never have current files hidden from under it). **Tick
-(slice 227):** the same two rules for `17-tick/base/` and `17-tick/wal/`.
-`setup-backup.sh` checks them per cluster and prints `OK <cluster>
-lifecycle <prefix>` or `MISSING <cluster> lifecycle <prefix> (add in the B2
-console: …)`. It never sets one, and a missing rule never changes its exit
-code (it costs storage, not data): the `b2` rclone remote is the S3
-backend, which has no lifecycle command, so `deploy/lib/b2_lifecycle.sh`
-reads the rules through rclone's native backend with the bucket key from
-`.env`, and that backend's set replaces every rule on the bucket with one
-whole-bucket rule (rclone v1.75.0 `backend/b2/b2.go`), which would delete
-production's. Paste the resulting rule JSON below when set:
-
-Set by the PM 2026-09-07 in the console: two rules, prefixes `wal/` and
-`base/`, "days till hide" **blank**, "days till delete" (after hiding) 30.
-(First attempt had "days till hide" = 30 as well — corrected the same day;
-see the warning above.)
-
-**The reconcile arm files `<cluster root>/RECONCILE-ARMED`**
-(`/data/backup/RECONCILE-ARMED` for production, `/data/backup/17-tick/RECONCILE-ARMED`
-for tick, created by the 227 cutover after its first tick weekly run passed). The weekly job
-runs its base backup, catch-up push, checksum check, prune, and the four
-guards every week regardless; it performs the destructive step — `rclone
-sync --max-delete <pruned + 50>` of `wal/` and the purge of offsite
-`base/<date>` prefixes absent locally — **only while this file exists**.
-Otherwise it logs `reconcile skipped: not armed` and exits 0. Nothing
-creates the file but a person: after watching the first reconcile by hand
-(unarmed run: guards pass, `skipped`; then `touch` the file and run again
-watching the sync — the 920 drill), `touch /data/backup/RECONCILE-ARMED`.
-A rebuilt host starts unarmed; `setup-backup.sh --check` reports each file's
-state as `MISSING <cluster> arm-file` until it is created. Remove the file to disarm
-at any time.
+**B2 lifecycle rule.** An rclone delete on B2 hides a file; the rule deletes the
+hidden version 30 days later. One rule per cluster prefix, `base/` and
+`17-tick/base/`, in the B2 console (Buckets → `manta.trading.data` → Lifecycle
+Settings): "days till delete" (after hiding) 30, **"days till hide" blank** —
+that one would hide every current object N days after upload and cap how long a
+dead host's last backups survive. No rules on `metadata/` or `system/`.
+`setup-backup.sh` prints `OK <cluster> lifecycle <prefix>` or `MISSING …` and
+never sets a rule or counts a missing one in its exit code: the S3 backend has no
+lifecycle command, and the native backend's set replaces every rule on the bucket
+with one whole-bucket rule. Rules on the retired WAL prefixes may stay: they
+expire what the cutover purged.
 
 ### The alarms
 
@@ -472,7 +397,7 @@ Neither is pushed to a person (this host has no mail transport):
 
 ```bash
 ls -la /data/backup/BACKUP-STALE /data/backup/GROWTH-ANOMALY /data/backup/17-tick/BACKUP-STALE /data/backup/17-tick/GROWTH-ANOMALY 2>/dev/null   # nothing listed = healthy
-journalctl -t manta-backup --since '-7 days'   # one line per flag raise/clear, per failed backup
+journalctl -t manta-backup --since '-7 days'   # flag raises and clears, weekly job removals and failures
 ```
 
 | Name | Class → flag | Cause | Fix |
@@ -480,7 +405,7 @@ journalctl -t manta-backup --since '-7 days'   # one line per flag raise/clear, 
 | `wal_disk_low` | stale → `BACKUP-STALE` | the `pg_wal` filesystem is below 15% free | free space; do not delete from `pg_wal` by hand |
 | `system_backup_stale` | stale → `BACKUP-STALE` | `system-backup.stamp` missing or older than 2 days | `tail /data/backup/system-backup.log`; run the restic line from cron.d by hand as root; a stale restic lock is cleared by the job itself (`restic unlock`) |
 | `weekly_base_stale` | stale → `BACKUP-STALE` | newest `base/<YYYYMMDD>` is older than 9 days (the weekly job aborted or never ran) | `tail base.log` in the cluster root for the refusal reason; fix it; run the weekly line by hand |
-| `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end. Catches a run whose base succeeded but whose offsite copy failed — five weeks of that went unseen until 2026-11-29 (#84) | `tail base.log` for the step that died; fix it; run the weekly line by hand |
+| `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end. Catches a run whose base succeeded but whose offsite step failed — the offsite mirror was cancelled every week from 2026-10-25 to 2026-11-15 and nothing said so (#84) | `tail base.log` for the step that died; fix it; run the weekly line by hand |
 | `growth_wal` | growth → `GROWTH-ANOMALY` | WAL written in the last 24 hours is far above its usual amount | find the writer (`pg_stat_statements`, recent releases and backfills) |
 | `growth_db_size` | growth → `GROWTH-ANOMALY` | total database size grew far above its usual amount | find the growing relations |
 | `growth_root_fs` | growth → `GROWTH-ANOMALY` | `/` grew far above its usual amount | `du -xh --max-depth=2 /`; check logs |
@@ -489,44 +414,70 @@ journalctl -t manta-backup --since '-7 days'   # one line per flag raise/clear, 
 
 Thresholds are named constants at the top of `check_backup_health.sh`. The class
 of each name lives in one array in that script; a unit test asserts this table
-names the same set.
+names the same set. A name the script does not list counts as `stale`.
+
+The cron glue adds two failures of its own. `cannot_check` (`BACKUP-STALE`): the
+URL is missing from the env file, or the checker printed no summary line.
+`growth` (`GROWTH-ANOMALY`): the line `FAIL growth: sample failed (<step>)`,
+where the step is `url`, `psql`, `df`, `du` or `append`; no row was recorded.
+
+### The growth alarm (slice 925)
+
+`GROWTH-ANOMALY` means something grew far faster in the last 24 hours than it
+usually does, or could not be sampled. It is a rate check: each of the 2026
+backup incidents was a rate that jumped and stayed high while every
+check of the state at one moment passed.
+
+Each half-hourly run appends one row to `<root>/growth.tsv`, tab-separated, rows
+older than 9 days dropped:
+
+| Column | Meaning |
+|---|---|
+| `ts_utc` | sample time |
+| `wal_lsn_bytes` | WAL position: its growth is WAL written (metric `wal`) |
+| `db_bytes` | total size of the cluster's databases (`db_size`) |
+| `root_used_bytes` | used bytes of `/` (`root_fs`); `-` on `17/tick` |
+| `data_used_bytes` | used bytes of the backup filesystem **outside** the backup root (`data_fs`), so the weekly base does not flag; `-` on `17/tick` |
+
+The check takes each metric's growth over the last 24 hours and compares it with
+the median of the seven 24-hour windows before that (fewer while history is
+short). All values are scaled to 24 hours by elapsed time, so a gap in samples
+is not a spike. The flag reads, per failing metric:
+
+```
+FAIL growth_<metric>: 24h <x> GiB, median <y> GiB (ratio R, floor G GiB)
+```
+
+A metric fails when its 24-hour growth **exceeds** `GROWTH_ANOMALY_RATIO` (3)
+times the median **and** exceeds `GROWTH_ANOMALY_FLOOR_GIB` (5). Where the median
+is zero or negative (a shrinking database, a flat `/`) the floor alone applies.
+With less than `GROWTH_MIN_HISTORY_DAYS` (3) of history the check prints
+`WARN growth: insufficient history (<n> days)` and judges nothing.
+
+The flag clears on the first check back under the threshold. A rate that steps
+up and **stays** up becomes the week's median after about four days, and the flag
+then clears: the alarm is the within-a-day signal, so investigate when it first
+appears. Print the current verdicts with the health line from cron.d, or:
+
+```bash
+scripts/growth_tsv.py check --file /data/backup/growth.tsv \
+  --ratio 3 --floor-gib 5 --min-history-days 3
+```
 
 ### The tick cluster (slice 227)
 
-`17/tick` gets the same coverage as production: weekly `pg_basebackup` +
-WAL archiving (zstd) + a nightly metadata dump, each pushed to
-`b2:$BUCKET/17-tick/`, keep-days 7 and the B2 lifecycle backstop as above.
+`17/tick` gets the same coverage as production: a weekly verified base and a
+nightly metadata dump, each copied to `b2:$BUCKET/17-tick/`, one base kept.
 Its bookkeeping (pass-purchase provenance, reopen times, supersession links)
-cannot be rebuilt from the archive files, so rebuild-from-archive is only
-the fallback. Both restore paths and their quarterly drill are under
-"Restoring the tick tier (slice 228)" below.
+cannot be rebuilt from the archive files, so rebuild-from-archive is only the
+fallback. Both restore paths and their quarterly drill are under "Restoring the
+tick tier" below.
 
-**Enrolment is one command, run once by the PM** after the slice is merged
-to main (cron runs the wrappers from this checkout, so the merge is what
-puts the code live):
-
-```bash
-uv run python scripts/cutover_227_tick_backup.py
-```
-
-It runs as `manta` from the checkout root and asks for `sudo` for the root
-steps. Thirteen steps, each recording expected against seen: production
-config hashed and no tick run active; `setup-backup.sh --check`;
-`provision_tick_cluster.sh` (REPLICATION for `tick_migrate`, the
-replication `pg_hba` line, `/data/postgresql` and `/data/postgresql/17` to
-0755); `setup-backup.sh` apply, with production's cron lines compared
-against the old ones with the new arguments removed; restart of
-`postgresql@17-tick` only (and only if `archive_mode` is pending and no tick
-run holds its lock); `pg_switch_wal()` and the `.zst` within 120 s; tick
-health; the first tick weekly run, then the arm file; the metadata job;
-tick health `FLAGS archive=0 stale=0`; `rclone check --one-way` of
-`base/`, `metadata/`, `wal/`; production config unchanged, production
-health clean, `setup-backup.sh --check` exit 0. The report is
-`project-documents/user/notes/<date>-227-cutover.md`, with a "B2 console
-rules to add" section when the lifecycle rules are missing. It stops at
-the first failure and still writes the report; fix the cause and re-run
-the whole script (a same-day re-run skips the weekly run when today's base
-and the arm file exist).
+**On a rebuilt host:** `sudo scripts/provision_tick_cluster.sh`, then
+`setup-backup.sh` (runbook 210), then run the tick weekly job's line from
+`/etc/cron.d/manta-trading-backup` as `manta` to take the first base.
+(Production's cluster was enrolled on 2026-10-05 by a one-shot script since
+removed.)
 
 **What restic and timeshift do not hold, on purpose:**
 
@@ -534,7 +485,7 @@ and the arm file exist).
 |---|---|---|
 | `/data/tick-archive` | yes (223) | the record; immutable, so stored once thanks to deduplication |
 | `/data/tick-archive/**/*.partial` | excluded (223) | unfinished copies are not the record |
-| `/data/postgresql/17/tick` | no | a file copy of a live data directory can't be restored; covered by base + WAL |
+| `/data/postgresql/17/tick` | no | a file copy of a live data directory can't be restored; covered by the weekly base |
 | `/data/backup` (incl. `17-tick/`) | no | goes offsite by rclone to B2 |
 | `/data/market-data/databento` | no | the PM's read-only originals; every job there was adopted, so verified copies are in the archive |
 | `/data/restore-test` | no | scratch space for drills |
@@ -544,14 +495,12 @@ and its 2026-10-01 snapshot holds `/data` as an empty mount point. No
 timeshift exclude is added for the tick paths. Production's data directory,
 `/var/lib/postgresql/**`, is already excluded.
 
-**Shared volume.** Tick backups share `/data` (1.8 TB, about 1.2 TB free on
-2026-10-04) with production's. Production's data and WAL are on the root
-disk, so a full `/data` cannot stop production's database, but it would stop
-its archiving and base backups. A tick base is 677 MB today against
-production's ~98 GB, and the planned ES+GC tbbo year is about 5 GB stored;
-the tick health check's
-`wal_disk_low` (15% free on the volume holding the tick data directory, which
-is `/data`) is the first alarm that watches this volume.
+**Shared volume.** Tick backups share `/data` with production's. Production's
+data and WAL are on the root disk, so a full `/data` cannot stop production's
+database, but it would stop its base backups. The tick health check's
+`wal_disk_low` (15% free on the volume holding the tick data directory, which is
+`/data`) watches this volume's free space; the `17/main` growth sample watches
+what grows on it.
 
 ### The tick archive in the system backup (slice 223)
 
@@ -597,47 +546,40 @@ slice 228's (next section).
 
 ### Restoring the tick tier (slice 228)
 
-Two paths. The primary one restores the database from base + WAL and keeps
-everything, bookkeeping included. The fallback rebuilds it from the archive
+Two paths. The primary one restores the database from the newest weekly base and
+keeps its bookkeeping up to that base. The fallback rebuilds it from the archive
 and loses what the 224 design lists (`224-slice.historical-acquisition-pass.md`,
 "Rebuilding the manifest"): paid jobs with no files, pass-purchase provenance
 (estimates, `download_deadline`, supersession and repurchase links), and
-`reopened_at` marks. Use the fallback only when the base/WAL chain is broken.
-The quarterly drill below proves both paths on a scratch server.
+`reopened_at` marks. Use the fallback only when no base is usable. The quarterly
+drill below proves both on a scratch server.
 
-**Primary: base + WAL into a fresh data directory.** These are the steps the
-drill automates (`scripts/drill_228_steps.py`, step 4):
+**Primary: the newest base into a fresh data directory.**
 
-1. Unpack the newest base backup: `base.tar.gz` into the data directory,
-   `pg_wal.tar.gz` into its `pg_wal/`. Base backups are
-   `/data/backup/17-tick/base/<YYYYMMDD>/` (manta-owned, mode 0700).
-2. `pg_verifybackup -m <base>/backup_manifest <datadir>`, from
+1. Pick the newest base: locally `/data/backup/17-tick/base/<YYYYMMDD>/`
+   (manta-owned, mode 0700); from B2, the newest under
+   `b2:$BUCKET/17-tick/base/` that holds `OFFSITE-VERIFIED`.
+2. Unpack `base.tar.gz` into the data directory and `pg_wal.tar.gz` into its
+   `pg_wal/`.
+3. `pg_verifybackup -m <base>/backup_manifest <datadir>`, from
    `/usr/lib/postgresql/17/bin` (there is no `/usr/bin` wrapper). PostgreSQL 17
    verifies plain format only, hence the unpacking first.
-3. **Anywhere but in place of `17/tick`, empty `postgresql.auto.conf`.** It
-   holds production's `ALTER SYSTEM` settings, including `archive_mode=on`
-   and the `archive_command` into `/data/backup/17-tick/wal`. A copy started
-   with it archives its new timeline into production's archive and on to B2.
-   Check that `grep -c archive postgresql.auto.conf` prints 0.
-4. Settings that must be at least the primary's, or archive recovery refuses
-   to start: `max_connections`, `max_worker_processes`,
-   `max_locks_per_transaction`, `max_wal_senders`, `max_prepared_transactions`.
-   Read them from `17/tick` (`SELECT name, setting FROM pg_settings WHERE name
-   IN (...)`). Emptying `postgresql.auto.conf` drops any set there.
-5. `restore_command` in the two-shape form, against the tick WAL directory:
-   ```
-   restore_command = 'test -f /data/backup/17-tick/wal/%f.zst && zstd -dq /data/backup/17-tick/wal/%f.zst -o %p || cp /data/backup/17-tick/wal/%f %p'
-   ```
-6. `touch <datadir>/recovery.signal` (without it, only crash recovery runs and
-   `restore_command` is never called), then start. The log shows `restored log
-   file "<segment>" from archive` for each segment, then `archive recovery
-   complete`. The last restored segment is how far the restore got.
+4. **Anywhere but in place of `17/tick`, empty `postgresql.auto.conf`**: it holds
+   the cluster's `ALTER SYSTEM` settings, and a scratch server must start with
+   none of them.
+5. Give it a scratch configuration like Step 6's and start it, without
+   `recovery.signal`. Crash recovery runs from `backup_label`
+   and the streamed `pg_wal`, and the server opens.
+6. **Take back what is newer than the base.** For each archive job directory the
+   restored database does not know, `mt data tick adopt --job-id <job> --source
+   <archive>/<job>` (restore the archive first if it was lost). The drill lists
+   such directories.
 
 **Putting a restored cluster back into service as `17/tick`.** Written against
 the host layout checked 2026-10-07 (`pg_lsclusters`: `17 tick 5433`, data
 `/data/postgresql/17/tick`; config `/etc/postgresql/17/tick` with
-`include_dir = 'conf.d'`; unit `postgresql@17-tick`). **Not executed**: the
-drill proves steps 1-6 above on a scratch server, but swapping the data
+`include_dir = 'conf.d'`; unit `postgresql@17-tick`). **Not executed**: the drill
+proves the unpack, verify and start on a scratch server, but swapping the data
 directory of the live cluster has not been run. All steps are root.
 
 1. No tick run may be active (tick runs are manual today). Stop the cluster:
@@ -651,22 +593,17 @@ directory of the live cluster has not been run. All steps are root.
    `sudo tar -xzf <base>/pg_wal.tar.gz -C /data/postgresql/17/tick/pg_wal`,
    `sudo chown -R postgres:postgres /data/postgresql/17/tick`.
 4. `sudo /usr/lib/postgresql/17/bin/pg_verifybackup -m <base>/backup_manifest /data/postgresql/17/tick`.
-5. **Keep** `postgresql.auto.conf` here: in place, its `archive_command` is
-   correct, and the promoted cluster archives its new timeline into the same
-   WAL directory. Production's settings come from `/etc/postgresql/17/tick`
-   as before.
-6. Put the `restore_command` from step 5 above in
-   `/etc/postgresql/17/tick/conf.d/228-restore.conf` (owner postgres), and
-   `sudo -u postgres touch /data/postgresql/17/tick/recovery.signal`.
-7. `sudo systemctl start postgresql@17-tick` and follow
-   `/var/log/postgresql/postgresql-17-tick.log` to `archive recovery complete`
-   and `selected new timeline ID`. Then remove `conf.d/228-restore.conf`.
-8. Check: row counts and the tick status command; `SELECT
-   pg_walfile_name(pg_switch_wal())` lands as `.zst` in the WAL directory on
-   the new timeline. Take a base backup now, since older bases are on the old
-   timeline: run the tick weekly job's command from the `# cluster 17/tick`
-   block of `/etc/cron.d/manta-trading-backup`. Remove the `.broken-*`
-   directory once the new base has been taken.
+5. **Keep** `postgresql.auto.conf` here. `sudo systemctl start postgresql@17-tick`
+   and follow `/var/log/postgresql/postgresql-17-tick.log` until it accepts
+   connections.
+6. Run `sudo deploy/setup-backup.sh …` (Step 7's arguments) so the cluster's
+   settings match the release — a base from before the slice 925 cutover brings
+   the old ones back. Restart the cluster if it prints `PENDING RESTART`.
+7. Check row counts and the tick status command; adopt the newer jobs (primary
+   path, step 6). Only then run the tick weekly job's line from the
+   `# cluster 17/tick` block of `/etc/cron.d/manta-trading-backup`: it removes
+   the older bases once the new one is verified. Then remove the `.broken-*`
+   directory.
 
 **Fallback: rebuild from the archive.** Restore the archive (above), then,
 against an empty tick database provisioned by `scripts/provision_tick_roles.sql
@@ -693,24 +630,68 @@ It prompts once for sudo (for restic, `chown` and `rm`), then runs unattended:
 uv run python scripts/drill_tick_restore.py
 ```
 
-It proves the archive restores from restic, `trading_tick` restores from
-base + WAL and matches production (row counts on every table, the
-`tick_trade` fingerprint, and an md5 of each bookkeeping table), and a
-database rebuilt from the *restored* archive matches the restored one (TD4's
-expected differences only). It holds both tick advisory locks while it
-compares with production, refuses if the live archive changed since the last
-restic snapshot ("run the restic backup first"), and does all its work in
-`/data/restore-test/228-drill-<stamp>/` on a socket-only scratch server with
-`archive_mode=off`. That directory is removed at the end, pass or fail. The
-report is `project-documents/user/notes/<date>-228-tick-restore-drill.md`,
-ending `PASS: archive, database, fallback` only when every check passed; the
-exit status is 0 only then. A failed run names the step and the first
-difference; re-run the same command after fixing the cause (leftovers from a
-killed run are cleared at start-up).
+| Step | Passes when |
+|---|---|
+| prepare | the drill lock is held, leftovers cleared, free space at least 3 x (archive + base) |
+| read production | the maintenance role can read every public table; the live archive equals the latest restic snapshot (otherwise "run the restic backup first") |
+| restore archive | restored files and bytes equal the live archive's backed-up set |
+| restore database | the newest base verifies, unpacks, and the scratch server leaves recovery |
+| compare with production | for every unit the restored database holds, rows per `unit_id` in the three tick tables equal production's. Units added since the base are not compared, units superseded since are skipped, and a restore holding no rows fails |
+| rebuild from the restored archive | the jobs the restored database knows are adopted and ingested; other job directories are listed, not adopted |
+| compare rebuild with restore | `tick_trade` fingerprint equal; bookkeeping differs only in TD4's set |
+| clean up | no drill directory, no scratch server (runs even after a failure) |
+
+Production is only read, and no pass needs to be stopped. One known limit: a job
+the base knows whose files arrived after the base is adopted whole, and the
+rebuild comparison then reports the extra units; re-run after the next weekly
+base. All work happens in `/data/restore-test/228-drill-<stamp>/` on a
+socket-only scratch server. The report is
+`project-documents/user/notes/<date>-228-tick-restore-drill.md`, ending
+`PASS: archive, database, fallback` only when every check passed; the exit status
+is 0 only then. A failed run names the step and the first difference; re-run the
+same command after fixing the cause (leftovers from a killed run are cleared at
+start-up).
+
+---
+
+## Cutover to weekly bases (slice 925, run once)
+
+`scripts/cutover_925_no_wal_archive.sh` turns WAL archiving off and retires the
+old chain. Run it once, as root, from the released checkout, right after that
+release is deployed:
+
+```bash
+sudo scripts/cutover_925_no_wal_archive.sh --checkout "$PWD" \
+  --env-file "$PWD/.env" --backup-root /data/backup [--from <step>]
+```
+
+| Step | Does |
+|---|---|
+| 1 | requires each cluster's newest base to match B2 by checksum, and marks it `OFFSITE-VERIFIED` |
+| 2 | runs `setup-backup.sh` (new cron file, archiving off); accepts only the lines a pending restart explains |
+| 3 | holds the pass timers, restarts the clusters still archiving, restarts `mt-serve`, starts the timers again |
+| 4 | archiving is off on both clusters and `setup-backup.sh --check` exits 0 |
+| 5 | releases the hand-held push lock, deletes the local and B2 WAL archives and the chain's files |
+| 6 | rotates the `trading_migrate` and `tick_migrate` passwords and writes them to the env file |
+| 7 | runs each cluster's installed health line and prints its flags |
+
+Everything goes to stdout and `<backup-root>/cutover-925.log`. The first failure
+stops the run; each step checks before it acts, so fix the cause and re-run with
+`--from <step>`. A rotated cluster is stamped
+`<backup-root>/cutover-925-rotated-17-main.stamp` (and `…-17-tick.stamp`).
+
+Between the deploy and step 2 the old cron file is still installed: its health
+line passes arguments the new script refuses and exits before touching a flag.
+`17/main` keeps `BACKUP-STALE` (`weekly_run_failed`) until its first weekly run
+after the cutover. Any other copy of the two old passwords (another `.env`) stops
+connecting at step 6.
 
 ---
 
 ## Drill record
+
+**History.** Each row records what ran on its date. Rows before slice 925 name
+the WAL archive chain, which no longer exists.
 
 | Proven | Date | Duration / outcome |
 |---|---|---|
@@ -730,62 +711,24 @@ killed run are cleared at start-up).
 | Tick tier restore drill (slice 228): restic archive restore, `trading_tick` from base + WAL vs production, rebuild from the restored archive vs the restore (`scripts/drill_tick_restore.py`) | 2026-10-09 | Full drill 9m40s, immediate re-run 9m34s, both `PASS: archive, database, fallback` (reports `notes/2026-10-09-228-tick-restore-drill.md` and `...-rerun.md`; steps 0-5 alone `...-steps-0-5.md`). Restic restore 15 s (176 files, 523,349,320 bytes), base extraction 2.6 s, recovery 1.6 s, compare with production ~90 s, rebuild ~6 min. Row counts, 27,691,412-row `tick_trade` fingerprint and six bookkeeping md5s equal production; rebuild equal to restore apart from the allowed-to-differ timestamps. Re-run left no `228-drill-*` directory and no scratch server. Two defects found and fixed on the way: a privilege query that broke on TimescaleDB chunk names (2026-10-07), and the sudo timestamp expiring during a 20-minute run (cleanup failed; now refreshed every 60 s). Earlier 2026-10-07 reports are the failed attempts, including one Databento 504 during adopt verification. Next drill due 2026-11-17 |
 
 **Repeat expectation: every quarter, or after any PostgreSQL/TimescaleDB
-major upgrade (whichever comes first), run production's restore drill (Step
-6, at least the count checks and one cagg signature) and one PITR direction,
-plus the tick drill `uv run python scripts/drill_tick_restore.py` ("Restoring
-the tick tier"). Next due: 2026-11-17.** A backup regime verified once and never again is the
-LLD's named rot risk.
+major upgrade (whichever comes first), run production's restore drill (Step 6,
+at least the count checks and one cagg signature) and the tick drill
+`uv run python scripts/drill_tick_restore.py` ("Restoring the tick tier"). The
+2026-11-17 date passed; the first base-only run follows the slice 925 cutover.**
+A backup regime verified once and never again is the LLD's named rot risk.
 
 ---
-
----
-
-## Point-in-time recovery (tested 2026-08-18, both directions)
-
-Exactly the Step 6 drill procedure, plus three lines in the restored
-`postgresql.conf` and one signal file:
-
-```
-restore_command = 'test -f /data/backup/wal/%f.zst && zstd -dq /data/backup/wal/%f.zst -o %p || cp /data/backup/wal/%f %p'
-recovery_target_time = '<target>'   # compares against COMMIT timestamps
-recovery_target_action = 'promote'
-max_worker_processes = 64   # archive recovery refuses to start below the
-                            # primary's setting (51 measured); crash recovery
-                            # (Step 6) does not check this
-max_locks_per_transaction = 2048   # same rule (2026-09-07 drill: primary is 2048,
-                            # set via ALTER SYSTEM, so emptying the restored
-                            # postgresql.auto.conf drops it — put it here)
-```
-
-**The archive is mixed** (slice 920): raw segments archived before the
-2026-09 cutover and `.zst` segments after it, until the last raw segment ages
-past the 7-day retention window — seven days after the cutover date in the
-drill record. The `restore_command` above handles both shapes and stays in
-this form permanently; a `cp`-only command fails on the first `.zst` segment
-at the worst possible moment. Compression ratio measured 1.88× (D3), so a
-week of WAL restores from roughly half the bytes it did before.
-
-Then `touch <datadir>/recovery.signal` and start. The startup log shows
-`recovery stopping before commit of transaction ...` at the target and the
-cluster promotes read-write. Proven with a sentinel: a row committed at
-21:40:57 was absent when targeting 21:40:55 and present when targeting
-21:40:59 — replay both stops where instructed and reaches what it should.
-
-Constraint that gates all PITR: **the base backup must start inside archived
-WAL coverage.** A backup taken before archiving was enabled cannot replay
-across the unarchived gap (the 20260816 backup has this defect; 20260817
-onward do not). The weekly cadence keeps this true automatically.
 
 ## Recovery quick reference
 
+**Restoring a database: unpack the newest base marked `OFFSITE-VERIFIED` and
+start** (Step 6; for `17/tick`, "Restoring the tick tier"). Then re-fetch what is
+newer than the base.
+
 | Situation | Do this |
 |---|---|
-| Metadata tables truncated/lost | `pg_restore` the newest `/data/backup/metadata/*.dump`. Does not touch the 141 GB tier |
-| Whole cluster lost | Restore newest base backup (Step 6), replay WAL from `/data/backup/wal` |
-| Need a specific point in time | Step 6 + the PITR section above |
+| Metadata tables truncated/lost | `pg_restore` the newest `/data/backup/metadata/*.dump`. Does not touch the bar tier |
+| Whole cluster lost, or a migration went wrong | Restore the newest base (Step 6), then run the passes to re-fetch the week |
 | Tick archive lost or damaged | Restore `/data/tick-archive` from restic, then `mt data tick adopt` each job directory (Step 7, "The tick archive in the system backup") |
-| Tick database lost | Base + WAL from `/data/backup/17-tick` back into service as `17/tick` (Step 7, "Restoring the tick tier"); rebuild from the archive only if the WAL chain is broken |
-| Local disk gone | Pull from B2 first (measured: 84.5 GB in 2h05m with rclone ≥1.75; v1.60 hangs on large objects), then as above |
-| `FAIL archive_wedged` (a short raw file sits at the next-to-archive name, no `.zst` sibling — the 2026-09-02 shape) | **Never delete it.** First confirm the source still holds the segment: `ls /var/lib/postgresql/17/main/pg_wal/<name>` (as root). If present, `mv` the partial aside (`/data/backup/wal-partial-<seg>.<reason>`, outside `wal/`) and the archiver re-archives it on its next attempt. If the source has recycled it, the partial is the only copy of that segment's first bytes: keep it, and treat every base backup before that segment as the restore floor |
-| `FAIL archive_tmp_leftover` (a `*.tmp` older than 10 min in `wal/`) | An atomic write that never finished (disk full, kill). Check `df -h /data`; remove the `.tmp` — the archiver rewrites the segment from `pg_wal` on its next attempt because the final name never appeared |
-| `pg_stat_archiver.last_failed_wal` names `…1217…83` long after recovery | Expected. The view is cumulative, not a current-state flag; it keeps the last failure until a newer one. The health check compares `last_failed_time` against `last_archived_time`, so this alone never fires `archiver_failing`. The quarantined partial from that incident stays at `/data/backup/wal-partial-0083.disk-full` |
+| Tick database lost | Newest tick base back into service as `17/tick` (Step 7, "Restoring the tick tier"), then adopt the newer jobs; rebuild from the archive only if no base is usable |
+| Local disk gone | Pull the newest marked base and the metadata from B2 first (measured: 84.5 GB in 2h05m with rclone ≥1.75), then as above |

@@ -15,7 +15,7 @@
 # Usage:
 #   b2_lifecycle.sh --env-file <path> --subpath <prefix|-> --days <n> <prefix>...
 #
-# For each <prefix> (e.g. base/ wal/), the expected rule is fileNamePrefix
+# For each <prefix> (e.g. base/), the expected rule is fileNamePrefix
 # <subpath>/<prefix> (or <prefix> when --subpath is `-`) with
 # daysFromHidingToDeleting <n>. Prints per prefix
 #   OK lifecycle <full-prefix>

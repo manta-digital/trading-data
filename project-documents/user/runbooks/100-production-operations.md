@@ -4,7 +4,7 @@ project: trading-data
 scope: project-wide
 host: <prod_host>
 dateCreated: 20260427
-dateUpdated: 20261107
+dateUpdated: 20261130
 status: current
 supersedes: the by-hand dev-checkout runbook (slice 916 made the /opt + systemd target real; see git history of this file)
 ---
@@ -354,7 +354,7 @@ production's.
 
 **The backup rows (slice 924).** One verdict row per backup cluster root,
 `backup <root>` (`/data/backup`, `/data/backup/17-tick`), also gathered before
-the primary connection. It fails on an `ARCHIVE-BROKEN` or `BACKUP-STALE` flag
+the primary connection. It fails on a `BACKUP-STALE` or `GROWTH-ANOMALY` flag
 under the root (the detail is the flag's own `FAIL` lines), on a quiet checker
 (`backup-health.log` older than 2 h or missing), or on a root it cannot read.
 `MT_BACKUP_ROOTS` unset or malformed is one failing `backup` row. What each
