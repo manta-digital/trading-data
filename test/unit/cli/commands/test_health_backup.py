@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from backup_support.glue import INNER_PASS, REPO_ROOT, make_glue
+from backup_support.glue import CHECKER_FLAGS_OK, CHECKER_PASS, REPO_ROOT, make_glue
 
 from manta_trading.cli.commands.health import HealthCheck
 from manta_trading.cli.commands.health_backup import (
@@ -24,7 +24,7 @@ from manta_trading.cli.commands.health_backup import (
     summarise_flag,
 )
 from manta_trading.constants import (
-    BACKUP_ARCHIVE_FLAG,
+    BACKUP_GROWTH_FLAG,
     BACKUP_HEALTH_LOG,
     BACKUP_STALE_FLAG,
     HEALTH_BACKUP_CHECKER_QUIET_AFTER,
@@ -63,36 +63,34 @@ class TestParseBackupRoots:
         assert repr(bad) in result
 
 
+_STALE_FIXTURE = "backup_stale_2026-11-29.txt"
+_GROWTH_BODY = """ABNORMAL GROWTH — see the backup-and-restore runbook
+detected: 2026-11-30T05:00:01-07:00
+PASS growth: db_size 24h 0.4 GiB
+FAIL growth_wal: 24h 80.0 GiB, median 15.0 GiB (ratio 3, floor 5 GiB)
+FAIL growth_root_fs: 24h 41.0 GiB, median 0.2 GiB (ratio 3, floor 5 GiB)
+FAIL weekly_run_failed: no weekly backup run has finished end to end
+FAILED stale=weekly_run_failed growth=growth_wal,growth_root_fs
+FLAGS stale=1 growth=2
+"""
+
+
 class TestSummariseFlag:
-    def test_archive_body_2026_10_18(self) -> None:
-        text = summarise_flag(
-            BACKUP_ARCHIVE_FLAG, _fixture("archive_broken_2026-10-18.txt")
+    def test_growth_body_names_its_metric_lines(self) -> None:
+        text = summarise_flag(BACKUP_GROWTH_FLAG, _GROWTH_BODY)
+        assert text == (
+            "GROWTH-ANOMALY since 2026-11-30T05:00:01-07:00: "
+            "growth_wal: 24h 80.0 GiB, median 15.0 GiB (ratio 3, floor 5 GiB); "
+            "growth_root_fs: 24h 41.0 GiB, median 0.2 GiB (ratio 3, floor 5 GiB)"
         )
-        assert text.startswith("ARCHIVE-BROKEN since 2026-10-18T06:00:01-06:00: ")
-        assert "archiver_failing: the most recent archive attempt failed" in text
-        assert "unarchived_backlog: 24454157880 bytes" in text
-        assert "threshold 4294967296" in text
-        assert "archive_tmp_leftover: older than 10 min" in text
-        # The stale failure belongs to the other flag (FAILED line's classes).
-        assert "offsite_wal_stale" not in text
 
     def test_stale_body_names_only_its_class(self) -> None:
-        text = summarise_flag(
-            BACKUP_STALE_FLAG, _fixture("backup_stale_2026-10-18.txt")
-        )
+        text = summarise_flag(BACKUP_STALE_FLAG, _fixture(_STALE_FIXTURE))
         assert text == (
-            "BACKUP-STALE since 2026-10-18T06:00:01-06:00: offsite_wal_stale: "
-            "push stamp /data/backup/wal-offsite.stamp is 2564 min old "
-            "(limit 180 min)"
+            "BACKUP-STALE since 2026-11-30T04:30:01-07:00: weekly_run_failed: "
+            "/data/backup/weekly-ok.stamp does not exist — no weekly backup run "
+            "has finished end to end; tail base.log beside it"
         )
-
-    def test_wedged_body_2026_09_06(self) -> None:
-        text = summarise_flag(
-            BACKUP_ARCHIVE_FLAG, _fixture("archive_wedged_2026-09-06.txt")
-        )
-        assert text.startswith("ARCHIVE-BROKEN since 2026-09-06T13:30:01-06:00: ")
-        assert "archive_wedged: /data/backup/wal/0000000100001244000000FA" in text
-        assert "PASS" not in text
 
     def test_crlf_and_leading_spaces(self) -> None:
         body = "title\r\n  detected: T1\r\n  FAIL a_check: broke\r\n"
@@ -117,8 +115,8 @@ class TestSummariseFlag:
 
     def test_cannot_check_has_no_failed_line(self) -> None:
         body = "t\ndetected: T\nFAIL cannot_check: MT_URL not found in /e\n"
-        assert summarise_flag(BACKUP_ARCHIVE_FLAG, body) == (
-            "ARCHIVE-BROKEN since T: cannot_check: MT_URL not found in /e"
+        assert summarise_flag(BACKUP_STALE_FLAG, body) == (
+            "BACKUP-STALE since T: cannot_check: MT_URL not found in /e"
         )
 
 
@@ -126,11 +124,11 @@ def _obs(
     *,
     root: str = "/r",
     read_error: str | None = None,
-    archive_flag: str | None = None,
     stale_flag: str | None = None,
+    growth_flag: str | None = None,
     log_mtime: datetime | None = NOW - timedelta(minutes=18),
 ) -> RootObservation:
-    return RootObservation(root, read_error, archive_flag, stale_flag, log_mtime)
+    return RootObservation(root, read_error, stale_flag, growth_flag, log_mtime)
 
 
 class TestCheckBackupRoot:
@@ -141,30 +139,30 @@ class TestCheckBackupRoot:
         assert check.detail == "no flags; checker ran 0.3 h ago; limit 2 h"
         assert check.counted
 
-    def test_archive_flag_only(self) -> None:
-        check = check_backup_root(_obs(archive_flag="FAIL a: x"), NOW, LIMIT)
+    def test_growth_flag_only(self) -> None:
+        check = check_backup_root(_obs(growth_flag="FAIL g: x"), NOW, LIMIT)
         assert not check.ok
-        assert check.detail == "ARCHIVE-BROKEN (no detected time): a: x"
+        assert check.detail == "GROWTH-ANOMALY (no detected time): g: x"
 
     def test_stale_flag_only(self) -> None:
         check = check_backup_root(_obs(stale_flag="FAIL s: y"), NOW, LIMIT)
         assert not check.ok
         assert check.detail == "BACKUP-STALE (no detected time): s: y"
 
-    def test_both_flags_archive_first(self) -> None:
+    def test_both_flags_stale_first(self) -> None:
         check = check_backup_root(
-            _obs(archive_flag="FAIL a: x", stale_flag="FAIL s: y"), NOW, LIMIT
+            _obs(stale_flag="FAIL s: y", growth_flag="FAIL g: x"), NOW, LIMIT
         )
         assert check.detail == (
-            "ARCHIVE-BROKEN (no detected time): a: x | "
-            "BACKUP-STALE (no detected time): s: y"
+            "BACKUP-STALE (no detected time): s: y | "
+            "GROWTH-ANOMALY (no detected time): g: x"
         )
 
     def test_both_flags_and_quiet_checker(self) -> None:
         check = check_backup_root(
             _obs(
-                archive_flag="FAIL a: x",
                 stale_flag="FAIL s: y",
+                growth_flag="FAIL g: x",
                 log_mtime=NOW - timedelta(hours=3),
             ),
             NOW,
@@ -172,8 +170,8 @@ class TestCheckBackupRoot:
         )
         problems = check.detail.split(" | ")
         assert len(problems) == 3
-        assert problems[0].startswith("ARCHIVE-BROKEN")
-        assert problems[1].startswith("BACKUP-STALE")
+        assert problems[0].startswith("BACKUP-STALE")
+        assert problems[1].startswith("GROWTH-ANOMALY")
         assert problems[2] == (
             "checker last ran 3.0 h ago; limit 2 h "
             "— backup_health_cron.sh is not running"
@@ -204,19 +202,19 @@ class TestCheckBackupRoot:
         assert not check.ok
         assert check.detail == "cannot read /r: Permission denied"
 
-    def test_2026_10_18_shape(self) -> None:
+    def test_stale_and_growth_shape(self) -> None:
         check = check_backup_root(
             _obs(
                 root="/data/backup",
-                archive_flag=_fixture("archive_broken_2026-10-18.txt"),
-                stale_flag=_fixture("backup_stale_2026-10-18.txt"),
+                stale_flag=_fixture(_STALE_FIXTURE),
+                growth_flag=_GROWTH_BODY,
             ),
             NOW,
             LIMIT,
         )
         assert not check.ok
-        assert check.detail.startswith("ARCHIVE-BROKEN since 2026-10-18T06:00")
-        assert " | BACKUP-STALE since" in check.detail
+        assert check.detail.startswith("BACKUP-STALE since 2026-11-30T04:30")
+        assert " | GROWTH-ANOMALY since 2026-11-30T05:00" in check.detail
 
 
 class TestReadRoot:
@@ -225,22 +223,22 @@ class TestReadRoot:
         assert obs == RootObservation(str(tmp_path))
 
     def test_each_flag(self, tmp_path: Path) -> None:
-        (tmp_path / BACKUP_ARCHIVE_FLAG).write_text("a body")
-        assert read_root(str(tmp_path)).archive_flag == "a body"
-        (tmp_path / BACKUP_ARCHIVE_FLAG).unlink()
+        (tmp_path / BACKUP_GROWTH_FLAG).write_text("g body")
+        assert read_root(str(tmp_path)).growth_flag == "g body"
+        (tmp_path / BACKUP_GROWTH_FLAG).unlink()
         (tmp_path / BACKUP_STALE_FLAG).write_text("s body")
         obs = read_root(str(tmp_path))
-        assert (obs.archive_flag, obs.stale_flag) == (None, "s body")
+        assert (obs.stale_flag, obs.growth_flag) == ("s body", None)
 
     def test_both_flags_and_log(self, tmp_path: Path) -> None:
-        (tmp_path / BACKUP_ARCHIVE_FLAG).write_text("a")
         (tmp_path / BACKUP_STALE_FLAG).write_text("s")
+        (tmp_path / BACKUP_GROWTH_FLAG).write_text("g")
         log = tmp_path / BACKUP_HEALTH_LOG
         log.write_text("line\n")
         os.utime(log, (1_760_000_000, 1_760_000_000))
         obs = read_root(str(tmp_path))
         assert obs.read_error is None
-        assert (obs.archive_flag, obs.stale_flag) == ("a", "s")
+        assert (obs.stale_flag, obs.growth_flag) == ("s", "g")
         assert obs.log_mtime == datetime.fromtimestamp(1_760_000_000, tz=UTC)
 
     def test_missing_root(self, tmp_path: Path) -> None:
@@ -256,7 +254,7 @@ class TestReadRoot:
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root reads mode-000 files")
     def test_unreadable_flag(self, tmp_path: Path) -> None:
-        flag = tmp_path / BACKUP_ARCHIVE_FLAG
+        flag = tmp_path / BACKUP_GROWTH_FLAG
         flag.write_text("x")
         flag.chmod(0)
         try:
@@ -279,7 +277,7 @@ class TestWriterToReader:
     def _judge(self, tmp_path: Path, lines: list[str], rc: int) -> HealthCheck:
         glue = make_glue(
             tmp_path / "root",
-            flag=BACKUP_ARCHIVE_FLAG,
+            growth_flag=BACKUP_GROWTH_FLAG,
             stale_flag=BACKUP_STALE_FLAG,
             log=BACKUP_HEALTH_LOG,
         )
@@ -289,34 +287,34 @@ class TestWriterToReader:
         return check_backup_root(read_root(str(glue.root)), now, LIMIT)
 
     def test_all_pass(self, tmp_path: Path) -> None:
-        check = self._judge(tmp_path, [INNER_PASS, "FLAGS archive=0 stale=0"], 0)
+        check = self._judge(tmp_path, [CHECKER_PASS, CHECKER_FLAGS_OK], 0)
         assert check.ok, check.detail
         assert check.detail.startswith("no flags; checker ran 0.0 h ago")
 
-    def test_archive_failure(self, tmp_path: Path) -> None:
+    def test_growth_failure(self, tmp_path: Path) -> None:
         lines = [
-            "FAIL archive_wedged: short segment",
-            "FAILED archive=archive_wedged stale=",
-            "FLAGS archive=1 stale=0",
+            "FAIL growth_wal: 24h 80.0 GiB",
+            "FAILED stale= growth=growth_wal",
+            "FLAGS stale=0 growth=1",
         ]
         check = self._judge(tmp_path, lines, 1)
         assert not check.ok
-        assert check.detail.startswith("ARCHIVE-BROKEN since ")
-        assert "archive_wedged: short segment" in check.detail
+        assert check.detail.startswith("GROWTH-ANOMALY since ")
+        assert "growth_wal: 24h 80.0 GiB" in check.detail
         assert "BACKUP-STALE" not in check.detail
 
     def test_stale_failure(self, tmp_path: Path) -> None:
         lines = [
-            INNER_PASS,
-            "FAIL offsite_wal_stale: stamp is 200 min old",
-            "FAILED archive= stale=offsite_wal_stale",
-            "FLAGS archive=0 stale=1",
+            CHECKER_PASS,
+            "FAIL weekly_run_failed: last complete run was 9 days ago",
+            "FAILED stale=weekly_run_failed growth=",
+            "FLAGS stale=1 growth=0",
         ]
         check = self._judge(tmp_path, lines, 1)
         assert not check.ok
         assert check.detail.startswith("BACKUP-STALE since ")
-        assert "offsite_wal_stale: stamp is 200 min old" in check.detail
-        assert "ARCHIVE-BROKEN" not in check.detail
+        assert "weekly_run_failed: last complete run was 9 days ago" in check.detail
+        assert "GROWTH-ANOMALY" not in check.detail
 
 
 class TestCronTemplateParity:
@@ -328,6 +326,6 @@ class TestCronTemplateParity:
             ln for ln in template.read_text().splitlines()
             if "backup_health_cron.sh" in ln and not ln.startswith("#")
         ]  # fmt: skip
-        assert f"--flag @CLUSTER_ROOT@/{BACKUP_ARCHIVE_FLAG} " in line
+        assert f"--growth-flag @CLUSTER_ROOT@/{BACKUP_GROWTH_FLAG} " in line
         assert f"--stale-flag @CLUSTER_ROOT@/{BACKUP_STALE_FLAG} " in line
         assert f"--log @CLUSTER_ROOT@/{BACKUP_HEALTH_LOG} " in line

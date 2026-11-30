@@ -1,0 +1,5 @@
+A BACKUP TIER IS STALE — see the backup-and-restore runbook
+detected: 2026-11-30T04:30:01-07:00
+FAIL weekly_run_failed: /data/backup/weekly-ok.stamp does not exist — no weekly backup run has finished end to end; tail base.log beside it
+FAILED stale=weekly_run_failed growth=
+FLAGS stale=1 growth=0

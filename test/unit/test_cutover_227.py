@@ -58,86 +58,11 @@ def cutover() -> ModuleType:
     return _load("cutover_227_tick_backup")
 
 
-@pytest.fixture(scope="module")
-def rendered() -> str:
-    """The cron file setup-backup would install on manta9000."""
-    deploy = ROOT / "deploy"
-    result = subprocess.run(
-        [
-            str(deploy / "lib" / "render_cron.sh"),
-            "--template",
-            str(deploy / "cron.d" / "manta-trading-backup"),
-            "--cluster-template",
-            str(deploy / "cron.d" / "manta-trading-backup.cluster"),
-            "--clusters",
-            str(deploy / "backup-clusters.conf"),
-            "--interval",
-            "60",
-            "--checkout",
-            CHECKOUT,
-            "--env-file",
-            f"{CHECKOUT}/.env",
-            "--host-root",
-            "/data/backup",
-            "--cron-user",
-            "manta",
-            "--keep-days",
-            "7",
-            "--pgdata",
-            "17/main=/var/lib/postgresql/17/main",
-            "--pgdata",
-            "17/tick=/data/postgresql/17/tick",
-            "--remote-prefix",
-            BUCKET,
-            "--restic-prefix",
-            "system",
-        ],  # fmt: skip
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return result.stdout
-
-
-def _new_args(helpers: ModuleType) -> Any:
-    """17/main's new arguments, from the real table as the cutover reads them."""
-    from backup_clusters import TABLE_PATH, cluster
-
-    main = cluster(TABLE_PATH, "17/main")
-    return helpers.NewArgs(main.url_key, main.replication_host, BUCKET)
-
-
 # --- pure helpers ------------------------------------------------------------------
-
-
-def test_tick_commands_extracted_from_the_rendered_file(
-    helpers: ModuleType, rendered: str
-) -> None:
-    commands = helpers.block_commands(rendered, "17/tick")
-    assert sorted(commands) == ["health", "metadata", "push", "weekly"]
-    assert commands["weekly"].startswith(f"{CHECKOUT}/scripts/cron_weekly_backup.sh ")
-    assert "--url-key MT_TICK_MAINTENANCE_URL" in commands["metadata"]
-    assert commands["health"].endswith(">/dev/null 2>&1")
-    assert all("manta " not in c.split("/")[0] for c in commands.values())
-
-
-def test_missing_block_or_job_fails(helpers: ModuleType, rendered: str) -> None:
-    with pytest.raises(helpers.StepFailed, match="no '# cluster 17/x' block"):
-        helpers.block_commands(rendered, "17/x")
-    cut = "\n".join(x for x in rendered.splitlines() if "17-tick/metadata" not in x)
-    with pytest.raises(helpers.StepFailed, match="lacks jobs: \\['metadata'\\]"):
-        helpers.block_commands(cut, "17/tick")
 
 
 def test_production_lines_of_the_pre227_file(helpers: ModuleType) -> None:
     assert helpers.production_lines(_fixture()) == (_fixture().splitlines())
-
-
-def test_rerun_compares_the_rendered_file_with_itself(
-    helpers: ModuleType, rendered: str
-) -> None:
-    """Review F001: after step 4, a re-run's "old" file is the rendered one."""
-    assert helpers.production_changes(rendered, rendered, _new_args(helpers)) == []
 
 
 def test_setup_not_ok_patterns(helpers: ModuleType, cutover: ModuleType) -> None:

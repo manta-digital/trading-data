@@ -211,85 +211,6 @@ Expect `archived_count` climbing, `last_failed_wal` NULL (or, after the
 reference), and `.zst` files present in the directory. The counter alone is
 not evidence — check the directory.
 
-### If archiving breaks — the alarms (slice 920)
-
-Postgres retains every unarchived segment. If `archive_command` fails, `pg_wal`
-grows until the filesystem fills and **the server halts**. This is the one way
-this work can cause an outage.
-
-Every half hour cron.d runs `scripts/backup_health_cron.sh`, which runs
-`scripts/check_backup_health.sh` (wrapping the 915 `check_archive_health.sh`
-for the four database checks and adding six of its own). Each failure is a
-named `FAIL` line; the last line is always `FLAGS archive=<n> stale=<m>`.
-Run it ad hoc with the cron.d arguments (`cat /etc/cron.d/manta-trading-backup`
-for the literal line) to see the current state.
-
-**Two flag files, nothing else.** Neither flag is pushed to a person — this
-host has no mail transport. Look for them:
-
-```bash
-ls -la /data/backup/*-BROKEN /data/backup/*-STALE 2>/dev/null   # nothing listed = healthy
-journalctl -t manta-backup --since '-7 days'                    # one line per flag raise/clear, per failed push/backup
-```
-
-- **`/data/backup/ARCHIVE-BROKEN`** — the local chain is suspect. The weekly
-  job refuses to take a base backup while it exists (a backup on a suspect
-  chain is what the gate prevents). Also written when the check cannot run
-  at all (no URL in the env file, checker crashed): unreachable is an alarm.
-- **`/data/backup/BACKUP-STALE`** — a tier has stopped succeeding. Alarm only;
-  it does **not** gate the weekly base backup (blocking a healthy local tier
-  because a remote tier is degraded would trade a backup for an alarm).
-
-Both clear on the next healthy check.
-
-**`mt data health` reads both flags (slice 924).** Each root in
-`MT_BACKUP_ROOTS` (written into `/etc/manta-trading.env` by
-`install-production.sh` from `deploy/backup-clusters.conf`) gets one verdict
-row, `backup <root>`. The row fails, and so `mt-health.service` fails, when:
-
-- `ARCHIVE-BROKEN` or `BACKUP-STALE` is present — the detail is
-  `<FLAG> since <detected>: <check>: <text>; …`, the flag's own `FAIL` lines
-  for its class;
-- the checker is quiet — `backup-health.log` is missing or older than
-  `HEALTH_BACKUP_CHECKER_QUIET_AFTER` (2 h, four missed `*/30` runs);
-- the root cannot be read (`cannot read <path>: <reason>`).
-
-`MT_BACKUP_ROOTS` unset, empty or holding a relative or `..` path is one
-failing `backup` row. These rows are gathered before the database connection,
-so they still print when the primary is down. To clear a row: fix the cause
-named in the detail; the cron removes the flag within 30 minutes; the next
-hourly health run (:50) goes green.
-
-The ten named failures:
-
-| Name | Class → flag | Cause | Fix |
-|---|---|---|---|
-| `archive_mode_off` | archive → `ARCHIVE-BROKEN` | `archive_mode` is not `on` | `sudo deploy/setup-backup.sh …` (step 3) — a restart is reported as `PENDING RESTART`, never performed |
-| `archiver_failing` | archive → `ARCHIVE-BROKEN` | the most recent archive attempt failed (`last_failed_time` newer than `last_archived_time`) | fix the destination (space, permissions, a wedge below); the archiver drains its backlog on its own. Do not delete from `pg_wal` by hand |
-| `unarchived_backlog` | archive → `ARCHIVE-BROKEN` | more than 4 GiB of WAL awaiting archive | as above; watch `df -h /data` |
-| `wal_disk_low` | archive → `ARCHIVE-BROKEN` | the `pg_wal` filesystem is below 15% free | free space; then the archiver catches up |
-| `prune_permission` | archive → `ARCHIVE-BROKEN` | the cron user cannot create+delete a file in `wal/` (the ACL is gone or masked) | `sudo deploy/setup-backup.sh …` (step 3 re-applies the ACL and the 0775 mode the mask needs) |
-| `archive_wedged` | archive → `ARCHIVE-BROKEN` | a short raw file sits at the next-to-archive name with no `.zst` sibling (the 2026-09-02 shape) | see the quick reference: confirm `pg_wal` still holds it, `mv` it aside, never delete |
-| `archive_tmp_leftover` | archive → `ARCHIVE-BROKEN` | a `*.tmp` in `wal/` older than 10 min — an atomic write that never finished | `df -h /data`; remove the `.tmp`; the archiver rewrites the segment |
-| `offsite_wal_stale` | stale → `BACKUP-STALE` | `wal-offsite.stamp` missing or older than 3 × the push interval (three missed hourly pushes) | `tail /data/backup/wal-offsite.log`; run the push line from cron.d by hand; check B2 credentials/reachability |
-| `system_backup_stale` | stale → `BACKUP-STALE` | `system-backup.stamp` missing or older than 2 days | `tail /data/backup/system-backup.log`; run the restic line from cron.d by hand as root; a stale restic lock is cleared by the job itself (`restic unlock`) |
-| `weekly_base_stale` | stale → `BACKUP-STALE` | newest `base/<YYYYMMDD>` is older than 9 days (the weekly job aborted — its guards are abort paths — or never ran) | `tail /data/backup/base.log` for the refusal reason; fix it; run the weekly line by hand |
-| `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end (base, prune, offsite mirror, final check). Catches a run whose base succeeded but whose offsite mirror cancelled — five weeks of that went unseen until 2026-11-29 (#84) | `tail /data/backup/base.log` for the step that died; fix it; run the weekly line by hand |
-
-Thresholds are named constants at the top of `check_backup_health.sh`
-(`WAL_SEGMENT_BYTES`, `TMP_LEFTOVER_MAX_AGE_MIN`, `SYSTEM_BACKUP_STALE_DAYS`,
-`WEEKLY_BASE_STALE_DAYS`) and `check_archive_health.sh`
-(`MAX_UNARCHIVED_BYTES`, `MIN_FREE_PCT`). The class of each name lives in one
-array in `check_backup_health.sh`; a unit test asserts this table names the
-same eleven.
-
-By hand, the underlying query:
-
-```bash
-psql "$MAINT" -c "SELECT last_archived_wal, last_failed_wal, last_failed_time, failed_count FROM pg_stat_archiver;"
-df -h /data
-```
-
 ---
 
 ## Step 5 — Offsite to B2
@@ -538,6 +459,37 @@ watching the sync — the 920 drill), `touch /data/backup/RECONCILE-ARMED`.
 A rebuilt host starts unarmed; `setup-backup.sh --check` reports each file's
 state as `MISSING <cluster> arm-file` until it is created. Remove the file to disarm
 at any time.
+
+### The alarms
+
+Every half hour cron.d runs `scripts/backup_health_cron.sh`, which runs
+`scripts/check_backup_health.sh`. Each failure is a named `FAIL` line; the last
+line is always `FLAGS stale=<n> growth=<m>`. Any `stale` failure raises
+`<cluster root>/BACKUP-STALE` and any `growth` failure raises
+`<cluster root>/GROWTH-ANOMALY`; each clears on the first healthy check.
+Neither is pushed to a person (this host has no mail transport):
+`mt data health` reads both, as one `backup <root>` row per cluster.
+
+```bash
+ls -la /data/backup/BACKUP-STALE /data/backup/GROWTH-ANOMALY /data/backup/17-tick/BACKUP-STALE /data/backup/17-tick/GROWTH-ANOMALY 2>/dev/null   # nothing listed = healthy
+journalctl -t manta-backup --since '-7 days'   # one line per flag raise/clear, per failed backup
+```
+
+| Name | Class → flag | Cause | Fix |
+|---|---|---|---|
+| `wal_disk_low` | stale → `BACKUP-STALE` | the `pg_wal` filesystem is below 15% free | free space; do not delete from `pg_wal` by hand |
+| `system_backup_stale` | stale → `BACKUP-STALE` | `system-backup.stamp` missing or older than 2 days | `tail /data/backup/system-backup.log`; run the restic line from cron.d by hand as root; a stale restic lock is cleared by the job itself (`restic unlock`) |
+| `weekly_base_stale` | stale → `BACKUP-STALE` | newest `base/<YYYYMMDD>` is older than 9 days (the weekly job aborted or never ran) | `tail base.log` in the cluster root for the refusal reason; fix it; run the weekly line by hand |
+| `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end. Catches a run whose base succeeded but whose offsite copy failed — five weeks of that went unseen until 2026-11-29 (#84) | `tail base.log` for the step that died; fix it; run the weekly line by hand |
+| `growth_wal` | growth → `GROWTH-ANOMALY` | WAL written in the last 24 hours is far above its usual amount | find the writer (`pg_stat_statements`, recent releases and backfills) |
+| `growth_db_size` | growth → `GROWTH-ANOMALY` | total database size grew far above its usual amount | find the growing relations |
+| `growth_root_fs` | growth → `GROWTH-ANOMALY` | `/` grew far above its usual amount | `du -xh --max-depth=2 /`; check logs |
+| `growth_data_fs` | growth → `GROWTH-ANOMALY` | the backup filesystem grew, outside the backup root | `du -xh --max-depth=2 /data` |
+| `growth_uncheckable` | growth → `GROWTH-ANOMALY` | `growth_tsv.py` failed or gave no verdict | run the health line from cron.d by hand and read its output |
+
+Thresholds are named constants at the top of `check_backup_health.sh`. The class
+of each name lives in one array in that script; a unit test asserts this table
+names the same set.
 
 ### The tick cluster (slice 227)
 

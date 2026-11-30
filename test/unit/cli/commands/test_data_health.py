@@ -11,6 +11,17 @@ import pytest
 from typer.testing import CliRunner
 
 from manta_trading.cli.app import app
+from manta_trading.cli.commands.health import (
+    EXIT_HEALTHY,
+    EXIT_UNAVAILABLE,
+    EXIT_UNHEALTHY,
+    HealthCheck,
+    check_cagg,
+    check_phase_recency,
+    check_raw_freshness,
+    gather,
+    render,
+)
 from manta_trading.cli.commands.health_off_tape import OffTapeCounts
 from manta_trading.cli.commands.health_value_parity import ValueParitySample
 from manta_trading.cli.commands.minute_session_mass import (
@@ -23,23 +34,12 @@ from manta_trading.cli.commands.minute_session_mass import (
     select_judged_session,
 )
 from manta_trading.constants import (
-    BACKUP_ARCHIVE_FLAG,
+    BACKUP_GROWTH_FLAG,
     BACKUP_HEALTH_LOG,
     HEALTH_MINUTE_SESSION_CALENDAR,
     HEALTH_MINUTE_SESSION_MIN_BARS_PER_MINUTE,
     HEALTH_MINUTE_SESSION_MIN_SYMBOLS,
     HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT,
-)
-from manta_trading.cli.commands.health import (
-    EXIT_HEALTHY,
-    EXIT_UNAVAILABLE,
-    EXIT_UNHEALTHY,
-    HealthCheck,
-    check_cagg,
-    check_phase_recency,
-    check_raw_freshness,
-    gather,
-    render,
 )
 
 runner = CliRunner()
@@ -230,7 +230,7 @@ class TestBackupRows:
         import json
 
         root = self._root(tmp_path, "a")
-        (root / BACKUP_ARCHIVE_FLAG).write_text("t\ndetected: T\nFAIL x: y\n")
+        (root / BACKUP_GROWTH_FLAG).write_text("t\ndetected: T\nFAIL x: y\n")
         assert f"FAIL backup {root} " in self._run(str(root)).output
         result = self._run(str(root), "--json")
         assert result.exit_code == EXIT_UNHEALTHY

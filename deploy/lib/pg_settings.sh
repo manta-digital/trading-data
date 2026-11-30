@@ -87,6 +87,11 @@ compare_settings() {
   for n in "${NAMES[@]}"; do
     if [ -z "${SETTING[$n]+x}" ]; then
       report "MISSING $n not in pg_settings"
+    elif [ "${SETTING[$n]}" = "$DISABLED_VALUE" ] && [ -z "${EXPECTED[$n]}" ] \
+      && [[ ${SOURCE[$n]} == */"$AUTO_CONF" ]]; then
+      # An empty command and a disabled one are the same state, and the empty
+      # value is persisted: nothing is left to do (slice 925).
+      report "OK $n"
     elif [ "${SETTING[$n]}" = "$DISABLED_VALUE" ]; then
       # pg_settings shows archive_command as "(disabled)" while archive_mode
       # is off; the real value cannot be read until the restart that turns

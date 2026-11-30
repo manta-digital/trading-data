@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -120,7 +121,7 @@ def host(tmp_path: Path) -> dict[str, Path]:
     _stub(bin_dir, "restic", "exit 1\n")
     _stub(bin_dir, "pg_lsclusters", _PG_LSCLUSTERS_STUB)
     rules = tmp_path / "lifecycle.json"
-    rules.write_text(_lifecycle_json("base/", "wal/"))
+    rules.write_text(_lifecycle_json("base/"))
     _stub(bin_dir, "rclone", f'[ "$2" = lifecycle ] && cat {str(rules)!r}\n')
     return {
         "checkout": checkout,
@@ -228,11 +229,11 @@ class TestSetupCheckMode:
         assert "MISSING package-restic" in out
         assert "MISSING dir-system" in out
         for cluster in ("17/main", "17/tick"):
-            for item in ("dir-root", "dir-base", "dir-wal", "dir-metadata"):
+            for item in ("dir-root", "dir-base", "dir-metadata"):
                 assert f"MISSING {cluster} {item} " in out, out
-            assert f"MISSING {cluster} wal-acl-manta" in out
             assert f"SKIPPED {cluster} pg-settings (rehearse)" in out
-            assert f"MISSING {cluster} arm-file" in out
+        for retired in ("dir-wal", "wal-acl", "arm-file"):
+            assert retired not in out
         assert "MISSING cron.d" in out
         assert "MISSING timeshift-config" in out
         assert "MISSING restic-password" in out
@@ -246,8 +247,42 @@ class TestSetupCheckMode:
         out = _check(host).stdout
         rehearse = host["rehearse"] / "clusters"
         assert f"MISSING 17/main dir-root {rehearse}/data/backup\n" in out
-        assert f"MISSING 17/tick dir-wal {rehearse}/data/backup/17-tick/wal\n" in out
+        assert f"MISSING 17/tick dir-base {rehearse}/data/backup/17-tick/base\n" in out
         assert " /data/backup" not in out.replace(f"{rehearse}/data", "")
+
+    def test_apply_asks_for_no_archiving_and_makes_no_wal_directory(
+        self, host: dict[str, Path]
+    ) -> None:
+        """Apply mode on a rehearse root, with the root-only tools stubbed."""
+        for tool, body in (
+            ("id", "echo 0\n"),
+            ("chown", "exit 0\n"),
+            ("install", "exit 0\n"),
+            ("apt-get", "exit 0\n"),
+        ):
+            _stub(host["bin"], tool, body)
+        out = _run(
+            [
+                str(_SETUP),
+                "--checkout",
+                str(host["checkout"]),
+                "--env-file",
+                str(host["env"]),
+                "--backup-root",
+                str(host["root"]),
+                "--rehearse",
+                str(host["rehearse"]),
+            ],  # fmt: skip
+            host["bin"],
+        ).stdout
+        for cluster in ("17/main", "17/tick"):
+            assert (
+                f"SKIPPED {cluster} pg-settings (rehearse): archive_mode=off "
+                "archive_command= wal_compression=zstd\n"
+            ) in out
+        clusters = host["rehearse"] / "clusters" / "data" / "backup"
+        assert (clusters / "17-tick" / "base").is_dir(), out
+        assert not list(host["rehearse"].rglob("wal"))
 
     def test_host_items_reported_once_without_prefix(
         self, host: dict[str, Path]
@@ -328,23 +363,18 @@ class TestSetupLifecycle:
     ) -> None:
         lines = self._lifecycle_lines(_check(host).stdout)
         assert "OK 17/main lifecycle base/" in lines
-        assert "OK 17/main lifecycle wal/" in lines
         assert any(
             x.startswith("MISSING 17/tick lifecycle 17-tick/base/ (") for x in lines
         )
-        assert any(
-            x.startswith("MISSING 17/tick lifecycle 17-tick/wal/ (") for x in lines
-        )
+        assert not any("wal/" in line for line in lines)
 
     def test_both_rule_sets_ok(self, host: dict[str, Path]) -> None:
-        host["rules"].write_text(
-            _lifecycle_json("base/", "wal/", "17-tick/base/", "17-tick/wal/")
-        )
+        host["rules"].write_text(_lifecycle_json("base/", "17-tick/base/"))
         lines = self._lifecycle_lines(_check(host).stdout)
-        assert all(x.startswith("OK ") for x in lines) and len(lines) == 4
+        assert all(x.startswith("OK ") for x in lines) and len(lines) == 2
 
     def test_wrong_days_is_missing(self, host: dict[str, Path]) -> None:
-        host["rules"].write_text(_lifecycle_json("base/", "wal/", days=7))
+        host["rules"].write_text(_lifecycle_json("base/", days=7))
         lines = self._lifecycle_lines(_check(host).stdout)
         assert "MISSING 17/main lifecycle base/" in " ".join(lines)
 
@@ -357,9 +387,7 @@ class TestSetupLifecycle:
             return _check(host).stdout.rstrip().splitlines()[-1]
 
         without = not_ok()
-        host["rules"].write_text(
-            _lifecycle_json("base/", "wal/", "17-tick/base/", "17-tick/wal/")
-        )
+        host["rules"].write_text(_lifecycle_json("base/", "17-tick/base/"))
         assert not_ok() == without
 
     def test_rclone_notice_on_stderr_is_not_parsed(self, host: dict[str, Path]) -> None:
@@ -392,17 +420,6 @@ class TestSetupLifecycle:
         assert calls and all(c.split()[:2] == ["backend", "lifecycle"] for c in calls)
         assert not any(" -o " in f" {c} " for c in calls)
 
-    def test_arm_file_present_is_ok_and_never_created(
-        self, host: dict[str, Path]
-    ) -> None:
-        main_root = host["rehearse"] / "clusters" / "data" / "backup"
-        main_root.mkdir(parents=True)
-        (main_root / "RECONCILE-ARMED").touch()
-        result = _check(host)
-        assert f"OK 17/main arm-file {main_root}/RECONCILE-ARMED" in result.stdout
-        assert "MISSING 17/tick arm-file" in result.stdout
-        assert not (main_root / "17-tick" / "RECONCILE-ARMED").exists()
-
     def test_restic_prefix_override_reaches_cron_d_render(
         self, host: dict[str, Path]
     ) -> None:
@@ -416,11 +433,11 @@ class TestSetupLifecycle:
                 str(_LIB / "render_cron.sh"),
                 "--template", str(_TEMPLATE),
                 "--cluster-template", str(_CLUSTER_TEMPLATE),
-                "--clusters", str(_TABLE), "--interval", "60",
+                "--clusters", str(_TABLE),
                 "--checkout", str(host["checkout"]), "--env-file", str(host["env"]),
                 "--host-root", str(host["root"]), "--cron-user", "manta",
                 "--pgdata", "17/main=/x", "--pgdata", "17/tick=/y",
-                "--keep-days", "7", "--remote-prefix", "b2:bucket-x",
+                "--remote-prefix", "b2:bucket-x",
                 "--restic-prefix", "system-accept",
             ],
             capture_output=True, text=True,
@@ -454,15 +471,6 @@ class TestSetupLifecycle:
         result = _check(host)
         assert result.returncode == 1
         assert "MT_BACKUP_S3_BUCKET" in result.stderr
-
-    def test_interval_constant_defined_once(self) -> None:
-        hits = subprocess.run(
-            ["grep", "-rn", "WAL_OFFSITE_INTERVAL_MIN", "deploy", "scripts"],
-            cwd=_REPO_ROOT, capture_output=True, text=True,
-        ).stdout.splitlines()  # fmt: skip
-        definitions = [h for h in hits if "WAL_OFFSITE_INTERVAL_MIN=" in h]
-        assert len(definitions) == 1, definitions
-        assert definitions[0].startswith("deploy/setup-backup.sh:")
 
 
 # --- deploy/lib/pg_settings.sh -----------------------------------------------
@@ -657,6 +665,48 @@ class TestPgSettings:
             s.startswith("ALTER SYSTEM SET archive_command = ") for s in _statements(pg)
         )
 
+    @pytest.mark.parametrize(
+        ("source", "exit_code", "line"),
+        [
+            ("/etc/postgresql/17/main/postgresql.auto.conf", 0, "OK archive_command"),
+            (
+                "/etc/postgresql/17/main/conf.d/915-archiving.conf",
+                1,
+                "PENDING RESTART archive_command",
+            ),
+        ],
+        ids=["persisted", "from-another-file"],
+    )
+    def test_disabled_reads_as_the_expected_empty_command_once_persisted(
+        self, pg: dict[str, Path], source: str, exit_code: int, line: str
+    ) -> None:
+        auto = "/etc/postgresql/17/main/postgresql.auto.conf"
+        pg["fixture"].write_text(
+            _pg_rows("(disabled)", source).replace(
+                "archive_mode|on", "archive_mode|off"
+            )
+        )
+        result = _run(
+            [
+                str(_PG),
+                "--check",
+                "--conf",
+                str(pg["conf"]),
+                "--set",
+                "archive_mode=off",
+                "--set",
+                "archive_command=",
+                "--set",
+                "wal_compression=zstd",
+            ],  # fmt: skip
+            pg["bin"],
+        )
+        assert result.returncode == exit_code, result.stdout
+        assert any(x.startswith(line) for x in result.stdout.splitlines())
+        assert "DRIFT archive_command '" not in result.stdout
+        assert ("DRIFT archive_command source" in result.stdout) == (source != auto)
+        assert _statements(pg) == []
+
     def test_hand_line_in_conf_d_is_drift(self, pg: dict[str, Path]) -> None:
         pg["fixture"].write_text(
             _pg_rows(_ARCHIVE_CMD, "/etc/postgresql/17/main/postgresql.auto.conf")
@@ -724,7 +774,6 @@ _PROD_PGDATA = {
 
 
 def _render(
-    interval: str,
     template: Path = _TEMPLATE,
     out: Path | None = None,
     table: Path = _TABLE,
@@ -735,12 +784,10 @@ def _render(
         "--template", str(template),
         "--cluster-template", str(_CLUSTER_TEMPLATE),
         "--clusters", str(table),
-        "--interval", interval,
         "--checkout", _PROD_CHECKOUT,
         "--env-file", f"{_PROD_CHECKOUT}/.env",
         "--host-root", "/data/backup",
         "--cron-user", "manta",
-        "--keep-days", "7",
         "--remote-prefix", _PROD_BUCKET,
         "--restic-prefix", "system",
     ]  # fmt: skip
@@ -770,44 +817,78 @@ def _block(text: str, cluster: str) -> list[str]:
     return block
 
 
+def _case_arms(script: Path) -> set[str]:
+    """The long options a script's argument ``case`` has an arm for."""
+    arms: set[str] = set()
+    for line in script.read_text(encoding="utf-8").splitlines():
+        if found := re.match(r"\s*(--[a-z0-9-]+(?:\|[^\s)]+)*)\)", line):
+            arms.update(found.group(1).split("|"))
+    return arms
+
+
 def _host_block(text: str) -> list[str]:
     return [j for j in _jobs(text) if " root " in j]
 
 
 class TestRenderCron:
-    def test_hourly_interval(self, tmp_path: Path) -> None:
+    def test_render_shape(self, tmp_path: Path) -> None:
         out = tmp_path / "cron"
-        result = _render("60", out=out)
+        result = _render(out=out)
         assert result.returncode == 0, result.stderr
         text = out.read_text()
         jobs = _jobs(text)
-        assert len(jobs) == 10  # 4 per cluster, 2 for the host
-        assert [j.split()[5] for j in jobs] == ["manta"] * 8 + ["root"] * 2
-        push = [j for j in jobs if "sync_wal_offsite.sh" in j][0]
-        assert push.startswith("0 * * * * manta ")
-        assert "--timeout" not in push
-        health = [j for j in jobs if "backup_health_cron.sh" in j][0]
-        assert "--stale-after 180 " in health
+        assert len(jobs) == 8  # 3 per cluster, 2 for the host
+        assert [j.split()[5] for j in jobs] == ["manta"] * 6 + ["root"] * 2
+        assert "sync_wal_offsite" not in text
+        assert "--stale-after" not in text
         assert "@" not in text
         assert "%" not in text
         assert text.endswith("\n") and not text.endswith("\n\n")
 
+    def test_nothing_of_the_wal_chain_is_rendered(self) -> None:
+        text = _render().stdout
+        for retired in (
+            "sync_wal_offsite",
+            "--wal-dir",
+            "--keep-days",
+            "ARCHIVE-BROKEN",
+            "RECONCILE-ARMED",
+        ):
+            assert retired not in text
+
+    def test_only_the_host_root_cluster_samples_filesystems(self) -> None:
+        text = _render().stdout
+        sampled = [j for j in _jobs(text) if "--sample-filesystems" in j]
+        assert len(sampled) == 1
+        assert sampled[0] in _block(text, "17/main")
+        assert "backup_health_cron.sh" in sampled[0]
+
+    def test_every_rendered_argument_is_one_the_script_accepts(self) -> None:
+        jobs = _jobs(_render().stdout)
+        assert jobs
+        for job in jobs:
+            words = job.split(" >")[0].split()
+            (at,) = [i for i, w in enumerate(words) if w.endswith(".sh")]
+            script = _REPO_ROOT / "scripts" / Path(words[at]).name
+            passed = {w for w in words[at + 1 :] if w.startswith("--")}
+            assert passed <= _case_arms(script), (script.name, passed)
+
     def test_block_order(self) -> None:
-        text = _render("60").stdout
+        text = _render().stdout
         comments = [x for x in text.splitlines() if x.startswith("# cluster ")]
         assert comments == ["# cluster 17/main", "# cluster 17/tick"]
         assert text.index("# cluster 17/tick") < text.index("# host:")
         assert "##" not in text, "template comments must not be rendered"
 
     def test_production_blocks_never_name_tick(self) -> None:
-        text = _render("60").stdout
+        text = _render().stdout
         for line in _block(text, "17/main") + _host_block(text):
             assert "17-tick" not in line
 
     def test_tick_block(self) -> None:
-        tick = _block(_render("60").stdout, "17/tick")
-        assert len(tick) == 4
-        health, push, metadata, weekly = tick
+        tick = _block(_render().stdout, "17/tick")
+        assert len(tick) == 3
+        health, metadata, weekly = tick
         for line in tick:
             paths = [w for w in line.split() if w.startswith("/data/")]
             assert paths
@@ -821,7 +902,9 @@ class TestRenderCron:
         assert "--url-key MT_TICK_MAINTENANCE_URL " in health
         assert "--system-stamp /data/backup/system-backup.stamp " in health
         assert "--pgdata /data/postgresql/17/tick " in health
-        assert f"--remote {_PROD_BUCKET}/17-tick/wal " in push
+        assert "--backup-root /data/backup/17-tick " in health
+        assert "--growth-file /data/backup/17-tick/growth.tsv " in health
+        assert "--sample-filesystems" not in health
         assert metadata.startswith("15 2 * * * manta ")
         assert f"--remote {_PROD_BUCKET}/17-tick --dest" in metadata
         assert weekly.startswith("30 2 * * 0 manta ")
@@ -829,7 +912,7 @@ class TestRenderCron:
         assert f"--remote-base {_PROD_BUCKET}/17-tick/base " in weekly
 
     def test_missing_pgdata_for_a_row_refused(self) -> None:
-        result = _render("60", pgdata={"17/main": "/x"})
+        result = _render(pgdata={"17/main": "/x"})
         assert result.returncode == 2
         assert "no --pgdata for cluster 17/tick" in result.stderr
         assert result.stdout == ""
@@ -837,49 +920,34 @@ class TestRenderCron:
     def test_malformed_table_refused(self, tmp_path: Path) -> None:
         table = tmp_path / "bad.conf"
         table.write_text("17/main MT_A /data/x - -\n")
-        result = _render("60", table=table)
+        result = _render(table=table)
         assert result.returncode == 1
         assert "line 1:" in result.stderr
         assert result.stdout == ""
 
-    def test_fifteen_minute_interval(self) -> None:
-        result = _render("15")
-        assert result.returncode == 0, result.stderr
-        push = [j for j in _jobs(result.stdout) if "sync_wal_offsite.sh" in j][0]
-        assert push.startswith("*/15 * * * * manta ")
-        assert "--timeout" not in push
-        health = [j for j in _jobs(result.stdout) if "backup_health_cron.sh" in j][0]
-        assert "--stale-after 45 " in health
-
-    @pytest.mark.parametrize("bad", ["45", "0", "61", "x"])
-    def test_bad_interval_refused(self, bad: str) -> None:
-        result = _render(bad)
-        assert result.returncode == 2
-        assert result.stdout == ""
-
     def test_rerender_is_identical(self, tmp_path: Path) -> None:
         a, b = tmp_path / "a", tmp_path / "b"
-        _render("60", out=a)
-        _render("60", out=b)
+        _render(out=a)
+        _render(out=b)
         assert a.read_bytes() == b.read_bytes()
 
     def test_unfilled_placeholder_refused(self, tmp_path: Path) -> None:
         tpl = tmp_path / "tpl"
         tpl.write_text(_TEMPLATE.read_text() + "0 6 * * * @CRON_USER@ @BOGUS@/x\n")
-        result = _render("60", template=tpl)
+        result = _render(template=tpl)
         assert result.returncode == 1
         assert "@BOGUS@" in result.stderr
 
     def test_unescaped_percent_refused(self, tmp_path: Path) -> None:
         tpl = tmp_path / "tpl"
         tpl.write_text(_TEMPLATE.read_text() + "0 6 * * * root date +%Y\n")
-        result = _render("60", template=tpl)
+        result = _render(template=tpl)
         assert result.returncode == 1
         assert "%" in result.stderr
 
     def test_ampersand_survives_substitution(self) -> None:
         """bash 5.2+ patsub_replacement: `2>&1` must not become `2>@X@1`."""
-        for job in _jobs(_render("60").stdout):
+        for job in _jobs(_render().stdout):
             assert job.endswith("2>&1"), job
 
 
@@ -1043,64 +1111,3 @@ class TestResticRepo:
 
     def test_requires_a_command(self, restic: dict[str, Path]) -> None:
         assert _restic(restic).returncode == 2
-
-
-# --- Runbook / script consistency (Task 4.4) ----------------------------------
-
-_RUNBOOK = (
-    _REPO_ROOT / "project-documents" / "user" / "runbooks" / "200-backup-and-restore.md"
-)
-
-
-def _archive_command_from_script(wal_dir: str) -> str:
-    """The script's constant, rendered the way step 4 renders it."""
-    text = _SETUP.read_text(encoding="utf-8")
-    matches = [
-        line
-        for line in text.splitlines()
-        if line.startswith("ARCHIVE_COMMAND_TEMPLATE=")
-    ]
-    assert len(matches) == 1, matches
-    template = matches[0].split("=", 1)[1].strip("'")
-    return template.replace("@WAL_DIR@", wal_dir)
-
-
-class TestRunbookConsistency:
-    def test_runbook_carries_the_scripts_archive_command_verbatim(self) -> None:
-        command = _archive_command_from_script("/data/backup/wal")
-        assert "@WAL_DIR@" not in command
-        assert f"archive_command = '{command}'" in _RUNBOOK.read_text(encoding="utf-8")
-
-    def test_runbook_restore_command_handles_both_shapes(self) -> None:
-        text = _RUNBOOK.read_text(encoding="utf-8")
-        assert text.count("zstd -dq") >= 1
-        assert "|| cp /data/backup/wal/%f %p" in text
-
-
-class TestArchiveCommandRecovers:
-    """The 2026-11-26 wedge: a dead zstd left %f.zst.tmp, and every retry
-    failed on `already exists; not overwritten` for three days."""
-
-    def _run(self, tmp_path: Path) -> tuple[subprocess.CompletedProcess[str], Path]:
-        wal = tmp_path / "wal"
-        wal.mkdir()
-        pg_wal = tmp_path / "pg_wal"
-        pg_wal.mkdir()
-        segment = "0000000100001914000000CF"
-        (pg_wal / segment).write_bytes(b"segment" * 1000)
-        (wal / f"{segment}.zst.tmp").write_bytes(b"half-written")
-        command = (
-            _archive_command_from_script(str(wal))
-            .replace("%p", str(pg_wal / segment))
-            .replace("%f", segment)
-        )
-        result = subprocess.run(
-            ["bash", "-c", command], capture_output=True, text=True, timeout=30
-        )
-        return result, wal / f"{segment}.zst"
-
-    def test_leftover_tmp_does_not_wedge_the_archiver(self, tmp_path: Path) -> None:
-        result, archived = self._run(tmp_path)
-        assert result.returncode == 0, result.stderr
-        assert archived.exists()
-        assert not archived.with_name(archived.name + ".tmp").exists()

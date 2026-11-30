@@ -9,10 +9,10 @@
 set -euo pipefail
 
 FLAGS=(
-  /data/backup/ARCHIVE-BROKEN
   /data/backup/BACKUP-STALE
-  /data/backup/17-tick/ARCHIVE-BROKEN
+  /data/backup/GROWTH-ANOMALY
   /data/backup/17-tick/BACKUP-STALE
+  /data/backup/17-tick/GROWTH-ANOMALY
 )
 
 event=$(jq -r '.hook_event_name // "UserPromptSubmit"')

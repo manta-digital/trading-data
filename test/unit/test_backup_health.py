@@ -1,10 +1,9 @@
-"""Tests for ``scripts/check_backup_health.sh`` (slice 920, Tasks 1.3a/1.5a/1.6a).
+"""Tests for ``scripts/check_backup_health.sh`` and its cron glue (920, 925).
 
-No database: ``check_archive_health.sh`` and ``psql`` are stubbed on ``PATH``
-so each test chooses what the four database checks report and what
-``pg_stat_archiver`` says about the last archived segment. Everything else
-is a real ``tmp_path`` layout: an archive directory, a base-backup directory,
-and the two success stamps.
+No database. The checker runs against a real ``tmp_path`` layout (a base-backup
+directory, the two success stamps, a growth file) with ``df`` stubbed on
+``PATH``; ``growth_tsv.py`` is the real script unless a test stubs it. The glue
+runs in the ``backup_support.glue`` harness.
 """
 
 from __future__ import annotations
@@ -13,28 +12,29 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from backup_support.glue import GLUE, INNER_PASS, GlueLayout, make_glue, write_stub
+from backup_support.glue import (
+    CHECKER_FLAGS_OK,
+    CHECKER_PASS,
+    GLUE,
+    SAMPLED_DB_BYTES,
+    SAMPLED_WAL_BYTES,
+    STUB_PASSWORD,
+    GlueLayout,
+    echo_body,
+    make_glue,
+)
+from backup_support.stubs import StubBin
 
 _REPO_ROOT = Path(__file__).parents[2]
 _SCRIPT = _REPO_ROOT / "scripts" / "check_backup_health.sh"
 
-_LAST_ARCHIVED = "000000010000121700000083"
-_NEXT_SEGMENT = "000000010000121700000084"
-_WHOLE_SEGMENT = 16 * 1024 * 1024
-
-_REQUIRED = (
-    "--db-url",
-    "--pgdata",
-    "--wal-dir",
-    "--stamp",
-    "--stale-after",
-    "--system-stamp",
-    "--base-dir",
-)
+_REQUIRED = ("--pgdata", "--system-stamp", "--base-dir", "--growth-file")
+_GIB = 1024**3
+_GROWTH_TOOL = "growth_tsv.py"
 
 
 def _age(path: Path, minutes: float) -> None:
@@ -45,30 +45,26 @@ def _age(path: Path, minutes: float) -> None:
 @dataclass
 class Layout:
     root: Path
-    bin: Path
-    wal: Path
+    stubs: StubBin
     base: Path
-    stamp: Path
     system_stamp: Path
+    growth_file: Path
 
-    def stub_inner(self, lines: list[str], rc: int) -> None:
-        write_stub(self.bin, "check_archive_health.sh", lines, rc)
+    def stub_used_percent(self, percent: int) -> None:
+        self.stubs.add("df", echo_body(["Use%", f" {percent}%"]))
 
-    def stub_psql(self, failing: str, last_archived: str, last_failed: str) -> None:
-        write_stub(self.bin, "psql", [f"{failing}|{last_archived}|{last_failed}"], 0)
+    def stub_growth(self, lines: list[str], rc: int = 0) -> None:
+        self.stubs.add(_GROWTH_TOOL, echo_body(lines, rc))
 
-    def run(self, *overrides: str) -> subprocess.CompletedProcess[str]:
+    def run(self, *extra: str) -> subprocess.CompletedProcess[str]:
         args = [
-            "--db-url", "postgresql://stub/none",
             "--pgdata", str(self.root / "pgdata"),
-            "--wal-dir", str(self.wal),
-            "--stamp", str(self.stamp),
-            "--stale-after", "180",
             "--system-stamp", str(self.system_stamp),
             "--base-dir", str(self.base),
-            *overrides,
+            "--growth-file", str(self.growth_file),
+            *extra,
         ]  # fmt: skip
-        env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
+        env = dict(os.environ, PATH=self.stubs.path(os.environ["PATH"]))
         return subprocess.run(
             [str(_SCRIPT), *args], capture_output=True, text=True, timeout=60, env=env
         )
@@ -76,23 +72,20 @@ class Layout:
 
 @pytest.fixture
 def healthy(tmp_path: Path) -> Layout:
-    """Everything green: inner PASS, fresh stamps, a base backup dated today."""
+    """Everything green: room on disk, fresh stamps, a base backup dated today."""
     layout = Layout(
         root=tmp_path,
-        bin=tmp_path / "bin",
-        wal=tmp_path / "wal",
+        stubs=StubBin(tmp_path),
         base=tmp_path / "base",
-        stamp=tmp_path / "wal-offsite.stamp",
         system_stamp=tmp_path / "system-backup.stamp",
+        growth_file=tmp_path / "growth.tsv",
     )
-    for d in (layout.bin, layout.wal, layout.base, tmp_path / "pgdata"):
+    for d in (layout.base, tmp_path / "pgdata"):
         d.mkdir()
     (layout.base / date.today().strftime("%Y%m%d")).mkdir()
-    layout.stamp.touch()
     layout.system_stamp.touch()
     (tmp_path / "weekly-ok.stamp").touch()
-    layout.stub_inner([INNER_PASS], 0)
-    layout.stub_psql("f", _LAST_ARCHIVED, "")
+    layout.stub_used_percent(40)
     return layout
 
 
@@ -108,6 +101,10 @@ def _flags_line(output: str) -> str:
     return output.strip().splitlines()[-1]
 
 
+_GROWTH_FAIL = "FAIL growth_wal: 24h 80.0 GiB, median 15.0 GiB (ratio 3, floor 5 GiB)"
+_GROWTH_PASS = "PASS growth: db_size 24h 0.1 GiB"
+
+
 class TestArguments:
     @pytest.mark.parametrize("missing", _REQUIRED)
     def test_each_required_argument_is_named_when_missing(
@@ -117,184 +114,131 @@ class TestArguments:
         for name in _REQUIRED:
             if name != missing:
                 args += [name, "x"]
-        env = dict(os.environ, PATH=f"{healthy.bin}:{os.environ['PATH']}")
         result = subprocess.run(
-            [str(_SCRIPT), *args], capture_output=True, text=True, timeout=30, env=env
+            [str(_SCRIPT), *args], capture_output=True, text=True, timeout=30
         )
         assert result.returncode == 2
         assert missing in result.stderr
 
-    def test_unknown_argument_refused(self, healthy: Layout) -> None:
-        result = healthy.run("--frobnicate")
+    @pytest.mark.parametrize("unknown", ["--frobnicate", "--db-url"])
+    def test_unknown_argument_refused(self, healthy: Layout, unknown: str) -> None:
+        result = healthy.run(unknown, "x")
         assert result.returncode == 2
         assert "unknown argument" in result.stderr
 
-    def test_non_numeric_stale_after_refused(self, healthy: Layout) -> None:
-        result = healthy.run("--stale-after", "soon")
-        assert result.returncode == 2
-        assert "--stale-after" in result.stderr
 
-
-class TestInnerPassThrough:
-    def test_healthy_is_inner_pass_plus_zero_flags(self, healthy: Layout) -> None:
+class TestPassThrough:
+    def test_healthy_is_the_growth_lines_plus_zero_flags(self, healthy: Layout) -> None:
+        healthy.stub_growth([_GROWTH_PASS, "INFO growth: root_fs not sampled"])
         result = healthy.run()
         assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout.splitlines() == [INNER_PASS, "FLAGS archive=0 stale=0"]
-
-    def test_inner_failures_are_passed_through_and_classed_archive(
-        self, healthy: Layout
-    ) -> None:
-        lines = [
-            "FAIL archive_mode_off: archive_mode is 'off' — archiving is not running",
-            "FAIL wal_disk_low: 3% free on the filesystem holding /pgdata (floor 15%)",
+        assert result.stdout.splitlines() == [
+            _GROWTH_PASS,
+            "INFO growth: root_fs not sampled",
+            "FLAGS stale=0 growth=0",
         ]
-        healthy.stub_inner(lines, 1)
+
+    def test_a_growth_fail_line_is_printed_once(self, healthy: Layout) -> None:
+        healthy.stub_growth([_GROWTH_PASS, _GROWTH_FAIL])
+        result = healthy.run()
+        assert result.stdout.splitlines().count(_GROWTH_FAIL) == 1
+
+    def test_no_growth_file_yet_warns_and_passes(self, healthy: Layout) -> None:
+        result = healthy.run()
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout.splitlines() == [
+            "WARN growth: insufficient history (0.0 days)",
+            "FLAGS stale=0 growth=0",
+        ]
+
+
+class TestWalDisk:
+    def test_low_disk_counts_as_stale(self, healthy: Layout) -> None:
+        healthy.stub_used_percent(97)
         result = healthy.run()
         assert result.returncode == 1
-        assert result.stdout.splitlines()[:2] == lines
-        assert _flags_line(result.stdout) == "FLAGS archive=2 stale=0"
+        assert _fail_names(result.stdout) == ["wal_disk_low"]
+        assert "3% free" in result.stdout
+        assert _flags_line(result.stdout) == "FLAGS stale=1 growth=0"
 
-    def test_wrapper_continues_to_its_own_checks_after_inner_failure(
-        self, healthy: Layout
-    ) -> None:
-        healthy.stub_inner(["FAIL archiver_failing: the most recent attempt failed"], 1)
-        healthy.stamp.unlink()
-        result = healthy.run()
-        assert _fail_names(result.stdout) == ["archiver_failing", "offsite_wal_stale"]
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=1"
+    def test_free_space_at_the_floor_passes(self, healthy: Layout) -> None:
+        healthy.stub_used_percent(85)
+        assert healthy.run().returncode == 0
 
-    def test_inner_exit_without_fail_line_is_an_archive_failure(
-        self, healthy: Layout
-    ) -> None:
-        healthy.stub_inner(["psql: error: connection refused"], 2)
-        result = healthy.run()
-        assert result.returncode == 1
-        assert "psql: error: connection refused" in result.stdout
-        assert _fail_names(result.stdout) == ["archive_uncheckable"]
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=0"
+    def test_asks_about_the_pgdata_filesystem(self, healthy: Layout) -> None:
+        healthy.run()
+        (call,) = healthy.stubs.calls("df")
+        assert call.argv[-1] == str(healthy.root / "pgdata")
 
 
-class TestPrunePermission:
-    def test_read_only_wal_dir_fails_and_leaves_no_canary(
-        self, healthy: Layout
-    ) -> None:
-        healthy.wal.chmod(0o555)
-        try:
-            result = healthy.run()
-        finally:
-            healthy.wal.chmod(0o755)
-        assert result.returncode == 1
-        (fail_line,) = [
-            line for line in result.stdout.splitlines()
-            if line.startswith("FAIL prune_permission")
-        ]  # fmt: skip
-        assert str(healthy.wal) in fail_line
-        assert os.environ.get("USER", "") in fail_line or "cannot create" in fail_line
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=0"
-        assert list(healthy.wal.iterdir()) == []
-
-    def test_writable_wal_dir_leaves_no_canary(self, healthy: Layout) -> None:
-        result = healthy.run()
-        assert result.returncode == 0
-        assert list(healthy.wal.iterdir()) == []
-
-
-class TestArchiveWedged:
-    def test_short_file_at_next_segment_name_is_wedged(self, healthy: Layout) -> None:
-        (healthy.wal / _NEXT_SEGMENT).write_bytes(b"\0" * 1000)
+class TestGrowth:
+    def test_a_growth_fail_counts_as_growth(self, healthy: Layout) -> None:
+        healthy.stub_growth([_GROWTH_PASS, _GROWTH_FAIL])
         result = healthy.run()
         assert result.returncode == 1
-        assert _fail_names(result.stdout) == ["archive_wedged"]
-        assert _NEXT_SEGMENT in result.stdout
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=0"
+        assert _flags_line(result.stdout) == "FLAGS stale=0 growth=1"
+        assert "FAILED stale= growth=growth_wal" in result.stdout.splitlines()
 
-    def test_short_file_with_zst_sibling_is_not_wedged(self, healthy: Layout) -> None:
-        (healthy.wal / _NEXT_SEGMENT).write_bytes(b"\0" * 1000)
-        (healthy.wal / f"{_NEXT_SEGMENT}.zst").write_bytes(b"\x28\xb5\x2f\xfd")
-        result = healthy.run()
-        assert result.returncode == 0, result.stdout
-        assert _fail_names(result.stdout) == []
+    def test_the_constants_reach_the_tool(self, healthy: Layout) -> None:
+        healthy.stub_growth([_GROWTH_PASS])
+        healthy.run()
+        (call,) = healthy.stubs.calls(_GROWTH_TOOL)
+        assert call.argv == (
+            "check",
+            "--file", str(healthy.growth_file),
+            "--ratio", "3",
+            "--floor-gib", "5",
+            "--min-history-days", "3",
+        )  # fmt: skip
 
-    def test_whole_segment_at_next_name_is_not_wedged(self, healthy: Layout) -> None:
-        with (healthy.wal / _NEXT_SEGMENT).open("wb") as f:
-            f.truncate(_WHOLE_SEGMENT)
-        result = healthy.run()
-        assert result.returncode == 0, result.stdout
-
-    def test_failing_archiver_uses_last_failed_wal(self, healthy: Layout) -> None:
-        failed = "0000000100001217000000A0"
-        healthy.stub_psql("t", _LAST_ARCHIVED, failed)
-        (healthy.wal / failed).write_bytes(b"\0" * 1000)
-        result = healthy.run()
-        assert _fail_names(result.stdout) == ["archive_wedged"]
-        assert failed in result.stdout
-
-    def test_no_archived_segment_yet_skips_the_check(self, healthy: Layout) -> None:
-        healthy.stub_psql("f", "", "")
-        (healthy.wal / _NEXT_SEGMENT).write_bytes(b"\0" * 1000)
-        result = healthy.run()
-        assert result.returncode == 0, result.stdout
-
-    def test_backup_history_file_checks_the_segment_after_it(
-        self, healthy: Layout
+    @pytest.mark.parametrize(
+        ("lines", "rc"),
+        [
+            (["Traceback (most recent call last):", "KeyError: 'x'"], 1),
+            ([], 0),
+            (["WARN something else"], 0),
+            ([_GROWTH_PASS], 2),
+        ],
+        ids=["crash", "silent", "no-verdict", "verdict-then-nonzero"],
+    )
+    def test_a_check_that_did_not_finish_is_uncheckable(
+        self, healthy: Layout, lines: list[str], rc: int
     ) -> None:
-        # The weekly base backup leaves its history file as last_archived_wal
-        # (seen on manta9000 2026-10-04); the check must not go blind.
-        healthy.stub_psql("f", f"{_LAST_ARCHIVED}.00000028.backup", "")
-        (healthy.wal / _NEXT_SEGMENT).write_bytes(b"\0" * 1000)
-        result = healthy.run()
-        assert _fail_names(result.stdout) == ["archive_wedged"]
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=0"
-
-    def test_backup_history_file_on_a_healthy_archive_passes(
-        self, healthy: Layout
-    ) -> None:
-        healthy.stub_psql("f", f"{_LAST_ARCHIVED}.00000028.backup", "")
-        result = healthy.run()
-        assert result.returncode == 0, result.stdout
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=0"
-
-    def test_timeline_history_file_skips_the_check(self, healthy: Layout) -> None:
-        healthy.stub_psql("f", "00000002.history", "")
-        result = healthy.run()
-        assert result.returncode == 0, result.stdout
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=0"
-
-
-class TestTmpLeftover:
-    def test_old_tmp_is_a_leftover(self, healthy: Layout) -> None:
-        leftover = healthy.wal / "x.zst.tmp"
-        leftover.touch()
-        _age(leftover, minutes=20)
+        healthy.stub_growth(lines, rc)
         result = healthy.run()
         assert result.returncode == 1
-        assert _fail_names(result.stdout) == ["archive_tmp_leftover"]
-        assert "x.zst.tmp" in result.stdout
-        assert _flags_line(result.stdout) == "FLAGS archive=1 stale=0"
+        assert _fail_names(result.stdout) == ["growth_uncheckable"]
+        assert _flags_line(result.stdout) == "FLAGS stale=0 growth=1"
+        for line in lines:
+            assert line in result.stdout
 
-    def test_fresh_tmp_is_an_archive_in_progress(self, healthy: Layout) -> None:
-        (healthy.wal / "x.zst.tmp").touch()
+    def test_the_real_tool_reports_a_jump(self, healthy: Layout) -> None:
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        rows = []
+        used = 0
+        for day in range(6):
+            used += (41 if day == 5 else 0) * _GIB
+            stamp = (start + timedelta(days=day)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            rows.append(f"{stamp}\t0\t0\t{used}\t0\n")
+        healthy.growth_file.write_text("".join(rows))
         result = healthy.run()
-        assert result.returncode == 0, result.stdout
+        assert _fail_names(result.stdout) == ["growth_root_fs"]
+        assert _flags_line(result.stdout) == "FLAGS stale=0 growth=1"
+
+    def test_an_unlisted_failure_counts_as_stale(self, healthy: Layout) -> None:
+        healthy.stub_growth([_GROWTH_PASS, "FAIL something_new: unexpected"])
+        result = healthy.run()
+        assert result.returncode == 1
+        assert _flags_line(result.stdout) == "FLAGS stale=1 growth=0"
+        assert "FAILED stale=something_new growth=" in result.stdout.splitlines()
 
 
 class TestStaleChecks:
-    def test_aged_push_stamp(self, healthy: Layout) -> None:
-        _age(healthy.stamp, minutes=181)
-        result = healthy.run()
-        assert result.returncode == 1
-        assert _fail_names(result.stdout) == ["offsite_wal_stale"]
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=1"
-
-    def test_push_stamp_within_limit_passes(self, healthy: Layout) -> None:
-        _age(healthy.stamp, minutes=170)
-        assert healthy.run().returncode == 0
-
     def test_missing_system_stamp(self, healthy: Layout) -> None:
         healthy.system_stamp.unlink()
         result = healthy.run()
         assert _fail_names(result.stdout) == ["system_backup_stale"]
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=1"
+        assert _flags_line(result.stdout) == "FLAGS stale=1 growth=0"
 
     def test_aged_system_stamp(self, healthy: Layout) -> None:
         _age(healthy.system_stamp, minutes=2 * 1440 + 1)
@@ -309,7 +253,7 @@ class TestStaleChecks:
         result = healthy.run()
         assert _fail_names(result.stdout) == ["weekly_base_stale"]
         assert "20260101" in result.stdout
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=1"
+        assert _flags_line(result.stdout) == "FLAGS stale=1 growth=0"
 
     def test_base_eight_days_old_passes(self, healthy: Layout) -> None:
         for d in healthy.base.iterdir():
@@ -327,7 +271,7 @@ class TestStaleChecks:
         (healthy.root / "weekly-ok.stamp").unlink()
         result = healthy.run()
         assert _fail_names(result.stdout) == ["weekly_run_failed"]
-        assert _flags_line(result.stdout) == "FLAGS archive=0 stale=1"
+        assert _flags_line(result.stdout) == "FLAGS stale=1 growth=0"
 
     def test_weekly_run_missed_a_week(self, healthy: Layout) -> None:
         _age(healthy.root / "weekly-ok.stamp", minutes=8 * 1440 + 1)
@@ -341,56 +285,109 @@ class TestStaleChecks:
 
 class TestSummaryLine:
     def test_mixed_faults_count_by_class(self, healthy: Layout) -> None:
-        healthy.stub_inner(["FAIL archive_mode_off: archive_mode is 'off'"], 1)
-        (healthy.wal / _NEXT_SEGMENT).write_bytes(b"\0" * 1000)
-        healthy.stamp.unlink()
+        healthy.stub_growth([_GROWTH_FAIL])
         healthy.system_stamp.unlink()
+        (healthy.root / "weekly-ok.stamp").unlink()
         result = healthy.run()
         assert result.returncode == 1
         assert _fail_names(result.stdout) == [
-            "archive_mode_off",
-            "archive_wedged",
-            "offsite_wal_stale",
             "system_backup_stale",
+            "weekly_run_failed",
+            "growth_wal",
         ]
-        assert _flags_line(result.stdout) == "FLAGS archive=2 stale=2"
-        assert (
-            "FAILED archive=archive_mode_off,archive_wedged "
-            "stale=offsite_wal_stale,system_backup_stale"
-        ) in result.stdout.splitlines()
+        assert result.stdout.splitlines()[-2:] == [
+            "FAILED stale=system_backup_stale,weekly_run_failed growth=growth_wal",
+            "FLAGS stale=2 growth=1",
+        ]
 
-    def test_summary_is_always_the_last_line(self, healthy: Layout) -> None:
-        healthy.stub_inner(["FAIL archiver_failing: x"], 1)
+    def test_no_failed_line_when_healthy(self, healthy: Layout) -> None:
         result = healthy.run()
-        assert _flags_line(result.stdout).startswith("FLAGS archive=")
+        assert "FAILED" not in result.stdout
 
 
-# --- backup_health_cron.sh: the two-flag glue (Task 1.8) -----------------------
+# --- Runbook alarm table ↔ class array (Task 7.2) ------------------------------
+
+_RUNBOOK = (
+    _REPO_ROOT / "project-documents" / "user" / "runbooks" / "200-backup-and-restore.md"
+)
+
+
+def _class_array() -> dict[str, str]:
+    text = _SCRIPT.read_text(encoding="utf-8")
+    block = text[
+        text.index("declare -A CHECK_CLASS=(") : text.index(")\nUNLISTED_CLASS")
+    ]
+    entries = (
+        line.strip()[1:].split("]=")
+        for line in block.splitlines()
+        if line.strip().startswith("[")
+    )
+    return {name: flag_class for name, flag_class in entries}
+
+
+def _runbook_alarm_names() -> set[str]:
+    names = set()
+    for line in _RUNBOOK.read_text(encoding="utf-8").splitlines():
+        if line.startswith("| `") and "→ `" in line:
+            names.add(line.split("`")[1])
+    return names
+
+
+def test_runbook_alarm_table_names_exactly_the_class_array() -> None:
+    script_names = set(_class_array())
+    assert len(script_names) == 9, script_names
+    assert _runbook_alarm_names() == script_names
+
+
+def test_every_growth_metric_is_listed_as_growth_class() -> None:
+    metrics = ("wal", "db_size", "root_fs", "data_fs")
+    expected = {f"growth_{m}" for m in metrics} | {"growth_uncheckable"}
+    listed = {name for name, cls in _class_array().items() if cls == "growth"}
+    assert listed == expected
+    source = (_REPO_ROOT / "scripts" / _GROWTH_TOOL).read_text(encoding="utf-8")
+    assert f"METRICS = {metrics}".replace("'", '"') in source
+
+
+# --- backup_health_cron.sh: the sampler and the two flags -----------------------
 
 _GLUE_REQUIRED = (
     "--env-file",
     "--url-key",
     "--pgdata",
-    "--wal-dir",
-    "--stamp",
-    "--stale-after",
     "--system-stamp",
     "--base-dir",
-    "--flag",
+    "--backup-root",
+    "--growth-file",
     "--stale-flag",
+    "--growth-flag",
     "--log",
 )
 
 
 @pytest.fixture
 def glue(tmp_path: Path) -> GlueLayout:
-    """Glue with the checker and ``logger`` stubbed; the env file holds a URL."""
+    """Glue with the checker, ``logger`` and the sampling tools stubbed."""
     return make_glue(
         tmp_path / "root",
-        flag="ARCHIVE-BROKEN",
+        growth_flag="GROWTH-ANOMALY",
         stale_flag="BACKUP-STALE",
         log="health.log",
     )
+
+
+def _stale_run(*names: str) -> list[str]:
+    return [
+        *(f"FAIL {name}: x" for name in names),
+        f"FAILED stale={','.join(names)} growth=",
+        f"FLAGS stale={len(names)} growth=0",
+    ]
+
+
+_GROWTH_RUN = [
+    _GROWTH_FAIL,
+    "FAILED stale= growth=growth_wal",
+    "FLAGS stale=0 growth=1",
+]
 
 
 class TestGlueArguments:
@@ -406,9 +403,10 @@ class TestGlueArguments:
         assert result.returncode == 2
         assert missing in result.stderr
 
-    def test_unknown_argument_refused(self) -> None:
+    @pytest.mark.parametrize("unknown", ["--frobnicate", "--flag", "--wal-dir"])
+    def test_unknown_argument_refused(self, unknown: str) -> None:
         result = subprocess.run(
-            [str(GLUE), "--frobnicate"], capture_output=True, text=True, timeout=30
+            [str(GLUE), unknown, "x"], capture_output=True, text=True, timeout=30
         )
         assert result.returncode == 2
         assert "unknown argument" in result.stderr
@@ -418,124 +416,71 @@ class TestGlueFlags:
     def test_healthy_writes_no_flag_and_one_log_line(self, glue: GlueLayout) -> None:
         result = glue.run()
         assert result.returncode == 0, result.stderr
-        assert not glue.flag.exists()
         assert not glue.stale_flag.exists()
+        assert not glue.growth_flag.exists()
         assert len(glue.log.read_text().splitlines()) == 1
         assert glue.journal_lines() == []
 
-    def test_stale_only_writes_stale_flag_not_archive_flag(
+    def test_stale_only_writes_stale_flag_not_growth_flag(
         self, glue: GlueLayout
     ) -> None:
-        glue.stub_checker(
-            [
-                INNER_PASS,
-                "FAIL offsite_wal_stale: stamp is 200 min old",
-                "FAILED archive= stale=offsite_wal_stale",
-                "FLAGS archive=0 stale=1",
-            ],
-            1,
-        )
+        glue.stub_checker(_stale_run("weekly_run_failed"), 1)
         result = glue.run()
         assert result.returncode == 1
-        assert glue.stale_flag.exists()
-        assert not glue.flag.exists()
-        assert "offsite_wal_stale" in glue.stale_flag.read_text()
-        assert glue.journal_lines() == ["BACKUP-STALE raised: offsite_wal_stale"]
+        assert not glue.growth_flag.exists()
+        assert glue.stale_flag.read_text().startswith("A BACKUP TIER IS STALE")
+        assert glue.journal_lines() == ["BACKUP-STALE raised: weekly_run_failed"]
 
-    def test_archive_only_writes_archive_flag_not_stale_flag(
+    def test_growth_flag_raised_then_cleared_one_line_each(
         self, glue: GlueLayout
     ) -> None:
-        glue.stub_checker(
-            [
-                "FAIL archive_wedged: short segment",
-                "FAILED archive=archive_wedged stale=",
-                "FLAGS archive=1 stale=0",
-            ],
-            1,
-        )
-        result = glue.run()
-        assert result.returncode == 1
-        assert glue.flag.exists()
-        assert not glue.stale_flag.exists()
-        assert glue.flag.read_text().startswith("WAL ARCHIVING IS BROKEN")
-        assert glue.journal_lines() == ["ARCHIVE-BROKEN raised: archive_wedged"]
-
-    def test_both_cleared_on_healthy_run(self, glue: GlueLayout) -> None:
-        glue.flag.write_text("stale content")
-        glue.stale_flag.write_text("stale content")
-        result = glue.run()
-        assert result.returncode == 0
-        assert not glue.flag.exists()
-        assert not glue.stale_flag.exists()
-        assert sorted(glue.journal_lines()) == [
-            "ARCHIVE-BROKEN cleared",
-            "BACKUP-STALE cleared",
-        ]
-
-    def test_journal_line_only_on_transition(self, glue: GlueLayout) -> None:
-        glue.stub_checker(
-            [
-                "FAIL archive_wedged: x",
-                "FAILED archive=archive_wedged stale=",
-                "FLAGS archive=1 stale=0",
-            ],
-            1,
-        )
+        glue.stub_checker(_GROWTH_RUN, 1)
         glue.run()
         glue.run()
-        assert glue.journal_lines() == ["ARCHIVE-BROKEN raised: archive_wedged"]
+        assert glue.growth_flag.read_text().startswith("ABNORMAL GROWTH")
+        assert _GROWTH_FAIL in glue.growth_flag.read_text()
+        assert not glue.stale_flag.exists()
+        assert glue.journal_lines() == ["GROWTH-ANOMALY raised: growth_wal"]
         assert len(glue.log.read_text().splitlines()) == 2
 
-    def test_missing_url_writes_archive_flag(self, glue: GlueLayout) -> None:
+        glue.stub_checker([CHECKER_PASS, CHECKER_FLAGS_OK], 0)
+        assert glue.run().returncode == 0
+        assert not glue.growth_flag.exists()
+        assert glue.journal_lines()[1:] == ["GROWTH-ANOMALY cleared"]
+
+    def test_both_cleared_on_healthy_run(self, glue: GlueLayout) -> None:
+        glue.growth_flag.write_text("old content")
+        glue.stale_flag.write_text("old content")
+        result = glue.run()
+        assert result.returncode == 0
+        assert not glue.growth_flag.exists()
+        assert not glue.stale_flag.exists()
+        assert sorted(glue.journal_lines()) == [
+            "BACKUP-STALE cleared",
+            "GROWTH-ANOMALY cleared",
+        ]
+
+    def test_missing_url_raises_stale_only_and_still_runs_the_checker(
+        self, glue: GlueLayout
+    ) -> None:
         glue.env_file.write_text("OTHER=1\n")
         result = glue.run()
         assert result.returncode == 1
-        assert glue.flag.exists()
-        assert "cannot_check" in glue.flag.read_text()
-        assert not glue.stale_flag.exists()
+        assert not glue.growth_flag.exists()
+        assert "FAIL cannot_check: MT_TIMESCALE" in glue.stale_flag.read_text()
+        assert len(glue.stubs.calls("check_backup_health.sh")) == 1
+        assert glue.stubs.calls("psql") == []
+        assert glue.samples() == []
+        assert glue.journal_lines() == ["BACKUP-STALE raised: cannot_check"]
 
-    def test_checker_without_summary_writes_archive_flag(
-        self, glue: GlueLayout
-    ) -> None:
+    def test_checker_without_summary_raises_stale(self, glue: GlueLayout) -> None:
         glue.stub_checker(["bash: something exploded"], 127)
         result = glue.run()
         assert result.returncode == 1
-        assert glue.flag.exists()
-        assert "cannot_check" in glue.flag.read_text()
-        assert "something exploded" in glue.flag.read_text()
-
-
-# --- Runbook alarm table ↔ class array (Task 7.2) ------------------------------
-
-_RUNBOOK = (
-    _REPO_ROOT / "project-documents" / "user" / "runbooks" / "200-backup-and-restore.md"
-)
-
-
-def _class_array_names() -> set[str]:
-    text = _SCRIPT.read_text(encoding="utf-8")
-    block = text[
-        text.index("declare -A CHECK_CLASS=(") : text.index(")\nUNLISTED_CLASS")
-    ]
-    return {
-        line.strip()[1:].split("]")[0]
-        for line in block.splitlines()
-        if line.strip().startswith("[")
-    }
-
-
-def _runbook_alarm_names() -> set[str]:
-    names = set()
-    for line in _RUNBOOK.read_text(encoding="utf-8").splitlines():
-        if line.startswith("| `") and "→ `" in line:
-            names.add(line.split("`")[1])
-    return names
-
-
-def test_runbook_alarm_table_names_exactly_the_class_array() -> None:
-    script_names = _class_array_names()
-    assert len(script_names) == 11, script_names
-    assert _runbook_alarm_names() == script_names
+        assert not glue.growth_flag.exists()
+        assert "cannot_check" in glue.stale_flag.read_text()
+        assert "something exploded" in glue.stale_flag.read_text()
+        assert glue.journal_lines() == ["BACKUP-STALE raised: cannot_check"]
 
 
 class TestGlueMixedClasses:
@@ -544,56 +489,171 @@ class TestGlueMixedClasses:
     ) -> None:
         glue.stub_checker(
             [
-                "FAIL archive_wedged: x",
-                "FAIL offsite_wal_stale: y",
-                "FAIL system_backup_stale: z",
-                "FAILED archive=archive_wedged "
-                "stale=offsite_wal_stale,system_backup_stale",
-                "FLAGS archive=1 stale=2",
+                "FAIL growth_wal: x",
+                "FAIL system_backup_stale: y",
+                "FAIL weekly_run_failed: z",
+                "FAILED stale=system_backup_stale,weekly_run_failed growth=growth_wal",
+                "FLAGS stale=2 growth=1",
             ],
             1,
         )
         result = glue.run()
         assert result.returncode == 1
         assert sorted(glue.journal_lines()) == [
-            "ARCHIVE-BROKEN raised: archive_wedged",
-            "BACKUP-STALE raised: offsite_wal_stale system_backup_stale",
+            "BACKUP-STALE raised: system_backup_stale weekly_run_failed",
+            "GROWTH-ANOMALY raised: growth_wal",
         ]
+
+    def test_the_glue_failures_join_the_checker_names(self, glue: GlueLayout) -> None:
+        glue.stubs.add("psql", "exit 2")
+        glue.stub_checker(_GROWTH_RUN, 1)
+        glue.run()
+        assert glue.journal_lines() == ["GROWTH-ANOMALY raised: growth_wal growth"]
+        assert (
+            glue.growth_flag.read_text().splitlines()[-1]
+            == "FAILED stale= growth=growth_wal,growth"
+        )
+
+
+class TestGlueSampler:
+    def test_appends_the_cluster_sample(self, glue: GlueLayout) -> None:
+        assert glue.run().returncode == 0
+        (row,) = glue.samples()
+        assert row[1:] == [str(SAMPLED_WAL_BYTES), str(SAMPLED_DB_BYTES), "-", "-"]
+        assert glue.stubs.calls("df") == []
+        assert glue.stubs.calls("du") == []
+
+    def test_filesystems_leave_out_the_backup_root(self, glue: GlueLayout) -> None:
+        assert glue.run("--sample-filesystems").returncode == 0
+        (row,) = glue.samples()
+        assert row[3:] == ["5000", "4900"]
+        assert [c.argv[-1] for c in glue.stubs.calls("df")] == ["/", str(glue.root)]
+        (du,) = glue.stubs.calls("du")
+        assert du.argv == ("-sb", str(glue.root))
+
+    @pytest.mark.parametrize(
+        ("tool", "body"),
+        [
+            ("psql", "exit 2"),
+            ("df", "exit 1"),
+            ("du", "exit 1"),
+            ("psql", "echo not-a-number nor-this"),
+        ],
+        ids=["psql", "df", "du", "append"],
+    )
+    def test_a_failed_step_raises_growth_and_appends_nothing(
+        self, glue: GlueLayout, tool: str, body: str, request: pytest.FixtureRequest
+    ) -> None:
+        step = request.node.callspec.id
+        glue.stubs.add(tool, body)
+        result = glue.run("--sample-filesystems")
+        assert result.returncode == 1
+        assert glue.samples() == []
+        assert f"FAIL growth: sample failed ({step})" in glue.growth_flag.read_text()
+        assert not glue.stale_flag.exists()
+        assert glue.journal_lines() == ["GROWTH-ANOMALY raised: growth"]
+
+    def test_a_sunday_base_does_not_count_as_data_growth(
+        self, glue: GlueLayout
+    ) -> None:
+        sizes = glue.root.parent / "sizes"
+        sizes.mkdir()
+        glue.stubs.add(
+            "df",
+            f'if [ "${{@: -1}}" = / ]; then n=root; else n=fs; fi\n'
+            f'echo Used; cat "{sizes}/$n"',
+        )
+        glue.stubs.add("du", f'printf "%s\\t%s\\n" "$(cat "{sizes}/backup")" "$2"')
+
+        def sample_a_day(base_bytes: int) -> None:
+            _shift_samples_a_day_back(glue.growth_file)
+            (sizes / "root").write_text(f"{100 * _GIB}\n")
+            (sizes / "fs").write_text(f"{800 * _GIB + base_bytes}\n")
+            (sizes / "backup").write_text(f"{300 * _GIB + base_bytes}\n")
+            assert glue.run("--sample-filesystems").returncode == 0
+
+        for _ in range(5):
+            sample_a_day(0)
+        sample_a_day(150 * _GIB)  # the new base, beside the old one
+        assert {row[4] for row in glue.samples()} == {str(500 * _GIB)}
+        checked = subprocess.run(
+            [
+                str(_REPO_ROOT / "scripts" / _GROWTH_TOOL), "check",
+                "--file", str(glue.growth_file), "--ratio", "3",
+                "--floor-gib", "5", "--min-history-days", "3",
+            ],
+            capture_output=True, text=True, timeout=30, check=True,
+        )  # fmt: skip
+        assert "PASS growth: data_fs 24h 0.0 GiB" in checked.stdout.splitlines()
+
+
+def _shift_samples_a_day_back(path: Path) -> None:
+    if not path.exists():
+        return
+    rows = []
+    for line in path.read_text().splitlines():
+        stamp, _, rest = line.partition("\t")
+        earlier = datetime.fromisoformat(stamp) - timedelta(days=1)
+        rows.append(f"{earlier:%Y-%m-%dT%H:%M:%SZ}\t{rest}\n")
+    path.write_text("".join(rows))
 
 
 class TestGlueUrlKey:
     """Slice 227: --url-key names the env key read; absent means production's."""
 
-    @pytest.fixture
-    def recording(self, glue: GlueLayout) -> Path:
-        """Two URLs in the env file; the checker stub records its --db-url."""
+    @pytest.fixture(autouse=True)
+    def two_urls(self, glue: GlueLayout) -> None:
         glue.env_file.write_text(
-            'MT_TIMESCALE_MAINTENANCE_URL="postgresql://main/db"\n'
-            'MT_TICK_MAINTENANCE_URL="postgresql://tick/db"\n'
+            f'MT_TIMESCALE_MAINTENANCE_URL="postgresql://m:{STUB_PASSWORD}@h/maindb"\n'
+            f'MT_TICK_MAINTENANCE_URL="postgresql://t:{STUB_PASSWORD}@h/tickdb"\n'
         )
-        argv = glue.root / "checker-argv"
-        stub = glue.bin / "check_backup_health.sh"
-        stub.write_text(
-            "#!/usr/bin/env bash\n"
-            f'echo "$*" > {str(argv)!r}\n'
-            "echo 'FLAGS archive=0 stale=0'\n"
-        )
-        return argv
 
-    def test_named_key_is_read(self, glue: GlueLayout, recording: Path) -> None:
-        result = glue.run("--url-key", "MT_TICK_MAINTENANCE_URL")
+    @pytest.mark.parametrize(
+        ("extra", "database"),
+        [
+            ((), "maindb"),
+            (("--url-key", "MT_TICK_MAINTENANCE_URL"), "tickdb"),
+        ],
+        ids=["production", "tick"],
+    )
+    def test_named_key_reaches_the_sampler_through_the_environment(
+        self, glue: GlueLayout, extra: tuple[str, ...], database: str
+    ) -> None:
+        result = glue.run(*extra)
         assert result.returncode == 0, result.stderr
-        assert "--db-url postgresql://tick/db " in recording.read_text()
+        (call,) = glue.stubs.calls("psql")
+        assert call.pg_env["PGDATABASE"] == database
+        assert call.pg_env["PGPASSWORD"] == STUB_PASSWORD
 
-    def test_production_key_is_read(self, glue: GlueLayout, recording: Path) -> None:
-        assert glue.run().returncode == 0
-        assert "--db-url postgresql://main/db " in recording.read_text()
+    def test_no_url_in_any_argv_and_none_for_the_checker(
+        self, glue: GlueLayout
+    ) -> None:
+        glue.run()
+        for call in glue.stubs.calls():
+            assert not any(
+                "postgresql://" in arg or STUB_PASSWORD in arg for arg in call.argv
+            ), call
+        (checker,) = glue.stubs.calls("check_backup_health.sh")
+        assert "--db-url" not in checker.argv
+        assert checker.pg_env == {}
+
+    def test_an_unusable_url_fails_the_sample_without_naming_it(
+        self, glue: GlueLayout
+    ) -> None:
+        glue.env_file.write_text(
+            f'MT_TIMESCALE_MAINTENANCE_URL="mysql://m:{STUB_PASSWORD}@h/db"\n'
+        )
+        result = glue.run()
+        assert result.returncode == 1
+        assert "sample failed (url)" in glue.growth_flag.read_text()
+        assert STUB_PASSWORD not in glue.log.read_text()
+        assert glue.stubs.calls("psql") == []
 
     def test_missing_key_names_it(self, glue: GlueLayout) -> None:
         result = glue.run("--url-key", "MT_NOT_THERE_URL")
         assert result.returncode != 0
         assert "cannot_check: MT_NOT_THERE_URL not found" in glue.log.read_text()
-        assert glue.flag.exists()
+        assert glue.stale_flag.exists()
 
     @pytest.mark.parametrize("key", ["mt_lower", "TIMESCALE_URL", "MT_A;rm", ""])
     def test_bad_key_exits_2(self, glue: GlueLayout, key: str) -> None:

@@ -7,14 +7,12 @@
 # run that changes nothing prints zero APPLIED lines. `--check` changes
 # nothing and exits 1 if any item is not OK: it is the acceptance instrument
 # and the periodic drift audit. NEVER restarts PostgreSQL (reports PENDING
-# RESTART); never creates a reconcile arm file (a person or a cutover does,
-# runbook 200); never edits the user
-# crontab; never sets a B2 lifecycle rule. Recovery for any failure: fix the
-# cause, re-run.
+# RESTART); never edits the user crontab; never sets a B2 lifecycle rule.
+# Recovery for any failure: fix the cause, re-run.
 #
 # Clusters come from deploy/backup-clusters.conf (slice 227, TD2), parsed
 # before any step so a malformed row changes nothing. Per-cluster items are
-# prefixed with the cluster (`17/tick dir-wal`); host items are not.
+# prefixed with the cluster (`17/tick dir-base`); host items are not.
 #
 # Usage:
 #   sudo deploy/setup-backup.sh --checkout <dir> --env-file <path> \
@@ -31,12 +29,12 @@
 # roots: it is compared, never installed), the timeshift file
 # read/written is <dir>/timeshift.json, every cluster root moves under
 # <dir>/clusters (e.g. <dir>/clusters/data/backup/17-tick), PostgreSQL
-# settings are skipped, the restic prefix becomes system-rehearse; everything
-# else runs for real. For proving apply-mode idempotence on a throwaway root.
+# settings are listed but skipped, the restic prefix becomes system-rehearse;
+# everything else runs for real. For proving apply-mode idempotence on a throwaway root.
 #
 # Steps: 1 restic package; 2 host directories; 3 per cluster: directories,
-# WAL ACL, PostgreSQL settings (deploy/lib/pg_settings.sh), arm file, B2
-# lifecycle (deploy/lib/b2_lifecycle.sh); 4 cron.d (deploy/lib/render_cron.sh);
+# PostgreSQL settings (deploy/lib/pg_settings.sh), B2 lifecycle
+# (deploy/lib/b2_lifecycle.sh); 4 cron.d (deploy/lib/render_cron.sh);
 # 5 timeshift (deploy/lib/timeshift_merge.sh); 6 restic repository
 # (deploy/lib/restic_repo.sh); 7 leftover user-crontab lines.
 set -euo pipefail
@@ -49,17 +47,13 @@ LIB_DIR="$SCRIPT_DIR/lib"
 . "$LIB_DIR/backup_clusters.sh"
 
 # --- Constants: the one definition of every number, name, and path -----------
-WAL_OFFSITE_INTERVAL_MIN=60   # renders the push schedule, --stale-after (3x)
-# Base backups are weekly, so the previous one is exactly 7 days old when the
-# next lands; 6 prunes it, leaving one base (the newest is kept whatever its
-# age). Offsite follows local (D4a), so B2 holds one base too.
-KEEP_DAYS=6
 CRON_USER=manta
-ARCHIVE_MODE=on
+# Slice 925: backups are weekly base backups, so nothing archives WAL. An empty
+# command and a disabled one are the same state to pg_settings.sh. wal_level is
+# left alone: pg_basebackup needs replica.
+ARCHIVE_MODE=off
+ARCHIVE_COMMAND=""
 WAL_COMPRESSION=zstd
-# D2 + D3 (go, 1.88x measured): atomic, compressed. @WAL_DIR@ is substituted
-# with <cluster root>/wal; the runbook prints the rendered form.
-ARCHIVE_COMMAND_TEMPLATE='test ! -f @WAL_DIR@/%f.zst && zstd -q -f -T2 %p -o @WAL_DIR@/%f.zst.tmp && mv @WAL_DIR@/%f.zst.tmp @WAL_DIR@/%f.zst && chmod 644 @WAL_DIR@/%f.zst'
 TIMESHIFT_COUNT_WEEKLY=2
 # /var/log: on 2026-11-29 a browser's log spam (41 GB/day) made each weekly
 # snapshot ~440 GB. Logs are never worth restoring from a system snapshot.
@@ -73,20 +67,15 @@ RESTIC_PACKAGE=restic
 RESTIC_PREFIX=system
 RESTIC_PREFIX_REHEARSE=system-rehearse
 PG_CONF_ROOT=/etc/postgresql
-PG_OWNER=postgres:postgres
-# 0775, not 0755: the group bits double as the ACL mask, so a 755 chmod would
-# cap the cron user's named-ACL entry at r-x and silently break the prune.
-WAL_DIR_MODE=775
 # A cluster root, base/ and metadata/ are written by the cron user's jobs
 # (logs, stamps, flags, base backups, dumps): production's shape since 915.
 CRON_OWNER="$CRON_USER:$CRON_USER"
 CRON_DIR_MODE=775
-CLUSTER_SUBDIRS=(base metadata)   # plus wal/, which postgres owns
+CLUSTER_SUBDIRS=(base metadata)
 HOST_SUBDIRS=(system)
-ARM_FILE=RECONCILE-ARMED
-RCLONE_REMOTE=b2            # the rclone remote name; wal/ and base/ prefixes hang off <remote>:<bucket>
+RCLONE_REMOTE=b2            # the rclone remote name; base/ prefixes hang off <remote>:<bucket>
 # TD10: the rule production's offsite prefixes carry (read 2026-10-04).
-LIFECYCLE_PREFIXES=(base/ wal/)
+LIFECYCLE_PREFIXES=(base/)
 LIFECYCLE_DAYS_FROM_HIDING_TO_DELETING=30
 LEGACY_CRON_SCRIPTS=(archive_health_cron.sh cron_nightly_metadata.sh cron_weekly_base.sh)
 
@@ -204,41 +193,27 @@ done
 
 # --- Step 3: per cluster -------------------------------------------------------
 for i in "${!BC_CLUSTER[@]}"; do
-  C=${BC_CLUSTER[$i]}; ROOT=${ROOT_OF[$i]}; WAL_DIR="$ROOT/wal"
+  C=${BC_CLUSTER[$i]}; ROOT=${ROOT_OF[$i]}
   step "Step 3/7: cluster $C (root $ROOT, data ${PGDATA_OF[$C]})"
   ensure_dir "$C dir-root" "$ROOT" "$CRON_OWNER" "$CRON_DIR_MODE"
   for sub in "${CLUSTER_SUBDIRS[@]}"; do
     ensure_dir "$C dir-$sub" "$ROOT/$sub" "$CRON_OWNER" "$CRON_DIR_MODE"
   done
-  ensure_dir "$C dir-wal" "$WAL_DIR" "$PG_OWNER" "$WAL_DIR_MODE"
 
-  acl_ok() {
-    local acl; acl=$(getfacl -p --omit-header "$WAL_DIR" 2>/dev/null) || return 1
-    grep -qx "user:$CRON_USER:rwx" <<< "$acl" && grep -qx "default:user:$CRON_USER:rwx" <<< "$acl"
-  }
-  acl_set() { setfacl -m "u:$CRON_USER:rwx" -m "d:u:$CRON_USER:rwx" "$WAL_DIR"; }
-  apply "$C wal-acl-$CRON_USER" acl_ok MISSING "" acl_set
-
+  PG_SETTINGS=("archive_mode=$ARCHIVE_MODE" "archive_command=$ARCHIVE_COMMAND"
+    "wal_compression=$WAL_COMPRESSION")
   if [ -n "$REHEARSE" ]; then
-    report "SKIPPED $C pg-settings (rehearse)"
+    report "SKIPPED $C pg-settings (rehearse): ${PG_SETTINGS[*]}"
   else
     # psql runs as postgres when root (peer auth, superuser for ALTER SYSTEM);
     # the library itself stays the caller's process — postgres cannot read a
     # checkout under an operator's home. Non-root (only --check permits it):
     # psql as the invoking user.
     PG_AS_USER=(); [ "$(id -u)" -ne 0 ] || PG_AS_USER=(--as-user postgres)
-    ARCHIVE_COMMAND=${ARCHIVE_COMMAND_TEMPLATE//@WAL_DIR@/"$WAL_DIR"}
+    SET_ARGS=()
+    for setting in "${PG_SETTINGS[@]}"; do SET_ARGS+=(--set "$setting"); done
     run_lib "$C" env PGCLUSTER="$C" "$LIB_DIR/pg_settings.sh" "${CHECK_FLAG[@]}" "${PG_AS_USER[@]}" \
-      --conf "$PG_CONF_ROOT/$C/postgresql.conf" --set "archive_mode=$ARCHIVE_MODE" \
-      --set "archive_command=$ARCHIVE_COMMAND" --set "wal_compression=$WAL_COMPRESSION" \
-      --forbid-conf-line archive_command
-  fi
-
-  # Reported, never created: armed by hand after a watched reconcile (TD7).
-  if [ -e "$ROOT/$ARM_FILE" ]; then
-    report "OK $C arm-file $ROOT/$ARM_FILE"
-  else
-    report "MISSING $C arm-file $ROOT/$ARM_FILE (production: created by hand after a watched reconcile; 17/tick: created by the 227 cutover after its first weekly run; see runbook 200)"
+      --conf "$PG_CONF_ROOT/$C/postgresql.conf" "${SET_ARGS[@]}"
   fi
 
   # TD10: a missing rule is printed but never tallied (it costs storage, not
@@ -259,9 +234,9 @@ RENDERED=$(mktemp); trap 'rm -f "$RENDERED"' EXIT
 PGDATA_ARGS=()
 for c in "${BC_CLUSTER[@]}"; do PGDATA_ARGS+=(--pgdata "$c=${PGDATA_OF[$c]}"); done
 "$LIB_DIR/render_cron.sh" --template "$CRON_TEMPLATE" --cluster-template "$CRON_CLUSTER_TEMPLATE" \
-  --clusters "$CLUSTER_TABLE" --interval "$WAL_OFFSITE_INTERVAL_MIN" \
+  --clusters "$CLUSTER_TABLE" \
   --checkout "$CHECKOUT" --env-file "$ENV_FILE" --host-root "$BACKUP_ROOT" --cron-user "$CRON_USER" \
-  "${PGDATA_ARGS[@]}" --keep-days "$KEEP_DAYS" --remote-prefix "$REMOTE_PREFIX" --restic-prefix "$RESTIC_PREFIX" \
+  "${PGDATA_ARGS[@]}" --remote-prefix "$REMOTE_PREFIX" --restic-prefix "$RESTIC_PREFIX" \
   --out "$RENDERED"
 cron_ok() { cmp -s "$RENDERED" "$CRON_TARGET"; }
 cron_install() { install -m 0644 -o root -g root "$RENDERED" "$CRON_TARGET"; }

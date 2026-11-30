@@ -3,7 +3,6 @@
 ## into the @CLUSTER_BLOCKS@ line of deploy/cron.d/manta-trading-backup. Lines
 ## starting `##` are template comments and are not rendered.
 # cluster @CLUSTER@
-*/30 * * * * @CRON_USER@ @CHECKOUT@/scripts/backup_health_cron.sh --env-file @ENV_FILE@ --url-key @URL_KEY@ --pgdata @PGDATA@ --wal-dir @CLUSTER_ROOT@/wal --stamp @CLUSTER_ROOT@/wal-offsite.stamp --stale-after @STALE_AFTER@ --system-stamp @HOST_ROOT@/system-backup.stamp --base-dir @CLUSTER_ROOT@/base --flag @CLUSTER_ROOT@/ARCHIVE-BROKEN --stale-flag @CLUSTER_ROOT@/BACKUP-STALE --log @CLUSTER_ROOT@/backup-health.log >/dev/null 2>&1
-@PUSH_SCHEDULE@ @CRON_USER@ @CHECKOUT@/scripts/sync_wal_offsite.sh --wal-dir @CLUSTER_ROOT@/wal --remote @CLUSTER_REMOTE@/wal --stamp @CLUSTER_ROOT@/wal-offsite.stamp --lock @CLUSTER_ROOT@/wal-offsite.lock >> @CLUSTER_ROOT@/wal-offsite.log 2>&1
+*/30 * * * * @CRON_USER@ @CHECKOUT@/scripts/backup_health_cron.sh --env-file @ENV_FILE@ --url-key @URL_KEY@ --pgdata @PGDATA@ --system-stamp @HOST_ROOT@/system-backup.stamp --base-dir @CLUSTER_ROOT@/base --backup-root @CLUSTER_ROOT@ --growth-file @CLUSTER_ROOT@/growth.tsv@FS_SAMPLE_ARG@ --stale-flag @CLUSTER_ROOT@/BACKUP-STALE --growth-flag @CLUSTER_ROOT@/GROWTH-ANOMALY --log @CLUSTER_ROOT@/backup-health.log >/dev/null 2>&1
 @METADATA_CRON@ @CRON_USER@ @CHECKOUT@/scripts/cron_nightly_metadata.sh --env-file @ENV_FILE@ --url-key @URL_KEY@ --remote @CLUSTER_REMOTE@ --dest @CLUSTER_ROOT@/metadata >> @CLUSTER_ROOT@/metadata.log 2>&1
 @WEEKLY_CRON@ @CRON_USER@ @CHECKOUT@/scripts/cron_weekly_backup.sh --env-file @ENV_FILE@ --url-key @URL_KEY@@REPLICATION_HOST_ARG@ --backup-root @CLUSTER_ROOT@ --base-dir @CLUSTER_ROOT@/base --remote-base @CLUSTER_REMOTE@/base >> @CLUSTER_ROOT@/base.log 2>&1

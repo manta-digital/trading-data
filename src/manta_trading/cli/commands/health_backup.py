@@ -1,11 +1,11 @@
 """The backup rows of ``mt data health`` (slice 924).
 
 ``scripts/backup_health_cron.sh`` runs every half hour per cluster and writes
-two flag files under the cluster root — ``ARCHIVE-BROKEN`` and
-``BACKUP-STALE`` — plus one line per run to ``backup-health.log``. From
-2026-10-16 to 19 both flags sat there unread. This module reads them: one
-verdict check per root in ``MT_BACKUP_ROOTS``, failing on a flag, on a checker
-that has gone quiet, or on a root it cannot read.
+two flag files under the cluster root — ``BACKUP-STALE`` and
+``GROWTH-ANOMALY`` — plus one line per run to ``backup-health.log``. From
+2026-10-16 to 19 the flags of the time sat there unread. This module reads them:
+one verdict check per root in ``MT_BACKUP_ROOTS``, failing on a flag, on a
+checker that has gone quiet, or on a root it cannot read.
 
 The parsing and judging functions are pure; ``read_root`` is the only I/O.
 """
@@ -22,7 +22,7 @@ from typing import Any
 
 from manta_trading.cli.commands.health import HealthCheck, ago
 from manta_trading.constants import (
-    BACKUP_ARCHIVE_FLAG,
+    BACKUP_GROWTH_FLAG,
     BACKUP_HEALTH_LOG,
     BACKUP_ROOTS_SEPARATOR,
     BACKUP_STALE_FLAG,
@@ -38,12 +38,12 @@ FAIL_PREFIX = "FAIL "
 FAILED_PREFIX = "FAILED "
 DETECTED_PREFIX = "detected:"
 
-#: The class each flag carries in the checker's ``FAILED archive=… stale=…``
+#: The class each flag carries in the checker's ``FAILED stale=… growth=…``
 #: line. Both flag files hold the whole checker output, so a flag's detail is
 #: narrowed to its own class's failures when that line names them.
 FLAG_CLASS: dict[str, str] = {
-    BACKUP_ARCHIVE_FLAG: "archive",
     BACKUP_STALE_FLAG: "stale",
+    BACKUP_GROWTH_FLAG: "growth",
 }
 
 NOT_SET = "MT_BACKUP_ROOTS is not set — no backup cluster is judged"
@@ -123,8 +123,8 @@ class RootObservation:
 
     root: str
     read_error: str | None = None
-    archive_flag: str | None = None
     stale_flag: str | None = None
+    growth_flag: str | None = None
     log_mtime: datetime | None = None
 
 
@@ -142,10 +142,10 @@ def check_backup_root(
         return HealthCheck(name, False, obs.read_error)
     limit = _hours(threshold)
     problems: list[str] = []
-    if obs.archive_flag is not None:
-        problems.append(summarise_flag(BACKUP_ARCHIVE_FLAG, obs.archive_flag))
     if obs.stale_flag is not None:
         problems.append(summarise_flag(BACKUP_STALE_FLAG, obs.stale_flag))
+    if obs.growth_flag is not None:
+        problems.append(summarise_flag(BACKUP_GROWTH_FLAG, obs.growth_flag))
     if obs.log_mtime is None:
         problems.append(
             f"no {BACKUP_HEALTH_LOG} — backup_health_cron.sh has never run here"
@@ -194,17 +194,17 @@ def read_root(root: str) -> RootObservation:
     try:
         if not stat.S_ISDIR(base.stat().st_mode):
             raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR))
-        current = base / BACKUP_ARCHIVE_FLAG
-        archive = _read_flag(current)
         current = base / BACKUP_STALE_FLAG
         stale = _read_flag(current)
+        current = base / BACKUP_GROWTH_FLAG
+        growth = _read_flag(current)
         current = base / BACKUP_HEALTH_LOG
         mtime = _log_mtime(current)
     except OSError as exc:
         # Swallowing is correct: the error becomes this root's failing verdict
         # (cannot read <path>: <reason>), so it is reported, not lost.
         return RootObservation(root, read_error=_cannot_read(current, exc))
-    return RootObservation(root, None, archive, stale, mtime)
+    return RootObservation(root, None, stale, growth, mtime)
 
 
 def gather_backup(settings: Any, *, now: datetime) -> list[HealthCheck]:

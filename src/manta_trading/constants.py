@@ -101,11 +101,13 @@ minutes, so three hours means two missed firings."""
 # template (deploy/cron.d/manta-trading-backup.cluster) renders the same names;
 # a parity test holds the two together.
 
-BACKUP_ARCHIVE_FLAG: str = "ARCHIVE-BROKEN"
-"""Present while WAL archiving is broken or uncheckable for the cluster."""
-
 BACKUP_STALE_FLAG: str = "BACKUP-STALE"
-"""Present while a backup tier (offsite push, system backup) is stale."""
+"""Present while a backup tier (weekly base, system backup) is stale or cannot
+be checked, or the pg_wal filesystem is low on space."""
+
+BACKUP_GROWTH_FLAG: str = "GROWTH-ANOMALY"
+"""Present while WAL, database or filesystem growth over the last 24 hours is far
+above normal, or cannot be sampled."""
 
 BACKUP_HEALTH_LOG: str = "backup-health.log"
 """One line appended per checker run; its mtime is the last run's time."""
