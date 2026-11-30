@@ -109,3 +109,46 @@ def test_an_unusable_url_is_refused_without_echoing_it(url: str) -> None:
     assert "database URL not usable" in result.stderr
     assert "sekretpw" not in result.stderr
     assert "dbhost" not in result.stderr
+
+
+def _with_password(url: str, password: str) -> subprocess.CompletedProcess[str]:
+    script = 'set -euo pipefail; . "$1"; pg_env_with_password "$2" "$3"'
+    return subprocess.run(
+        ["bash", "-c", script, "bash", str(LIB), url, password],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "postgresql://role:old@dbhost:5432/db?sslmode=require",
+            "postgresql://role:n3w@dbhost:5432/db?sslmode=require",
+        ),
+        ("postgres://us%40er:p%3Aw@[::1]/db", "postgres://us%40er:n3w@[::1]/db"),
+        ("postgresql://role@dbhost/db", "postgresql://role:n3w@dbhost/db"),
+    ],
+)
+def test_with_password_replaces_only_the_password(url: str, expected: str) -> None:
+    result = _with_password(url, "n3w")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{expected}\n"
+
+
+@pytest.mark.parametrize(
+    ("url", "password"),
+    [
+        ("mysql://role:old@dbhost/db", "n3w"),
+        ("postgresql://dbhost/db", "n3w"),
+        ("postgresql://role:old@dbhost/db", "a@b"),
+        ("postgresql://role:old@dbhost/db", ""),
+    ],
+)
+def test_with_password_refuses_without_naming_the_url(url: str, password: str) -> None:
+    result = _with_password(url, password)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "old" not in result.stderr and "dbhost" not in result.stderr

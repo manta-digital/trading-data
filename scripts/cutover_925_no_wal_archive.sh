@@ -10,6 +10,10 @@
 #      the only complaints accepted are the ones a pending restart explains
 #   3  restart the clusters still archiving, with the acquisition passes held
 #   4  archive_mode is off on every cluster and setup-backup.sh --check is clean
+#   5  release the interim WAL push lock, then delete the WAL archives, local and
+#      offsite, and the files of the WAL chain
+#   6  rotate each cluster's maintenance password and write it to the env file
+#   7  run each cluster's installed health check and show its flags
 #
 # Every action goes to stdout and to <backup-root>/cutover-925.log. Each step
 # checks before it acts, so after fixing a failure re-run with --from <step>.
@@ -23,6 +27,10 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LIB_DIR="$SCRIPT_DIR/../deploy/lib"
 # shellcheck source=../deploy/lib/env_value.sh
 . "$LIB_DIR/env_value.sh"
+# shellcheck source=../deploy/lib/pg_env.sh
+. "$LIB_DIR/pg_env.sh"
+# shellcheck source=../deploy/lib/env_add_keys.sh
+. "$LIB_DIR/env_add_keys.sh"
 # shellcheck source=../deploy/lib/backup_clusters.sh
 . "$LIB_DIR/backup_clusters.sh"
 # Sibling tools resolve by name, with the checkout's own directories as the last
@@ -32,7 +40,7 @@ PATH="$PATH:$SCRIPT_DIR:$SCRIPT_DIR/../deploy"
 CLUSTER_TABLE="$SCRIPT_DIR/../deploy/backup-clusters.conf"
 LOG_NAME=cutover-925.log
 FIRST_STEP=1
-LAST_STEP=4
+LAST_STEP=7
 PG_OS_USER=postgres
 PASS_TIMER_PATTERN='mt-*-pass.timer'
 PASS_SERVICE_PATTERN='mt-*-pass.service'
@@ -43,6 +51,22 @@ PASS_WAIT_SECONDS=7200
 PASS_POLL_SECONDS=30
 PG_READY_WAIT_SECONDS=300
 PG_READY_POLL_SECONDS=5
+# The WAL chain this slice retires: what each cluster root holds of it.
+WAL_DIR_NAME=wal
+WAL_PUSH_SCRIPT=sync_wal_offsite.sh
+LOCK_NAME=wal-offsite.lock
+# Names the process holding the lock by hand since 2026-11-29.
+HELD_NAME=wal-offsite.HELD-BY-925
+RETIRED_FILES=(RECONCILE-ARMED ARCHIVE-BROKEN wal-offsite.stamp)
+LOCK_WAIT_SECONDS=10
+EXIT_WAIT_POLLS=30
+PASSWORD_BYTES=24
+ROLE_NAME_RE='^[a-z_][a-z0-9_]*$'
+ROTATED_STAMP_PREFIX=cutover-925-rotated-
+HEALTH_SCRIPT=backup_health_cron.sh
+CRON_DISCARD='>/dev/null 2>&1'
+# The health job exits 1 when it raised a flag; both are a completed check.
+HEALTH_RAN_EXITS=(0 1)
 
 usage() {
   echo "usage: sudo $0 --checkout <dir> --env-file <path> --backup-root <dir> [--from <step>]" >&2
@@ -241,6 +265,235 @@ confirm_not_archiving() {
 }
 
 step_4() { confirm_not_archiving; }
+
+# --- Step 5: retire the WAL chain --------------------------------------------
+refuse_while_pushing() {
+  local rc=0
+  pgrep -f "$WAL_PUSH_SCRIPT" >/dev/null || rc=$?
+  case "$rc" in
+    0) fail "a $WAL_PUSH_SCRIPT is still running; rerun with --from 5 once it has ended" ;;
+    1) log "OK no WAL push is running" ;;
+    *) fail "pgrep exited $rc" ;;
+  esac
+}
+
+is_flock_on() { # <pid> <lock>
+  local -a argv=()
+  local arg
+  [ -r "/proc/$1/cmdline" ] || return 1
+  mapfile -d '' -t argv < "/proc/$1/cmdline"
+  [ "${#argv[@]}" -gt 0 ] && [ "${argv[0]##*/}" = flock ] || return 1
+  for arg in "${argv[@]:1}"; do
+    [ "$arg" != "$2" ] || return 0
+  done
+  return 1
+}
+
+holds_open() { # <pid> <file>
+  local fd
+  for fd in "/proc/$1/fd/"*; do
+    [ ! "$fd" -ef "$2" ] || return 0
+  done
+  return 1
+}
+
+# The held-by file records the PID of the command flock runs, so the process
+# itself or its parent must be the flock on this lock, and it must hold the lock
+# open. A recycled PID matches neither.
+holds_interim_lock() { # <pid> <lock>
+  local parent
+  holds_open "$1" "$2" || return 1
+  is_flock_on "$1" "$2" && return 0
+  parent=$(awk '/^PPid:/ {print $2}' "/proc/$1/status") || return 1
+  is_flock_on "$parent" "$2"
+}
+
+stop_process() { # <pid>
+  local polls=0
+  logged kill "$1" || fail "cannot kill $1"
+  while [ -d "/proc/$1" ]; do
+    [ "$polls" -lt "$EXIT_WAIT_POLLS" ] || fail "process $1 did not exit"
+    sleep 1
+    polls=$((polls + 1))
+  done
+  log "process $1 has exited"
+}
+
+release_interim_lock() { # <cluster root>
+  local held="$1/$HELD_NAME" lock="$1/$LOCK_NAME" pid=""
+  if [ ! -f "$held" ]; then
+    log "no $held: no interim lock to release"
+  else
+    read -r pid < "$held" || true
+    if ! [[ $pid =~ ^[0-9]+$ ]]; then
+      log "$held holds no PID: nothing to kill"
+    elif [ ! -d "/proc/$pid" ]; then
+      log "process $pid is already gone"
+    elif holds_interim_lock "$pid" "$lock"; then
+      stop_process "$pid"
+    else
+      log "process $pid is not the flock holding $lock: not killed"
+    fi
+  fi
+  # Nothing the lock guards is deleted while anyone still holds it.
+  [ ! -e "$lock" ] || flock -w "$LOCK_WAIT_SECONDS" "$lock" true \
+    || fail "$lock is still held; nothing deleted"
+  [ ! -e "$held" ] || remove_file "$held"
+}
+
+remove_file() { # <path>
+  rm -f "$1" || fail "cannot remove $1"
+  log "removed $1"
+}
+
+delete_local_wal() { # <cluster root>
+  local dir="$1/$WAL_DIR_NAME" count
+  if [ ! -d "$dir" ]; then log "no $dir"; return; fi
+  count=$(find "$dir" -mindepth 1 | wc -l) || fail "cannot list $dir"
+  log "deleting $count entries in $dir"
+  logged find "$dir" -mindepth 1 -delete || fail "cannot empty $dir"
+}
+
+purge_offsite_wal() { # <row>
+  local parent listing
+  parent=$(backup_cluster_remote "$BUCKET_REMOTE" "$1")
+  listing=$(as_cron rclone lsf --dirs-only "$parent") || fail "cannot list $parent"
+  if ! grep -qxF "$WAL_DIR_NAME/" <<< "$listing"; then
+    log "no $parent/$WAL_DIR_NAME"
+    return
+  fi
+  logged as_cron rclone purge "$parent/$WAL_DIR_NAME" || fail "cannot purge $parent/$WAL_DIR_NAME"
+}
+
+step_5() {
+  local i root name
+  confirm_not_archiving
+  refuse_while_pushing
+  for root in "${BC_ROOT[@]}"; do release_interim_lock "$root"; done
+  for root in "${BC_ROOT[@]}"; do delete_local_wal "$root"; done
+  for i in "${!BC_CLUSTER[@]}"; do purge_offsite_wal "$i"; done
+  for root in "${BC_ROOT[@]}"; do
+    for name in "${RETIRED_FILES[@]}"; do
+      [ ! -e "$root/$name" ] || remove_file "$root/$name"
+    done
+  done
+  for root in "${BC_ROOT[@]}"; do
+    [ ! -e "$root/$LOCK_NAME" ] || remove_file "$root/$LOCK_NAME"
+  done
+}
+
+# --- Step 6: rotate the maintenance passwords --------------------------------
+url_connects() { # <url>
+  (pg_env_export "$1" && psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT 1') >/dev/null 2>&1
+}
+
+# The statement goes on stdin, so the password is in no argv. Statement logging
+# is off for this session and psql's output is discarded, so it reaches no log.
+set_role_password() { # <cluster> <role> <password>
+  printf '%s\n' \
+    "SET log_statement = 'none';" \
+    "SET log_min_duration_statement = -1;" \
+    "SET log_min_error_statement = panic;" \
+    "SET pg_stat_statements.track_utility = off;" \
+    "ALTER ROLE \"$2\" PASSWORD '$3';" \
+    | as_postgres "$1" psql -X -q -v ON_ERROR_STOP=1 -d postgres >/dev/null 2>&1
+}
+
+# Replace the URL on the env file's KEY line, leaving the line's quoting, every
+# other line, and the file's owner, group and mode as they were.
+replace_env_url() { # <key> <old url> <new url>
+  local line owner group mode
+  line=$(grep -m1 "^$1=" "$ENV_FILE") || return 1
+  [[ $line == *"$2"* ]] || return 1
+  line=${line/"$2"/"$3"}
+  read -r owner group mode <<< "$(stat -c '%U %G %a' "$ENV_FILE")"
+  env_set_key "$ENV_FILE" "$owner" "$line" >/dev/null || return 1
+  chgrp "$group" "$ENV_FILE" && chmod "$mode" "$ENV_FILE"
+}
+
+rotate_password() { # <row>
+  local cluster=${BC_CLUSTER[$1]} key=${BC_URL_KEY[$1]} stamp url new_url role password
+  stamp="$BACKUP_ROOT/$ROTATED_STAMP_PREFIX${cluster/\//-}.stamp"
+  url=$(env_value "$ENV_FILE" "$key")
+  [ -n "$url" ] || fail "$key is not in $ENV_FILE"
+  if [ -e "$stamp" ] && url_connects "$url"; then
+    log "OK $cluster password already rotated"
+    return
+  fi
+  role=$(pg_env_export "$url" && printf '%s' "$PGUSER") || fail "$key is not a usable URL"
+  [[ $role =~ $ROLE_NAME_RE ]] || fail "$key names a role that is not a plain identifier"
+  password=$(openssl rand -hex "$PASSWORD_BYTES") || fail "cannot generate a password"
+  new_url=$(pg_env_with_password "$url" "$password") || fail "cannot rebuild $key"
+  set_role_password "$cluster" "$role" "$password" || fail "ALTER ROLE $role on $cluster failed"
+  log "changed the password of $role on $cluster"
+  replace_env_url "$key" "$url" "$new_url" \
+    || fail "cannot write $key to $ENV_FILE (rerun with --from 6)"
+  url_connects "$(env_value "$ENV_FILE" "$key")" \
+    || fail "$key does not connect after the change (rerun with --from 6)"
+  touch "$stamp" || fail "cannot write $stamp"
+  log "OK $key in $ENV_FILE connects with the new password"
+}
+
+step_6() {
+  local i
+  for i in "${!BC_CLUSTER[@]}"; do rotate_password "$i"; done
+}
+
+# --- Step 7: the new health check --------------------------------------------
+# The command of the cluster's health job in the installed cron.d file: the line
+# without its schedule, user and output redirection.
+health_command() { # <cluster>
+  local line command inside=0 job="$CHECKOUT/scripts/$HEALTH_SCRIPT "
+  while IFS= read -r line; do
+    case "$line" in
+      "# cluster $1") inside=1; continue ;;
+      "#"*) inside=0 ;;
+    esac
+    [ "$inside" -eq 1 ] && [[ $line =~ ^([^[:space:]]+[[:space:]]+){6}(.*)$ ]] || continue
+    command=${BASH_REMATCH[2]}
+    [[ $command == "$job"* ]] || continue
+    printf '%s\n' "${command%"$CRON_DISCARD"}"
+    return 0
+  done < "$BC_CRON_FILE"
+  return 1
+}
+
+option_of() { # <command> <option>
+  local -a words
+  local i
+  read -r -a words <<< "$1"
+  for i in "${!words[@]}"; do
+    if [ "${words[$i]}" = "$2" ]; then printf '%s\n' "${words[$((i + 1))]}"; return 0; fi
+  done
+  return 1
+}
+
+line_count() { if [ -f "$1" ]; then wc -l < "$1"; else echo 0; fi; }
+
+run_health() { # <cluster>
+  local command health_log flag path before rc=0
+  command=$(health_command "$1") || fail "$BC_CRON_FILE has no health job for $1"
+  health_log=$(option_of "$command" --log) || fail "the health job for $1 names no --log"
+  before=$(line_count "$health_log")
+  logged as_cron bash -c "$command" || rc=$?
+  [[ " ${HEALTH_RAN_EXITS[*]} " == *" $rc "* ]] || fail "the health check of $1 exited $rc"
+  [ "$(line_count "$health_log")" -gt "$before" ] || fail "the health check of $1 logged nothing"
+  for flag in --stale-flag --growth-flag; do
+    path=$(option_of "$command" "$flag") || fail "the health job for $1 names no $flag"
+    if [ -f "$path" ]; then
+      log "$1 flag raised: $path"
+      tee -a "$LOG" < "$path"
+    else
+      log "$1 no $path"
+    fi
+  done
+  log "$1 last health log line: $(tail -n 1 "$health_log")"
+}
+
+step_7() {
+  local cluster
+  for cluster in "${BC_CLUSTER[@]}"; do run_health "$cluster"; done
+}
 
 # --- Run ---------------------------------------------------------------------
 log "cutover 925: from step $FROM, checkout $CHECKOUT"

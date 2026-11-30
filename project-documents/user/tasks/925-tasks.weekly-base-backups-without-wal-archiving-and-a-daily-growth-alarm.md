@@ -308,21 +308,26 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 15b: Cutover script, Steps 5–7 (effort 3)
 
-- [ ] **Add Steps 5–7 to the same script**
-  - [ ] Step 5 first re-checks step 4's condition itself. It refuses while any `sync_wal_offsite.sh` process is running (`pgrep -f`); a rerun with `--from 5` continues once it has ended. Then, in this order:
+- [x] **Add Steps 5–7 to the same script**
+  - [x] Step 5 first re-checks step 4's condition itself. It refuses while any `sync_wal_offsite.sh` process is running (`pgrep -f`); a rerun with `--from 5` continues once it has ended. Then, in this order:
     1. Release the interim lock. Kill the PID in `wal-offsite.HELD-BY-925` only if `/proc/<pid>/cmdline` is a `flock` naming `wal-offsite.lock`, and wait until it has exited. Then remove `HELD-BY-925`. A missing PID file, or a PID that is already gone, is logged and skipped.
     2. Delete the local `wal/` contents for both clusters, then `rclone purge` the `wal/` and `17-tick/wal/` prefixes.
     3. Remove `RECONCILE-ARMED` and each root's `ARCHIVE-BROKEN` and `wal-offsite.stamp`. Remove `wal-offsite.lock` last.
-  - [ ] Step 6 rotates the maintenance password of each cluster row (see Decisions): the row's cluster, its `url_key` (`MT_TIMESCALE_MAINTENANCE_URL` or `MT_TICK_MAINTENANCE_URL`), and the role named by that URL's user (`trading_migrate` or `tick_migrate`). A cluster is skipped when `<backup-root>/cutover-925-rotated-<cluster dir name>.stamp` exists and the env file's URL connects. Otherwise:
+  - [x] Step 6 rotates the maintenance password of each cluster row (see Decisions): the row's cluster, its `url_key` (`MT_TIMESCALE_MAINTENANCE_URL` or `MT_TICK_MAINTENANCE_URL`), and the role named by that URL's user (`trading_migrate` or `tick_migrate`). A cluster is skipped when `<backup-root>/cutover-925-rotated-<cluster dir name>.stamp` exists and the env file's URL connects. Otherwise:
     1. Generate a hex password. Build the new URL from the current one, replacing only the password and keeping user, host, port, database and query.
     2. Run `ALTER ROLE <role>` through `runuser -u postgres -- env PGCLUSTER=<cluster> psql`, with the SQL on stdin (never in argv).
     3. Record the env file's owner, group and mode. Update the key with `env_set_key <file> <recorded owner>` (`deploy/lib/env_add_keys.sh`, which leaves the file `0600` and owned by that user), then restore the recorded group and mode.
     4. Confirm a connection with the new URL through `pg_env.sh`, then write the stamp. A rerun after a failure partway generates and applies a fresh password, which is safe.
-  - [ ] Step 7: for each cluster, take the job line under its `# cluster <name>` block in `/etc/cron.d/manta-trading-backup` whose command is `<checkout>/scripts/backup_health_cron.sh`. Drop the five schedule fields, the user field and the trailing `>/dev/null 2>&1`, and run the rest with `runuser -u <cron user> -- bash -c`. A cluster with no such line fails the step. Print each root's flag files and last log line. The script exits 0 only if every step passed.
-- [ ] **Tests, in `test/unit/test_cutover_925.py`**
-  - [ ] `--from 5` with `archive_mode` still `on` deletes nothing. `--from 5` with a stubbed running `sync_wal_offsite.sh` deletes nothing. The interim PID is not killed when its cmdline is not a `flock` on that lock. The lock file is removed only after `HELD-BY-925`.
-  - [ ] No password in any stub's argv. The env file keeps its owner, group and mode (start from `manta:manta 0640`) and has a new, different password under each of the two keys, with the rest of each URL unchanged and no other line changed. A rerun with both stamps present and connecting URLs runs no `ALTER ROLE`.
-  - [ ] Step 7 runs the health line parsed from a rendered cron file, and fails when a cluster block has no such line.
+  - [x] Step 7: for each cluster, take the job line under its `# cluster <name>` block in `/etc/cron.d/manta-trading-backup` whose command is `<checkout>/scripts/backup_health_cron.sh`. Drop the five schedule fields, the user field and the trailing `>/dev/null 2>&1`, and run the rest with `runuser -u <cron user> -- bash -c`. A cluster with no such line fails the step. Print each root's flag files and last log line. The script exits 0 only if every step passed.
+- [x] **Tests, in `test/unit/test_cutover_925.py`**
+  - [x] `--from 5` with `archive_mode` still `on` deletes nothing. `--from 5` with a stubbed running `sync_wal_offsite.sh` deletes nothing. The interim PID is not killed when its cmdline is not a `flock` on that lock. The lock file is removed only after `HELD-BY-925`.
+  - [x] No password in any stub's argv. The env file keeps its owner, group and mode (start from `manta:manta 0640`) and has a new, different password under each of the two keys, with the rest of each URL unchanged and no other line changed. A rerun with both stamps present and connecting URLs runs no `ALTER ROLE`.
+  - [x] Step 7 runs the health line parsed from a rendered cron file, and fails when a cluster block has no such line.
+  - Note (Task 15b), deviation for the PM: `wal-offsite.HELD-BY-925` holds the PID of the `sleep` that `flock` runs (399100 on 2026-11-30), whose command line is not a `flock`, so the rule as written would never release the real lock. The script kills the PID only when that process holds the lock file open and it, or its parent, is a `flock` naming that file. Afterwards the lock must be free (waited up to 10 s) or the step stops with nothing deleted. A test takes the lock exactly as production's was taken.
+  - Note (Task 15b): step 7 passes when each health job exits 0 or 1 and appends its log line; a raised flag is a verdict (`17/main` keeps `BACKUP-STALE` until its first weekly run). Step 5 re-runs step 4's whole check first. Step 6 turns statement logging off in its `ALTER ROLE` session and discards that psql output; the setting names and the `ALTER ROLE` form were checked on the test cluster in a rolled-back transaction (its user is not superuser, so the `SET`s were not run there). The script is about 500 lines, over the 300-line guideline, because the task keeps all steps in one script.
+  - Note (Task 15b), for the PM: besides the two keys the cutover rewrites, copies of the old maintenance passwords sit in this checkout's retired `MT_PROOF_226_MAINTENANCE_URL` and in `/home/manta/source/repos/manta/trading-data-api/.env`; both stop connecting after the rotation.
+  - Note (Task 15b verification): unit tier 5970 passed, 5 skipped, 2 failed (the `test_cutover_267.py` cases that also fail on `main`); shellcheck only SC1091; mypy at the 192-error baseline.
+  - Note (Task 15b): the rotation test now runs twice, from the owner's own group (the `manta:manta 0640` start) and from a supplementary group; `test_cutover_925.py` passes.
 
 **Commit**: `feat: add the slice 925 cutover script, steps 5-7`
 

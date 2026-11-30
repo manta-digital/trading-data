@@ -11,7 +11,10 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import signal
 import subprocess
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -24,6 +27,20 @@ _BASE = "20261129"
 _BUCKET = "bucket-x"
 _MARKER = "OFFSITE-VERIFIED"
 _TIMERS = ("mt-minute-pass.timer", "mt-kalshi-pass.timer")
+_KEYS = {
+    "17/main": "MT_TIMESCALE_MAINTENANCE_URL",
+    "17/tick": "MT_TICK_MAINTENANCE_URL",
+}
+_ROLES = {"17/main": "trading_migrate", "17/tick": "tick_migrate"}
+_OLD_PASSWORDS = {"17/main": "old-main-pw", "17/tick": "old-tick-pw"}
+_URLS = {
+    "17/main": "postgresql://trading_migrate:old-main-pw@10.0.0.1:5432/trading",
+    "17/tick": "postgresql://tick_migrate:old-tick-pw@10.0.0.1:5433/trading_tick"
+    "?sslmode=require",
+}
+_HELD = "wal-offsite.HELD-BY-925"
+_LOCK = "wal-offsite.lock"
+_RETIRED = ("RECONCILE-ARMED", "ARCHIVE-BROKEN", "wal-offsite.stamp")
 
 
 def _replace(path: Path, old: str, new: str) -> None:
@@ -49,7 +66,16 @@ class Host:
         self.state.mkdir()
         for root in self.roots:
             (root / "base" / _BASE).mkdir(parents=True)
-        self.env_file.write_text(f'MT_BACKUP_S3_BUCKET="{_BUCKET}"\n')
+        self.env_file.write_text(
+            "# checkout settings\n"
+            f'MT_BACKUP_S3_BUCKET="{_BUCKET}"\n'
+            f'{_KEYS["17/main"]}="{_URLS["17/main"]}"\n'
+            "MT_OTHER=keep $this & that\n"
+            f"{_KEYS['17/tick']}={_URLS['17/tick']}\n"
+        )
+        self._write_wal_chain()
+        self._render_cron()
+        self._write_health_job()
         self.set_modes("on", "on")
         self.put("timers", "".join(f"{t} loaded active waiting x\n" for t in _TIMERS))
         self.put("marker", "")
@@ -81,6 +107,50 @@ class Host:
             f"BC_CRON_FILE={self.cron_file}",
         )
 
+    def _write_wal_chain(self) -> None:
+        for root in self.roots:
+            (root / "wal").mkdir()
+            (root / "wal" / "000000010000000000000001.zst").touch()
+            for name in (*_RETIRED, _LOCK):
+                (root / name).touch()
+
+    def _render_cron(self) -> None:
+        deploy = self.checkout / "deploy"
+        subprocess.run(
+            [
+                str(deploy / "lib" / "render_cron.sh"),
+                "--template", str(deploy / "cron.d" / "manta-trading-backup"),
+                "--cluster-template",
+                str(deploy / "cron.d" / "manta-trading-backup.cluster"),
+                "--clusters", str(deploy / "backup-clusters.conf"),
+                "--checkout", str(self.checkout),
+                "--env-file", str(self.env_file),
+                "--host-root", str(self.root),
+                "--cron-user", "manta",
+                "--pgdata", "17/main=/x/main", "--pgdata", "17/tick=/x/tick",
+                "--remote-prefix", f"b2:{_BUCKET}",
+                "--restic-prefix", "system",
+                "--out", str(self.cron_file),
+            ],
+            check=True, capture_output=True, timeout=30,
+        )  # fmt: skip
+
+    def _write_health_job(self) -> None:
+        """A stand-in health job: records its arguments and writes its log line,
+        raising the stale flag as the real one does for a missing weekly stamp."""
+        job = self.checkout / "scripts" / "backup_health_cron.sh"
+        argv = shlex.quote(str(self.tmp / "health-argv"))
+        job.write_text(
+            "#!/usr/bin/env bash\n"
+            f'echo "$*" >> {argv}\n'
+            'while [ $# -gt 0 ]; do case "$1" in\n'
+            '  --log) log="$2" ;; --stale-flag) stale="$2" ;; esac; shift; done\n'
+            'echo "checked" >> "$log"\n'
+            'echo "FAIL weekly_run_failed: not yet" > "$stale"\n'
+            "exit 1\n"
+        )
+        job.chmod(0o755)
+
     def put(self, name: str, text: str) -> None:
         (self.state / name).write_text(text)
 
@@ -108,7 +178,10 @@ esac""",
             "rclone",
             f"""case "$1" in
   check) exit "$(cat {s}/check-rc 2>/dev/null || echo 0)" ;;
-  lsf) if [ "$2" = --files-only ]; then cat {s}/marker; fi ;;
+  lsf) case "$2" in
+      --files-only) cat {s}/marker ;;
+      --dirs-only) printf 'base/\\nwal/\\n' ;;
+    esac ;;
 esac""",
         )
         add(
@@ -116,6 +189,8 @@ esac""",
             f"""cluster="${{PGCLUSTER-}}"
 case "$*" in
   *"SHOW archive_mode"*) cat {s}/mode-"${{cluster/\\//-}}" ;;
+  *"SELECT 1"*) exit "$(cat {s}/connect-rc 2>/dev/null || echo 0)" ;;
+  *" -d postgres") cat >> {s}/sql-"${{cluster/\\//-}}" ;;
 esac""",
         )
         add(
@@ -399,3 +474,294 @@ class TestStepFour:
         assert "setup-backup.sh --check exited 1" in result.stdout
         (call,) = host.stubs.calls("setup-backup.sh")
         assert call.argv[-1] == "--check"
+
+
+def _env_lines(host: Host) -> list[str]:
+    return host.env_file.read_text().splitlines()
+
+
+def _url(host: Host, cluster: str) -> str:
+    (line,) = [x for x in _env_lines(host) if x.startswith(f"{_KEYS[cluster]}=")]
+    return line.partition("=")[2].strip('"')
+
+
+def _password(url: str) -> str:
+    return url.split("//")[1].split("@")[0].split(":")[1]
+
+
+def _wal_chain_intact(host: Host) -> bool:
+    files = [
+        root / name for root in host.roots for name in (*_RETIRED, _LOCK)
+    ]  # fmt: skip
+    segments = [list((root / "wal").iterdir()) for root in host.roots]
+    return all(f.exists() for f in files) and all(segments)
+
+
+def _wait_for(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+
+
+@pytest.fixture
+def processes() -> Iterator[list[subprocess.Popen[bytes]]]:
+    started: list[subprocess.Popen[bytes]] = []
+    yield started
+    for process in started:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass  # already ended, which is what the test wanted
+        process.wait(timeout=10)
+
+
+def _hold_like_production(host: Host, processes: list[subprocess.Popen[bytes]]) -> int:
+    """The interim lock exactly as it was taken: flock runs a shell that records
+    its PID and becomes ``sleep``. Returns that PID."""
+    held, lock = host.root / _HELD, host.root / _LOCK
+    command = f"echo $$ > {held}; exec sleep infinity"
+    processes.append(
+        subprocess.Popen(
+            ["flock", "-n", str(lock), "-c", command], start_new_session=True
+        )
+    )
+    _wait_for(lambda: held.exists() and held.read_text().endswith("\n"))
+    return int(held.read_text())
+
+
+def _alive(pid: int) -> bool:
+    status = Path(f"/proc/{pid}/status")
+    return status.exists() and "State:\tZ" not in status.read_text()
+
+
+class TestStepFive:
+    def test_deletes_the_wal_chain_local_and_offsite(self, host: Host) -> None:
+        host.set_modes("off", "off")
+        result = host.run(5)
+        _assert_passed(result, 5, 6, 7)
+        for root in host.roots:
+            assert (root / "wal").is_dir() and not list((root / "wal").iterdir())
+            assert not any((root / n).exists() for n in (*_RETIRED, _LOCK))
+            assert (root / "base" / _BASE).is_dir()
+        assert [c.argv[1] for c in host.calls("rclone", "purge")] == [
+            f"b2:{_BUCKET}/wal",
+            f"b2:{_BUCKET}/17-tick/wal",
+        ]
+
+    def test_archiving_still_on_deletes_nothing(self, host: Host) -> None:
+        result = host.run(5)
+        assert result.returncode == 1
+        assert "archive_mode is 'on'" in result.stdout
+        assert _wal_chain_intact(host)
+        assert host.calls("rclone", "purge") == []
+
+    def test_a_dirty_setup_check_deletes_nothing(self, host: Host) -> None:
+        host.set_modes("off", "off")
+        host.put("check-exit", "1")
+        assert host.run(5).returncode == 1
+        assert _wal_chain_intact(host)
+
+    def test_a_running_push_deletes_nothing(self, host: Host) -> None:
+        host.set_modes("off", "off")
+        host.put("push-running", "")
+        result = host.run(5)
+        assert result.returncode == 1
+        assert "--from 5" in result.stdout
+        assert _wal_chain_intact(host)
+        assert host.calls("rclone", "purge") == []
+        (call,) = host.stubs.calls("pgrep")
+        assert call.argv == ("-f", "sync_wal_offsite.sh")
+
+    def test_releases_the_interim_lock_before_removing_its_files(
+        self, host: Host, processes: list[subprocess.Popen[bytes]]
+    ) -> None:
+        host.set_modes("off", "off")
+        pid = _hold_like_production(host, processes)
+        result = host.run(5)
+        _assert_passed(result, 5)
+        assert not _alive(pid)
+        assert processes[0].wait(timeout=10) is not None
+        out = result.stdout
+        held = out.index(f"removed {host.root / _HELD}")
+        assert out.index(f"process {pid} has exited") < held
+        assert held < out.index(f"removed {host.root / _LOCK}")
+
+    def test_a_pid_that_is_not_the_holder_is_not_killed(
+        self, host: Host, processes: list[subprocess.Popen[bytes]]
+    ) -> None:
+        host.set_modes("off", "off")
+        other = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        processes.append(other)
+        (host.root / _HELD).write_text(f"{other.pid}\n")
+        result = host.run(5)
+        _assert_passed(result, 5)  # the lock is free: the file was stale
+        assert other.poll() is None
+        assert f"process {other.pid} is not the flock holding" in result.stdout
+
+    def test_a_flock_on_another_file_is_not_killed_and_a_held_lock_stops(
+        self, host: Host, processes: list[subprocess.Popen[bytes]]
+    ) -> None:
+        host.set_modes("off", "off")
+        holder = _hold_like_production(host, processes)
+        other = subprocess.Popen(
+            ["flock", "-n", str(host.tmp / "elsewhere.lock"), "sleep", "60"],
+            start_new_session=True,
+        )
+        processes.append(other)
+        (host.root / _HELD).write_text(f"{other.pid}\n")
+        result = host.run(5)
+        assert result.returncode == 1
+        assert "is still held; nothing deleted" in result.stdout
+        assert other.poll() is None and _alive(holder)
+        assert _wal_chain_intact(host)
+
+    def test_a_pid_already_gone_is_skipped(self, host: Host) -> None:
+        host.set_modes("off", "off")
+        gone = subprocess.Popen(["true"])
+        gone.wait(timeout=10)
+        (host.root / _HELD).write_text(f"{gone.pid}\n")
+        result = host.run(5)
+        _assert_passed(result, 5)
+        assert f"process {gone.pid} is already gone" in result.stdout
+        assert not (host.root / _HELD).exists()
+
+
+class TestStepSix:
+    @pytest.fixture(autouse=True)
+    def off(self, host: Host) -> None:
+        host.set_modes("off", "off")
+
+    @pytest.mark.parametrize("group_kind", ["own-group", "another-group"])
+    def test_rotates_both_passwords_and_changes_nothing_else(
+        self, host: Host, group_kind: str
+    ) -> None:
+        # The owner's own group is the manta:manta 0640 starting point; another
+        # group proves the group is put back, not just defaulted.
+        spare = [g for g in os.getgroups() if g != os.getgid()]
+        if group_kind == "another-group" and not spare:
+            pytest.skip("the test user belongs to one group only")
+        group = spare[0] if group_kind == "another-group" else os.getgid()
+        os.chown(host.env_file, -1, group)
+        host.env_file.chmod(0o640)
+        before = _env_lines(host)
+        result = host.run(6)
+        _assert_passed(result, 6)
+        info = host.env_file.stat()
+        assert (info.st_uid, info.st_gid) == (os.getuid(), group)
+        assert info.st_mode & 0o777 == 0o640
+        new = {c: _password(_url(host, c)) for c in _CLUSTERS}
+        assert new["17/main"] != new["17/tick"]
+        expected = before
+        for cluster in _CLUSTERS:
+            assert new[cluster] != _OLD_PASSWORDS[cluster]
+            expected = [
+                x.replace(_OLD_PASSWORDS[cluster], new[cluster]) for x in expected
+            ]
+        assert _env_lines(host) == expected
+        for cluster, password in new.items():
+            sql = (host.state / f"sql-{cluster.replace('/', '-')}").read_text()
+            assert f"ALTER ROLE \"{_ROLES[cluster]}\" PASSWORD '{password}';" in sql
+            assert sql.index("SET log_statement = 'none'") < sql.index("ALTER ROLE")
+            assert password not in result.stdout + result.stderr
+            assert password not in host.log.read_text()
+        secrets = [*new.values(), *_OLD_PASSWORDS.values()]
+        for call in host.stubs.calls():
+            for argument in call.argv:
+                assert not any(s in argument for s in secrets), call.tool
+
+    def test_the_new_password_is_what_connects(self, host: Host) -> None:
+        _assert_passed(host.run(6), 6)
+        connects = [c for c in host.calls("psql") if "SELECT 1" in c.argv]
+        assert [c.pg_env["PGPASSWORD"] for c in connects] == [
+            _password(_url(host, cluster)) for cluster in _CLUSTERS
+        ]
+
+    def test_a_rerun_changes_nothing(self, host: Host) -> None:
+        _assert_passed(host.run(6), 6)
+        env, sql = host.env_file.read_text(), (host.state / "sql-17-main").read_text()
+        result = host.run(6)
+        _assert_passed(result, 6)
+        assert result.stdout.count("password already rotated") == 2
+        assert host.env_file.read_text() == env
+        assert (host.state / "sql-17-main").read_text() == sql
+
+    def test_a_failed_connection_leaves_no_stamp_and_a_rerun_rotates_again(
+        self, host: Host
+    ) -> None:
+        host.put("connect-rc", "2")
+        result = host.run(6)
+        assert result.returncode == 1
+        assert "does not connect after the change" in result.stdout
+        assert not list(host.root.glob("cutover-925-rotated-*"))
+        first = _password(_url(host, "17/main"))
+        host.put("connect-rc", "0")
+        _assert_passed(host.run(6), 6)
+        assert _password(_url(host, "17/main")) != first
+        assert sorted(p.name for p in host.root.glob("cutover-925-rotated-*")) == [
+            "cutover-925-rotated-17-main.stamp",
+            "cutover-925-rotated-17-tick.stamp",
+        ]
+
+    def test_a_failed_alter_role_leaves_the_env_file(self, host: Host) -> None:
+        host.stubs.add(
+            "psql",
+            """case "$*" in
+  *"SHOW archive_mode"*) echo off ;;
+  *) cat >/dev/null; exit 3 ;;
+esac""",
+        )
+        before = host.env_file.read_text()
+        result = host.run(6)
+        assert result.returncode == 1
+        assert "ALTER ROLE trading_migrate on 17/main failed" in result.stdout
+        assert host.env_file.read_text() == before
+
+
+class TestStepSeven:
+    @pytest.fixture(autouse=True)
+    def off(self, host: Host) -> None:
+        host.set_modes("off", "off")
+
+    def test_runs_each_installed_health_line_as_the_cron_user(self, host: Host) -> None:
+        result = host.run(7)
+        _assert_passed(result, 7)  # a raised flag is a verdict, not a failure
+        main, tick = (host.tmp / "health-argv").read_text().splitlines()
+        assert f"--env-file {host.env_file} " in main
+        assert f"--growth-file {host.root}/growth.tsv --sample-filesystems " in main
+        assert main.endswith(f"--log {host.root}/backup-health.log")
+        assert "--url-key MT_TICK_MAINTENANCE_URL " in tick
+        assert "--sample-filesystems" not in tick
+        assert [c.argv[1] for c in host.stubs.calls("runuser")] == ["manta"] * 2
+        assert f"flag raised: {host.root}/BACKUP-STALE" in result.stdout
+        assert "FAIL weekly_run_failed: not yet" in result.stdout
+        assert f"no {host.root}/GROWTH-ANOMALY" in result.stdout
+        assert "17/tick last health log line: checked" in result.stdout
+
+    def test_a_cluster_with_no_health_line_fails(self, host: Host) -> None:
+        lines = host.cron_file.read_text().splitlines()
+        kept = [x for x in lines if "17-tick/growth.tsv" not in x]
+        assert len(kept) == len(lines) - 1
+        host.cron_file.write_text("\n".join(kept) + "\n")
+        result = host.run(7)
+        assert result.returncode == 1
+        assert "has no health job for 17/tick" in result.stdout
+
+    def test_a_job_that_cannot_run_fails(self, host: Host) -> None:
+        (host.checkout / "scripts" / "backup_health_cron.sh").write_text(
+            "#!/usr/bin/env bash\nexit 2\n"
+        )
+        result = host.run(7)
+        assert result.returncode == 1
+        assert "the health check of 17/main exited 2" in result.stdout
+
+
+def test_the_whole_cutover_runs_from_the_first_step(
+    host: Host, processes: list[subprocess.Popen[bytes]]
+) -> None:
+    pid = _hold_like_production(host, processes)
+    result = host.run(1)
+    _assert_passed(result, 1, 2, 3, 4, 5, 6, 7)
+    assert result.returncode == 0
+    assert not _alive(pid)
+    assert result.stdout.rstrip().endswith("cutover 925 complete")
