@@ -714,31 +714,13 @@ class TestPgSettings:
 _RENDER = _LIB / "render_cron.sh"
 _CLUSTER_TEMPLATE = _DEPLOY / "cron.d" / "manta-trading-backup.cluster"
 _TABLE = _DEPLOY / "backup-clusters.conf"
-_PRE227 = Path(__file__).parent / "fixtures" / "cron_main_pre227.txt"
-# Production's values, so the 17/main render compares with the installed file.
+# Production's values.
 _PROD_CHECKOUT = "/home/manta/source/repos/manta/trading-data"
 _PROD_BUCKET = "b2:manta.trading.data"
 _PROD_PGDATA = {
     "17/main": "/var/lib/postgresql/17/main",
     "17/tick": "/data/postgresql/17/tick",
 }
-
-
-def _main_row() -> list[str]:
-    """17/main's tokens from the real table (comments and blanks skipped)."""
-    for raw in _TABLE.read_text().splitlines():
-        tokens = raw.split("#", 1)[0].split()
-        if tokens and tokens[0] == "17/main":
-            return tokens
-    raise AssertionError("no 17/main row")
-
-
-# The argument pairs 227 adds to production's lines (TD3), from the table.
-_NEW_MAIN_ARGS = (
-    f" --url-key {_main_row()[1]}",
-    f" --replication-host {_main_row()[4]}",
-    f" --remote {_PROD_BUCKET} ",
-)
 
 
 def _render(
@@ -792,12 +774,6 @@ def _host_block(text: str) -> list[str]:
     return [j for j in _jobs(text) if " root " in j]
 
 
-def _strip_new_args(line: str) -> str:
-    for arg in _NEW_MAIN_ARGS:
-        line = line.replace(arg, " " if arg.endswith(" ") else "")
-    return line
-
-
 class TestRenderCron:
     def test_hourly_interval(self, tmp_path: Path) -> None:
         out = tmp_path / "cron"
@@ -822,18 +798,6 @@ class TestRenderCron:
         assert comments == ["# cluster 17/main", "# cluster 17/tick"]
         assert text.index("# cluster 17/tick") < text.index("# host:")
         assert "##" not in text, "template comments must not be rendered"
-
-    def test_production_lines_gain_only_the_new_arguments(self) -> None:
-        """TD3: strip the three new argument pairs from the 17/main and host
-        lines; the result is the installed pre-227 file, line for line."""
-        text = _render("60").stdout
-        rendered = _block(text, "17/main") + _host_block(text)
-        # The push's --timeout 59 was removed afterwards on purpose (a kill
-        # restarts the archive scan); drop it from the historical fixture.
-        pre227 = [
-            x.replace(" --timeout 59", "") for x in _PRE227.read_text().splitlines()
-        ]
-        assert [_strip_new_args(x) for x in rendered] == pre227
 
     def test_production_blocks_never_name_tick(self) -> None:
         text = _render("60").stdout

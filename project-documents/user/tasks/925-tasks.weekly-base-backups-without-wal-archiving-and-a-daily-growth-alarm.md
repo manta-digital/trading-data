@@ -121,47 +121,49 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 4: `backup_prod.sh` reads its own URL (effort 3)
 
-- [ ] **Replace `--db-url` with `--env-file`, `--url-key` and an optional `--replication-host`**
-  - [ ] Read the URL with `env_value` and export it with `pg_env.sh`. `--replication-host` replaces `PGHOST`; the URL-rewrite regex leaves `cron_weekly_backup.sh`. `psql` and `pg_basebackup` get no `-d` connection string.
-  - [ ] Remove `--remote`: the weekly script runs `offsite_sync.sh` itself (Task 7). `grep -rn 'backup_prod.sh'` shows no other caller outside the runbook, which Task 17 updates.
-  - [ ] When `--dest` already exists, verify it with the same extract-and-`pg_verifybackup` code path, as one shared function. Print `existing base verified: <dest>` and exit 0. On failure, exit non-zero and leave the directory for inspection. Leftover `.inprogress`/`.verify` handling is unchanged here (Task 7 clears old ones).
-  - [ ] Resolve `pg_verifybackup` by name. Replace the absolute `PG_VERIFYBACKUP` path with a `PG_BIN_DIR=/usr/lib/postgresql/17/bin` constant appended to `PATH`, as the sibling-tools pattern does, so a stub earlier on `PATH` stands in under test. The executable check before the copy uses `command -v`.
-  - [ ] Rewrite the header comment (no `--db-url`, no `--remote`), and `offsite_sync.sh` lines 13–14 (it is called by `cron_weekly_backup.sh`).
-  - [ ] Do not commit between Task 4 and Task 7: until Task 7, `cron_weekly_backup.sh` still passes the old flags.
-- [ ] **Tests in `test/unit/test_backup_scripts.py`**
-  - [ ] Stub `psql`, `pg_basebackup`, `tar`, `df` and `pg_verifybackup` so they record their argv and environment. No argv contains the password or `postgresql://`, and `PGPASSWORD` is set in their environment.
-  - [ ] `--replication-host 127.0.0.1` sets `PGHOST=127.0.0.1`. An existing dest that verifies exits 0 without calling `pg_basebackup`. One that fails exits non-zero, and its directory is still there.
-  - [ ] `TestArgumentRefusal` (parametrised over both dump scripts; Task 5 does `backup_metadata` the same way): no arguments and `--dest` alone are refused naming `--env-file`. `test_db_url_alone_refused` becomes `--env-file` plus `--url-key` alone, refused naming `--dest`.
+- [x] **Replace `--db-url` with `--env-file`, `--url-key` and an optional `--replication-host`**
+  - [x] Read the URL with `env_value` and export it with `pg_env.sh`. `--replication-host` replaces `PGHOST`; the URL-rewrite regex leaves `cron_weekly_backup.sh`. `psql` and `pg_basebackup` get no `-d` connection string.
+  - [x] Remove `--remote`: the weekly script runs `offsite_sync.sh` itself (Task 7). `grep -rn 'backup_prod.sh'` shows no other caller outside the runbook, which Task 17 updates.
+  - [x] When `--dest` already exists, verify it with the same extract-and-`pg_verifybackup` code path, as one shared function. Print `existing base verified: <dest>` and exit 0. On failure, exit non-zero and leave the directory for inspection. Leftover `.inprogress`/`.verify` handling is unchanged here (Task 7 clears old ones).
+  - [x] Resolve `pg_verifybackup` by name. Replace the absolute `PG_VERIFYBACKUP` path with a `PG_BIN_DIR=/usr/lib/postgresql/17/bin` constant appended to `PATH`, as the sibling-tools pattern does, so a stub earlier on `PATH` stands in under test. The executable check before the copy uses `command -v`.
+  - [x] Rewrite the header comment (no `--db-url`, no `--remote`), and `offsite_sync.sh` lines 13–14 (it is called by `cron_weekly_backup.sh`).
+  - [x] Do not commit between Task 4 and Task 7: until Task 7, `cron_weekly_backup.sh` still passes the old flags.
+- [x] **Tests in `test/unit/test_backup_scripts.py`**
+  - [x] Stub `psql`, `pg_basebackup`, `tar`, `df` and `pg_verifybackup` so they record their argv and environment. No argv contains the password or `postgresql://`, and `PGPASSWORD` is set in their environment.
+  - [x] `--replication-host 127.0.0.1` sets `PGHOST=127.0.0.1`. An existing dest that verifies exits 0 without calling `pg_basebackup`. One that fails exits non-zero, and its directory is still there.
+  - [x] `TestArgumentRefusal` (parametrised over both dump scripts; Task 5 does `backup_metadata` the same way): no arguments and `--dest` alone are refused naming `--env-file`. `test_db_url_alone_refused` becomes `--env-file` plus `--url-key` alone, refused naming `--dest`.
+  - Note (Task 4): the test stubs that record argv and `PG*` variables live in `test/backup_support/stubs.py`, used by the Tasks 4-7 tests.
 
 ### Task 5: Metadata dump reads its own URL (effort 2)
 
-- [ ] **`backup_metadata.sh` takes `--env-file` and `--url-key` instead of `--db-url`; `cron_nightly_metadata.sh` passes them through**
-  - [ ] `psql` and `pg_dump` get their connection through `pg_env.sh` only. `cron_nightly_metadata.sh` no longer reads the URL itself.
-- [ ] **Tests**
-  - [ ] Rewrite `TestNightlyMetadataArguments` in `test/unit/test_backup_cron_glue.py`: it asserts the `--env-file`/`--url-key` pass-through, that no `pg_dump` or `psql` argv contains the URL, and `PGPASSWORD` is set.
-  - [ ] `test/integration/data/test_backup_metadata.py` passes with the new arguments: it writes a throwaway env file holding the test URL.
-  - [ ] `TestArgumentRefusal`'s `backup_metadata` cases, rewritten as in Task 4.
-  - [ ] Delete `TestMetadataUrlReadParity` from `test_backup_cron_glue.py`: it compares the old grep read with `env_value`, a read the nightly glue no longer makes.
+- [x] **`backup_metadata.sh` takes `--env-file` and `--url-key` instead of `--db-url`; `cron_nightly_metadata.sh` passes them through**
+  - [x] `psql` and `pg_dump` get their connection through `pg_env.sh` only. `cron_nightly_metadata.sh` no longer reads the URL itself.
+- [x] **Tests**
+  - [x] Rewrite `TestNightlyMetadataArguments` in `test/unit/test_backup_cron_glue.py`: it asserts the `--env-file`/`--url-key` pass-through, that no `pg_dump` or `psql` argv contains the URL, and `PGPASSWORD` is set.
+  - [x] `test/integration/data/test_backup_metadata.py` passes with the new arguments: it writes a throwaway env file holding the test URL.
+  - [x] `TestArgumentRefusal`'s `backup_metadata` cases, rewritten as in Task 4.
+  - [x] Delete `TestMetadataUrlReadParity` from `test_backup_cron_glue.py`: it compares the old grep read with `env_value`, a read the nightly glue no longer makes.
 
 ### Task 6: Offsite upload settings (effort 1)
 
-- [ ] **`offsite_sync.sh` passes `--s3-upload-concurrency 16 --s3-chunk-size 64M` to `rclone sync`**, as two new named constants at the top of the script, which has no constant block yet (design, Changed → Upload settings). The `b2` remote is `type = s3` (`rclone config show b2`, checked 2026-11-29), so the `--s3-*` flags apply. Runbook 210's `type: b2` is wrong; Task 17 fixes it.
-- [ ] **A new class in `test/unit/test_offsite_sync.py`, with an `rclone` stub on `PATH`, asserts that both flags reach `rclone sync` and that `rclone check --one-way` still runs after it.** The file's existing cases run real rclone against local paths, and they stay.
+- [x] **`offsite_sync.sh` passes `--s3-upload-concurrency 16 --s3-chunk-size 64M` to `rclone sync`**, as two new named constants at the top of the script, which has no constant block yet (design, Changed → Upload settings). The `b2` remote is `type = s3` (`rclone config show b2`, checked 2026-11-29), so the `--s3-*` flags apply. Runbook 210's `type: b2` is wrong; Task 17 fixes it.
+- [x] **A new class in `test/unit/test_offsite_sync.py`, with an `rclone` stub on `PATH`, asserts that both flags reach `rclone sync` and that `rclone check --one-way` still runs after it.** The file's existing cases run real rclone against local paths, and they stay.
 
 ### Task 7: Rewrite `cron_weekly_backup.sh` (effort 4)
 
-- [ ] **New flow per design, Changed → `cron_weekly_backup.sh`**
-  - [ ] Arguments: `--env-file --url-key [--replication-host] --backup-root --base-dir --remote-base`. All WAL, lock, keep-days, arm-file and health-flag arguments go, along with `--skip-base-backup`.
-  - [ ] Order: lock and leftover cleanup (below) → `backup_prod.sh` (new or existing-dest verify) → `offsite_sync.sh --source <base> --remote <remote-base>/<date>` → upload an empty `<remote-base>/<date>/OFFSITE-VERIFIED` → `rclone purge` each other `<remote-base>/<YYYYMMDD>` → `rm -rf` each other local `<base-dir>/<YYYYMMDD>` → `touch <backup-root>/weekly-ok.stamp`.
-  - [ ] Any failure exits non-zero before the next step and logs through `logger -t manta-backup`. Every purge and removal is logged by name. Only `YYYYMMDD` names are ever deleted, and never the base just verified.
-  - [ ] First, take `flock -n <backup-root>/weekly.lock`. A held lock exits non-zero, is logged, and removes nothing. Then remove every `<base-dir>/<YYYYMMDD>.inprogress` and `.verify`, today's included, left by a killed earlier run (`kill -9` or a reboot skips `backup_prod.sh`'s trap). These are never bases. The lock means none belongs to a running copy, so a rerun the same day starts clean. Removing them first frees their space before `backup_prod.sh`'s free-space check. A hand run of `backup_prod.sh` takes the same lock (`flock -n <backup-root>/weekly.lock`, runbook 200 Step 2, Task 17).
-  - [ ] The header comment states the order and why deletion comes last.
-- [ ] **`deploy/cron.d/manta-trading-backup.cluster`: the weekly line passes only the new arguments**, so the cron template matches the script at this commit. `render_cron.sh`'s now-unused values stay until Task 12. Delete `test_production_lines_gain_only_the_new_arguments` and its `_PRE227`, `_NEW_MAIN_ARGS` and `_strip_new_args` helpers from `test_setup_backup.py`. It pinned the 227 rendering to the pre-227 file, and 925 changes every line that test compared.
-- [ ] **Tests: new `test/unit/test_weekly_backup.py`; delete the weekly-glue cases from `test_wal_offsite.py`**
-  - [ ] Happy path with stubbed `backup_prod.sh`, `offsite_sync.sh` and `rclone`: one local and one remote base remain, the marker upload comes after the check, and the stamp is written.
-  - [ ] Killed mid-upload (`offsite_sync.sh` stub exits 1 or 143): no marker, no purge, no local removal, no stamp. The previous base is still there in both places.
-  - [ ] Same-day rerun: `backup_prod.sh` takes the existing-dest path, and the run continues to the offsite step. A failed existing-dest verify stops the run with nothing deleted.
-  - [ ] A remote listing with a non-date name (`foo/`) never purges it. Leftover `.inprogress` directories, an older date and today's, are removed before `backup_prod.sh` runs. A held lock exits non-zero with nothing removed.
+- [x] **New flow per design, Changed → `cron_weekly_backup.sh`**
+  - [x] Arguments: `--env-file --url-key [--replication-host] --backup-root --base-dir --remote-base`. All WAL, lock, keep-days, arm-file and health-flag arguments go, along with `--skip-base-backup`.
+  - [x] Order: lock and leftover cleanup (below) → `backup_prod.sh` (new or existing-dest verify) → `offsite_sync.sh --source <base> --remote <remote-base>/<date>` → upload an empty `<remote-base>/<date>/OFFSITE-VERIFIED` → `rclone purge` each other `<remote-base>/<YYYYMMDD>` → `rm -rf` each other local `<base-dir>/<YYYYMMDD>` → `touch <backup-root>/weekly-ok.stamp`.
+  - [x] Any failure exits non-zero before the next step and logs through `logger -t manta-backup`. Every purge and removal is logged by name. Only `YYYYMMDD` names are ever deleted, and never the base just verified.
+  - [x] First, take `flock -n <backup-root>/weekly.lock`. A held lock exits non-zero, is logged, and removes nothing. Then remove every `<base-dir>/<YYYYMMDD>.inprogress` and `.verify`, today's included, left by a killed earlier run (`kill -9` or a reboot skips `backup_prod.sh`'s trap). These are never bases. The lock means none belongs to a running copy, so a rerun the same day starts clean. Removing them first frees their space before `backup_prod.sh`'s free-space check. A hand run of `backup_prod.sh` takes the same lock (`flock -n <backup-root>/weekly.lock`, runbook 200 Step 2, Task 17).
+  - [x] The header comment states the order and why deletion comes last.
+- [x] **`deploy/cron.d/manta-trading-backup.cluster`: the weekly line passes only the new arguments**, so the cron template matches the script at this commit. `render_cron.sh`'s now-unused values stay until Task 12. Delete `test_production_lines_gain_only_the_new_arguments` and its `_PRE227`, `_NEW_MAIN_ARGS` and `_strip_new_args` helpers from `test_setup_backup.py`. It pinned the 227 rendering to the pre-227 file, and 925 changes every line that test compared.
+- [x] **Tests: new `test/unit/test_weekly_backup.py`; delete the weekly-glue cases from `test_wal_offsite.py`**
+  - [x] Happy path with stubbed `backup_prod.sh`, `offsite_sync.sh` and `rclone`: one local and one remote base remain, the marker upload comes after the check, and the stamp is written.
+  - [x] Killed mid-upload (`offsite_sync.sh` stub exits 1 or 143): no marker, no purge, no local removal, no stamp. The previous base is still there in both places.
+  - [x] Same-day rerun: `backup_prod.sh` takes the existing-dest path, and the run continues to the offsite step. A failed existing-dest verify stops the run with nothing deleted.
+  - [x] A remote listing with a non-date name (`foo/`) never purges it. Leftover `.inprogress` directories, an older date and today's, are removed before `backup_prod.sh` runs. A held lock exits non-zero with nothing removed.
+  - Note (Task 7): the `OFFSITE-VERIFIED` marker is uploaded with `rclone touch`. Deviation: `test_cutover_227.py` also compared the rendered cron file with the pre-227 file, so its three strip-and-compare tests (`test_strip_and_compare_accepts_the_expected_change`, `test_new_args_follow_the_table`, `test_strip_and_compare_refuses_any_other_change`) were deleted here, for the same reason the task gives for the `test_setup_backup.py` one; Task 14 deletes the file.
 
 **Commit**: `feat: make the weekly backup one verified base per cluster, off the command line` (covers Tasks 4–7; body: `Refs #85`, the issue closes after the cutover rotates both maintenance passwords)
 

@@ -21,6 +21,7 @@ import psycopg
 
 _REPO_ROOT = Path(__file__).parents[3]
 _SCRIPT = _REPO_ROOT / "scripts" / "backup_metadata.sh"
+_URL_KEY = "MT_THROWAWAY_URL"
 
 # pg_restore -l table entries look like:
 #   "218; 1259 33637 TABLE public instruments trading_test_admin"
@@ -28,8 +29,19 @@ _TABLE_ENTRY_RE = re.compile(r"\bTABLE (?:DATA )?public (\S+)")
 
 
 def _run_dump(db_url: str, dest: Path) -> subprocess.CompletedProcess[str]:
+    """Run the script against ``db_url``, handed over in a throwaway env file."""
+    env_file = dest / "throwaway.env"
+    env_file.write_text(f'{_URL_KEY}="{db_url}"\n')
     return subprocess.run(
-        [str(_SCRIPT), "--db-url", db_url, "--dest", str(dest)],
+        [
+            str(_SCRIPT),
+            "--env-file",
+            str(env_file),
+            "--url-key",
+            _URL_KEY,
+            "--dest",
+            str(dest),
+        ],  # fmt: skip
         capture_output=True,
         text=True,
         timeout=300,

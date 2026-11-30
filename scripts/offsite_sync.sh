@@ -10,9 +10,15 @@
 # Usage:
 #   offsite_sync.sh --source <dir> --remote <rclone-remote-path>
 #
-# Both arguments are required and explicit (D5). Called by backup_prod.sh
-# when --remote is given; standalone for re-verifying an existing copy.
+# Both arguments are required and explicit (D5). Called by cron_weekly_backup.sh
+# and cron_nightly_metadata.sh; standalone for re-verifying an existing copy.
 set -euo pipefail
+
+# Upload settings (slice 925). rclone's default, 4 parts of 5 MiB, moved one
+# 112 GiB file at about 20 Mbit on a 40 Mbit uplink (measured 2026-11-29). The
+# `b2` remote is `type = s3`, so the --s3-* flags apply.
+S3_UPLOAD_CONCURRENCY=16
+S3_CHUNK_SIZE=64M
 
 usage() {
   echo "usage: $0 --source <directory> --remote <rclone-remote-path>" >&2
@@ -39,7 +45,8 @@ if [ ! -d "$SOURCE" ]; then
 fi
 
 echo "offsite sync: $SOURCE -> $REMOTE ($(date -Is))"
-rclone sync "$SOURCE" "$REMOTE"
+rclone sync --s3-upload-concurrency "$S3_UPLOAD_CONCURRENCY" \
+  --s3-chunk-size "$S3_CHUNK_SIZE" "$SOURCE" "$REMOTE"
 
 echo "offsite checksum verification ($(date -Is))"
 rclone check "$SOURCE" "$REMOTE" --one-way

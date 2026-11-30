@@ -12,6 +12,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from backup_support.stubs import StubBin
+
 _REPO_ROOT = Path(__file__).parents[2]
 _SCRIPT = _REPO_ROOT / "scripts" / "offsite_sync.sh"
 
@@ -73,3 +75,28 @@ def test_checksum_catches_silent_corruption(tmp_path: Path) -> None:
     result = _run("--source", str(source), "--remote", str(remote))
     assert result.returncode != 0, "checksum check failed to catch silent corruption"
     assert "verified by checksum" not in result.stdout
+
+
+class TestUploadSettings:
+    """Slice 925: the upload flags reach ``rclone sync``; the check still runs."""
+
+    def test_sync_carries_the_flags_and_the_check_follows(self, tmp_path: Path) -> None:
+        source = _make_source(tmp_path)
+        stubs = StubBin(tmp_path)
+        stubs.add("rclone")
+        result = subprocess.run(
+            [str(_SCRIPT), "--source", str(source), "--remote", "b2:bucket/base"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=dict(os.environ, PATH=stubs.path(os.environ["PATH"])),
+        )
+        assert result.returncode == 0, result.stderr
+        sync, check = (call.argv for call in stubs.calls("rclone"))
+        assert sync == (
+            "sync",
+            "--s3-upload-concurrency", "16",
+            "--s3-chunk-size", "64M",
+            str(source), "b2:bucket/base",
+        )  # fmt: skip
+        assert check == ("check", str(source), "b2:bucket/base", "--one-way")

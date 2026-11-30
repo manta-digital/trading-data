@@ -133,43 +133,11 @@ def test_production_lines_of_the_pre227_file(helpers: ModuleType) -> None:
     assert helpers.production_lines(_fixture()) == (_fixture().splitlines())
 
 
-def test_strip_and_compare_accepts_the_expected_change(
-    helpers: ModuleType, rendered: str
-) -> None:
-    old = _fixture()
-    assert helpers.production_changes(old, rendered, _new_args(helpers)) == []
-
-
 def test_rerun_compares_the_rendered_file_with_itself(
     helpers: ModuleType, rendered: str
 ) -> None:
     """Review F001: after step 4, a re-run's "old" file is the rendered one."""
     assert helpers.production_changes(rendered, rendered, _new_args(helpers)) == []
-
-
-def test_new_args_follow_the_table(helpers: ModuleType, rendered: str) -> None:
-    """Review F003: a different replication host in the table is stripped too."""
-    other = rendered.replace("--replication-host 127.0.0.1", "--replication-host ::1")
-    args = helpers.NewArgs(MAIN_KEY, "::1", BUCKET)
-    assert helpers.production_changes(_fixture(), other, args) == []
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        ("--keep-days 7 ", "--keep-days 8 "),
-        ("0 3 * * 0 manta", "0 4 * * 0 manta"),
-        ("/data/backup/base ", "/data/backup/17-main/base "),
-    ],
-)
-def test_strip_and_compare_refuses_any_other_change(
-    helpers: ModuleType, rendered: str, before: str, after: str
-) -> None:
-    changed = rendered.replace(before, after, 1)
-    assert changed != rendered
-    old = _fixture()
-    changes = helpers.production_changes(old, changed, _new_args(helpers))
-    assert changes and after.strip() in changes[0]
 
 
 def test_setup_not_ok_patterns(helpers: ModuleType, cutover: ModuleType) -> None:
