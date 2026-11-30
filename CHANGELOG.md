@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.3] - 2026-11-30
+
 ### Added
 - **Daily growth alarm.** The half-hourly backup health check now records WAL written, database size, and (for `17/main`) used space on `/` and on the backup disk outside the backup root. When any of them grows in 24 hours by more than 3x the median of the prior days and more than 5 GiB, it raises `GROWTH-ANOMALY` in that cluster's backup root; Claude sessions and `mt data health` report it. A failed sample raises it too. It needs three days of history before it judges.
 - `scripts/cutover_925_no_wal_archive.sh`: one root run, right after the release is deployed, that turns archiving off, restarts both clusters with the passes held, deletes the local and B2 WAL archives, and rotates both maintenance passwords. Rerunnable from any step.
