@@ -1,10 +1,10 @@
-"""Steps 0-5 of the slice 228 restore drill: the primary restore path.
+"""The slice 228 restore drill's primary restore path, from the base alone.
 
-0 prepare, 1 hold production, 2 make the restore point current, 3 restore
-the archive, 4 restore the database, 5 compare it with production. Each step
-records expected against seen and raises ``StepFailed`` (or ``DrillError``)
-naming the first difference. Production is only read; the one write is step
-2's ``pg_switch_wal``.
+Prepare, read production, restore the archive, restore the database from the
+newest base backup (crash recovery from the WAL the base carries), and compare
+it with production. Each step records expected against seen and raises
+``StepFailed`` (or ``DrillError``) naming the first difference. Production is
+only read; nothing is written to it.
 """
 
 from __future__ import annotations
@@ -13,12 +13,10 @@ import os
 import re
 import shutil
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import psycopg
-from cutover_227_host import TICK_LOCK_KEYS
 from cutover_common import Step, StepFailed
 from drill_228_bookkeeping import BOOKKEEPING_TABLES, table_md5
 from drill_228_context import (
@@ -35,7 +33,6 @@ from drill_228_host import (
     check_archive_against_snapshot,
     load_excludes,
     parse_restic_ls,
-    postgres_value,
     prime_sudo,
     restic,
     run,
@@ -48,7 +45,6 @@ from drill_228_lifecycle import (
     RESTIC_TIMEOUT,
     RESTORE_NAME,
     VERIFYBACKUP_TIMEOUT,
-    WAL_WAIT,
     acquire_drill_lock,
     assert_drill_path,
     create_drill_dir,
@@ -56,9 +52,7 @@ from drill_228_lifecycle import (
 )
 from drill_228_scratch import (
     PRIMARY_SETTINGS,
-    check_reached,
     empty_auto_conf,
-    last_restored_segment,
     start_scratch,
     write_scratch_conf,
 )
@@ -68,7 +62,6 @@ from psycopg import sql
 SPACE_FACTOR = 3
 _BASE_NAME = re.compile(r"^\d{8}$")
 _EVIDENCE_LINES = 8
-_WAL_POLL_SECONDS = 2.0
 
 
 def _tree_bytes(path: Path) -> int:
@@ -82,7 +75,7 @@ def latest_base(ctx: DrillContext) -> Path:
     return bases[-1]
 
 
-# --- Step 0 ---------------------------------------------------------------------
+# --- Prepare --------------------------------------------------------------------
 
 
 def step_prepare(ctx: DrillContext, step: Step) -> None:
@@ -106,13 +99,7 @@ def step_prepare(ctx: DrillContext, step: Step) -> None:
     step.seen.append(f"drill directory: {ctx.drill}")
 
 
-# --- Step 1 ---------------------------------------------------------------------
-
-
-def _take_locks(prod: psycopg.Connection[Any], step: Step) -> None:
-    for key in TICK_LOCK_KEYS:
-        row = prod.execute("SELECT pg_try_advisory_lock(%s)", (key,)).fetchone()
-        check(step, f"tick advisory lock {key} taken", True, row is not None and row[0])
+# --- Read production ------------------------------------------------------------
 
 
 def _privileges(prod: psycopg.Connection[Any], step: Step) -> None:
@@ -134,9 +121,8 @@ def _settings(ctx: DrillContext, prod: psycopg.Connection[Any], step: Step) -> N
     step.seen.append(f"production settings: {ctx.prod_settings}")
 
 
-def step_hold(ctx: DrillContext, step: Step) -> None:
+def step_read_production(ctx: DrillContext, step: Step) -> None:
     ctx.prod = connect_production(ctx)
-    _take_locks(ctx.prod, step)
     _privileges(ctx.prod, step)
     _settings(ctx, ctx.prod, step)
     excludes = load_excludes()
@@ -158,26 +144,7 @@ def step_hold(ctx: DrillContext, step: Step) -> None:
     check_archive_against_snapshot(ctx.live_set, snapshot)
 
 
-# --- Step 2 ---------------------------------------------------------------------
-
-
-def step_switch(ctx: DrillContext, step: Step) -> None:
-    query = "SELECT pg_walfile_name(pg_switch_wal())"
-    ctx.needed_segment = postgres_value(ctx.tick.cluster, query)
-    step.seen.append(f"segment the restore must reach: {ctx.needed_segment}")
-    shapes = [
-        ctx.wal_dir / f"{ctx.needed_segment}.zst",
-        ctx.wal_dir / ctx.needed_segment,
-    ]
-    deadline = time.monotonic() + WAL_WAIT.total_seconds()
-    while not any(p.exists() for p in shapes):
-        if time.monotonic() > deadline:
-            raise StepFailed(f"{ctx.needed_segment} not archived within {WAL_WAIT}")
-        time.sleep(_WAL_POLL_SECONDS)
-    step.seen.append(f"archived: {next(p for p in shapes if p.exists())}")
-
-
-# --- Step 3 ---------------------------------------------------------------------
+# --- Restore the archive --------------------------------------------------------
 
 
 def step_restore_archive(ctx: DrillContext, step: Step) -> None:
@@ -196,17 +163,17 @@ def step_restore_archive(ctx: DrillContext, step: Step) -> None:
     check(step, f"chown -R {owner} {restored} exit", 0, result.returncode)
     seen = backed_up_set(restored, load_excludes(), logical_root=ctx.archive)
     if ctx.live_set is None:
-        raise StepFailed("step 1 did not record the live archive set")
+        raise StepFailed("reading production did not record the live archive set")
     check(step, "restored files", ctx.live_set.count, seen.count)
     check(step, "restored bytes", ctx.live_set.bytes, seen.bytes)
 
 
-# --- Step 4 ---------------------------------------------------------------------
+# --- Restore the database -------------------------------------------------------
 
 
 def _extract(ctx: DrillContext, step: Step) -> None:
     if ctx.base is None:
-        raise StepFailed("step 0 did not record the base backup")
+        raise StepFailed("prepare did not record the base backup")
     ctx.pgdata.mkdir(mode=0o700)
     (ctx.pgdata / "pg_wal").mkdir(exist_ok=True)
     started = time.monotonic()
@@ -238,20 +205,13 @@ def step_restore_database(ctx: DrillContext, step: Step) -> None:
     _extract(ctx, step)
     empty_auto_conf(ctx.pgdata)
     step.seen.append("postgresql.auto.conf emptied; no archive setting left")
-    write_scratch_conf(ctx.pgdata, ctx.sockdir, ctx.prod_settings, ctx.wal_dir)
+    write_scratch_conf(ctx.pgdata, ctx.sockdir, ctx.prod_settings)
     ctx.timings["recovery (s)"] = start_scratch(
         ctx.pgdata, ctx.server_log, run, lambda: _in_recovery(ctx)
     )
-    log = ctx.server_log.read_text()
-    ctx.evidence["server log (restored lines, last)"] = [
-        line for line in log.splitlines() if "restored log file" in line
-    ][-_EVIDENCE_LINES:]
-    seen = last_restored_segment(log)
-    step.seen.append(f"last restored segment: {seen}; needed {ctx.needed_segment}")
-    check_reached(seen, ctx.needed_segment)
 
 
-# --- Step 5 ---------------------------------------------------------------------
+# --- Compare with production ----------------------------------------------------
 
 
 def _row_counts(conn: psycopg.Connection[Any]) -> dict[str, int]:
@@ -266,19 +226,9 @@ def _row_counts(conn: psycopg.Connection[Any]) -> dict[str, int]:
     return counts
 
 
-def _locks_still_held(prod: psycopg.Connection[Any]) -> int:
-    row = prod.execute(
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
-        " AND pid = pg_backend_pid() AND classid = 0 AND objsubid = 1"
-        " AND objid = ANY(%s)",
-        (list(TICK_LOCK_KEYS),),
-    ).fetchone()
-    return int(row[0]) if row else 0
-
-
 def step_compare_production(ctx: DrillContext, step: Step) -> None:
     if ctx.prod is None:
-        raise StepFailed("no production lock connection (step 1 did not run)")
+        raise StepFailed("no production connection (production was not read)")
     started = time.monotonic()
     with connect_scratch(ctx) as restored:
         check(step, "row counts", _row_counts(ctx.prod), _row_counts(restored))
@@ -292,15 +242,5 @@ def step_compare_production(ctx: DrillContext, step: Step) -> None:
                 table_md5(restored, table),
             )
     ctx.timings["compare with production (s)"] = time.monotonic() - started
-    check(
-        step,
-        "tick advisory locks still held",
-        len(TICK_LOCK_KEYS),
-        _locks_still_held(ctx.prod),
-    )
-    ctx.prod.execute("SELECT pg_advisory_unlock_all()")
     ctx.prod.close()
     ctx.prod = None
-    step.seen.append(
-        f"locks released {datetime.now(UTC).isoformat(timespec='seconds')}"
-    )

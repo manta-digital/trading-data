@@ -1,14 +1,14 @@
 """Shared state and connections for the slice 228 restore drill.
 
-``DrillContext`` carries what one step hands the next (the drill directory,
-the production lock connection, step 2's segment). Connections:
+``DrillContext`` carries what one step hands the next (the drill directory and
+the production connection). Connections:
 
 - production ``17/tick``: the cluster row's maintenance URL from ``.env``,
   read-only, with TD6's statement timeout;
 - the scratch server: its socket in the drill directory, as ``postgres``
   (``local all all trust``, reachable by manta only).
 
-``rebuild_env`` is step 6's subprocess environment. It never edits ``.env``.
+``rebuild_env`` is the rebuild's subprocess environment. It never edits ``.env``.
 """
 
 from __future__ import annotations
@@ -68,7 +68,6 @@ class DrillContext:
     prod: psycopg.Connection[Any] | None = None
     prod_settings: dict[str, str] = field(default_factory=dict)
     live_set: ArchiveSet | None = None
-    needed_segment: str = ""
     base: Path | None = None
     timings: dict[str, float] = field(default_factory=dict)
     evidence: dict[str, list[str]] = field(default_factory=dict)
@@ -79,16 +78,12 @@ class DrillContext:
         return self.checkout / ".env"
 
     @property
-    def wal_dir(self) -> Path:
-        return self.tick.backup_root / "wal"
-
-    @property
     def base_dir(self) -> Path:
         return self.tick.backup_root / "base"
 
     def need_drill(self) -> Path:
         if self.drill is None:
-            raise StepFailed("no drill directory yet (step 0 did not run)")
+            raise StepFailed("no drill directory yet (prepare did not run)")
         return self.drill
 
     @property
@@ -141,7 +136,7 @@ def read_only_url(url: str) -> str:
 
 
 def rebuild_env(ctx: DrillContext) -> dict[str, str]:
-    """Step 6's subprocess environment (TD1 step 6).
+    """The rebuild's subprocess environment (228 TD1).
 
     The tick URLs point at the drill database on the scratch socket and the
     archive at the restored copy. The calendar URL is ``.env``'s, forced

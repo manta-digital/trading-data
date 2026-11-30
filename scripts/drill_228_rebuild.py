@@ -1,12 +1,12 @@
-"""Steps 6-7 of the slice 228 restore drill: the fallback path.
+"""The slice 228 restore drill's fallback path: rebuild, then compare.
 
-6 rebuilds ``trading_tick_drill`` on the scratch server from the *restored*
+The rebuild makes ``trading_tick_drill`` on the scratch server from the *restored*
 archive with the four commands runbook 200 gives, through ``rebuild_env``
 (tick URLs on the scratch socket, the calendar read-only). Adopt re-hashes
 every file against its job's ``manifest.json``, so this is also the full
 archive verification.
 
-7 compares the rebuild with the restored database: the ``tick_trade``
+The comparison checks the rebuild against the restored database: the ``tick_trade``
 fingerprint (TD3) and the bookkeeping comparison (TD4).
 
 Jobs are adopted in the restored database's ``request_id`` order. A

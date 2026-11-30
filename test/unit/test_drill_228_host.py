@@ -2,7 +2,7 @@
 
 Covers ``drill_228_host`` (sudo wrapper, backed-up set, restic listing,
 archive-vs-snapshot) and ``drill_228_scratch`` (auto.conf guard, config,
-start/wait, recovery target). Most listings are hand-written; the ``*_real``
+start/wait). Most listings are hand-written; the ``*_real``
 fixtures under ``test/fixtures/drill_228`` are lines captured from the 2026-10-07
 host run, so the parsers are also checked against the real formats.
 """
@@ -200,8 +200,8 @@ def test_a_missing_auto_conf_refuses(tmp_path: Path) -> None:
 
 
 def test_scratch_config_carries_every_required_line(tmp_path: Path) -> None:
-    sock, wal = tmp_path / "sock", Path("/data/backup/17-tick/wal")
-    scratch.write_scratch_conf(tmp_path, sock, PROD, wal)
+    sock = tmp_path / "sock"
+    scratch.write_scratch_conf(tmp_path, sock, PROD)
     conf = (tmp_path / "postgresql.conf").read_text()
     for line in [
         "listen_addresses = ''",
@@ -213,20 +213,16 @@ def test_scratch_config_carries_every_required_line(tmp_path: Path) -> None:
     ]:
         assert line in conf.splitlines()
     assert (tmp_path / "pg_hba.conf").read_text() == "local all all trust\n"
-    assert (tmp_path / "recovery.signal").exists()
+    assert "restore_command" not in conf
+    assert not (tmp_path / "recovery.signal").exists()
     assert sock.stat().st_mode & 0o777 == 0o700
-
-
-def test_restore_command_handles_zst_and_raw() -> None:
-    cmd = scratch.restore_command(Path("/w"))
-    assert cmd == "test -f /w/%f.zst && zstd -dq /w/%f.zst -o %p || cp /w/%f %p"
 
 
 @pytest.mark.parametrize("missing", scratch.PRIMARY_SETTINGS)
 def test_a_missing_production_setting_raises(tmp_path: Path, missing: str) -> None:
     prod = {k: v for k, v in PROD.items() if k != missing}
     with pytest.raises(DrillError, match=missing):
-        scratch.write_scratch_conf(tmp_path, tmp_path / "sock", prod, Path("/w"))
+        scratch.write_scratch_conf(tmp_path, tmp_path / "sock", prod)
 
 
 # --- 5.8: start and wait --------------------------------------------------------------
@@ -296,40 +292,6 @@ def test_a_wait_past_the_bound_fails_by_name(tmp_path: Path) -> None:
         )
 
 
-# --- 5.10: recovery target ------------------------------------------------------------
-
-LOG = """07:00:01.000 MDT [1] LOG:  starting archive recovery
-07:00:01.100 MDT [1] LOG:  restored log file "00000001000000290000007A" from archive
-07:00:01.200 MDT [1] LOG:  restored  log file  '00000001000000290000007B'   from archive
-07:00:01.250 MDT [1] LOG:  restored log file "00000002.history" from archive
-07:00:01.300 MDT [1] LOG:  restored log file 00000001000000290000007C from archive
-07:00:01.400 MDT [1] LOG:  archive recovery complete
-"""
-
-
-def test_the_log_parser_reads_the_last_restored_segment() -> None:
-    assert scratch.last_restored_segment(LOG) == "00000001000000290000007C"
-    assert scratch.last_restored_segment("LOG: starting\n") is None
-
-
-@pytest.mark.parametrize(
-    ("seen", "needed", "ok"),
-    [
-        ("00000001000000290000007C", "00000001000000290000007C", True),
-        ("00000001000000290000007D", "00000001000000290000007C", True),
-        ("000000010000002A00000000", "0000000100000029000000FF", True),
-        ("00000001000000290000007B", "00000001000000290000007C", False),
-        (None, "00000001000000290000007C", False),
-    ],
-)
-def test_check_reached(seen: str | None, needed: str, ok: bool) -> None:
-    if ok:
-        scratch.check_reached(seen, needed)
-        return
-    with pytest.raises(DrillError, match="recovery stopped early at"):
-        scratch.check_reached(seen, needed)
-
-
 def test_start_waits_for_the_server_and_a_failed_start_shows_the_log(
     tmp_path: Path,
 ) -> None:
@@ -355,11 +317,6 @@ def test_parse_restic_ls_real_output() -> None:
     listing = host.parse_restic_ls((REAL / "restic_ls_real.jsonl").read_text(), [])
     assert listing.time == datetime.fromisoformat("2026-10-07T04:00:11.844789-06:00")
     assert (listing.files.count, listing.files.bytes) == (5, 14319184)
-
-
-def test_last_restored_segment_real_log() -> None:
-    log = (REAL / "recovery_log_real.txt").read_text()
-    assert scratch.last_restored_segment(log) == "00000001000000290000007B"
 
 
 def test_prime_sudo_keeps_the_timestamp_fresh(monkeypatch: pytest.MonkeyPatch) -> None:

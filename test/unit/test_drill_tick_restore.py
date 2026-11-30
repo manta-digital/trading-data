@@ -7,7 +7,9 @@ passed, a report written either way, and cleanup run even when a step fails.
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import drill_228_steps as steps_module  # noqa: E402
 import drill_tick_restore as drill  # noqa: E402
 from backup_clusters import BackupCluster  # noqa: E402
 from cutover_common import Step, StepFailed  # noqa: E402
@@ -66,7 +69,7 @@ def test_all_steps_passing_exits_zero_with_the_pass_line(
     assert drill.execute(ctx, report, specs) == 0
     text = report.read_text()
     assert text.rstrip().endswith(drill.PASS_LINE)
-    assert "## Step 8: clean up — PASS" in text
+    assert f"## Step {len(drill.STEPS)}: clean up — PASS" in text
 
 
 def test_a_failing_step_exits_nonzero_writes_the_report_and_stops(
@@ -137,6 +140,61 @@ def test_help_works(capsys: pytest.CaptureFixture[str]) -> None:
         drill.main(["--help"])
     assert exited.value.code == 0
     assert "restore drill" in capsys.readouterr().out
+
+
+def test_the_steps_are_base_only(ctx: DrillContext) -> None:
+    titles = [title for title, _, _ in drill.STEPS]
+    assert titles == [
+        "prepare",
+        "read production",
+        "restore archive",
+        "restore database",
+        "compare with production",
+        "rebuild from the restored archive",
+        "compare rebuild with restore",
+    ]
+    expected = " ".join(text for _, text, _ in drill.STEPS)
+    for retired in ("lock held;", "locks", "segment", "archived"):
+        assert retired not in expected.replace("drill lock held;", "")
+
+
+class _Production:
+    """Records every query; answers the privilege and settings reads."""
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    def execute(self, query: str, params: object = None) -> Any:
+        self.queries.append(query)
+        rows = []
+        if "pg_settings" in query:
+            rows = [(name, "10") for name in steps_module.PRIMARY_SETTINGS]
+        return SimpleNamespace(fetchall=lambda: rows)
+
+
+def test_reading_production_takes_no_lock_and_writes_nothing(
+    ctx: DrillContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    production = _Production()
+    monkeypatch.setattr(steps_module, "connect_production", lambda c: production)
+    monkeypatch.setattr(
+        steps_module,
+        "backed_up_set",
+        lambda *a, **k: SimpleNamespace(describe=lambda: "set"),
+    )
+    monkeypatch.setattr(steps_module, "restic", lambda *a: "")
+    monkeypatch.setattr(
+        steps_module,
+        "parse_restic_ls",
+        lambda *a: SimpleNamespace(
+            time=datetime(2026, 11, 30), files=SimpleNamespace(count=0, bytes=0)
+        ),
+    )
+    monkeypatch.setattr(steps_module, "check_archive_against_snapshot", lambda *a: None)
+    steps_module.step_read_production(ctx, Step(1, "read production", "x"))
+    assert production.queries
+    assert all(q.lstrip().upper().startswith("SELECT") for q in production.queries)
+    assert not any("advisory" in q for q in production.queries)
 
 
 # --- rebuild_env ---------------------------------------------------------------------

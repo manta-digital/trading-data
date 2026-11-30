@@ -2,11 +2,11 @@
 """Quarterly tick restore drill (slice 228): archive, database, fallback.
 
 Proves in one run that (1) the tick archive restores from restic, (2)
-``trading_tick`` restores from base + WAL and matches production, and (3) a
-database rebuilt from the *restored* archive matches the restored one.
-Everything it creates lives in ``/data/restore-test/228-drill-<stamp>/`` and
-is removed at the end, pass or fail. Production is only read; the one write
-is a WAL segment switch.
+``trading_tick`` restores from the newest base backup alone and matches
+production, and (3) a database rebuilt from the *restored* archive matches the
+restored one. Everything it creates lives in
+``/data/restore-test/228-drill-<stamp>/`` and is removed at the end, pass or
+fail. Production is only read; nothing is written to it.
 
 Run as manta from the checkout root. It prompts once for sudo (restic,
 chown, rm), writes ``project-documents/user/notes/<date>-228-tick-restore-drill.md``
@@ -43,11 +43,10 @@ from drill_228_lifecycle import (  # noqa: E402
 from drill_228_rebuild import step_compare_rebuild, step_rebuild  # noqa: E402
 from drill_228_steps import (  # noqa: E402
     step_compare_production,
-    step_hold,
     step_prepare,
+    step_read_production,
     step_restore_archive,
     step_restore_database,
-    step_switch,
 )
 
 from manta_trading.data.tick.constants import TICK_ARCHIVE_DIR_ENV  # noqa: E402
@@ -62,12 +61,11 @@ STEPS: list[StepSpec] = [
         step_prepare,
     ),
     (
-        "hold production",
-        "both tick locks taken; SELECT on every public table; settings read; "
+        "read production",
+        "SELECT on every public table; settings read; "
         "live archive equals the latest snapshot",
-        step_hold,
+        step_read_production,
     ),
-    ("restore point", "the switched segment is archived within the bound", step_switch),
     (
         "restore archive",
         "restored files and bytes equal the live archive's backed-up set",
@@ -75,12 +73,12 @@ STEPS: list[StepSpec] = [
     ),
     (
         "restore database",
-        "base verified; auto.conf emptied; recovery reached step 2's segment",
+        "base verified; auto.conf emptied; the server left recovery",
         step_restore_database,
     ),
     (
         "compare with production",
-        "row counts, tick_trade fingerprint, bookkeeping md5 equal; locks held",
+        "row counts, tick_trade fingerprint, bookkeeping md5 equal",
         step_compare_production,
     ),
     (
@@ -94,7 +92,7 @@ STEPS: list[StepSpec] = [
         step_compare_rebuild,
     ),
 ]
-CLEANUP_NUMBER = 8
+CLEANUP_NUMBER = len(STEPS)
 REPORT_NAME = "228-tick-restore-drill.md"
 PASS_LINE = "PASS: archive, database, fallback"
 #: Failures a step can end in; each is recorded and stops the run.
@@ -126,10 +124,11 @@ def _run_one(ctx: DrillContext, step: Step, action: Action) -> bool:
 
 
 def cleanup(ctx: DrillContext, step: Step) -> None:
-    """Step 8: close production, stop the scratch server, remove the drill dir."""
+    """The last step: close production, stop the scratch server, remove the
+    drill dir."""
     try:
         if ctx.prod is not None:
-            ctx.prod.close()  # session advisory locks go with the connection
+            ctx.prod.close()
             ctx.prod = None
         if ctx.drill is not None:
             stopped = stop_scratch_server(ctx.drill, run)

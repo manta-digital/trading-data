@@ -24,21 +24,19 @@ from typing import IO
 
 # --- TD6 bounds (the one definition) -------------------------------------------
 
-#: Statement timeout on production reads (steps 1, 2, 5).
+#: Statement timeout on production reads.
 PROD_STATEMENT_TIMEOUT = timedelta(minutes=10)
-#: Statement timeout on scratch-server reads (steps 5, 7).
+#: Statement timeout on scratch-server reads.
 SCRATCH_STATEMENT_TIMEOUT = timedelta(minutes=10)
-#: Wait for step 2's WAL segment to reach the archive.
-WAL_WAIT = timedelta(seconds=120)
-#: restic restore (step 3); also bounds step 1's `restic ls`.
+#: restic restore; also bounds the ``restic ls`` that reads the snapshot.
 RESTIC_TIMEOUT = timedelta(minutes=30)
 BASE_EXTRACT_TIMEOUT = timedelta(minutes=30)
 VERIFYBACKUP_TIMEOUT = timedelta(minutes=30)
 #: Wait for the scratch server to leave recovery.
 RECOVERY_TIMEOUT = timedelta(minutes=15)
-#: Each ``mt data`` rebuild command (step 6).
+#: Each ``mt data`` rebuild command.
 MT_COMMAND_TIMEOUT = timedelta(minutes=60)
-#: ``pg_ctl stop -m fast -t <this>`` (step 8 and the leftover sweep).
+#: ``pg_ctl stop -m fast -t <this>`` (clean up and the leftover sweep).
 PG_STOP_TIMEOUT = timedelta(seconds=60)
 
 # --- Paths --------------------------------------------------------------------

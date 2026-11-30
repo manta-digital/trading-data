@@ -82,17 +82,6 @@ def sudo_n(
     return result
 
 
-def postgres_value(cluster: str, sql: str) -> str:
-    """One value from a cluster, as postgres over its local socket (``sudo -n``)."""
-    args = ["-u", "postgres", "env", f"PGCLUSTER={cluster}", "psql", "-X", "-At"]
-    result = sudo_n([*args, "-d", "postgres", "-c", sql])
-    if result.returncode != 0:
-        raise DrillError(
-            f"psql on {cluster} exited {result.returncode}: {result.stderr}"
-        )
-    return result.stdout.strip()
-
-
 def restic(env_file: Path, args: list[str], timeout: float) -> str:
     """A restic command through the repository wrapper, as root; stdout."""
     wrapper = [str(RESTIC_REPO), "--env-file", str(env_file), "--prefix", RESTIC_PREFIX]
