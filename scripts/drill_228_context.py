@@ -22,8 +22,8 @@ from urllib.parse import quote
 
 import psycopg
 from backup_clusters import BackupCluster
-from cutover_227_helpers import Step, StepFailed
 from cutover_227_host import env_value
+from cutover_common import Step, StepFailed
 from drill_228_host import ArchiveSet
 from drill_228_lifecycle import (
     PGDATA_NAME,

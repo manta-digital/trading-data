@@ -18,8 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
-from cutover_227_helpers import Step, StepFailed
 from cutover_227_host import TICK_LOCK_KEYS
+from cutover_common import Step, StepFailed
 from drill_228_bookkeeping import BOOKKEEPING_TABLES, table_md5
 from drill_228_context import (
     SHOWN_FAILURES,

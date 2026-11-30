@@ -18,7 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 import drill_tick_restore as drill  # noqa: E402
 from backup_clusters import BackupCluster  # noqa: E402
-from cutover_227_helpers import Step, StepFailed  # noqa: E402
+from cutover_common import Step, StepFailed  # noqa: E402
 from drill_228_context import (  # noqa: E402
     READ_ONLY_URL_PARAM,
     DrillContext,

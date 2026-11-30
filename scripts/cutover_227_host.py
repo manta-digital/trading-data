@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import NoReturn
 
 from backup_clusters import BackupCluster
-from cutover_227_helpers import CRON_FILE, MAIN, TICK, Step, StepFailed, block_commands
-from cutover_common import run
+from cutover_227_helpers import CRON_FILE, block_commands
+from cutover_common import MAIN, TICK, Step, StepFailed, run
 
 from manta_trading.data.tick.constants import (
     TICK_ACQUISITION_LOCK_KEY,

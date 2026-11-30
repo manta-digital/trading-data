@@ -99,10 +99,11 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 2: Move shared cutover step types to `cutover_common.py` (effort 2)
 
-- [ ] **Extract `Step`, `StepFailed`, `StepStatus`, `MAIN` and `TICK` from `cutover_227_helpers.py` into `cutover_common.py`**
-  - [ ] Point every importer at `cutover_common`: `drill_tick_restore.py`, `drill_228_context.py`, `drill_228_rebuild.py`, `drill_228_steps.py`, `cutover_234_checks.py`, `cutover_234_tick_wiring.py`, `cutover_227_host.py`, `test/unit/test_drill_tick_restore.py`, `test/unit/test_cutover_234.py` (its module-reload list too).
-  - [ ] `cutover_227_helpers.py` keeps everything else. `cutover_227_host.py` (which the drill and `cutover_234_tick_wiring.py` import, so it stays) also imports `CRON_FILE` and `block_commands` from it. Its only use of them is `tick_commands`, whose only caller is `cutover_227_tick_backup.py`, so Task 14 deletes `tick_commands` and that import along with both files. Nothing else moves.
-  - [ ] No behavior change: the drill, cutover 234 and cutover common unit tests pass with the same counts as in Task 0.
+- [x] **Extract `Step`, `StepFailed`, `StepStatus`, `MAIN` and `TICK` from `cutover_227_helpers.py` into `cutover_common.py`**
+  - [x] Point every importer at `cutover_common`: `drill_tick_restore.py`, `drill_228_context.py`, `drill_228_rebuild.py`, `drill_228_steps.py`, `cutover_234_checks.py`, `cutover_234_tick_wiring.py`, `cutover_227_host.py`, `test/unit/test_drill_tick_restore.py`, `test/unit/test_cutover_234.py` (its module-reload list too).
+  - [x] `cutover_227_helpers.py` keeps everything else. `cutover_227_host.py` (which the drill and `cutover_234_tick_wiring.py` import, so it stays) also imports `CRON_FILE` and `block_commands` from it. Its only use of them is `tick_commands`, whose only caller is `cutover_227_tick_backup.py`, so Task 14 deletes `tick_commands` and that import along with both files. Nothing else moves.
+  - [x] No behavior change: the drill, cutover 234 and cutover common unit tests pass with the same counts as in Task 0.
+  - Note (Task 2): `cutover_227_tick_backup.py` and `test_cutover_227.py` still existed until Task 14, so the tick-backup script's imports moved to `cutover_common` too. Drill, cutover 234, cutover common and cutover 227 tests: 155 passed (these plus the drill integration tests); mypy unchanged at 192 errors.
 
 **Commit**: `refactor: move shared cutover step types into cutover_common`
 

@@ -8,12 +8,11 @@ facts the cutover and these helpers share live here too.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from enum import StrEnum
+from dataclasses import dataclass
 from pathlib import Path
 
-MAIN = "17/main"
-TICK = "17/tick"
+from cutover_common import MAIN, Step, StepFailed
+
 CRON_FILE = Path("/etc/cron.d/manta-trading-backup")
 CLUSTER_MARKER = "# cluster "
 #: Cron job → the script that identifies its line.
@@ -24,25 +23,6 @@ JOBS = {
     "weekly": "cron_weekly_backup.sh",
 }
 _JOB_LINE = re.compile(r"^(?:\S+\s+){5}(\S+)\s+(.*)$")
-
-
-class StepFailed(RuntimeError):
-    """A step saw something other than what it expected."""
-
-
-class StepStatus(StrEnum):
-    NOT_RUN = "not run"
-    PASS = "PASS"
-    FAIL = "FAIL"
-
-
-@dataclass
-class Step:
-    number: int
-    title: str
-    expected: str = ""
-    seen: list[str] = field(default_factory=list)
-    status: StepStatus = StepStatus.NOT_RUN
 
 
 def _job_lines(lines: list[str]) -> list[str]:

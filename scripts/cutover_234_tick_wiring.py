@@ -37,7 +37,6 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import cutover_234_host as host  # noqa: E402
-from cutover_227_helpers import Step, StepFailed, StepStatus  # noqa: E402
 from cutover_227_host import require  # noqa: E402
 from cutover_234_checks import (  # noqa: E402
     ADD_TICK_ENV,
@@ -60,6 +59,9 @@ from cutover_common import (  # noqa: E402
     INSTALL_DIR,
     NOTES_DIR,
     SERVE_UNIT,
+    Step,
+    StepFailed,
+    StepStatus,
     env_value,
     fire_unit,
     install,

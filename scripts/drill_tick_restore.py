@@ -30,9 +30,8 @@ if str(SCRIPTS) not in sys.path:
 
 import psycopg  # noqa: E402
 from backup_clusters import TABLE_PATH, cluster  # noqa: E402
-from cutover_227_helpers import TICK, Step, StepFailed, StepStatus  # noqa: E402
 from cutover_227_host import env_value  # noqa: E402
-from cutover_common import say  # noqa: E402
+from cutover_common import TICK, Step, StepFailed, StepStatus, say  # noqa: E402
 from drill_228_context import DrillContext  # noqa: E402
 from drill_228_host import run, sudo_n  # noqa: E402
 from drill_228_lifecycle import (  # noqa: E402

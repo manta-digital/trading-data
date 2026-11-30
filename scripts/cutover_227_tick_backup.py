@@ -33,12 +33,7 @@ if str(SCRIPTS) not in sys.path:
 from backup_clusters import TABLE_PATH, cluster  # noqa: E402
 from cutover_227_helpers import (  # noqa: E402
     CRON_FILE,
-    MAIN,
-    TICK,
     NewArgs,
-    Step,
-    StepFailed,
-    StepStatus,
     health_flags,
     lifecycle_missing,
     production_changes,
@@ -63,7 +58,16 @@ from cutover_227_host import (  # noqa: E402
     tick_commands,
     tick_locks_held,
 )
-from cutover_common import NOTES_DIR, run, say  # noqa: E402
+from cutover_common import (  # noqa: E402
+    MAIN,
+    NOTES_DIR,
+    TICK,
+    Step,
+    StepFailed,
+    StepStatus,
+    run,
+    say,
+)
 
 #: archive_command normally takes under a second (TD8 step 6).
 WAL_SWITCH_WAIT_S = 120

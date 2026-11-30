@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -38,10 +39,32 @@ SERVE_READY_SECONDS = 60
 NOTES_DIR = Path("project-documents/user/notes")
 #: How often to look for a running pass to end.
 POLL_SECONDS = 15
+#: The two production clusters, by their ``pg_lsclusters`` names.
+MAIN = "17/main"
+TICK = "17/tick"
 
 
 class CutoverError(RuntimeError):
     """A step found the host in a state it will not act on."""
+
+
+class StepFailed(RuntimeError):
+    """A step saw something other than what it expected."""
+
+
+class StepStatus(StrEnum):
+    NOT_RUN = "not run"
+    PASS = "PASS"
+    FAIL = "FAIL"
+
+
+@dataclass
+class Step:
+    number: int
+    title: str
+    expected: str = ""
+    seen: list[str] = field(default_factory=list)
+    status: StepStatus = StepStatus.NOT_RUN
 
 
 _LOG_FILE: Path | None = None
