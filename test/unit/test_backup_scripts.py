@@ -20,11 +20,10 @@ _REPO_ROOT = Path(__file__).parents[2]
 _SCRIPTS = {
     "backup_metadata": _REPO_ROOT / "scripts" / "backup_metadata.sh",
     "backup_prod": _REPO_ROOT / "scripts" / "backup_prod.sh",
-    "check_archive_health": _REPO_ROOT / "scripts" / "check_archive_health.sh",
     "check_backup_health": _REPO_ROOT / "scripts" / "check_backup_health.sh",
 }
-# Scripts taking --env-file, --url-key and --dest (check_archive_health has no
-# destination, so its refusal cases are separate below).
+# Scripts taking --env-file, --url-key and --dest (the checker takes no URL; its
+# refusal cases are in test_backup_health.py).
 _DUMP_SCRIPTS = ("backup_metadata", "backup_prod")
 
 
@@ -178,18 +177,6 @@ class TestBackupProdVerification:
         assert backup_host.stubs.calls("pg_basebackup") == []
         assert backup_host.left_beside_dest() == [backup_host.dest.name]
         assert sorted(p.name for p in backup_host.dest.iterdir()) == sorted(_ARCHIVES)
-
-
-class TestArchiveHealthRefusal:
-    def test_no_arguments_refused(self) -> None:
-        result = _run(_SCRIPTS["check_archive_health"])
-        assert result.returncode != 0
-        assert "--db-url" in result.stderr
-
-    def test_unknown_argument_refused(self) -> None:
-        result = _run(_SCRIPTS["check_archive_health"], "--frobnicate")
-        assert result.returncode != 0
-        assert "unknown argument" in result.stderr
 
 
 @pytest.mark.parametrize("script_key", sorted(_SCRIPTS))

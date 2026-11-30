@@ -280,13 +280,15 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 14: Delete the WAL-chain machinery and retired one-shots (effort 2)
 
-- [ ] **Confirm Tasks 2–13b are committed and their tests pass before deleting.**
-- [ ] **Delete the scripts and tests in the design's Removed list** (`sync_wal_offsite.sh`, `prune_wal_archive.sh`, `reconcile_guards.sh`, `offsite_wal_orphans.sh`, `wal_segment_name.py`, `check_archive_health.sh`, `cutover_227_helpers.py`, `cutover_227_tick_backup.py`, `test_wal_offsite.py`, `test_offsite_wal_orphans.py`, `test_wal_segment_name.py`, `test_cutover_227.py`).
-  - [ ] In kept test files, delete: the `check_archive_health` entry and `TestArchiveHealthRefusal` in `test/unit/test_backup_scripts.py`; `TestPruneWalArchive` and `TestPruneMixedArchive` in `test/unit/test_backup_cron_glue.py`.
-  - [ ] `cutover_227_host.py`: delete every function and constant with no caller left (`grep` each name across `scripts test`), `tick_commands` among them. It must no longer import `cutover_227_helpers`. Rewrite its module docstring, which names both deleted files.
-  - [ ] Keep `test/unit/fixtures/cron_main_pre227.txt`: it is a historical capture that `test_backup_clusters.py` still uses (`test_setup_backup.py`'s use went in Task 7).
-  - [ ] `grep -rnE 'sync_wal_offsite|prune_wal_archive|reconcile_guards|offsite_wal_orphans|wal_segment_name|check_archive_health|cutover_227_helpers|cutover_227_tick_backup|ARCHIVE-BROKEN|RECONCILE-ARMED|BACKUP_ARCHIVE_FLAG|wal-offsite' scripts src deploy test .claude` returns only `test/unit/fixtures/cron_main_pre227.txt`.
-  - [ ] The whole backup, drill and cutover unit set from Task 0 passes (minus the deleted files), and shellcheck and mypy are no worse than in Task 0.
+- [x] **Confirm Tasks 2–13b are committed and their tests pass before deleting.**
+- [x] **Delete the scripts and tests in the design's Removed list** (`sync_wal_offsite.sh`, `prune_wal_archive.sh`, `reconcile_guards.sh`, `offsite_wal_orphans.sh`, `wal_segment_name.py`, `check_archive_health.sh`, `cutover_227_helpers.py`, `cutover_227_tick_backup.py`, `test_wal_offsite.py`, `test_offsite_wal_orphans.py`, `test_wal_segment_name.py`, `test_cutover_227.py`).
+  - [x] In kept test files, delete: the `check_archive_health` entry and `TestArchiveHealthRefusal` in `test/unit/test_backup_scripts.py`; `TestPruneWalArchive` and `TestPruneMixedArchive` in `test/unit/test_backup_cron_glue.py`.
+  - [x] `cutover_227_host.py`: delete every function and constant with no caller left (`grep` each name across `scripts test`), `tick_commands` among them. It must no longer import `cutover_227_helpers`. Rewrite its module docstring, which names both deleted files.
+  - [x] Keep `test/unit/fixtures/cron_main_pre227.txt`: it is a historical capture that `test_backup_clusters.py` still uses (`test_setup_backup.py`'s use went in Task 7).
+  - [x] `grep -rnE 'sync_wal_offsite|prune_wal_archive|reconcile_guards|offsite_wal_orphans|wal_segment_name|check_archive_health|cutover_227_helpers|cutover_227_tick_backup|ARCHIVE-BROKEN|RECONCILE-ARMED|BACKUP_ARCHIVE_FLAG|wal-offsite' scripts src deploy test .claude` returns only `test/unit/fixtures/cron_main_pre227.txt`.
+  - [x] The whole backup, drill and cutover unit set from Task 0 passes (minus the deleted files), and shellcheck and mypy are no worse than in Task 0.
+  - Note (Task 14): the grep returns the fixture and, in `test/unit/test_setup_backup.py`, the assertions that a render of the real table names none of `sync_wal_offsite`, `ARCHIVE-BROKEN` or `RECONCILE-ARMED` (Task 12 requires that test). `cutover_227_host.py` keeps only `env_value`, `require` and `fail`. The README's backup paragraph named a deleted script and is updated.
+  - Note (Task 14): the whole unit tier ran: 5921 passed, 5 skipped, 2 failed (`test_cutover_267.py::TestVerifyMigrateTarget`, which also fails on `main` in this shell). The metadata and drill integration files: 37 passed. shellcheck: only SC1091. mypy: 192 errors in 59 files, the baseline.
 
 **Commit**: `refactor(reduce): delete the WAL archive chain scripts and retired 227 cutover`
 

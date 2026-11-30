@@ -474,10 +474,11 @@ mt data caggs repair-coverage --family daily [--dry-run]
 
 ### Backup and restore
 
-Nightly/weekly backup and offsite-sync scripts live under `scripts/`
-(`backup_prod.sh`, `offsite_sync.sh`, `check_archive_health.sh`, …), targeting
-S3-compatible storage via the `MT_BACKUP_S3_*` variables. Restore is a CLI
-concern:
+Backups are a weekly verified base backup per cluster, a nightly metadata dump
+and a nightly system backup. The scripts live under `scripts/`
+(`cron_weekly_backup.sh`, `offsite_sync.sh`, `check_backup_health.sh`, …) and
+target S3-compatible storage via the `MT_BACKUP_S3_*` variables. Restore is a
+CLI concern:
 
 ```sh
 mt data restore assess   # read-only: what would a restore involve?

@@ -2,9 +2,8 @@
 
 ``prime_sudo`` asks for the one password up front (TD1 step 0). Every later
 root call goes through ``sudo_n``, so an expired timestamp fails by name
-instead of waiting on a prompt. 227's ``cutover_common.run`` and
-``cutover_227_host.psql`` use plain ``sudo`` and are left as they are (the
-1.1 decision).
+instead of waiting on a prompt. ``cutover_common.run`` uses plain ``sudo`` and
+is left as it is (the 228 1.1 decision).
 
 The archive comparisons (step 1's archive-vs-snapshot check, step 3's
 restored-archive check) use one definition of the archive's backed-up set:

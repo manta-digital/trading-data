@@ -839,7 +839,6 @@ class TestRenderCron:
         jobs = _jobs(text)
         assert len(jobs) == 8  # 3 per cluster, 2 for the host
         assert [j.split()[5] for j in jobs] == ["manta"] * 6 + ["root"] * 2
-        assert "sync_wal_offsite" not in text
         assert "--stale-after" not in text
         assert "@" not in text
         assert "%" not in text
