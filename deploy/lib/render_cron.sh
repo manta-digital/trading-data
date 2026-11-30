@@ -78,8 +78,7 @@ BLOCKS=""
 for i in "${!BC_CLUSTER[@]}"; do
   name=${BC_CLUSTER[$i]}
   [ -n "${PGDATA_OF[$name]:-}" ] || die "no --pgdata for cluster $name" 2
-  remote=$REMOTE_PREFIX
-  [ "${BC_REMOTE[$i]}" = "$TABLE_NONE" ] || remote="$REMOTE_PREFIX/${BC_REMOTE[$i]}"
+  remote=$(backup_cluster_remote "$REMOTE_PREFIX" "$i")
   repl_arg=""
   [ "${BC_REPL_HOST[$i]}" = "$TABLE_NONE" ] || repl_arg=" --replication-host ${BC_REPL_HOST[$i]}"
   fs_arg=""

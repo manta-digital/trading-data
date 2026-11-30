@@ -47,7 +47,7 @@ LIB_DIR="$SCRIPT_DIR/lib"
 . "$LIB_DIR/backup_clusters.sh"
 
 # --- Constants: the one definition of every number, name, and path -----------
-CRON_USER=manta
+CRON_USER=$BC_CRON_USER
 # Slice 925: backups are weekly base backups, so nothing archives WAL. An empty
 # command and a disabled one are the same state to pg_settings.sh. wal_level is
 # left alone: pg_basebackup needs replica.
@@ -62,7 +62,7 @@ TIMESHIFT_CONFIG=/etc/timeshift/timeshift.json
 CRON_TEMPLATE="$SCRIPT_DIR/cron.d/manta-trading-backup"
 CRON_CLUSTER_TEMPLATE="$SCRIPT_DIR/cron.d/manta-trading-backup.cluster"
 CLUSTER_TABLE="$SCRIPT_DIR/backup-clusters.conf"
-CRON_TARGET=/etc/cron.d/manta-trading-backup
+CRON_TARGET=$BC_CRON_FILE
 RESTIC_PACKAGE=restic
 RESTIC_PREFIX=system
 RESTIC_PREFIX_REHEARSE=system-rehearse
@@ -73,7 +73,6 @@ CRON_OWNER="$CRON_USER:$CRON_USER"
 CRON_DIR_MODE=775
 CLUSTER_SUBDIRS=(base metadata)
 HOST_SUBDIRS=(system)
-RCLONE_REMOTE=b2            # the rclone remote name; base/ prefixes hang off <remote>:<bucket>
 # TD10: the rule production's offsite prefixes carry (read 2026-10-04).
 LIFECYCLE_PREFIXES=(base/)
 LIFECYCLE_DAYS_FROM_HIDING_TO_DELETING=30
@@ -121,9 +120,9 @@ for c in "${BC_CLUSTER[@]}"; do
   [ -n "${PGDATA_OF[$c]:-}" ] || die "cluster $c is in $CLUSTER_TABLE but not in pg_lsclusters (nothing changed)"
 done
 
-BUCKET=$(env_value "$ENV_FILE" MT_BACKUP_S3_BUCKET)
-[ -n "$BUCKET" ] || die "MT_BACKUP_S3_BUCKET not in $ENV_FILE (the offsite remote cannot be rendered)"
-REMOTE_PREFIX="$RCLONE_REMOTE:$BUCKET"
+BUCKET=$(env_value "$ENV_FILE" "$BC_BUCKET_KEY")
+[ -n "$BUCKET" ] || die "$BC_BUCKET_KEY not in $ENV_FILE (the offsite remote cannot be rendered)"
+REMOTE_PREFIX="$BC_RCLONE_REMOTE:$BUCKET"
 ROOT_OF=("${BC_ROOT[@]}")
 if [ -n "$REHEARSE" ]; then
   mkdir -p "$REHEARSE"

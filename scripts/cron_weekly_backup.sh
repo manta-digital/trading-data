@@ -38,9 +38,7 @@ PATH="$PATH:$SCRIPT_DIR"
 
 LOGGER_TAG=manta-backup
 LOCK_NAME=weekly.lock
-MARKER_NAME=OFFSITE-VERIFIED
 SUCCESS_STAMP_NAME=weekly-ok.stamp
-BASE_NAME_RE='^[0-9]{8}$'
 LEFTOVER_NAME_RE='^[0-9]{8}\.(inprogress|verify)$'
 
 usage() {
@@ -98,22 +96,22 @@ backup_prod.sh "${BACKUP_ARGS[@]}" \
   || die "base backup failed (backup_prod.sh exit $?); nothing deleted"
 offsite_sync.sh --source "$BASE" --remote "$REMOTE" \
   || die "offsite copy of $BASE failed (offsite_sync.sh exit $?); nothing deleted"
-rclone touch "$REMOTE/$MARKER_NAME" \
-  || die "cannot upload $REMOTE/$MARKER_NAME; nothing deleted"
+rclone touch "$REMOTE/$BC_OFFSITE_MARKER" \
+  || die "cannot upload $REMOTE/$BC_OFFSITE_MARKER; nothing deleted"
 log "base verified locally and offsite: $REMOTE"
 
 OFFSITE_DIRS=$(rclone lsf --dirs-only "$REMOTE_BASE") \
   || die "cannot list $REMOTE_BASE; nothing deleted"
 while IFS= read -r name; do
   name="${name%/}"
-  [[ $name =~ $BASE_NAME_RE && $name != "$DATE_STAMP" ]] || continue
+  [[ $name =~ $BC_BASE_NAME_RE && $name != "$DATE_STAMP" ]] || continue
   rclone purge "$REMOTE_BASE/$name" || die "cannot purge $REMOTE_BASE/$name"
   log "removed offsite base $REMOTE_BASE/$name"
 done <<< "$OFFSITE_DIRS"
 
 for path in "$BASE_DIR"/*; do
   name=$(basename "$path")
-  [[ -d $path && $name =~ $BASE_NAME_RE && $name != "$DATE_STAMP" ]] || continue
+  [[ -d $path && $name =~ $BC_BASE_NAME_RE && $name != "$DATE_STAMP" ]] || continue
   rm -rf "$path" || die "cannot remove local base $path"
   log "removed local base $path"
 done

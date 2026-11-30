@@ -210,4 +210,4 @@ def test_sourcing_has_no_side_effects() -> None:
         timeout=30,
     )
     assert result.returncode == 0 and result.stderr == ""
-    assert result.stdout.split() == ["2", "0"]
+    assert result.stdout.split() == ["3", "0"]  # load, remote, print

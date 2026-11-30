@@ -10,10 +10,25 @@
 # and must not be used. scripts/backup_clusters.py applies the same rules.
 #
 # backup_clusters_print <file> loads and prints one tab-separated row per
-# cluster (the parity tests read it). Sourcing defines functions only.
+# cluster (the parity tests read it). backup_cluster_remote <bucket-root> <row>
+# prints that row's offsite root. Sourcing runs nothing: it defines functions and
+# the names the backup tier's scripts share.
 
 # 2 single fields + 2 paths + host + 2 x 5 cron fields.
 BC_TOKENS_PER_ROW=15
+# Shared by setup-backup.sh, render_cron.sh, the weekly backup and the cutover;
+# each is defined here only.
+# shellcheck disable=SC2034  # read by the scripts that source this file
+{
+  BC_CRON_USER=manta
+  BC_CRON_FILE=/etc/cron.d/manta-trading-backup
+  BC_RCLONE_REMOTE=b2
+  BC_BUCKET_KEY=MT_BACKUP_S3_BUCKET
+  # A base backup's directory name, locally and offsite.
+  BC_BASE_NAME_RE='^[0-9]{8}$'
+  # Uploaded beside a base once its offsite copy is verified by checksum.
+  BC_OFFSITE_MARKER=OFFSITE-VERIFIED
+}
 BC_URL_KEY_RE='^MT_[A-Z0-9_]+$'
 BC_ROOT_PREFIX=/data/
 # Every token reaches a root-installed cron line: names, paths and hosts are
@@ -65,6 +80,11 @@ backup_clusters_load() {
     BC_METADATA_CRON+=("${f[*]:5:5}"); BC_WEEKLY_CRON+=("${f[*]:10:5}")
   done < "$file"
   [ "${#BC_CLUSTER[@]}" -gt 0 ] || { echo "backup-clusters: $file holds no rows" >&2; return 1; }
+}
+
+backup_cluster_remote() {
+  local sub=${BC_REMOTE[$2]}
+  if [ "$sub" = - ]; then echo "$1"; else echo "$1/$sub"; fi
 }
 
 backup_clusters_print() {

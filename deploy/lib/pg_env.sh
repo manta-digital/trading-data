@@ -12,6 +12,10 @@
 #
 # pg_env_load <env-file> <KEY> does the same for the URL an env file holds under
 # KEY. It reads it with env_value, so source env_value.sh as well.
+#
+# pg_env_with_password <url> <password> prints the URL with that password in
+# place of its own (or added), every other part as written. The password must be
+# letters and digits, so it needs no percent-encoding.
 
 _pg_env_refuse() {
   echo "error: database URL not usable: $1" >&2
@@ -99,4 +103,16 @@ pg_env_load() {
     return 1
   fi
   pg_env_export "$url"
+}
+
+pg_env_with_password() {
+  local scheme authority rest
+  [[ ${1:-} =~ ^(postgres(ql)?://)([^/?]*)(.*)$ ]] \
+    || { _pg_env_refuse "the scheme is not postgresql:// or postgres://"; return 1; }
+  scheme="${BASH_REMATCH[1]}"; authority="${BASH_REMATCH[3]}"; rest="${BASH_REMATCH[4]}"
+  [[ $authority == *@* ]] || { _pg_env_refuse "it names no user"; return 1; }
+  [[ ${2:-} =~ ^[A-Za-z0-9]+$ ]] \
+    || { _pg_env_refuse "the new password is not letters and digits"; return 1; }
+  local userinfo="${authority%@*}"
+  printf '%s%s:%s@%s%s\n' "$scheme" "${userinfo%%:*}" "$2" "${authority##*@}" "$rest"
 }
