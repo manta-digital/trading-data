@@ -15,7 +15,7 @@ projectState: Slice design revised after review (CONCERNS, c8b07f78). Release 0.
   no prune. The 2026-11-29 base upload was restarted by hand (base-offsite-925.log).
 dateCreated: 20261129
 dateUpdated: 20261130
-status: not_started
+status: in_progress
 turns: 84
 promptTokens: 8819557
 cachedTokens: 8491977
@@ -71,21 +71,29 @@ revision_number: 2
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the pre-change state of the touched area**
-  - [ ] Run every test file named in the design's "Removed" list, plus `test_backup_clusters.py`, `test_offsite_sync.py`, `test_system_backup.py`, `test_cutover_234.py`, `test_cutover_common.py`, the `test_drill_*` unit tests and `test/integration/data/test_drill_228_*.py`, `test_backup_metadata.py`.
-  - [ ] Run shellcheck on `scripts/*.sh deploy/*.sh deploy/lib/*.sh`, and mypy as the Conventions describe.
-  - [ ] Write the pass/fail counts and the shellcheck and mypy error counts as a note under this task. A failure here is pre-existing.
+- [x] **Record the pre-change state of the touched area**
+  - [x] Run every test file named in the design's "Removed" list, plus `test_backup_clusters.py`, `test_offsite_sync.py`, `test_system_backup.py`, `test_cutover_234.py`, `test_cutover_common.py`, the `test_drill_*` unit tests and `test/integration/data/test_drill_228_*.py`, `test_backup_metadata.py`.
+  - [x] Run shellcheck on `scripts/*.sh deploy/*.sh deploy/lib/*.sh`, and mypy as the Conventions describe.
+  - [x] Write the pass/fail counts and the shellcheck and mypy error counts as a note under this task. A failure here is pre-existing.
+  - Note (Task 0 baseline, 2026-11-30, slice branch at e0df0a48 = `main`):
+    - Tests (the listed set; `test_backup_metadata.py` exists only under `test/integration/data/`): 497 passed, 2 failed. Both failures are pre-existing: `test_wal_offsite.py::TestWeeklyReconcile::test_armed_syncs_with_max_delete_and_purges_absent_bases` (date-dependent fixture: the orphan check refuses; fails in isolation too) and `test_backup_health_live.py::test_inner_lines_pass_through_and_archive_mode_off_is_archive_class` (the test cluster has `archive_mode=off`, so a second FAIL line appears).
+    - shellcheck on `scripts/*.sh deploy/*.sh deploy/lib/*.sh`: 11 findings, all SC1091 (info).
+    - mypy: the directory list as written stops at once with `Duplicate module named "kalshi_support"` (and then `"api"`). Used instead, here and in Task 16: `MYPYPATH=src:scripts:test uv run mypy --explicit-package-bases src/manta_trading scripts test` (covers `test/kalshi_support` through `test`). Result: 192 errors in 59 files (1084 checked), none in a backup, drill, cutover or health file.
 
 ### Task 1: Record the real WAL growth fixture (effort 2)
 
 The cutover deletes `/data/backup/wal`; this history exists nowhere else. The design's criterion says 2026-11-14 to 11-29. The archive's first segment is from 2026-11-15 (the 11-15 prune removed older ones), so the fixture starts there.
 
-- [ ] **Build `test/unit/fixtures/growth/wal_main_2026-11-15_to_2026-11-29.tsv` from the local archive** (read-only)
-  - [ ] List the `/data/backup/wal/*.zst` files whose stem is a 24-hex-digit segment name, with each file's mtime (its archive time). Ignore every other name.
-  - [ ] Segment `TTTTTTTTLLLLLLLLSSSSSSSS` ends at LSN byte `L × 2^32 + (S + 1) × 16 MiB`. For each 30-minute UTC boundary from the first to the last mtime, write one row: the boundary as `ts_utc`, and the highest segment end archived by then as `wal_lsn_bytes`. Write `-` in the other three columns.
-  - [ ] The first line is a `#` comment naming the source directory and the date the file was recorded. This is the only use of the archive; the generator is not committed.
-  - [ ] Write each UTC day's WAL growth in GiB as a note under this task. It must show the step change on 2026-11-20/21. If it does not, write `BLOCKED:` with the counts and stop. Mtime is archive time, so the 2026-11-26 wedge shows as a flat stretch followed by a catch-up jump. That is an artefact of the archive, not of WAL generation; mark it in the note.
-  - [ ] **Onset rule** (used here and by Task 8's test): the onset is the first 30-minute row whose growth exceeds 3× the median 30-minute growth of 2026-11-15 to 11-19. Record the onset row as a note.
+- [x] **Build `test/unit/fixtures/growth/wal_main_2026-11-15_to_2026-11-29.tsv` from the local archive** (read-only)
+  - [x] List the `/data/backup/wal/*.zst` files whose stem is a 24-hex-digit segment name, with each file's mtime (its archive time). Ignore every other name.
+  - [x] Segment `TTTTTTTTLLLLLLLLSSSSSSSS` ends at LSN byte `L × 2^32 + (S + 1) × 16 MiB`. For each 30-minute UTC boundary from the first to the last mtime, write one row: the boundary as `ts_utc`, and the highest segment end archived by then as `wal_lsn_bytes`. Write `-` in the other three columns.
+  - [x] The first line is a `#` comment naming the source directory and the date the file was recorded. This is the only use of the archive; the generator is not committed.
+  - [x] Write each UTC day's WAL growth in GiB as a note under this task. It must show the step change on 2026-11-20/21. If it does not, write `BLOCKED:` with the counts and stop. Mtime is archive time, so the 2026-11-26 wedge shows as a flat stretch followed by a catch-up jump. That is an artefact of the archive, not of WAL generation; mark it in the note.
+  - [x] **Onset rule** (used here and by Task 8's test): the onset is the first 30-minute row whose growth exceeds 3× the median 30-minute growth of 2026-11-15 to 11-19. Record the onset row as a note.
+  - Note (Task 1, 2026-11-30): fixture holds 698-699 rows, 2026-11-15T10:30Z to 2026-11-29T23:30Z (cut at the end of 11-29 UTC to match the file name and the design window, although segments continue into 11-30).
+    - Daily WAL growth, GiB (UTC days): 11-15 9.5 (partial day), 11-16 18.3, 11-17 20.5, 11-18 20.5, 11-19 23.4, 11-20 25.2, 11-21 107.9, 11-22 119.0, 11-23 110.7, 11-24 109.7, 11-25 109.6, 11-26 109.3, 11-27 109.2, 11-28 169.7, 11-29 111.0. The step change is on 11-21 (first burst 13:30Z).
+    - Correction to this task's wedge remark: `zstd` keeps the source segment's mtime (checked with zstd 1.5.7), so file times are WAL write times, not archive times. The 2026-11-26 wedge leaves no flat stretch and no catch-up jump in the fixture.
+    - **Deviation, onset rule (for the PM to confirm or overrule):** median 30-minute growth 11-15 to 11-19 is 0.60 GiB. The rule as written picks 2026-11-17T15:30Z, a single 2.03 GiB spike four days before the jump (single spikes also at 11-19T08:30Z and 11-20T01:00Z), against which Task 8's "flag within 24 h 30 min of onset" cannot pass. Used instead: the first of two consecutive rows over 3x the median, **onset = 2026-11-21T13:30:00Z**. A throwaway simulation of the Task 8 algorithm (R=3, G=5) first flags at 2026-11-21T14:00Z and never before.
 
 **Commit**: `test: add recorded WAL growth history for the slice 925 growth alarm`
 
