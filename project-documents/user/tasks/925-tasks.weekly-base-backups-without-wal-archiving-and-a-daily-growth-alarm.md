@@ -333,14 +333,27 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 16: Final validation (effort 2)
 
-- [ ] **Full touched-area run**
-  - [ ] Every test file touched or added in Tasks 1–15b (13a, 13b, 15a and 15b included), plus the Task 0 set. Compare with Task 0: no new failures.
-  - [ ] shellcheck on `scripts/*.sh deploy/*.sh deploy/lib/*.sh`, and mypy with the Task 0 path list. Neither is worse than in Task 0.
-- [ ] **Read-only live run of the new health path, against production, as `manta`**
-  - [ ] Run `scripts/backup_health_cron.sh` with the checkout's real `--env-file`, `--url-key MT_TIMESCALE_MAINTENANCE_URL`, the real `--pgdata`, `--system-stamp`, `--base-dir`, `--backup-root /data/backup` and `--sample-filesystems`. Point `--growth-file`, `--stale-flag`, `--growth-flag` and `--log` into a new `mktemp -d` directory. Only `SELECT`, `df` and `du` touch production.
-  - [ ] The scratch `growth.tsv` has one full row. The output shows `WARN growth: insufficient history (0 days)` and the expected staleness verdicts (`offsite_wal_stale` no longer exists). Write the output as a note, with URLs absent.
-  - [ ] Copy that row into `test/unit/fixtures/growth/live_row_main.tsv`, and add a `test_growth_tsv.py` case that parses it with `check`, so the parser is tested on the format the sampler really writes. Then remove the scratch directory.
-- [ ] **Write a note under this task listing each design Success Criterion and the task that verified it.** The `argv` criterion is reported as narrowed (`check_backup_health.sh` takes no URL; see Decisions), and the recorded-history criterion as met on the 2026-11-15 to 11-29 window. The cutover, live drill and `mt data health` criteria are listed as Phase 7; the last holds after the first post-cutover weekly run.
+- [x] **Full touched-area run**
+  - [x] Every test file touched or added in Tasks 1–15b (13a, 13b, 15a and 15b included), plus the Task 0 set. Compare with Task 0: no new failures.
+  - [x] shellcheck on `scripts/*.sh deploy/*.sh deploy/lib/*.sh`, and mypy with the Task 0 path list. Neither is worse than in Task 0.
+- [x] **Read-only live run of the new health path, against production, as `manta`**
+  - [x] Run `scripts/backup_health_cron.sh` with the checkout's real `--env-file`, `--url-key MT_TIMESCALE_MAINTENANCE_URL`, the real `--pgdata`, `--system-stamp`, `--base-dir`, `--backup-root /data/backup` and `--sample-filesystems`. Point `--growth-file`, `--stale-flag`, `--growth-flag` and `--log` into a new `mktemp -d` directory. Only `SELECT`, `df` and `du` touch production.
+  - [x] The scratch `growth.tsv` has one full row. The output shows `WARN growth: insufficient history (0 days)` and the expected staleness verdicts (`offsite_wal_stale` no longer exists). Write the output as a note, with URLs absent.
+  - [x] Copy that row into `test/unit/fixtures/growth/live_row_main.tsv`, and add a `test_growth_tsv.py` case that parses it with `check`, so the parser is tested on the format the sampler really writes. Then remove the scratch directory.
+- [x] **Write a note under this task listing each design Success Criterion and the task that verified it.** The `argv` criterion is reported as narrowed (`check_backup_health.sh` takes no URL; see Decisions), and the recorded-history criterion as met on the 2026-11-15 to 11-29 window. The cutover, live drill and `mt data health` criteria are listed as Phase 7; the last holds after the first post-cutover weekly run.
+  - Note (Task 16, touched-area run, 2026-11-30): the 20 unit files (the Task 0 set that still exists, plus every file added or touched since) gave 504 passed; the 4 integration files (drill 228 and metadata dump) gave 37 passed. No failures (Task 0: 497 passed, 2 failed). shellcheck: no finding above info; SC1091 rose from 11 to 18 because the new scripts source more libraries, and `shellcheck -x -P SCRIPTDIR` over `scripts/` and `deploy/` is clean. mypy: 192 errors in 59 files, the baseline.
+  - Note (Task 16, live run, 2026-11-30 05:22 MST): the clone's `backup_health_cron.sh` ran as `manta` with a cron-like environment (`env -i`), all four outputs in a `mktemp -d` directory, since removed. Run on `17/main` as the task describes, and also on `17/tick` (read-only, without `--sample-filesystems`) so a missing database-size privilege would show before the cutover. Production flag files were not touched. The raised scratch flag wrote one journal line (`manta-backup: BACKUP-STALE raised: weekly_run_failed`), as the script is designed to.
+    - `17/main`, exit 1: `WARN growth: insufficient history (0.0 days)`; `FAIL weekly_run_failed: /data/backup/weekly-ok.stamp does not exist — no weekly backup run has finished end to end; tail base.log beside it`; `FAILED stale=weekly_run_failed growth=`; `FLAGS stale=1 growth=0`. Row: `2026-11-30T12:22:42Z 28092563906560 325285498458 791126716416 196446693206` (tab-separated in the file); the filesystem columns agree with `df` and `du`.
+    - `17/tick`, exit 0: `WARN growth: insufficient history (0.0 days)`; `FLAGS stale=0 growth=0`; row with `-` in both filesystem columns.
+    - No URL appears in any output.
+  - Note (Task 16, design Success Criteria and where each was verified):
+    - `archive_mode` off on both, no cron entry for the WAL push, `setup-backup.sh --check` exits 0: rendering and setup by Task 12, the gates by Task 15a; on production at the cutover (Phase 7).
+    - A weekly run ends with one verified base locally and one on B2, marked and stamped, and a run killed mid-upload keeps the previous base: Tasks 4, 6 and 7 (stubbed `rclone`); a real run is Phase 7.
+    - No database URL in any backup process's `argv`: Tasks 4, 5, 9 and 10. **Narrowed** (see Decisions): `check_backup_health.sh` takes no URL; the sampler's `psql` is covered too. #85 closes after the cutover rotates both passwords (Task 15b).
+    - Growth check on recorded samples, flat history, sample gap, Sunday base, short history, clearing: Task 8, the Sunday base in Task 10, the sampler's real row in Task 16. **Met on the narrower 2026-11-15 to 11-29 window** (see Decisions).
+    - `GROWTH-ANOMALY` in a Claude session and in `mt data health`; a missing URL or no `FLAGS` line raises `BACKUP-STALE`: Tasks 10 and 11.
+    - Restore drill on the newest verified tick base with matching per-`unit_id` counts: logic by Tasks 13a and 13b on stubs and throwaway databases; the live drill is Phase 7.
+    - Runbook 200 updated: Task 17. `mt data health` clean on both clusters after the cutover: Phase 7, and it holds only after the first post-cutover weekly run.
 
 **Commit**: `test: add a live growth sample row and slice 925 validation notes`
 

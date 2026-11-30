@@ -15,6 +15,9 @@ _REPO_ROOT = Path(__file__).parents[2]
 _SCRIPT = _REPO_ROOT / "scripts" / "growth_tsv.py"
 _FIXTURES = Path(__file__).parent / "fixtures" / "growth"
 _WAL_HISTORY = _FIXTURES / "wal_main_2026-11-15_to_2026-11-29.tsv"
+#: The file the sampler wrote on its first read-only run against production
+#: ``17/main`` (2026-11-30), copied byte for byte.
+_LIVE_ROW = _FIXTURES / "live_row_main.tsv"
 
 #: The onset of the recorded 2026-11-21 WAL jump: the first of two consecutive
 #: 30-minute rows growing more than 3x the median 30-minute growth of
@@ -95,6 +98,17 @@ class TestRecordedWalHistory:
         lines = growth.check(_WAL_HISTORY, _LIMITS)
         for metric in ("db_size", "root_fs", "data_fs"):
             assert f"INFO growth: {metric} not sampled" in lines
+
+
+class TestLiveSamplerRow:
+    def test_a_row_the_sampler_wrote_parses_with_every_metric(self) -> None:
+        content = growth.read_file(_LIVE_ROW)
+        assert content.malformed == []
+        (sample,) = content.samples
+        assert all(isinstance(v, int) and v > 0 for v in sample.values)
+        assert growth.check(_LIVE_ROW, _LIMITS) == [
+            "WARN growth: insufficient history (0.0 days)"
+        ]
 
 
 class TestSynthetic:
