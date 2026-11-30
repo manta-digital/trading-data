@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -27,6 +28,7 @@ from drill_228_context import (  # noqa: E402
     DrillContext,
     rebuild_env,
 )
+from drill_228_fingerprint import UnitComparison  # noqa: E402
 
 CALENDAR_URL = "postgresql://mt_app:secret@db.example:5432/trading"
 TICK = BackupCluster(
@@ -195,6 +197,20 @@ def test_reading_production_takes_no_lock_and_writes_nothing(
     assert production.queries
     assert all(q.lstrip().upper().startswith("SELECT") for q in production.queries)
     assert not any("advisory" in q for q in production.queries)
+
+
+def test_a_restore_holding_no_rows_fails_the_comparison(
+    ctx: DrillContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ctx.prod = MagicMock()
+    monkeypatch.setattr(steps_module, "connect_scratch", lambda c: MagicMock())
+    monkeypatch.setattr(
+        steps_module,
+        "compare_unit_counts",
+        lambda *a: UnitComparison(compared={"tick_trade": 0}),
+    )
+    with pytest.raises(StepFailed, match="holds no rows"):
+        steps_module.step_compare_production(ctx, Step(4, "compare", "x"))
 
 
 # --- rebuild_env ---------------------------------------------------------------------

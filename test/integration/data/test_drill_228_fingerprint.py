@@ -1,14 +1,17 @@
-"""The restore drill's ``tick_trade`` fingerprint on real tick databases (228 TD3).
+"""The restore drill's row comparisons on real tick databases (228 TD3, 925).
 
-Two migrated tick databases stand in for "restored" and "rebuilt": equal rows
-give equal fingerprints even when ``unit_id`` differs; one changed price or
-one missing row is named as a differing group.
+Two migrated tick databases stand in for the two sides. Fingerprint: equal rows
+give equal fingerprints even when ``unit_id`` differs; one changed price or one
+missing row is named as a differing group. Per-unit counts (restored against
+production): the units the restored side holds must have the same rows in
+production, and the drill's job order follows the restored side.
 """
 
 from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -20,13 +23,16 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import drill_228_fingerprint as fp  # noqa: E402
+import drill_228_rebuild as rebuild  # noqa: E402
 from tick_support.rows import (  # noqa: E402
     BAR_1M_ROW,
     STATISTICS_ROW,
     TBBO_TRADE,
     insert_bar,
+    insert_request,
     insert_statistics,
     insert_trade,
+    insert_unit,
 )
 
 #: A second day's trade: one UTC day after the default.
@@ -158,3 +164,80 @@ def test_a_changed_statistic_is_named_with_its_table(pair: Any) -> None:
     )
     (problem,) = fp.diff_databases(first, second)
     assert problem.startswith("tick_statistics: ") and "md5" in problem
+
+
+# --- Restored against production: rows per unit --------------------------------
+
+
+def _hold(conn: psycopg.Connection[Any], unit_id: int) -> None:
+    """Three trades, three bars and three statistics written by ``unit_id``."""
+    _seed(conn, unit_id)
+    _seed_bars(conn, unit_id)
+    _seed_statistics(conn, unit_id)
+
+
+def test_equal_units_pass(pair: Any) -> None:
+    production, restored = pair
+    for conn in (production, restored):
+        _hold(conn, 1)
+    result = fp.compare_unit_counts(production, restored)
+    assert result.differences == []
+    assert result.compared == dict.fromkeys(fp.FINGERPRINTED_KEYS, 1)
+
+
+def test_a_unit_bought_after_the_base_passes(pair: Any) -> None:
+    production, restored = pair
+    for conn in (production, restored):
+        _seed(conn, 1)
+    # Old event times, a new unit: no time bound would separate these rows.
+    insert_trade(production, 2, sequence=9)
+    result = fp.compare_unit_counts(production, restored)
+    assert result.differences == []
+    assert result.compared["tick_trade"] == 1
+
+
+def test_a_unit_superseded_in_production_is_skipped(pair: Any) -> None:
+    production, restored = pair
+    request = insert_request(production)
+    old = insert_unit(production, request)
+    new = insert_unit(production, request, unit_date=date(2024, 9, 4))
+    production.execute(
+        "UPDATE tick_archive_unit SET superseded_by_unit_id = %s WHERE unit_id = %s",
+        (new, old),
+    )
+    _seed(restored, old)  # production no longer holds the old unit's rows
+    result = fp.compare_unit_counts(production, restored)
+    assert result.differences == []
+    assert result.superseded["tick_trade"] == 1
+    assert result.compared["tick_trade"] == 0
+
+
+@pytest.mark.parametrize(
+    ("short_side", "counts"),
+    [(0, "restored 3 rows, production 2"), (1, "restored 2 rows, production 3")],
+    ids=["production-short", "restored-short"],
+)
+def test_one_row_fewer_fails_naming_the_unit(
+    pair: Any, short_side: int, counts: str
+) -> None:
+    production, restored = pair
+    for conn in (production, restored):
+        _hold(conn, 7)
+    pair[short_side].execute(
+        "DELETE FROM tick_ohlcv_1m WHERE ts_event = %s", (_BAR_NEXT_DAY,)
+    )
+    result = fp.compare_unit_counts(production, restored)
+    assert result.differences == [f"tick_ohlcv_1m: unit 7: {counts}"]
+
+
+def test_job_order_keeps_unknown_directories_apart(pair: Any, tmp_path: Path) -> None:
+    restored, _ = pair
+    insert_request(restored, provider_job_id="JOB-B", is_adopted=True)
+    insert_request(restored, provider_job_id="JOB-A", is_adopted=True)
+    insert_request(restored, provider_job_id="JOB-GONE", is_adopted=True)
+    for name in ("JOB-A", "JOB-B", "JOB-NEWER-2", "JOB-NEWER-1"):
+        (tmp_path / name).mkdir()
+    assert rebuild.job_order(restored, tmp_path) == (
+        ["JOB-B", "JOB-A"],
+        ["JOB-NEWER-1", "JOB-NEWER-2"],
+    )

@@ -1,9 +1,15 @@
-"""The row-table fingerprints for the slice 228 restore drill (TD3).
+"""The row-table comparisons of the slice 228 restore drill (TD3).
 
-One definition, run against production, the restored database and the
-rebuilt one. Per ``(instrument_id, UTC day of ts_event)`` it returns the row
-count and the md5 of the rows' text in key order. Two equal fingerprint sets
-mean the same rows in every group; compression state is not part of the claim.
+Restored against production, rows are counted per ``unit_id``, for the units
+the restored database holds (slice 925). A base backup is older than
+production, and a purchase made since adds rows with old event times, so no
+time bound separates them; every row carries the unit that wrote it. Units
+production has since superseded are skipped.
+
+Rebuilt against restored, a fingerprint is compared. Per
+``(instrument_id, UTC day of ts_event)`` it returns the row count and the md5 of
+the rows' text in key order. Two equal fingerprint sets mean the same rows in
+every group; compression state is not part of the claim.
 
 The hashed columns come from ``storage_columns.py``, never typed here, so a
 column added to the contract is hashed automatically. ``unit_id`` is left
@@ -18,7 +24,8 @@ record's receive time (``ts_recv``), the column the table is partitioned on.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
@@ -159,3 +166,56 @@ def diff_databases(
             fingerprint(expected, table), fingerprint(seen, table)
         )
     ]
+
+
+# --- Restored against production: rows per unit --------------------------------
+
+SUPERSEDED_SQL = (
+    "SELECT unit_id FROM tick_archive_unit"
+    " WHERE superseded_by_unit_id IS NOT NULL AND unit_id = ANY(%s)"
+)
+
+
+@dataclass
+class UnitComparison:
+    differences: list[str] = field(default_factory=list)
+    #: Units compared, and units skipped as superseded, per table.
+    compared: dict[str, int] = field(default_factory=dict)
+    superseded: dict[str, int] = field(default_factory=dict)
+
+
+def unit_counts(
+    conn: psycopg.Connection[Any],
+    table: str,
+    unit_ids: Sequence[int] | None = None,
+) -> dict[int, int]:
+    """Rows of ``table`` per ``unit_id``: of every unit, or of ``unit_ids``."""
+    only = sql.SQL("" if unit_ids is None else " WHERE unit_id = ANY(%s)")
+    query = sql.SQL("SELECT unit_id, count(*) FROM {}{} GROUP BY unit_id").format(
+        sql.Identifier(table), only
+    )
+    params = None if unit_ids is None else (list(unit_ids),)
+    return {int(u): int(n) for u, n in conn.execute(query, params).fetchall()}
+
+
+def compare_unit_counts(
+    production: psycopg.Connection[Any], restored: psycopg.Connection[Any]
+) -> UnitComparison:
+    """Every fingerprinted table: the units ``restored`` holds rows for must
+    have the same row count in ``production``, unless superseded there."""
+    result = UnitComparison()
+    for table in FINGERPRINTED_KEYS:
+        held = unit_counts(restored, table)
+        rows = production.execute(SUPERSEDED_SQL, (list(held),)).fetchall()
+        skipped = {int(r[0]) for r in rows}
+        compared = sorted(held.keys() - skipped)
+        current = unit_counts(production, table, compared)
+        result.compared[table] = len(compared)
+        result.superseded[table] = len(skipped)
+        result.differences += [
+            f"{table}: unit {unit}: restored {held[unit]} rows, "
+            f"production {current.get(unit, 0)}"
+            for unit in compared
+            if held[unit] != current.get(unit, 0)
+        ]
+    return result

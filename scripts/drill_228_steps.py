@@ -2,7 +2,7 @@
 
 Prepare, read production, restore the archive, restore the database from the
 newest base backup (crash recovery from the WAL the base carries), and compare
-it with production. Each step records expected against seen and raises
+it with production, per unit. Each step records expected against seen and raises
 ``StepFailed`` (or ``DrillError``) naming the first difference. Production is
 only read; nothing is written to it.
 """
@@ -18,7 +18,6 @@ from typing import Any
 
 import psycopg
 from cutover_common import Step, StepFailed
-from drill_228_bookkeeping import BOOKKEEPING_TABLES, table_md5
 from drill_228_context import (
     SHOWN_FAILURES,
     DrillContext,
@@ -27,7 +26,7 @@ from drill_228_context import (
     connect_scratch,
     scratch_url,
 )
-from drill_228_fingerprint import diff_databases
+from drill_228_fingerprint import compare_unit_counts
 from drill_228_host import (
     backed_up_set,
     check_archive_against_snapshot,
@@ -56,7 +55,6 @@ from drill_228_scratch import (
     start_scratch,
     write_scratch_conf,
 )
-from psycopg import sql
 
 #: Room for the archive copy and a scratch server holding both databases.
 SPACE_FACTOR = 3
@@ -214,33 +212,19 @@ def step_restore_database(ctx: DrillContext, step: Step) -> None:
 # --- Compare with production ----------------------------------------------------
 
 
-def _row_counts(conn: psycopg.Connection[Any]) -> dict[str, int]:
-    tables = conn.execute(
-        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"
-    ).fetchall()
-    counts = {}
-    for (table,) in tables:
-        query = sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(table))
-        row = conn.execute(query).fetchone()
-        counts[str(table)] = int(row[0]) if row else -1
-    return counts
-
-
 def step_compare_production(ctx: DrillContext, step: Step) -> None:
     if ctx.prod is None:
         raise StepFailed("no production connection (production was not read)")
     started = time.monotonic()
     with connect_scratch(ctx) as restored:
-        check(step, "row counts", _row_counts(ctx.prod), _row_counts(restored))
-        diffs = diff_databases(ctx.prod, restored)
-        check(step, "row-table fingerprint differences", [], diffs[:SHOWN_FAILURES])
-        for table in BOOKKEEPING_TABLES:
-            check(
-                step,
-                f"{table} md5",
-                table_md5(ctx.prod, table),
-                table_md5(restored, table),
-            )
+        result = compare_unit_counts(ctx.prod, restored)
+    step.seen.append(f"units compared per table: {result.compared}")
+    step.seen.append(f"units skipped as superseded: {result.superseded}")
+    # A restore that holds nothing would otherwise match anything.
+    if not any(result.compared.values()):
+        raise StepFailed("the restored database holds no rows to compare")
+    differences = result.differences[:SHOWN_FAILURES]
+    check(step, "per-unit row count differences", [], differences)
     ctx.timings["compare with production (s)"] = time.monotonic() - started
     ctx.prod.close()
     ctx.prod = None

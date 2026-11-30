@@ -267,12 +267,14 @@ The cutover deletes `/data/backup/wal`; this history exists nowhere else. The de
 
 ### Task 13b: Base-only comparison in the restore drill (effort 3)
 
-- [ ] **Per-unit counts**: one helper in `drill_228_fingerprint.py` builds, for a fingerprinted table, `SELECT unit_id, count(*) … GROUP BY unit_id`. Run it on the restored database for each table in `FINGERPRINTED_KEYS`. On production, run it restricted to those `unit_id`s (a bound array parameter), skipping units whose `tick_archive_unit.superseded_by_unit_id` is set in production.
-- [ ] **`step_compare_production`**: per table, the restored and production counts must be equal for every compared `unit_id` (see Decisions). A mismatch fails with the table, the first differing units and both counts. Remove the whole-table `_row_counts`, the production fingerprint diff and the bookkeeping md5s against production. Rewrite the step's expected text in `drill_tick_restore.py` to match.
-- [ ] **`drill_228_rebuild.job_order`** returns `(known, unknown)`: `known` is the job directories the restored database's `tick_request` names, in its order; `unknown` is the rest, by name. Its caller in `drill_228_rebuild.py` adopts only `known` and appends `unknown` to `step.seen`. Update the docstring.
-- [ ] **Tests**
-  - [ ] Add tests for the per-unit comparison on two throwaway databases: equal units pass; a unit only in "production" (a purchase after the base) passes; a superseded unit is skipped; a unit with one row fewer fails, naming it. Also `job_order` returning unknown directories separately.
-  - [ ] Update `test_drill_228_fingerprint.py` and the `test/integration/data/test_drill_228_*.py` files. They pass.
+- [x] **Per-unit counts**: one helper in `drill_228_fingerprint.py` builds, for a fingerprinted table, `SELECT unit_id, count(*) … GROUP BY unit_id`. Run it on the restored database for each table in `FINGERPRINTED_KEYS`. On production, run it restricted to those `unit_id`s (a bound array parameter), skipping units whose `tick_archive_unit.superseded_by_unit_id` is set in production.
+- [x] **`step_compare_production`**: per table, the restored and production counts must be equal for every compared `unit_id` (see Decisions). A mismatch fails with the table, the first differing units and both counts. Remove the whole-table `_row_counts`, the production fingerprint diff and the bookkeeping md5s against production. Rewrite the step's expected text in `drill_tick_restore.py` to match.
+- [x] **`drill_228_rebuild.job_order`** returns `(known, unknown)`: `known` is the job directories the restored database's `tick_request` names, in its order; `unknown` is the rest, by name. Its caller in `drill_228_rebuild.py` adopts only `known` and appends `unknown` to `step.seen`. Update the docstring.
+- [x] **Tests**
+  - [x] Add tests for the per-unit comparison on two throwaway databases: equal units pass; a unit only in "production" (a purchase after the base) passes; a superseded unit is skipped; a unit with one row fewer fails, naming it. Also `job_order` returning unknown directories separately.
+  - [x] Update `test_drill_228_fingerprint.py` and the `test/integration/data/test_drill_228_*.py` files. They pass.
+  - Note (Task 13b): the comparison is `drill_228_fingerprint.compare_unit_counts`; its tests are in `test/integration/data/test_drill_228_fingerprint.py`. `table_md5`, `_primary_key` and the `table_md5` tests are removed (no caller left). Added choice: a restored database holding no rows in any fingerprinted table fails the step, so an empty restore cannot pass.
+  - Note (Task 13b), for the PM: adoption is filtered by job directory. A job the base knows but whose files arrived after the base is still adopted whole, and the rebuild comparison would then report the extra units.
 
 **Commit**: `feat: make the quarterly tick restore drill compare the units the base holds`
 

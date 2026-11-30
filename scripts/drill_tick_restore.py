@@ -78,12 +78,13 @@ STEPS: list[StepSpec] = [
     ),
     (
         "compare with production",
-        "row counts, tick_trade fingerprint, bookkeeping md5 equal",
+        "rows per unit equal for the units the base holds; superseded units skipped",
         step_compare_production,
     ),
     (
         "rebuild from the restored archive",
-        "provision, migrate, adopt per job, pass --estimate-only, ingest exit 0",
+        "provision, migrate, adopt per job the base knows, pass --estimate-only, "
+        "ingest exit 0",
         step_rebuild,
     ),
     (

@@ -11,7 +11,9 @@ fingerprint (TD3) and the bookkeeping comparison (TD4).
 
 Jobs are adopted in the restored database's ``request_id`` order. A
 definition belongs to the unit that projected it first, so adopting in
-production's order keeps that attribution comparable.
+production's order keeps that attribution comparable. A job directory the
+restored database doesn't know (bought after the base) is reported, not
+adopted: the rebuild is compared with that database.
 """
 
 from __future__ import annotations
@@ -61,16 +63,19 @@ def create_drill_database(ctx: DrillContext) -> list[str]:
     ]
 
 
-def job_order(restored: psycopg.Connection[Any], archive: Path) -> list[str]:
-    """Restored job directories, in the restored database's request order;
-    directories it doesn't know follow by name."""
+def job_order(
+    restored: psycopg.Connection[Any], archive: Path
+) -> tuple[list[str], list[str]]:
+    """``(known, unknown)`` job directories of ``archive``: those the restored
+    database's ``tick_request`` names, in its request order, then the rest, by
+    name."""
     rows = restored.execute(
         "SELECT provider_job_id FROM tick_request"
         " WHERE provider_job_id IS NOT NULL ORDER BY request_id"
     ).fetchall()
     on_disk = {p.name for p in archive.iterdir() if p.is_dir()}
     known = [str(r[0]) for r in rows if str(r[0]) in on_disk]
-    return [*known, *sorted(on_disk - set(known))]
+    return known, sorted(on_disk - set(known))
 
 
 def rebuild_commands(ctx: DrillContext, jobs: list[str]) -> list[list[str]]:
@@ -121,8 +126,9 @@ def step_rebuild(ctx: DrillContext, step: Step) -> None:
     provision = run(create_drill_database(ctx))
     check(step, f"provision {DRILL_DB} exit", 0, provision.returncode)
     with connect_scratch(ctx, TICK_DB) as restored:
-        jobs = job_order(restored, ctx.restored_archive)
+        jobs, unknown = job_order(restored, ctx.restored_archive)
     step.seen.append(f"jobs to adopt, in order: {jobs}")
+    step.seen.append(f"not in the restored database, not adopted: {unknown or 'none'}")
     env = rebuild_env(ctx)
     for args in rebuild_commands(ctx, jobs):
         _run_mt(ctx, step, args, env)
