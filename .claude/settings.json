@@ -19,17 +19,6 @@
           }
         ]
       }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/claude_backup_alert.sh",
-            "timeout": 10
-          }
-        ]
-      }
     ]
   }
 }
