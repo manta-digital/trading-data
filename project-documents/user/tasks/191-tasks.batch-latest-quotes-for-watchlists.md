@@ -108,24 +108,24 @@ revision_number: 2
 
 ### Task 2: Read module `market/latest_quotes.py` (effort 3)
 
-- [ ] **Implement `read_latest_quotes(conn, symbols, now)`** (design Architecture table, Read row; Data Flow step 2)
-  - [ ] Returns frozen dataclasses of raw results with no presentation logic, defined in this module:
+- [x] **Implement `read_latest_quotes(conn, symbols, now)`** (design Architecture table, Read row; Data Flow step 2)
+  - [x] Returns frozen dataclasses of raw results with no presentation logic, defined in this module:
     1. `RawBar(session_date: date, close: Decimal, volume: int)`;
     2. `SymbolRead(symbol: str, known: bool, bars: tuple[RawBar, ...])`, with at most two bars, newest first;
     3. `LatestQuotesRead(symbols: tuple[SymbolRead, ...], splits: tuple[Split, ...], expected_session_date: date | None)`, `symbols` in request order, `splits` as `Split` from `data/adjustment/k_factor.py`.
-  - [ ] Prices and ratios stay `Decimal`, as psycopg returns them.
-  - [ ] Bars statement exactly as D1 (bars and known symbols in one statement): `known` is an `EXISTS`, never a join; `asset_class` is bound as `AssetClass.EQUITY`; `since = now - timedelta(days=QUOTE_LOOKBACK_DAYS)`; the session date uses `AT TIME ZONE 'UTC'`.
-  - [ ] Splits statement as D2 runs only when at least one symbol has two bars, with `earliest_previous` the oldest previous-session date among those symbols and `latest` the newest session date. Per-symbol window filtering is `quote_rows`' job.
-  - [ ] Expected-session statement as D8, with `calendar = US_EQUITY_CALENDAR_ID`, `cutoff = now - timedelta(hours=DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS)`, `floor = now - timedelta(days=EXPECTED_SESSION_SEARCH_DAYS)`.
-  - [ ] All statements run on the one connection passed in. No `realtime` parameter. No `try/except`.
-- [ ] **Read unit tests** (fake connection and cursor that record statements and parameters)
-  - [ ] `since`, `cutoff` and `floor` are bound as aware UTC `datetime`s at the right offsets from `now`.
-  - [ ] The splits statement is not issued when no symbol has two bars, and is issued once with the right `earliest_previous` and `latest` otherwise.
-- [ ] **Measure D1 on production, read-only** (D1, last bullet)
-  - [ ] Connect with the production URL as the Conventions describe.
-  - [ ] Take 100 equity symbols that have a `daily_ohlcv` bar in the last 31 days. If fewer than 100 qualify, use all that do and record the count.
-  - [ ] `SET timezone = 'UTC'`, then `EXPLAIN (ANALYZE, BUFFERS)` the D1 statement with those symbols and `since` bound as above, and time the D8 statement. SELECTs only.
-  - [ ] Record in the `latest_quotes.py` module docstring: the date, the symbol count, each statement's execution time, and whether chunk pruning limited the scan to recent `daily_ohlcv` chunks.
+  - [x] Prices and ratios stay `Decimal`, as psycopg returns them.
+  - [x] Bars statement exactly as D1 (bars and known symbols in one statement): `known` is an `EXISTS`, never a join; `asset_class` is bound as `AssetClass.EQUITY`; `since = now - timedelta(days=QUOTE_LOOKBACK_DAYS)`; the session date uses `AT TIME ZONE 'UTC'`.
+  - [x] Splits statement as D2 runs only when at least one symbol has two bars, with `earliest_previous` the oldest previous-session date among those symbols and `latest` the newest session date. Per-symbol window filtering is `quote_rows`' job.
+  - [x] Expected-session statement as D8, with `calendar = US_EQUITY_CALENDAR_ID`, `cutoff = now - timedelta(hours=DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS)`, `floor = now - timedelta(days=EXPECTED_SESSION_SEARCH_DAYS)`.
+  - [x] All statements run on the one connection passed in. No `realtime` parameter. No `try/except`.
+- [x] **Read unit tests** (fake connection and cursor that record statements and parameters)
+  - [x] `since`, `cutoff` and `floor` are bound as aware UTC `datetime`s at the right offsets from `now`.
+  - [x] The splits statement is not issued when no symbol has two bars, and is issued once with the right `earliest_previous` and `latest` otherwise.
+- [x] **Measure D1 on production, read-only** (D1, last bullet)
+  - [x] Connect with the production URL as the Conventions describe.
+  - [x] Take 100 equity symbols that have a `daily_ohlcv` bar in the last 31 days. If fewer than 100 qualify, use all that do and record the count.
+  - [x] `SET timezone = 'UTC'`, then `EXPLAIN (ANALYZE, BUFFERS)` the D1 statement with those symbols and `since` bound as above, and time the D8 statement. SELECTs only.
+  - [x] Record in the `latest_quotes.py` module docstring: the date, the symbol count, each statement's execution time, and whether chunk pruning limited the scan to recent `daily_ohlcv` chunks.
 
 **Commit**: `feat: add batched latest quotes read`
 
