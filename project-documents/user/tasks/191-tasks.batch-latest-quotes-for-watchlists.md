@@ -14,8 +14,8 @@ projectState: 'Slice design committed after four reviews (latest CONCERNS, 9d35b
   symbol and computes the change itself (issue #80). Release 0.28.2 is on production.
   The OpenAPI artifact has 27 paths.'
 dateCreated: 20261129
-dateUpdated: 20261129
-status: not_started
+dateUpdated: 20261202
+status: in_progress
 turns: 52
 promptTokens: 4768984
 cachedTokens: 4627816
@@ -69,38 +69,40 @@ revision_number: 2
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the pre-change state of the touched area**
-  - [ ] Run `test/unit/api_server/`, the universe rebuild unit tests (`grep -rl rebuild test/unit` to find them), and `test/integration/test_api_docs_examples.py`.
-  - [ ] Run `uv run python scripts/check_api_docs.py --check` and `uv run python scripts/dump_openapi.py --check`.
-  - [ ] Run mypy exactly as the Conventions describe (the full path list), before Task 1 changes anything.
-  - [ ] Write the pass/fail counts, both exit codes and the mypy error count as a note under this task. Any failure here is pre-existing and must not be blamed on this slice.
+- [x] **Record the pre-change state of the touched area**
+  - [x] Run `test/unit/api_server/`, the universe rebuild unit tests (`grep -rl rebuild test/unit` to find them), and `test/integration/test_api_docs_examples.py`.
+  - [x] Run `uv run python scripts/check_api_docs.py --check` and `uv run python scripts/dump_openapi.py --check`.
+  - [x] Run mypy exactly as the Conventions describe (the full path list), before Task 1 changes anything.
+  - [x] Write the pass/fail counts, both exit codes and the mypy error count as a note under this task. Any failure here is pre-existing and must not be blamed on this slice.
+
+> **Baseline (2026-12-02, main at a76c7501).** Unit (`test/unit/api_server/`, `test/unit/universe/`, `test_data_instruments_populate_delisted_dates.py`): 580 passed. `test_api_docs_examples.py`: 15 passed, 1 setup error (`test_hand_written_422_uses_the_other_shape`; passes alone, the known concurrent-DB-churn flake). `check_api_docs.py --check`: exit 0. `dump_openapi.py --check`: exit 1, pre-existing: the committed artifact's `info.version` is `0.27.6`, the package is `0.28.3`; nothing else differs. Task 4 regenerates it. mypy: the single invocation in the Conventions cannot run (`Duplicate module named "api_server"`: `test/unit/api_server` and `test/integration/api_server` both have `__init__.py`), so it runs as two, each with `src/manta_trading` and `test/kalshi_support`: **A** (+ unit paths + `test/load/`) 89 errors in 17 files; **B** (+ integration paths) 84 errors in 16 files.
 
 ### Task 1: Constants and calendar guard tests (effort 2)
 
-- [ ] **Add the slice's constants to `constants.py`** (design Architecture table, Constants row)
-  - [ ] `AssetClass` StrEnum with `EQUITY = "equity"` and `INDEX = "index"`, beside the existing enums.
-  - [ ] `QuoteStatus` StrEnum: `OK = "ok"`, `REALTIME_UNAVAILABLE = "realtime_unavailable"`, `NO_RECENT_CLOSE = "no_recent_close"`, `UNKNOWN_SYMBOL = "unknown_symbol"` (D3).
-  - [ ] `QuoteBasis` StrEnum with one member, `DAILY_CLOSE = "daily_close"` (D3). Its docstring says "raw latest close, split-adjusted previous close" (D2, third price basis).
-  - [ ] Plain `int` constants, each with a short docstring stating its unit:
+- [x] **Add the slice's constants to `constants.py`** (design Architecture table, Constants row)
+  - [x] `AssetClass` StrEnum with `EQUITY = "equity"` and `INDEX = "index"`, beside the existing enums.
+  - [x] `QuoteStatus` StrEnum: `OK = "ok"`, `REALTIME_UNAVAILABLE = "realtime_unavailable"`, `NO_RECENT_CLOSE = "no_recent_close"`, `UNKNOWN_SYMBOL = "unknown_symbol"` (D3).
+  - [x] `QuoteBasis` StrEnum with one member, `DAILY_CLOSE = "daily_close"` (D3). Its docstring says "raw latest close, split-adjusted previous close" (D2, third price basis).
+  - [x] Plain `int` constants, each with a short docstring stating its unit:
     1. `API_MAX_QUOTE_SYMBOLS = 100` (D5).
     2. `QUOTE_LOOKBACK_DAYS = 31` (D1, D3 `no_recent_close`).
     3. `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS = 9` (D8). Its docstring repeats the evidence in two lines: the 2026-11-19 production measurement (first rows 3.6 h after a 21:00 UTC close, complete by about 01:35 UTC), and that `MINUTE_PROVIDER_PUBLICATION_LAG` does not apply.
     4. `EXPECTED_SESSION_SEARCH_DAYS = 14` (D8).
-  - [ ] None are `timedelta`. Callers wrap them in `timedelta(...)` where they are used, so the doc gate's `<!-- from: -->` markers can match the plain values.
-- [ ] **Switch `data/universe/rebuild.py` to `AssetClass`**: the `"equity"` / `"index"` literals at the `asset_class` assignment become `AssetClass.EQUITY` / `AssetClass.INDEX`. The written values do not change.
-- [ ] **Constants tests**
-  - [ ] A unit test pins the wire values of `AssetClass`, `QuoteStatus` and `QuoteBasis` (they are API contract and stored data).
-  - [ ] The universe rebuild unit tests from Task 0 pass with the same counts.
+  - [x] None are `timedelta`. Callers wrap them in `timedelta(...)` where they are used, so the doc gate's `<!-- from: -->` markers can match the plain values.
+- [x] **Switch `data/universe/rebuild.py` to `AssetClass`**: the `"equity"` / `"index"` literals at the `asset_class` assignment become `AssetClass.EQUITY` / `AssetClass.INDEX`. The written values do not change.
+- [x] **Constants tests**
+  - [x] A unit test pins the wire values of `AssetClass`, `QuoteStatus` and `QuoteBasis` (they are API contract and stored data).
+  - [x] The universe rebuild unit tests from Task 0 pass with the same counts.
 
-- [ ] **Calendar identity and equity-calendar test** (D8, one calendar): in a new `test/integration/api_server/test_quotes_calendar.py` on `migrated_db`. Over the populated `trading_sessions` range it asserts:
+- [x] **Calendar identity and equity-calendar test** (D8, one calendar): in a new `test/integration/api_server/test_quotes_calendar.py` on `migrated_db`. Over the populated `trading_sessions` range it asserts:
   1. the NYSE and NASDAQ session rows (`session_date`, open, close) are identical;
   2. every `instruments` row with `asset_class = AssetClass.EQUITY` has a non-null `trading_calendar_id` in `US_EQUITY_CALENDAR_IDS` (`market/schema/nyse_calendar_history.py`). A NULL counts as a failure; write the check so NULL cannot slip through `IN`/`NOT IN`. Seed two test-only equity instruments the way the rebuild writes them, so the assertion is not vacuous.
   - It does not repeat `test_migration_nyse_session_bounds.py`, which checks bounds, not identity.
-- [ ] **Allowance guard test** (D8, the guard test), in the same file on `migrated_db`, reading every NYSE `trading_sessions` row:
-  - [ ] close + `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` is at or after the first `DAILY_PASS_FIRING_TIMES_UTC` firing after that close, plus one hour;
-  - [ ] close + allowance is before the *second* firing after that close;
-  - [ ] firings are computed from `DAILY_PASS_FIRING_TIMES_UTC` itself, never from literal times.
-- [ ] Both tests pass.
+- [x] **Allowance guard test** (D8, the guard test), in the same file on `migrated_db`, reading every NYSE `trading_sessions` row:
+  - [x] close + `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` is at or after the first `DAILY_PASS_FIRING_TIMES_UTC` firing after that close, plus one hour;
+  - [x] close + allowance is before the *second* firing after that close;
+  - [x] firings are computed from `DAILY_PASS_FIRING_TIMES_UTC` itself, never from literal times.
+- [x] Both tests pass.
 
 **Commit**: `feat: add quote constants and calendar guard tests`
 

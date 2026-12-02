@@ -1449,6 +1449,55 @@ at ``1m``, the run 2024-11-25..2024-12-03 (7 sessions, 1,995,794 trades) cut in
 So the 308 value holds. Operator-settable via ``MT_API_MAX_TIME_BAR_TRADES``.
 """
 
+# -- Batch latest quotes (`GET /api/v1/quotes`, slice 191) ---------------------
+# Plain ints, not timedeltas: callers wrap them in ``timedelta(...)`` where they
+# are used, so the doc gate's ``<!-- from: -->`` markers match the values.
+
+
+class AssetClass(StrEnum):
+    """``instruments.asset_class`` values the universe rebuild writes.
+
+    Stocks and ETFs are both ``equity``; quotes serves only that class (191).
+    """
+
+    EQUITY = "equity"
+    INDEX = "index"
+
+
+class QuoteStatus(StrEnum):
+    """A quote row's status, checked in this order, first match wins (191 D3)."""
+
+    UNKNOWN_SYMBOL = "unknown_symbol"
+    NO_RECENT_CLOSE = "no_recent_close"
+    REALTIME_UNAVAILABLE = "realtime_unavailable"
+    OK = "ok"
+
+
+class QuoteBasis(StrEnum):
+    """What a filled quote row's prices are (191 D3)."""
+
+    DAILY_CLOSE = "daily_close"
+    """Raw latest close, split-adjusted previous close (191 D2, a third price
+    basis beside ``/bars`` ``adjusted=true`` and ``adjusted=false``)."""
+
+
+API_MAX_QUOTE_SYMBOLS: Final[int] = 100
+"""Most distinct symbols one ``/api/v1/quotes`` request may name (191 D5)."""
+
+QUOTE_LOOKBACK_DAYS: Final[int] = 31
+"""Days back a quote looks for daily bars; a known equity with none in this
+window is ``no_recent_close`` (191 D1, D3)."""
+
+DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS: Final[int] = 9
+"""Hours after a session's close by which its daily close should be stored (191 D8).
+
+Production, 2026-11-19: the 00:35 UTC daily pass wrote the first rows 3.6 h after a
+21:00 UTC close and was complete by about 01:35 UTC. ``MINUTE_PROVIDER_PUBLICATION_LAG``
+measures the intraday endpoint and does not apply."""
+
+EXPECTED_SESSION_SEARCH_DAYS: Final[int] = 14
+"""Days back the expected-session lookup searches the calendar (191 D8)."""
+
 INTRADAY_MINUTES_PER_TRADING_DAY: Final[int] = 960
 """Minutes of intraday coverage in a dense trading day, measured (not assumed).
 

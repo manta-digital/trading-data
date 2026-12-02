@@ -22,7 +22,7 @@ from psycopg_pool import ConnectionPool
 
 from manta_trading.api.finnhub.finnhubapi import FinnhubAccessError, FinnhubClient
 from manta_trading.api.http_retry import RetryPolicy
-from manta_trading.constants import US_EQUITY_CALENDAR_ID
+from manta_trading.constants import US_EQUITY_CALENDAR_ID, AssetClass
 from manta_trading.data.base.instrument_registry import InstrumentRegistry
 from manta_trading.data.eodhd_ticker import (
     EODHD_INDEX_EXCHANGE,
@@ -208,7 +208,9 @@ def build_upsert_rows(eodhd_rows: list[dict], existing_by_symbol: dict[str, dict
         rows.append({
             "canonical_id": canonical_id,
             "symbol": symbol,
-            "asset_class": "equity" if eodhd_type != EodhdType.INDEX else "index",
+            "asset_class": (
+                AssetClass.EQUITY if eodhd_type != EodhdType.INDEX else AssetClass.INDEX
+            ),
             "venue": venue,
             "currency": currency,
             "trading_calendar_id": trading_calendar_id,
