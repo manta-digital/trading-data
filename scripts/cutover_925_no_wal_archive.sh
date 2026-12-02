@@ -134,7 +134,8 @@ verify_offsite() { # <row>
   if grep -qxF "$BC_OFFSITE_MARKER" <<< "$listing"; then
     log "OK $remote/$BC_OFFSITE_MARKER"
   else
-    logged as_cron rclone touch "$remote/$BC_OFFSITE_MARKER" || fail "cannot upload the marker to $remote"
+    # B2 refuses CreateBucket to a bucket-scoped key, so touch skips the bucket check.
+    logged as_cron rclone touch "$remote/$BC_OFFSITE_MARKER" --s3-no-check-bucket || fail "cannot upload the marker to $remote"
   fi
 }
 

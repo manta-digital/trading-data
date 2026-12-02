@@ -96,7 +96,8 @@ backup_prod.sh "${BACKUP_ARGS[@]}" \
   || die "base backup failed (backup_prod.sh exit $?); nothing deleted"
 offsite_sync.sh --source "$BASE" --remote "$REMOTE" \
   || die "offsite copy of $BASE failed (offsite_sync.sh exit $?); nothing deleted"
-rclone touch "$REMOTE/$BC_OFFSITE_MARKER" \
+# B2 refuses CreateBucket to a bucket-scoped key, so touch skips the bucket check.
+rclone touch "$REMOTE/$BC_OFFSITE_MARKER" --s3-no-check-bucket \
   || die "cannot upload $REMOTE/$BC_OFFSITE_MARKER; nothing deleted"
 log "base verified locally and offsite: $REMOTE"
 

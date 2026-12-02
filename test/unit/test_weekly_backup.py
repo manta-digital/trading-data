@@ -39,7 +39,9 @@ cp "$source"/* "$remote"/"""
 
 _RCLONE = """case "$1" in
   lsf) ls -1p "$3" ;;
-  touch) : > "$2" ;;
+  # B2 refuses CreateBucket to a bucket-scoped key; touch must skip that check.
+  touch) [ "$3" = --s3-no-check-bucket ] || { echo "403 not entitled" >&2; exit 1; }
+         : > "$2" ;;
   purge) rm -rf "$2" ;;
   *) echo "unexpected rclone $1" >&2; exit 9 ;;
 esac"""

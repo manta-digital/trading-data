@@ -280,8 +280,11 @@ class TestStepOne:
             (f"{host.root}/base/{_BASE}", f"b2:{_BUCKET}/base/{_BASE}"),
             (f"{host.roots[1]}/base/{_BASE}", f"b2:{_BUCKET}/17-tick/base/{_BASE}"),
         ]
-        touched = [c.argv[1] for c in host.calls("rclone", "touch")]
-        assert touched == [f"{check[1]}/{_MARKER}" for check in checks]
+        touched = [c.argv[1:] for c in host.calls("rclone", "touch")]
+        # B2 refuses CreateBucket to a bucket-scoped key; touch must skip that check.
+        assert touched == [
+            (f"{check[1]}/{_MARKER}", "--s3-no-check-bucket") for check in checks
+        ]
         assert {c.argv[1] for c in host.stubs.calls("runuser")} >= {"manta"}
 
     def test_a_marker_already_there_is_not_uploaded_again(self, host: Host) -> None:
