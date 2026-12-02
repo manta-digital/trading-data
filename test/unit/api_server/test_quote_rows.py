@@ -212,6 +212,16 @@ def test_non_positive_split_ratio(caplog: pytest.LogCaptureFixture) -> None:
     assert "BAD" in caplog.records[0].getMessage()
 
 
+def test_previous_close_that_rounds_to_zero(caplog: pytest.LogCaptureFixture) -> None:
+    """0.0001 after a 2-for-1 split is 0.00005, which quantizes to 0.0000: the
+    row is unpriced, not a division by zero that fails the whole request."""
+    splits = (_split("BAD", D2, "2"),)
+    with caplog.at_level(logging.WARNING, logger=quote_rows.__name__):
+        _assert_unpriced(_only(_read(_two("BAD", "10", "0.0001"), splits=splits)))
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert "BAD" in caplog.records[0].getMessage()
+
+
 def test_one_bar_symbol(caplog: pytest.LogCaptureFixture) -> None:
     entry = SymbolRead("NEW", True, (RawBar(D2, Decimal("10"), 500),))
     with caplog.at_level(logging.WARNING, logger=quote_rows.__name__):

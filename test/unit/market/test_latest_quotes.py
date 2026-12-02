@@ -7,9 +7,12 @@ runs without a database.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+
+import pytest
 
 from manta_trading.constants import (
     DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS,
@@ -128,6 +131,16 @@ def test_splits_window_spans_every_two_bar_symbol() -> None:
     )
 
 
-def test_expected_session_may_be_null() -> None:
+def test_expected_session_may_be_null(caplog: pytest.LogCaptureFixture) -> None:
     conn = _FakeConn([("AAA", True, None, None, None)], expected=None)
-    assert _read(conn, ["AAA"]).expected_session_date is None
+    with caplog.at_level(logging.WARNING, logger=latest_quotes.__name__):
+        assert _read(conn, ["AAA"]).expected_session_date is None
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert US_EQUITY_CALENDAR_ID in caplog.records[0].getMessage()
+
+
+def test_repeated_symbols_are_read_once() -> None:
+    conn = _FakeConn([("AAA", True, D1, Decimal("10"), 5)])
+    _read(conn, ["AAA", "AAA"])
+    (bars,) = conn.params(latest_quotes._BARS_SQL)
+    assert bars["symbols"] == ["AAA"]

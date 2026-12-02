@@ -31,6 +31,7 @@ from manta_trading.constants import (
     AssetClass,
 )
 from manta_trading.data.adjustment.k_factor import Split
+from manta_trading.logging import get_logger
 
 _BARS_SQL = """
     WITH req AS (
@@ -73,6 +74,8 @@ _EXPECTED_SESSION_SQL = """
 """
 """D8: the latest session whose close should be stored by ``now``."""
 
+_logger = get_logger(__name__)
+
 
 @dataclass(frozen=True)
 class RawBar:
@@ -100,9 +103,9 @@ class LatestQuotesRead:
 def read_latest_quotes(
     conn: psycopg.Connection[Any], symbols: Sequence[str], now: datetime
 ) -> LatestQuotesRead:
-    """Read the raw quote inputs for ``symbols`` (distinct, request order) at
-    ``now`` (aware UTC)."""
-    reads = _read_bars(conn, symbols, now)
+    """Read the raw quote inputs for ``symbols`` (request order; repeats are
+    read once) at ``now`` (aware UTC)."""
+    reads = _read_bars(conn, list(dict.fromkeys(symbols)), now)
     return LatestQuotesRead(
         symbols=reads,
         splits=_read_splits(conn, reads),
@@ -151,12 +154,21 @@ def _read_splits(
 
 
 def _read_expected_session(conn: psycopg.Connection[Any], now: datetime) -> date | None:
-    row = conn.execute(
-        _EXPECTED_SESSION_SQL,
-        {
-            "calendar": US_EQUITY_CALENDAR_ID,
-            "cutoff": now - timedelta(hours=DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS),
-            "floor": now - timedelta(days=EXPECTED_SESSION_SEARCH_DAYS),
-        },
-    ).fetchone()
-    return None if row is None else row[0]
+    """``None`` when the calendar holds no session in the window: its past rows
+    are missing (D8). Served as ``null``, and logged so an operator sees it."""
+    params = {
+        "calendar": US_EQUITY_CALENDAR_ID,
+        "cutoff": now - timedelta(hours=DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS),
+        "floor": now - timedelta(days=EXPECTED_SESSION_SEARCH_DAYS),
+    }
+    # An aggregate without GROUP BY always returns exactly one row.
+    (expected,) = conn.execute(_EXPECTED_SESSION_SQL, params).fetchone()  # type: ignore[misc]
+    if expected is None:
+        _logger.warning(
+            "trading calendar %s holds no session closing in (%s, %s]; "
+            "expected_session_date is null until its past rows are regenerated",
+            params["calendar"],
+            params["floor"],
+            params["cutoff"],
+        )
+    return expected  # type: ignore[no-any-return]

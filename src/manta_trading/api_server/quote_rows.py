@@ -115,6 +115,13 @@ def _priced(
         symbol, previous.session_date, splits=window, dividends=(), prev_closes={}
     )
     previous_close = _quantize(previous.close * k)
+    if previous_close <= 0:  # a tiny close can round to zero after a split
+        _logger.warning(
+            "quote %s: split-adjusted previous close %s rounds to zero",
+            symbol,
+            previous.close * k,
+        )
+        return None
     change = _quantize(latest.close - previous_close)
     change_pct = _quantize(change / previous_close * _HUNDRED)
     return _Priced(previous.session_date, previous_close, change, change_pct)
