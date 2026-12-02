@@ -131,27 +131,28 @@ revision_number: 2
 
 ### Task 3: Response models and rules (effort 3)
 
-- [ ] **Implement `Quote` and `QuotesResponse` in `api_server/models/quotes.py`** (API Contract section)
-  - [ ] `Quote` fields in contract order: `symbol`, `status` (`QuoteStatus`), `basis` (`QuoteBasis | None`), `session_date`, `previous_session_date`, `close`, `previous_close`, `change`, `change_pct` (`float | None`), `volume` (`int | None`).
-  - [ ] Price fields are floats on the wire; the model accepts the quantized `Decimal`s from `quote_rows` and converts (D2, Decimal arithmetic).
-  - [ ] `QuotesResponse`: `expected_session_date: date | None`, `count: int`, `quotes: list[Quote]`.
-- [ ] **Model unit tests**
-  - [ ] A null-price row serializes every nullable field as `null` (not omitted).
-  - [ ] `Decimal("228.4100")` serializes as `228.41`.
+- [x] **Implement `Quote` and `QuotesResponse` in `api_server/models/quotes.py`** (API Contract section)
+  - [x] `Quote` fields in contract order: `symbol`, `status` (`QuoteStatus`), `basis` (`QuoteBasis | None`), `session_date`, `previous_session_date`, `close`, `previous_close`, `change`, `change_pct` (`float | None`), `volume` (`int | None`).
+  - [x] Price fields are floats on the wire; the model accepts the quantized `Decimal`s from `quote_rows` and converts (D2, Decimal arithmetic).
+    > quote_rows converts each quantized Decimal to float as it builds the row (float(Decimal("228.4100")) == 228.41), which keeps the model's float fields typed without type-ignores; the wire value is the same.
+  - [x] `QuotesResponse`: `expected_session_date: date | None`, `count: int`, `quotes: list[Quote]`.
+- [x] **Model unit tests**
+  - [x] A null-price row serializes every nullable field as `null` (not omitted).
+  - [x] `Decimal("228.4100")` serializes as `228.41`.
 
-- [ ] **Implement the pure rules in `api_server/quote_rows.py`** (design Architecture table, Rules row). No database, no I/O beyond one WARNING log line per bad row.
-  - [ ] Entry function `build_quotes(read: LatestQuotesRead, realtime: bool) -> list[Quote]`, in request order.
-  - [ ] Status precedence exactly as D3, first match wins: `UNKNOWN_SYMBOL` → `NO_RECENT_CLOSE` → `REALTIME_UNAVAILABLE` → `OK`. `basis` is `QuoteBasis.DAILY_CLOSE` on filled rows, `None` on null-price rows.
-  - [ ] Split window per symbol: keep the `Split`s with `previous_session_date < ex_date <= session_date` (D2). Pass only those to `compute_k_factor(symbol, previous_session_date, splits=<in-window Splits>, dividends=(), prev_closes={})` (design Architecture table, Split factor row). Dividends are never applied.
-  - [ ] Bad data stays on its row (D2): before calling `compute_k_factor`, check the previous close is positive and every in-window split ratio is positive. If not, serve the row with its own `close`, `session_date` and `volume`, null `previous_close`, `previous_session_date`, `change`, `change_pct`, and log one WARNING naming the symbol and the reason.
-  - [ ] A one-bar symbol is a filled row with the same four fields null.
-  - [ ] Decimal arithmetic in the D2 order, each step quantized to `Decimal("0.0001")` with `ROUND_HALF_EVEN`: adjusted previous close, then `change` from the quantized previous close, then `change_pct`. The quantum and rounding mode are defined once (module constant).
-- [ ] **Rules unit tests** (hand-built read results, no database)
-  - [ ] Every status and the precedence: an unknown symbol with `realtime=True` is `unknown_symbol`; a known symbol with no bar and `realtime=True` is `no_recent_close`.
-  - [ ] Split window: a split inside is applied; one dated on or before the previous session is not; one dated after the latest session is not; two splits in one window multiply.
-  - [ ] `compute_k_factor` is called with only the in-window splits (patch it and assert its `splits` argument).
-  - [ ] Decimal rounding with a 3-for-1 split: expected `previous_close`, `change` and `change_pct` worked by hand and written as literal `Decimal`s.
-  - [ ] Bad-data rows: non-positive previous close, non-positive split ratio, one bar. Each gives the null fields above; the first two log one WARNING containing the symbol (`caplog`).
+- [x] **Implement the pure rules in `api_server/quote_rows.py`** (design Architecture table, Rules row). No database, no I/O beyond one WARNING log line per bad row.
+  - [x] Entry function `build_quotes(read: LatestQuotesRead, realtime: bool) -> list[Quote]`, in request order.
+  - [x] Status precedence exactly as D3, first match wins: `UNKNOWN_SYMBOL` → `NO_RECENT_CLOSE` → `REALTIME_UNAVAILABLE` → `OK`. `basis` is `QuoteBasis.DAILY_CLOSE` on filled rows, `None` on null-price rows.
+  - [x] Split window per symbol: keep the `Split`s with `previous_session_date < ex_date <= session_date` (D2). Pass only those to `compute_k_factor(symbol, previous_session_date, splits=<in-window Splits>, dividends=(), prev_closes={})` (design Architecture table, Split factor row). Dividends are never applied.
+  - [x] Bad data stays on its row (D2): before calling `compute_k_factor`, check the previous close is positive and every in-window split ratio is positive. If not, serve the row with its own `close`, `session_date` and `volume`, null `previous_close`, `previous_session_date`, `change`, `change_pct`, and log one WARNING naming the symbol and the reason.
+  - [x] A one-bar symbol is a filled row with the same four fields null.
+  - [x] Decimal arithmetic in the D2 order, each step quantized to `Decimal("0.0001")` with `ROUND_HALF_EVEN`: adjusted previous close, then `change` from the quantized previous close, then `change_pct`. The quantum and rounding mode are defined once (module constant).
+- [x] **Rules unit tests** (hand-built read results, no database)
+  - [x] Every status and the precedence: an unknown symbol with `realtime=True` is `unknown_symbol`; a known symbol with no bar and `realtime=True` is `no_recent_close`.
+  - [x] Split window: a split inside is applied; one dated on or before the previous session is not; one dated after the latest session is not; two splits in one window multiply.
+  - [x] `compute_k_factor` is called with only the in-window splits (patch it and assert its `splits` argument).
+  - [x] Decimal rounding with a 3-for-1 split: expected `previous_close`, `change` and `change_pct` worked by hand and written as literal `Decimal`s.
+  - [x] Bad-data rows: non-positive previous close, non-positive split ratio, one bar. Each gives the null fields above; the first two log one WARNING containing the symbol (`caplog`).
 
 **Commit**: `feat: add quote models and row rules`
 
