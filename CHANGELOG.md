@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-02
+
+### Added
+- **`GET /api/v1/quotes`: batch latest quotes for watchlists** (issue #80). One call returns, for up to 100 stocks and ETFs, the last daily close, the previous close put on the same share basis (splits applied, dividends never), the change and change %, volume and both session dates, plus `expected_session_date`, the latest NYSE session whose close should be stored by now. Every valid request is a `200`: each row carries a `status` (`unknown_symbol`, `no_recent_close`, `realtime_unavailable`, `ok`), so one bad symbol never fails the call. `realtime=true` says no realtime data is held and still returns the latest close. Documented in `docs/api/reference.md` §3.7 and `docs/api/agents.md`.
+
+### Fixed
+- The weekly backup's `OFFSITE-VERIFIED` marker upload skips rclone's bucket check, which B2 refuses for the bucket-scoped key (403 "not entitled"); every weekly run would have failed at the marker.
+
 ## [0.28.3] - 2026-11-30
 
 ### Added
