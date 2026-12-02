@@ -208,14 +208,14 @@ revision_number: 2
 
 ### Task 6: End-to-end integration tests (effort 2)
 
-- [ ] **Quotes through `TestClient`** on `migrated_db` (app built as the Conventions describe), new file under `test/integration/api_server/`. Seed `instruments`, `daily_ohlcv` and `splits` under test-only symbols, with bars dated on recent sessions from the migrated calendar:
-  - [ ] known equities return `ok` rows in request order with values equal to the seeded `daily_ohlcv`; `realtime=true` returns the same prices with `realtime_unavailable`;
-  - [ ] an unknown symbol and an index symbol (a test-only `instruments` row seeded with `asset_class = AssetClass.INDEX`; the migrated database has none) each return one `unknown_symbol` row; a known equity with no bar in 31 days returns `no_recent_close`, also with `realtime=true`;
-  - [ ] a split ex-dated on the latest session puts the previous close on the post-split basis;
-  - [ ] a symbol with two `instruments` rows returns exactly one row;
-  - [ ] no session in the D8 window: in this throwaway database, delete the NYSE `trading_sessions` rows whose `session_close_utc` falls in the last `EXPECTED_SESSION_SEARCH_DAYS` days (allowed: the fixture created the database). The response has `expected_session_date: null` and still serves the rows with `200`.
-- [ ] **Envelope test** in `test/integration/test_api_docs_examples.py`, following its `test_*_shape` pattern: the quotes top-level keys (`expected_session_date`, `count`, `quotes`) and the row keys.
-- [ ] Both files pass.
+- [x] **Quotes through `TestClient`** on `migrated_db` (app built as the Conventions describe), new file under `test/integration/api_server/`. Seed `instruments`, `daily_ohlcv` and `splits` under test-only symbols, with bars dated on recent sessions from the migrated calendar:
+  - [x] known equities return `ok` rows in request order with values equal to the seeded `daily_ohlcv`; `realtime=true` returns the same prices with `realtime_unavailable`;
+  - [x] an unknown symbol and an index symbol (a test-only `instruments` row seeded with `asset_class = AssetClass.INDEX`; the migrated database has none) each return one `unknown_symbol` row; a known equity with no bar in 31 days returns `no_recent_close`, also with `realtime=true`;
+  - [x] a split ex-dated on the latest session puts the previous close on the post-split basis;
+  - [x] a symbol with two `instruments` rows returns exactly one row;
+  - [x] no session in the D8 window: in this throwaway database, delete the NYSE `trading_sessions` rows whose `session_close_utc` falls in the last `EXPECTED_SESSION_SEARCH_DAYS` days (allowed: the fixture created the database). The response has `expected_session_date: null` and still serves the rows with `200`.
+- [x] **Envelope test** in `test/integration/test_api_docs_examples.py`, following its `test_*_shape` pattern: the quotes top-level keys (`expected_session_date`, `count`, `quotes`) and the row keys.
+- [x] Both files pass.
 
 **Commit**: `test: add quotes integration and envelope tests`
 

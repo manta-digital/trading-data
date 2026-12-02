@@ -90,6 +90,27 @@ class TestDocumentedEnvelopes:
         assert isinstance(body["symbols"], list)
         assert isinstance(body["count"], int)
 
+    def test_quotes_shape(self, migrated_db: str) -> None:
+        with _client(migrated_db) as client:
+            response = client.get("/api/v1/quotes?symbols=Q191NOPE")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {"expected_session_date", "count", "quotes"}
+        assert body["count"] == 1
+        assert set(body["quotes"][0]) == {
+            "symbol",
+            "status",
+            "basis",
+            "session_date",
+            "previous_session_date",
+            "close",
+            "previous_close",
+            "change",
+            "change_pct",
+            "volume",
+        }
+
     def test_status_shape(self, migrated_db: str) -> None:
         """The documented envelope, including the `summary`/`count` split that
         §3.5 of the reference warns about."""
