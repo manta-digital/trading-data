@@ -31,6 +31,8 @@ The database stores unadjusted prices. The adjustment logic (`adjusted()` functi
 
 trading-ui is TypeScript. Option 1 is not available. Therefore, an API.
 
+**A third basis (slice 191).** Besides `adjusted=true` (splits and dividends) and `adjusted=false` (raw), `/api/v1/quotes` serves a raw latest close against a split-only previous close, so its change matches a quote screen on ex-dividend days.
+
 ## Design Principle: Thin Wrapper
 
 The API does not contain business logic. It:
@@ -235,6 +237,10 @@ Two properties distinguish these responses from the equity ones:
   fixed-point dollars whose exactness the storage layer preserves; a JSON
   `0.49` that round-trips to `0.48999999` would undo that at the last hop.
 
+### Quotes
+
+**Added by slice 191.** `GET /api/v1/quotes?symbols=…&realtime=…`: the last daily close, the split-adjusted previous close and the change for up to 100 equities, plus the expected NYSE session. Specification: `user/slices/191-slice.batch-latest-quotes-for-watchlists.md`.
+
 ## Technical Stack
 
 - **Framework**: FastAPI (new dependency). Async support for concurrent requests. Automatic OpenAPI docs. Pydantic for request/response models.
@@ -318,6 +324,7 @@ The async/sync bridge (`run_in_executor`) is the chosen approach. Existing DB me
 FastAPI exception handlers, registered in `app.py`:
 
 - **404** — symbol not found in the instruments table. **Revised by slice 186 (D5):** an empty result for a *known* symbol is `200` with `count: 0`, not `404` — a weekend must not be indistinguishable from a typo.
+  **Revised by slice 191:** `/api/v1/quotes` takes a list, so an unknown symbol is a row with `status: unknown_symbol` inside a `200`, not a `404`. One bad symbol must not fail a watchlist.
 - **422** — invalid query params (FastAPI/Pydantic raises this automatically for type errors); also, per slice 186 (D4), a window exceeding the range cap or a `start` after its `end`.
 - **500** — unhandled DB error. Error detail is logged server-side but response body returns a sanitized message only — no SQL leaks to clients.
 - **504** — added by slice 186 (D10): the DB cancelled a query on `statement_timeout`. Distinguished from `500` because it is not a server fault and a narrower window is a reasonable retry. **`statement_timeout` bounds a statement, not a request** — a route that issues many statements can exceed the budget many times over without any of them being cancelled. Slice 186 D12b measured a 95-second request under a 20-second budget for exactly this reason. Request-level latency is not enforced anywhere; treat the timeout as a guard against one runaway scan, not as a latency ceiling.
@@ -353,7 +360,7 @@ The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-si
 **Amendment 2026-09-12 — an unserved surface is a sequencing note, not a boundary.** The tick exclusion above states the rule this initiative actually follows: a data surface is absent from the API because its storage has not landed, and it is added once that storage exists. Kalshi (initiative 260) and the slice-922 operator surfaces both landed without anyone asking the question, leaving 585M+ rows of collected Kalshi data (`kalshi.trades` 345.1M, `kalshi.candlesticks` 239.8M, measured on production 2026-09-12) reachable only by CLI or direct SQL. Slices 188-190 close that gap.
 
 The standing consequence, which belongs here rather than in any one slice: **every initiative that lands a new data surface must answer explicitly whether it belongs on the API, as part of its design.** Answering "no" is fine and is a decision; not answering is how 260 shipped a complete initiative with no HTTP access. This applies to 200 (event infrastructure), 220 (futures tick), and 240 (flat-file import) as they land.
-- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one.
+- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out.
 
 ## Relationship to trading-engine
 

@@ -6,8 +6,8 @@ parent: user/architecture/180-slices.data-serving-api.md
 dependencies: [190]
 interfaces: []
 dateCreated: 20261118
-dateUpdated: 20261129
-status: not_started
+dateUpdated: 20261202
+status: complete
 ---
 
 # Slice Design: batch-latest-quotes-for-watchlists

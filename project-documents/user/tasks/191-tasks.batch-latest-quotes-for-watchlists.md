@@ -9,13 +9,13 @@ dependencies:
 - 174
 interfaces:
 - GET /api/v1/quotes
-projectState: 'Slice design committed after four reviews (latest CONCERNS, 9d35bbf3).
-  The API has no batch quote call; a watchlist needs one /api/v1/bars request per
-  symbol and computes the change itself (issue #80). Release 0.28.2 is on production.
-  The OpenAPI artifact has 27 paths.'
+projectState: 'Slice 191 implemented on branch 191-slice.batch-latest-quotes-for-watchlists:
+  GET /api/v1/quotes, docs, integration and load tests (median 8.3 ms vs 500 ms bound).
+  The OpenAPI artifact has 28 paths. Next: code review, release, production check (use
+  NOT-A-TICKER for the unknown row), tell mt-ui.'
 dateCreated: 20261129
 dateUpdated: 20261202
-status: in_progress
+status: complete
 turns: 52
 promptTokens: 4768984
 cachedTokens: 4627816
@@ -232,15 +232,16 @@ revision_number: 2
 
 ### Task 8: Full validation and architecture amendments (effort 1)
 
-- [ ] `ruff format` and `ruff check` are clean on every touched file; `git diff main` shows no unrelated deletions.
-- [ ] mypy, run as the Conventions describe, reports no more errors than the count recorded in Task 0.
-- [ ] `test/unit/` passes apart from the known pre-existing failures in the Context Summary.
-- [ ] `test/integration/api_server/` and `test/integration/test_api_docs_examples.py` pass.
-- [ ] `dump_openapi.py --check` and `check_api_docs.py --check` exit 0.
-- [ ] **180-arch amendments** in `user/architecture/180-arch.data-serving.md`, all four blocks in the design's "180-arch amendments" section (its "Architecture landed" line says three; four are listed and all four land):
-  - [ ] Error Handling, after the 404 line: the "Revised by slice 191" unknown-symbol-as-row paragraph.
-  - [ ] What This Does NOT Include, appended to "Aggregation or computation": the slice 191 exception.
-  - [ ] Why This Exists, after the adjustment paragraph: "A third basis (slice 191)".
-  - [ ] Endpoints: a new `### Quotes` map entry following the Kalshi (188) entry's pattern.
+- [x] `ruff format` and `ruff check` are clean on every touched file; `git diff main` shows no unrelated deletions.
+- [x] mypy, run as the Conventions describe, reports no more errors than the count recorded in Task 0.
+> Two invocations (Task 0 note): A 89 errors, B 84 errors, both equal to the baseline.
+- [x] `test/unit/` passes apart from the known pre-existing failures in the Context Summary.
+- [x] `test/integration/api_server/` and `test/integration/test_api_docs_examples.py` pass.
+- [x] `dump_openapi.py --check` and `check_api_docs.py --check` exit 0.
+- [x] **180-arch amendments** in `user/architecture/180-arch.data-serving.md`, all four blocks in the design's "180-arch amendments" section (its "Architecture landed" line says three; four are listed and all four land):
+  - [x] Error Handling, after the 404 line: the "Revised by slice 191" unknown-symbol-as-row paragraph.
+  - [x] What This Does NOT Include, appended to "Aggregation or computation": the slice 191 exception.
+  - [x] Why This Exists, after the adjustment paragraph: "A third basis (slice 191)".
+  - [x] Endpoints: a new `### Quotes` map entry following the Kalshi (188) entry's pattern.
 
 **Commit**: `docs: amend 180 architecture for quotes`
