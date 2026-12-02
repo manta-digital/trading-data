@@ -221,11 +221,11 @@ revision_number: 2
 
 ### Task 7: Load test `test/load/test_191_quotes_nfr.py` (effort 2)
 
-- [ ] **Fixture** in the test module: `migrated_db` (`test/conftest.py`), seeded with 100 test-only equities, each with two daily bars on the two latest closed sessions of the migrated calendar and at least one split inside its window. No `trading_sessions` inserts.
-- [ ] Client and timing as `test/load/test_187_api_nfr.py` builds them: `create_app(db_url=...)` on that database (never the production URL), entered with `app.router.lifespan_context(app)`, driven in-process through `httpx.ASGITransport`, each GET timed with `time.perf_counter()`.
-- [ ] Protocol: one warm-up 100-symbol request, discarded; then 10 sequential timed 100-symbol requests. Every response is `200` with 100 `ok` rows, and `statistics.median` of the 10 is under 500 ms (D9, latency target).
-- [ ] Run with `MT_RUN_LOAD_TESTS=1 uv run python scripts/run_tests.py load -- test/load/test_191_quotes_nfr.py`. It passes on the dedicated test-database machine.
-- [ ] Record the measured median and date in a comment beside the bound.
+- [x] **Fixture** in the test module: `migrated_db` (`test/conftest.py`), seeded with 100 test-only equities, each with two daily bars on the two latest closed sessions of the migrated calendar and at least one split inside its window. No `trading_sessions` inserts.
+- [x] Client and timing as `test/load/test_187_api_nfr.py` builds them: `create_app(db_url=...)` on that database (never the production URL), entered with `app.router.lifespan_context(app)`, driven in-process through `httpx.ASGITransport`, each GET timed with `time.perf_counter()`.
+- [x] Protocol: one warm-up 100-symbol request, discarded; then 10 sequential timed 100-symbol requests. Every response is `200` with 100 `ok` rows, and `statistics.median` of the 10 is under 500 ms (D9, latency target).
+- [x] Run with `MT_RUN_LOAD_TESTS=1 uv run python scripts/run_tests.py load -- test/load/test_191_quotes_nfr.py`. It passes on the dedicated test-database machine.
+- [x] Record the measured median and date in a comment beside the bound.
 - Exception, no CI wiring task: CI runs no test tiers today (`.github/workflows/ci.yml` only publishes on tags), and GitHub runners cannot reach the LAN test cluster the load tier needs (`test/load/conftest.py`). Running the integration and load tiers against that cluster is [issue #32](https://github.com/manta-digital/trading-data/issues/32). This slice's gate is the run above.
 
 **Commit**: `test: add 100-symbol quotes load test`
