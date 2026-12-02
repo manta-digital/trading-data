@@ -47,6 +47,7 @@ from manta_trading.api_server.routes.operations import make_credit_executor
 from manta_trading.api_server.routes.operations import (
     router as operations_router,
 )
+from manta_trading.api_server.routes.quotes import router as quotes_router
 from manta_trading.api_server.routes.status import router as status_router
 from manta_trading.api_server.routes.symbols import router as symbols_router
 from manta_trading.api_server.tick_access import (
@@ -210,6 +211,7 @@ def create_app(db_url: str | None = None, tick_db_url: str | None = None) -> Fas
     app.include_router(health_router)
     app.include_router(bars_router)
     app.include_router(symbols_router)
+    app.include_router(quotes_router)
     app.include_router(gaps_router)
     app.include_router(status_router)
     app.include_router(operations_router)

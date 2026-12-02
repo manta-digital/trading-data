@@ -933,6 +933,158 @@ gaps and a symbol whose data is perfect both return `count: 0`. Use
 **Errors**: `404` for an unknown symbol; `422` for a reversed range or unknown
 granularity; `504` on statement timeout.
 
+### 3.7 `GET /api/v1/quotes`
+
+<!-- endpoint: /api/v1/quotes
+     params: symbols:string, realtime:boolean
+     errors: 200, 422, 504 -->
+
+The last daily close and the day's change for a list of stocks and ETFs, in one
+call: what a watchlist shows. One row per distinct symbol, in request order.
+Added by slice 191.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `symbols` | string | yes | Comma-separated symbols. Whitespace is trimmed, empties and repeats are dropped, case is kept (`aapl` is not `AAPL`, as on `/api/v1/bars`). Give the key once. |
+| `realtime` | boolean | no | Default `false`. No realtime prices are held: with `true`, rows that have a close say `realtime_unavailable` and carry the same daily close. |
+
+A request names at most 100 distinct symbols.
+<!-- from: manta_trading.constants.API_MAX_QUOTE_SYMBOLS -->
+
+**Response**
+
+| Field | Type | Null? | Meaning |
+|---|---|---|---|
+| `expected_session_date` | date | yes | The latest NYSE session whose daily close should be stored by now. A row whose `session_date` is older is behind. See below for `null`. |
+| `count` | integer | no | Rows returned: the number of distinct symbols requested. |
+| `quotes[].symbol` | string | no | As requested, after trimming. |
+| `quotes[].status` | string | no | `unknown_symbol`, `no_recent_close`, `realtime_unavailable` or `ok`; see the table below. |
+| `quotes[].basis` | string | yes | `daily_close` on rows with prices: raw latest close, split-adjusted previous close. `null` on rows without prices. |
+| `quotes[].session_date` | date | yes | The trading day `close` belongs to. |
+| `quotes[].previous_session_date` | date | yes | The trading day `previous_close` belongs to. The change covers the span between the two dates: usually one session, more after a halt or a missing bar. |
+| `quotes[].close` | number | yes | The latest session's raw close. |
+| `quotes[].previous_close` | number | yes | The previous session's raw close, put on the latest session's share basis. |
+| `quotes[].change` | number | yes | `close − previous_close`. |
+| `quotes[].change_pct` | number | yes | `change / previous_close × 100`. |
+| `quotes[].volume` | integer | yes | The latest session's volume. |
+
+`previous_close`, `change` and `change_pct` are computed at four decimal places,
+half-even, in that order. The response uses no pagination or row ceiling (the
+symbol cap bounds it).
+
+**Status, checked top to bottom, first match wins**
+
+| `status` | When | Price fields |
+|---|---|---|
+| `unknown_symbol` | Not a known stock or ETF. | `null` |
+| `no_recent_close` | A known stock or ETF with no daily bar in the last 31 days, also when `realtime=true`. | `null` |
+| `realtime_unavailable` | Has a close, and `realtime=true` was asked. | filled |
+| `ok` | Has a close, and `realtime` was not asked. | filled |
+
+The 31-day window is the lookback for daily bars.
+<!-- from: manta_trading.constants.QUOTE_LOOKBACK_DAYS -->
+
+**Every valid request is a `200`**, even when every row is an error status: one
+bad symbol never fails a watchlist. A row with a close but only one bar in the
+window, or with a previous close or split ratio that is not positive, is served
+with its `close`, `session_date` and `volume`, and `previous_close`,
+`previous_session_date`, `change` and `change_pct` `null`.
+
+**Known means a stock or ETF.** Quotes counts an instrument known only when its
+`asset_class` is `equity`; an index (`GSPC.INDX`) and anything else is
+`unknown_symbol`. `/api/v1/bars` and `/api/v1/symbols/{symbol}` accept any
+instrument row, indices included.
+
+**A third price basis.** `/api/v1/bars` serves `adjusted=true` (splits and
+dividends, the default) or `adjusted=false` (raw). A quote is neither: `close`
+is the traded price, and `previous_close` has only the splits between the two
+sessions applied. Dividends are never applied, so on an ex-dividend day the
+drop shows in `change`, as on a quote screen. No `/bars` setting reproduces a
+quote's change on every day.
+
+**Freshness: use `expected_session_date`, not `/api/v1/status`.** The expected
+session moves on 9 hours after each NYSE close, after the nightly daily pass has
+stored that session.
+<!-- from: manta_trading.constants.DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS -->
+`/api/v1/status`'s `data_status` view counts a day complete 30 minutes after its
+close (`LATE_BAR_GRACE_PERIOD`), a different rule; a watchlist should compare
+each row's `session_date` with `expected_session_date`.
+
+**`expected_session_date: null`** means the server's trading calendar is
+damaged; the rows are still current as of their `session_date`. No calendar
+session closed in the 14 days before the allowance, so the calendar's past rows
+are missing. `mt data extend` cannot repair it: extension writes forward only.
+The repair is a developer step: regenerate the missing rows with
+`populate_trading_sessions` (`data/base/session_population.py`; it returns rows
+and the caller inserts them, as migration 026 does).
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/quotes?symbols=AAPL,NOPE,NOT-A-TICKER'
+```
+
+```json
+{
+  "expected_session_date": "2026-12-01",
+  "count": 3,
+  "quotes": [
+    {"symbol":"AAPL","status":"ok","basis":"daily_close","session_date":"2026-12-01","previous_session_date":"2026-11-30","close":351.19,"previous_close":354.0,"change":-2.81,"change_pct":-0.7938,"volume":37025020},
+    {"symbol":"NOPE","status":"no_recent_close","basis":null,"session_date":null,"previous_session_date":null,"close":null,"previous_close":null,"change":null,"change_pct":null,"volume":null},
+    {"symbol":"NOT-A-TICKER","status":"unknown_symbol","basis":null,"session_date":null,"previous_session_date":null,"close":null,"previous_close":null,"change":null,"change_pct":null,"volume":null}
+  ]
+}
+```
+
+*Captured 2026-12-02. `NOPE` is a listed ETF with no daily bar in the last 31
+days.*
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/quotes?symbols=AAPL,SPY&realtime=true'
+```
+
+```json
+{
+  "expected_session_date": "2026-12-01",
+  "count": 2,
+  "quotes": [
+    {"symbol":"AAPL","status":"realtime_unavailable","basis":"daily_close","session_date":"2026-12-01","previous_session_date":"2026-11-30","close":351.19,"previous_close":354.0,"change":-2.81,"change_pct":-0.7938,"volume":37025020},
+    {"symbol":"SPY","status":"realtime_unavailable","basis":"daily_close","session_date":"2026-12-01","previous_session_date":"2026-11-30","close":739.05,"previous_close":732.92,"change":6.13,"change_pct":0.8364,"volume":40643462}
+  ]
+}
+```
+
+*Captured 2026-12-02.*
+
+**Errors**
+
+| Status | Body | When |
+|---|---|---|
+| `422` | `{"error": "…"}` | The `symbols` key given more than once, nothing left after trimming, or more than 100 distinct symbols (the message names the cap and the count). |
+| `422` | `{"detail": [...]}` | No `symbols` key, or a `realtime` value that is not a boolean: FastAPI's own validation (§2.7). |
+| `504` | `{"error": "…"}` | The database did not answer in time; retry later. The shared body's advice to narrow a range or use a coarser granularity does not apply to quotes, which has neither. |
+| `500` | `{"error": "internal server error"}` | Any other database failure. |
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/quotes?symbols=AAPL&symbols=SPY'
+```
+
+```json
+{"error":"give symbols once, as a comma-separated list"}
+```
+
+*Captured 2026-12-02.*
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/quotes'
+```
+
+```json
+{"detail":[{"type":"missing","loc":["query","symbols"],"msg":"Field required","input":null}]}
+```
+
+*Captured 2026-12-02.*
+
 ## 4. Endpoints: Kalshi catalog
 
 Eight routes over the prediction-market catalog: categories, series, events and

@@ -158,50 +158,51 @@ revision_number: 2
 
 ### Task 4: Route `api_server/routes/quotes.py` (effort 3)
 
-- [ ] **Symbol parser** (Data Flow step 1, D5): a pure function in the route module. Split on commas, trim, drop empties and duplicates, keep request order, keep case.
-- [ ] **Route `GET /api/v1/quotes`**
-  - [ ] `symbols: str` is a required query parameter; `realtime: bool = False`. Both appear in the schema with descriptions.
-  - [ ] More than one `symbols` key (from `request.query_params.getlist("symbols")`), nothing left after parsing, or more than `API_MAX_QUOTE_SYMBOLS` distinct symbols → `422` via `HTTPException`, so the body is `{"error": ...}`. The over-cap message names the cap and the count received. All before any database work.
-  - [ ] Depend on `get_db_pool` as `routes/kalshi_timeseries.py` does (`pool: Annotated[ConnectionPool[...], Depends(get_db_pool)]`), so no connection is held during parsing. Take `now = datetime.now(UTC)` once. One `loop.run_in_executor` call checks out one connection with `pool.connection()` and runs `read_latest_quotes`. Back on the loop, call `build_quotes(read, realtime)`.
-  - [ ] `response_model=QuotesResponse`; return the model instance (D6, response declarations).
-  - [ ] Declare the `504` with the quotes-specific description "the database did not answer in time; retry later" (D6): a copy of `GATEWAY_TIMEOUT_RESPONSE` (`models/responses.py`) with the description replaced. The shared constant and `/bars`' description do not change. The `422` declaration matches the other routes' (`test_openapi_error_contract.py` shows the expected `anyOf`).
-  - [ ] Register the router in `app.py` beside the other `include_router` calls. No `try/except` (D9).
-- [ ] **`queries.py` docstring**: the sentence saying instrument SQL lives in the route layer names the exception (`market/latest_quotes.py`, per 180-arch's Thin Wrapper rule) and notes that `symbol_exists` counts any instrument row while quotes counts only equities.
-- [ ] **OpenAPI artifact**: run `uv run python scripts/dump_openapi.py`; `EXPECTED_ARTIFACT_PATH_COUNT` in `test/unit/api_server/test_openapi_artifact.py` goes from 27 to 28; `dump_openapi.py --check` exits 0.
-- [ ] **Route unit tests** (`TestClient`, `read_latest_quotes` patched)
-  - [ ] Parser: whitespace, empties, duplicates, order, case kept (`aapl` stays `aapl`).
-  - [ ] Every `422`: repeated `symbols` key, nothing left after trimming, 101 distinct symbols (message names 100 and 101), each with `{"error": ...}`; missing `symbols` key and `realtime=maybe` each with FastAPI's `{"detail": [...]}`. The patched read is not called on any of them.
-  - [ ] Exactly 100 distinct symbols (with duplicates beyond that) is accepted.
-  - [ ] A driven `psycopg.errors.QueryCanceled` gives `504`. A driven non-database exception gives the sanitized `500`; that test builds `TestClient(app, raise_server_exceptions=False)`, otherwise the exception propagates into the test.
-  - [ ] `realtime=true` reaches `quote_rows` (rows come back `realtime_unavailable`).
-  - [ ] `/api/v1/quotes` added to the path list in `test_query_canceled.py::test_504_is_declared_on_every_data_route`.
-  - [ ] The schema's `504` description for quotes is the quotes-specific one; `/api/v1/bars/{symbol}`'s is unchanged.
-- [ ] `test/unit/api_server/` passes except `test_api_docs.py::test_gate_passes_on_the_committed_tree`, which runs the doc gate and fails until Task 5 documents the route. No commit here, so no commit leaves the unit suite red.
+- [x] **Symbol parser** (Data Flow step 1, D5): a pure function in the route module. Split on commas, trim, drop empties and duplicates, keep request order, keep case.
+- [x] **Route `GET /api/v1/quotes`**
+  - [x] `symbols: str` is a required query parameter; `realtime: bool = False`. Both appear in the schema with descriptions.
+  - [x] More than one `symbols` key (from `request.query_params.getlist("symbols")`), nothing left after parsing, or more than `API_MAX_QUOTE_SYMBOLS` distinct symbols → `422` via `HTTPException`, so the body is `{"error": ...}`. The over-cap message names the cap and the count received. All before any database work.
+  - [x] Depend on `get_db_pool` as `routes/kalshi_timeseries.py` does (`pool: Annotated[ConnectionPool[...], Depends(get_db_pool)]`), so no connection is held during parsing. Take `now = datetime.now(UTC)` once. One `loop.run_in_executor` call checks out one connection with `pool.connection()` and runs `read_latest_quotes`. Back on the loop, call `build_quotes(read, realtime)`.
+  - [x] `response_model=QuotesResponse`; return the model instance (D6, response declarations).
+  - [x] Declare the `504` with the quotes-specific description "the database did not answer in time; retry later" (D6): a copy of `GATEWAY_TIMEOUT_RESPONSE` (`models/responses.py`) with the description replaced. The shared constant and `/bars`' description do not change. The `422` declaration matches the other routes' (`test_openapi_error_contract.py` shows the expected `anyOf`).
+  - [x] Register the router in `app.py` beside the other `include_router` calls. No `try/except` (D9).
+- [x] **`queries.py` docstring**: the sentence saying instrument SQL lives in the route layer names the exception (`market/latest_quotes.py`, per 180-arch's Thin Wrapper rule) and notes that `symbol_exists` counts any instrument row while quotes counts only equities.
+- [x] **OpenAPI artifact**: run `uv run python scripts/dump_openapi.py`; `EXPECTED_ARTIFACT_PATH_COUNT` in `test/unit/api_server/test_openapi_artifact.py` goes from 27 to 28; `dump_openapi.py --check` exits 0.
+- [x] **Route unit tests** (`TestClient`, `read_latest_quotes` patched)
+  - [x] Parser: whitespace, empties, duplicates, order, case kept (`aapl` stays `aapl`).
+  - [x] Every `422`: repeated `symbols` key, nothing left after trimming, 101 distinct symbols (message names 100 and 101), each with `{"error": ...}`; missing `symbols` key and `realtime=maybe` each with FastAPI's `{"detail": [...]}`. The patched read is not called on any of them.
+  - [x] Exactly 100 distinct symbols (with duplicates beyond that) is accepted.
+  - [x] A driven `psycopg.errors.QueryCanceled` gives `504`. A driven non-database exception gives the sanitized `500`; that test builds `TestClient(app, raise_server_exceptions=False)`, otherwise the exception propagates into the test.
+  - [x] `realtime=true` reaches `quote_rows` (rows come back `realtime_unavailable`).
+  - [x] `/api/v1/quotes` added to the path list in `test_query_canceled.py::test_504_is_declared_on_every_data_route`.
+  - [x] The schema's `504` description for quotes is the quotes-specific one; `/api/v1/bars/{symbol}`'s is unchanged.
+- [x] `test/unit/api_server/` passes except `test_api_docs.py::test_gate_passes_on_the_committed_tree`, which runs the doc gate and fails until Task 5 documents the route. No commit here, so no commit leaves the unit suite red.
 
 ### Task 5: Reference and agent docs (effort 3)
 
-- [ ] **Capture real examples from production** (design Docs section, "Capturing the examples"), as one small shell script run once, outside the repo:
+- [x] **Capture real examples from production** (design Docs section, "Capturing the examples"), as one small shell script run once, outside the repo:
   1. `export MT_TIMESCALE_DB_URL` as the Conventions describe.
   2. Start `.venv/bin/mt serve --host 127.0.0.1 --port 8101` in the background (directly, not through `uv run`, so `$!` is the server's own PID) and keep its PID (loopback only, because the app allows CORS `*`; 8101 avoids the service's 8100). Set `trap 'kill $PID' EXIT` right after, so the server stops when the script exits normally or on an error. It does not run on SIGKILL; step 5 covers that.
   3. Poll `http://127.0.0.1:8101/api/v1/health` until it answers `200`, giving up after 30 seconds with an error, before the first capture.
   4. Capture these requests against `127.0.0.1:8101`: `symbols=AAPL,SPY,NOPE` (`ok` and `unknown_symbol` rows); `symbols=AAPL,SPY&realtime=true` (`realtime_unavailable`); `symbols=AAPL&symbols=SPY` (the `{"error": ...}` `422`); no `symbols` key (the `{"detail": [...]}` `422`).
   5. The script exits; the trap kills the server and the variable dies with the script's shell.
-  - [ ] Afterwards, `ss -ltn 'sport = :8101'` shows no listener. If one remains, `ss -ltnp 'sport = :8101'` names its PID; `kill` it and check again.
+  - [x] Afterwards, `ss -ltn 'sport = :8101'` shows no listener. If one remains, `ss -ltnp 'sport = :8101'` names its PID; `kill` it and check again.
   - Every example in the docs is pasted from a captured response. If a capture fails, the example is not written; record the error under this task.
-- [ ] **`docs/api/reference.md`**: a quotes section covering every item in the design's Docs list:
-  - [ ] the route, every status and the precedence order, and `basis`;
-  - [ ] the split-only rule and how it differs from `/bars` `adjusted=true` and `adjusted=false`;
-  - [ ] that quotes counts only equities as known, where `/bars` accepts any instrument row;
-  - [ ] the difference from `/api/v1/status`'s `data_status` view (`LATE_BAR_GRACE_PERIOD`, D7), and that a watchlist uses `expected_session_date`;
-  - [ ] what a `null` expected session means: "the server's trading calendar is damaged; the rows are still current as of their `session_date`" (D8); the repair is a developer step, not an operator command: regenerate the missing rows with `populate_trading_sessions` (`data/base/session_population.py`; it returns rows and the caller inserts them, as migration 026 does). `mt data extend` cannot repair it;
-  - [ ] that the shared `504` body's advice to narrow a range or granularity does not apply to quotes;
-  - [ ] both `422` shapes and which cases produce each.
-- [ ] **`docs/api/agents.md`**: a matching quotes section with the same facts, in that file's terser style.
-- [ ] **Doc gate mechanics**, both files:
-  - [ ] the marker is `<!-- endpoint: /api/v1/quotes` with `params: symbols:string, realtime:boolean` and `errors: 200, 422, 504`, as the design lists (the gate requires `name:type`; `500` is left out because no route declares it), following the `/api/v1/symbols` marker's layout;
-  - [ ] `API_MAX_QUOTE_SYMBOLS`, `QUOTE_LOOKBACK_DAYS` and `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` carry `<!-- from: manta_trading.constants.… -->` markers;
-  - [ ] every example sits in a ```` ```sh ```` fence whose first line starts with `curl ` and is followed by `*Captured YYYY-MM-DD` within 2000 characters (the capture-date test's lookahead); keep captured output compact, e.g. a two-row response, so the date line stays inside it. Another fence tag (`bash`, `shell`) is not seen by the capture-date test in `test_api_docs_examples.py`, which matches only `sh` fences.
-- [ ] `uv run python scripts/check_api_docs.py --check` exits 0, and all of `test/unit/api_server/` passes.
+> Captured 2026-12-02. `NOPE` is a real ETF in the production registry with no bar in 31 days, so it returns `no_recent_close`, not `unknown_symbol`. The example uses `symbols=AAPL,NOPE,NOT-A-TICKER`, which shows all three row kinds. The design's "Production check after release" expects `NOPE` to be `unknown_symbol`; run that check with `NOT-A-TICKER` instead.
+- [x] **`docs/api/reference.md`**: a quotes section covering every item in the design's Docs list:
+  - [x] the route, every status and the precedence order, and `basis`;
+  - [x] the split-only rule and how it differs from `/bars` `adjusted=true` and `adjusted=false`;
+  - [x] that quotes counts only equities as known, where `/bars` accepts any instrument row;
+  - [x] the difference from `/api/v1/status`'s `data_status` view (`LATE_BAR_GRACE_PERIOD`, D7), and that a watchlist uses `expected_session_date`;
+  - [x] what a `null` expected session means: "the server's trading calendar is damaged; the rows are still current as of their `session_date`" (D8); the repair is a developer step, not an operator command: regenerate the missing rows with `populate_trading_sessions` (`data/base/session_population.py`; it returns rows and the caller inserts them, as migration 026 does). `mt data extend` cannot repair it;
+  - [x] that the shared `504` body's advice to narrow a range or granularity does not apply to quotes;
+  - [x] both `422` shapes and which cases produce each.
+- [x] **`docs/api/agents.md`**: a matching quotes section with the same facts, in that file's terser style.
+- [x] **Doc gate mechanics**, both files:
+  - [x] the marker is `<!-- endpoint: /api/v1/quotes` with `params: symbols:string, realtime:boolean` and `errors: 200, 422, 504`, as the design lists (the gate requires `name:type`; `500` is left out because no route declares it), following the `/api/v1/symbols` marker's layout;
+  - [x] `API_MAX_QUOTE_SYMBOLS`, `QUOTE_LOOKBACK_DAYS` and `DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS` carry `<!-- from: manta_trading.constants.… -->` markers;
+  - [x] every example sits in a ```` ```sh ```` fence whose first line starts with `curl ` and is followed by `*Captured YYYY-MM-DD` within 2000 characters (the capture-date test's lookahead); keep captured output compact, e.g. a two-row response, so the date line stays inside it. Another fence tag (`bash`, `shell`) is not seen by the capture-date test in `test_api_docs_examples.py`, which matches only `sh` fences.
+- [x] `uv run python scripts/check_api_docs.py --check` exits 0, and all of `test/unit/api_server/` passes.
 
 **Commit**: `feat: add GET /api/v1/quotes with reference and agent docs`
 

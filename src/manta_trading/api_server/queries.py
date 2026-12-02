@@ -1,7 +1,10 @@
 """SQL shared by more than one route module.
 
 Instrument and gap SQL lives in the route layer by convention (slices 183/184);
-this module holds the fragments that would otherwise be written twice. The
+this module holds the fragments that would otherwise be written twice. The one
+exception is ``market/latest_quotes.py`` (slice 191), which reads ``instruments``
+in the data layer per 180-arch's Thin Wrapper rule; its known check counts only
+equities, where :func:`symbol_exists` counts any instrument row. The
 OHLCV DB classes are not the place for it — ``instruments`` is not their table.
 """
 

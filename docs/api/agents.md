@@ -211,6 +211,54 @@ being retried; `PROVIDER_HOLE` (the provider says there is nothing there) and
 window-semantics exception in the API — and the response echoes the storage
 **family** (`minute`), not the granularity you sent (`1m`).
 
+### "What is the last price and the day's change for these symbols?"
+
+`GET /api/v1/quotes?symbols=AAPL,SPY` → `{expected_session_date, count, quotes[]}`,
+one row per distinct symbol in request order: `symbol, status, basis,
+session_date, previous_session_date, close, previous_close, change, change_pct,
+volume`. Stocks and ETFs only.
+
+<!-- endpoint: /api/v1/quotes
+     params: symbols:string, realtime:boolean
+     errors: 200, 422, 504 -->
+
+Up to 100 distinct symbols per call; use this instead of one `/bars` call per symbol.
+<!-- from: manta_trading.constants.API_MAX_QUOTE_SYMBOLS -->
+Trimmed, repeats dropped, case kept. **Every valid request is a `200`**; read
+each row's `status`, checked in this order, first match wins:
+
+| `status` | Meaning | Prices |
+|---|---|---|
+| `unknown_symbol` | Not a known stock or ETF. Indices (`GSPC.INDX`) land here, though `/bars` serves them. | `null` |
+| `no_recent_close` | Known, but no daily bar in the lookback window (also with `realtime=true`). | `null` |
+| `realtime_unavailable` | You sent `realtime=true`; none is held, so this is the latest daily close. | filled |
+| `ok` | The latest daily close. | filled |
+
+The lookback is 31 days.
+<!-- from: manta_trading.constants.QUOTE_LOOKBACK_DAYS -->
+A filled row with `previous_close: null` (one bar in the window, or bad stored
+data) still has a valid `close`.
+
+**The prices are a third basis** (`basis: daily_close`): `close` raw,
+`previous_close` split-adjusted only, never dividend-adjusted, so `change`
+matches a quote screen on ex-dividend days. Neither `/bars` `adjusted=true` nor
+`adjusted=false` reproduces it.
+
+**Behind or current?** Compare each row's `session_date` with
+`expected_session_date`, the latest NYSE session that should be stored by now.
+It advances 9 hours after each close.
+<!-- from: manta_trading.constants.DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS -->
+Do not use `/api/v1/status` for this: its 30-minute grace
+(`LATE_BAR_GRACE_PERIOD`) is a different rule. `expected_session_date: null`
+means the server's trading calendar is damaged; the rows are still current as
+of their `session_date`. Do not retry; an operator must regenerate the calendar
+rows (`mt data extend` cannot).
+
+**Failures.** `422` `{"error": …}`: `symbols` given twice, empty after trimming,
+or over the cap (do not retry; fix the list). `422` `{"detail": [...]}`: no
+`symbols` key or a non-boolean `realtime`. `504`: retry later; the shared
+body's advice to narrow a range does not apply here. `500`: once, then stop.
+
 ### "What prediction markets exist?"
 
 Start with search if you have words ("fed rate", "bitcoin"); start at the

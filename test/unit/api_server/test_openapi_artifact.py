@@ -123,7 +123,7 @@ since 308)."""
 
 PUBLISHED_MEDIA_TYPES = ("application/json", "application/x-msgpack")
 
-EXPECTED_ARTIFACT_PATH_COUNT = 27
+EXPECTED_ARTIFACT_PATH_COUNT = 28
 
 
 def _committed_artifact() -> dict[str, Any]:

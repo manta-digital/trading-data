@@ -3489,6 +3489,181 @@
         "title": "ProductRecord",
         "type": "object"
       },
+      "Quote": {
+        "description": "One requested symbol's row. Every field is present; nullable ones are\n``null`` when they do not apply (D3).",
+        "properties": {
+          "basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteBasis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``daily_close`` (raw latest close, split-adjusted previous close) on\nrows with prices; ``null`` otherwise."
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "previous_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Put on the latest session's share basis: splits between the two\nsessions applied, dividends never.",
+            "title": "Previous Close"
+          },
+          "previous_session_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trading day ``previous_close`` belongs to.",
+            "title": "Previous Session Date"
+          },
+          "session_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trading day ``close`` belongs to.",
+            "title": "Session Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatus",
+            "description": "Checked in order, first match wins: ``unknown_symbol``,\n``no_recent_close``, ``realtime_unavailable``, ``ok``."
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "required": [
+          "symbol",
+          "status",
+          "basis",
+          "session_date",
+          "previous_session_date",
+          "close",
+          "previous_close",
+          "change",
+          "change_pct",
+          "volume"
+        ],
+        "title": "Quote",
+        "type": "object"
+      },
+      "QuoteBasis": {
+        "description": "What a filled quote row's prices are (191 D3).",
+        "enum": [
+          "daily_close"
+        ],
+        "title": "QuoteBasis",
+        "type": "string"
+      },
+      "QuoteStatus": {
+        "description": "A quote row's status, checked in this order, first match wins (191 D3).",
+        "enum": [
+          "unknown_symbol",
+          "no_recent_close",
+          "realtime_unavailable",
+          "ok"
+        ],
+        "title": "QuoteStatus",
+        "type": "string"
+      },
+      "QuotesResponse": {
+        "description": "One row per distinct requested symbol, in request order.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "expected_session_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest NYSE session whose daily close should be stored by now; a\nrow with an older ``session_date`` is behind. ``null`` means the server's\ntrading calendar is damaged; the rows are still current as of their\n``session_date``.",
+            "title": "Expected Session Date"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Quote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_session_date",
+          "count",
+          "quotes"
+        ],
+        "title": "QuotesResponse",
+        "type": "object"
+      },
       "RefusalReason": {
         "description": "What a structured ``422`` refused (issue #23): the ``reason`` field.",
         "enum": [
@@ -4765,7 +4940,7 @@
   "info": {
     "description": "Data serving API for OHLCV bars, symbol metadata, gap status, the Kalshi prediction-market catalog and time series, and operations coverage: pass state, source freshness and provider credits.",
     "title": "Manta Trading API",
-    "version": "0.27.6"
+    "version": "0.28.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7375,6 +7550,77 @@
           }
         },
         "summary": "Get Overview"
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "description": "The last daily close, the split-adjusted previous close and the change\nfor each requested stock or ETF, plus the latest NYSE session whose close\nshould be stored by now. Every valid request is a ``200``: an unknown symbol\nor a symbol with no recent close is a row status, never a failed call.",
+        "operationId": "get_quotes_api_v1_quotes_get",
+        "parameters": [
+          {
+            "description": "Comma-separated symbols, case-sensitive, at most 100 distinct. Whitespace is trimmed and repeats are dropped; rows come back in request order.",
+            "in": "query",
+            "name": "symbols",
+            "required": true,
+            "schema": {
+              "description": "Comma-separated symbols, case-sensitive, at most 100 distinct. Whitespace is trimmed and repeats are dropped; rows come back in request order.",
+              "title": "Symbols",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ask for realtime prices. None are held: rows that have a close say realtime_unavailable and carry the latest daily close.",
+            "in": "query",
+            "name": "realtime",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Ask for realtime prices. None are held: rows that have a close say realtime_unavailable and carry the latest daily close.",
+              "title": "Realtime",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The database did not answer in time; retry later."
+          }
+        },
+        "summary": "Get Quotes"
       }
     },
     "/api/v1/status": {
