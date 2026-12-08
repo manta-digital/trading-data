@@ -948,10 +948,11 @@ slice — begin doing real work over a 750-day window every hour.
 **Covers the daily revision window.** Provider restatements and adjustment
 rebasing are the reason this needs to look back at all; daily bars are expected
 to stop changing after the 7-day compression horizon, so a one-year window
-covers the routine case with wide margin. A restatement older than a year would
-still strand coverage; ``rebuild-coverage --family daily --verify`` and the
-``coverage parity daily`` health line detect it, and ``repair-coverage --family
-daily`` repairs it (slice 175, issue #18). See
+covers the routine case with wide margin. Older bars do arrive (the daily pass
+fetches whole histories and inserts what the provider newly publishes), so
+migration 069 adds a second policy from the start of history up to this offset.
+The ``coverage parity daily`` health line checks the result, and
+``repair-coverage --family daily`` is the manual repair (slice 175). See
 ``MINUTE_COVERAGE_REFRESH_START_OFFSET`` for the measured cost table behind this
 value and the full statement of the residual.
 """

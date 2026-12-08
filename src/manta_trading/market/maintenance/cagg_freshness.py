@@ -79,7 +79,10 @@ _JOB_SQL = (
     "  AS last_successful_finish "
     "FROM timescaledb_information.jobs j "
     "LEFT JOIN timescaledb_information.job_stats s USING (job_id) "
-    "WHERE j.hypertable_name = %s AND j.proc_name = %s"
+    "WHERE j.hypertable_name = %s AND j.proc_name = %s "
+    # daily_coverage has a second policy for old history (migration 069);
+    # freshness is about the one that keeps the leading edge current.
+    "ORDER BY (j.config ->> 'end_offset')::interval NULLS FIRST LIMIT 1"
 )
 
 # A cagg's bucket width, from the TimescaleDB catalog. Stored as an interval

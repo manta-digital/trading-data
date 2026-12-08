@@ -85,11 +85,13 @@ def pause_coverage_jobs(conn: psycopg.Connection[Any], view_name: str) -> None:
 
 
 def job_states(conn: psycopg.Connection[Any], view_name: str) -> dict[str, bool]:
-    """Proc name to ``scheduled`` for every job of ``view_name``."""
+    """Proc name to ``scheduled`` for every job of ``view_name``; a proc with
+    several jobs is scheduled only when all of them are."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "SELECT proc_name, scheduled FROM timescaledb_information.jobs "
-            "WHERE hypertable_name = %s",
+            "SELECT proc_name, bool_and(scheduled) AS scheduled "
+            "FROM timescaledb_information.jobs "
+            "WHERE hypertable_name = %s GROUP BY proc_name",
             (view_name,),
         )
         return {str(r["proc_name"]): bool(r["scheduled"]) for r in cur.fetchall()}

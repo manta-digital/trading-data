@@ -238,7 +238,9 @@ class TestChainAppliesOnColdStart:
             cur.execute(
                 "SELECT config FROM timescaledb_information.jobs "
                 "WHERE proc_name = 'policy_refresh_continuous_aggregate' "
-                "AND hypertable_name = %s",
+                "AND hypertable_name = %s "
+                # 069's history policy has no start_offset.
+                "AND config->>'start_offset' IS NOT NULL",
                 (view_name,),
             )
             rows = cur.fetchall()

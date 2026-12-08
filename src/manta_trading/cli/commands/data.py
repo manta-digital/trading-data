@@ -3335,9 +3335,16 @@ def caggs_status(
             j.schedule_interval,
             js.last_run_status
         FROM timescaledb_information.continuous_aggregates ca
-        LEFT JOIN timescaledb_information.jobs j
-            ON j.hypertable_name = ca.view_name
-            AND j.proc_name = 'policy_refresh_continuous_aggregate'
+        -- One row per view: the policy that keeps the leading edge current.
+        -- daily_coverage has a second one for old history (migration 069).
+        LEFT JOIN LATERAL (
+            SELECT job_id, next_start, schedule_interval
+            FROM timescaledb_information.jobs
+            WHERE hypertable_name = ca.view_name
+              AND proc_name = 'policy_refresh_continuous_aggregate'
+            ORDER BY (config ->> 'end_offset')::interval NULLS FIRST
+            LIMIT 1
+        ) j ON true
         LEFT JOIN timescaledb_information.job_stats js
             ON js.job_id = j.job_id
         ORDER BY ca.view_name

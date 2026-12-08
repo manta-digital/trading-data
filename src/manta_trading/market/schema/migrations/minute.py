@@ -2844,4 +2844,37 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
         ),
         "python_fn": _apply_nyse_session_bounds,
     },
+    {
+        "id": "069_daily_coverage_history_policy",
+        "description": (
+            "Add a second refresh policy to daily_coverage for everything older "
+            "than DAILY_COVERAGE_REFRESH_START_OFFSET. The daily pass fetches "
+            "each symbol's whole history and inserts old bars the provider "
+            "newly publishes, which the first policy never reaches. The two "
+            "windows meet exactly: TimescaleDB rejects overlapping policies. "
+            "Idempotent: the history policy is the one with no start_offset."
+        ),
+        "sql": f"""
+            DO $$ BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM timescaledb_information.jobs
+                    WHERE hypertable_name = '{DAILY_COVERAGE_VIEW}'
+                      AND proc_name = 'policy_refresh_continuous_aggregate'
+                      AND config->>'start_offset' IS NULL
+                ) THEN
+                    PERFORM add_continuous_aggregate_policy(
+                        '{DAILY_COVERAGE_VIEW}',
+                        start_offset => NULL,
+                        end_offset =>
+                            {_interval_seconds_sql(
+                                DAILY_COVERAGE_REFRESH_START_OFFSET
+                            )},
+                        schedule_interval =>
+                            {_interval_seconds_sql(
+                                DAILY_COVERAGE_REFRESH_SCHEDULE_INTERVAL
+                            )});
+                END IF;
+            END $$;
+        """,
+    },
 ]

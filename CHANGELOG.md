@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Old daily bars no longer leave coverage out of date.** The daily pass picks up bars EODHD adds years back, but the coverage summary only refreshed the last 365 days, so `available` ranges and `limit` reads could miss them until someone ran `repair-coverage`. A second hourly refresh policy now covers the older history (migration 069; deploy with `scripts/cutover_069_coverage_history.py`).
+
 ## [0.29.0] - 2026-12-02
 
 ### Added

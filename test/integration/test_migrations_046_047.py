@@ -89,7 +89,9 @@ def _refresh_policies(conn: psycopg.Connection) -> dict[str, dict[str, object]]:
         cur.execute(
             "SELECT hypertable_name, schedule_interval, scheduled, config "
             "FROM timescaledb_information.jobs "
-            "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
+            "WHERE proc_name = 'policy_refresh_continuous_aggregate' "
+            # 069's history policy has no start_offset.
+            "AND config->>'start_offset' IS NOT NULL"
         )
         return {r["hypertable_name"]: dict(r) for r in cur.fetchall()}
 
@@ -99,7 +101,8 @@ def _policy_count(conn: psycopg.Connection, view_name: str) -> int:
         cur.execute(
             "SELECT count(*) FROM timescaledb_information.jobs "
             "WHERE proc_name = 'policy_refresh_continuous_aggregate' "
-            "AND hypertable_name = %s",
+            "AND hypertable_name = %s "
+            "AND config->>'start_offset' IS NOT NULL",
             (view_name,),
         )
         row = cur.fetchone()

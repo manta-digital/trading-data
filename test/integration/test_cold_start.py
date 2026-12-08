@@ -205,15 +205,17 @@ class TestColdStartProducesWorkingSchema:
                         f"cagg '{view}' missing after cold-start"
                     )
 
-                # Cagg refresh policies installed (one per cagg)
+                # Cagg refresh policies installed: one per cagg, plus
+                # daily_coverage's history policy (migration 069)
                 cur.execute(
                     "SELECT COUNT(*) FROM timescaledb_information.jobs "
                     "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
                 )
                 row = cur.fetchone()
                 assert row is not None
-                assert int(row[0]) == len(EXPECTED_CAGGS), (
-                    "expected one refresh policy per cagg"
+                assert int(row[0]) == len(EXPECTED_CAGGS) + 1, (
+                    "expected one refresh policy per cagg plus the daily "
+                    "coverage history policy"
                 )
 
                 # Minute caggs land at the slice-163 chunk interval and have
