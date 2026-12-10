@@ -12,6 +12,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.30] - 2026-12-09
+
+### Changed
+- Agents check off their own tasks in the task file. `task-checker` is for checking a whole task file against the code, such as work another agent did. This reverses the v0.20.5 rule that all check-offs are delegated.
+- `task-checker` no longer refers to a `task-analyzer` agent, which does not exist. An ambiguous item stays unchecked and is named in its summary.
+- `setup-ci` release skill template pushes only the release tag (`git push origin <tag>`), not `--tags`.
+- General rules: "build after all changes" applies only when the project has a build step. Removed the "cheap hacks" line.
+- Python rules no longer state a 20-line function limit; the general rules' ~50 lines is the one limit.
+
+## [0.22.29] - 2026-12-07
+
+### Changed
+- General rules gain "What an Instruction Covers", the one statement of where named work ends. Named work includes its review, real fixes, check-offs and commit; a pipeline the Project Manager started covers all its phases; a short reply approves only what was asked; the next phase is never implied. LLM spend, live tests and pipeline runs are pre-authorized only inside named work.
+- Agents run the review of what they produced, code review included, unless a pipeline is running the work. This reverses the earlier rule that agents never start reviews. Merging still has to be named or covered by a pipeline.
+- Phase Approval: naming a phase is its approval. Delegated phase approval and the "Project Manager approves" completion items are removed from the phase guides.
+- The `autonomous` and `cautious` permissiveness fragments follow the same rule; `cautious` no longer stops at phase boundaries.
+- Phase 6 prompt: a failing test, an uncovered design detail or a failed walkthrough step is fixed or decided and noted, not taken to the Project Manager, matching the `BLOCKED:` rules.
+
+## [0.22.28] - 2026-12-01
+
+### Fixed
+- `setup-ci` release skill template: new step before tagging deletes the previous release's tag, locally and on the remote, when its CI failed and the registry does not have that version. A published version keeps its tag. Only generated for projects with a publish target. Requested by amoeba on the Project Manager's behalf.
+
+## [0.22.27] - 2026-11-30
+
+### Changed
+- Agent-communication rule: only policy changes a peer starts on its own go to the Project Manager first. A peer relaying the Project Manager's decision is the Project Manager's decision.
+
+## [0.22.26] - 2026-11-30
+
+### Changed
+- `BLOCKED:` is limited to five reasons: unauthorized spending, missing credentials or access, an unauthorized deploy, release, or merge or push to `main`, an action that cannot be undone, and a change of scope or of another slice's or repo's contract. For anything else the agent fixes it, notes the decision under the task and continues, and a failed verification step no longer stops the steps that do not depend on it. The permissiveness fragments point to this list; `cautious` also keeps its confirmation stops. The git rules lose the catch-all "if in doubt, STOP"; their specific stops remain. Requested by amoeba on the Project Manager's behalf.
+
+## [0.22.25] - 2026-11-30
+
+### Changed
+- Slice-design template requires one heading and `Status:` line per pending question and bans catch-all "open items" sections, which carry no `Status:` line and slip past the design check. From Context Forge's review of v0.22.24.
+
+## [0.22.24] - 2026-11-30
+
+### Changed
+- Slice-design template narrows `pending-pm` to a real choice that changes behavior, scope, stored data or another slice's contract, written as one plain question that says what changes with each answer. Changes to the architecture or slice plan are edited and committed with the design, notes with no question are deleted, and checks that cannot run from this machine become one line saying when they happen. Requested by amoeba.
+
 ## [0.22.23] - 2026-11-29
 
 ### Changed

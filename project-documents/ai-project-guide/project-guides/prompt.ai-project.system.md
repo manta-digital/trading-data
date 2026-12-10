@@ -10,7 +10,7 @@ dependsOn:
   - guide.ai-project.process.md
 npmScriptsAiSupport: "!include ../snippets/npm-scripts.ai-support.json"
 dateCreated: 20250724
-dateUpdated: 20261025
+dateUpdated: 20261207
 ---
 ## Prompts
 This document contains prepared prompts useful in applying the `guide.ai-project.process` and performing additional supplemental tasks.
@@ -369,7 +369,7 @@ Use the following as overview input when needed.  Primary input is the task file
 
 Commit at each checkpoint marked in the task file (look for lines starting with `**Commit**:`). Use the commit message provided. If the task file has no markers, commit at the end of each top-level task before moving to the next. Commit only at those points, never per sub-item.
 
-Order at each commit point: implement, then run the `task-checker` agent, then commit, so the check-offs and any notes are in the commit. Never make a commit that only checks boxes or only adds notes.
+Order at each commit point: implement, then check off the tasks, then commit, so the check-offs and any notes are in the commit. Never make a commit that only checks boxes or only adds notes.
 
 Do not merge the slice branch or push during this phase, even if a task item says to. Merging happens in Phase 7, after code review passes. Pushing happens only when the Project Manager asks. If the task file contains a merge or push step, leave it unchecked and tell the Project Manager.
 {{#if targetBranch}}
@@ -378,13 +378,13 @@ Branch target for this checkout: `{{targetBranch}}`. Slice branches fork from it
 
 Work carefully and sequentially through the tasks, ensuring that each task is verified complete before proceeding to the next.  You should write unit tests for code as you work through the task. Ensure that tests pass and task is complete before moving to the next.
 
-If you encounter a failing test, an ambiguous requirement, or a design decision not covered by the slice design, stop and confer with the Project Manager. Do not make more than three attempts at a failing approach before stopping.
+If you encounter a failing test, an ambiguous requirement, or a design decision not covered by the slice design, diagnose or decide it, write one line under the task saying what you decided, and continue. Stop only for a reason in the general rules' BLOCKED section. Do not make more than three attempts at a failing approach before changing the approach.
 
-After completing each task, delegate checklist updates to the `task-checker` agent rather than editing task files inline. This keeps your context focused on implementation. If task-checker is unavailable, check off tasks directly. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
+After completing each task, check it off in the task file. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
 
 ###### Completion
 After completing all tasks, perform the following steps:
-1. Run through the Verification Walkthrough section of the slice design as a final confirmation. If any step doesn't work as described, stop and confer with Project Manager before marking the slice complete. Update the Verification Walkthrough with actual commands, expected command output, corrections, and any caveats discovered during implementation.  The goal is for the walkthrough to be aditionally verifiable by an external agent (human or AI, as applicable).
+1. Run through the Verification Walkthrough section of the slice design as a final confirmation. If any step doesn't work as described, fix the code, or the step if the step itself is wrong, before marking the slice complete. Update the Verification Walkthrough with actual commands, expected command output, corrections, and any caveats discovered during implementation.  The goal is for the walkthrough to be aditionally verifiable by an external agent (human or AI, as applicable).
 
 2. Run workflow_check (preferred) or cf check, if either are available to you, to auto-fix any issues. Pass `fix: true, noCommit: true` to workflow_check, or `--fix --no-commit` to `cf check`, so the fixes stay uncommitted in every checkout and go into the closing commit in step 5. This requires cf 0.19.24 or later.
 
@@ -395,10 +395,10 @@ After completing all tasks, perform the following steps:
 4. Update CHANGELOG.md in project root
 - if file does not exist, create it as described in project-guides/templates/changelog-format.md
 
-5. Make one closing commit for steps 1-4 (walkthrough, check fixes, frontmatter status, CHANGELOG), after the `task-checker` update. The check in step 2 runs before this commit, never after it.
+5. Make one closing commit for steps 1-4 (walkthrough, check fixes, frontmatter status, CHANGELOG), after the check-offs. The check in step 2 runs before this commit, never after it.
 
 ###### Notes: 
-- Delegate all checklist updates to the `task-checker` agent rather than editing task file checkboxes inline. If task-checker is unavailable, check off tasks directly; never leave completed tasks unchecked. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
+- Check off completed tasks in the task file; never leave completed tasks unchecked. Check off only items you have verified as done. Leave unfinished items unchecked, including when work stops to wait for the Project Manager.
 - Ignore case sensitivity in all file and directory names.
 - Use the directory-structure and file-naming-conventions guides.
 - If you are missing required information or referenced files, STOP and obtain
@@ -411,7 +411,7 @@ We are completing slice integration (Phase 7) for {slice} in project {project}, 
 
 Your role is Senior AI.
 
-Phase 7 begins with code review and revisions. The Project Manager or the orchestrating pipeline runs those; do not start a review yourself or decide that review is finished. This prompt covers the steps after review has passed. If the merge is handled by a release step (for example, a `/release` skill), skip step 1's merge and continue with verification.
+Phase 7 begins with code review and revisions. If a pipeline is running this slice, the pipeline runs those. Otherwise, if the review has not passed, run it and fix the real findings first, as the process guide describes. This prompt covers the steps after review has passed. If the merge is handled by a release step (for example, a `/release` skill), skip step 1's merge and continue with verification.
 {{#if targetBranch}}
 Branch target for this checkout: `{{targetBranch}}`. If it is `main`, no integration branch is configured.
 {{/if}}
@@ -419,7 +419,7 @@ Branch target for this checkout: `{{targetBranch}}`. If it is `main`, no integra
 **Integration Steps:**
 
 1. **Merge and verify**
-   - Confirm the slice's code review has passed. If it has not, stop and tell the Project Manager.
+   - Confirm the slice's code review has passed. Do not merge until it has.
    - Merge the slice branch into the target, following the merge steps in the project Git Rules (if using branches)
    - Resolve any merge conflicts, preserving slice intent
    - Run full test suite — not just slice tests, but project-wide regressions
