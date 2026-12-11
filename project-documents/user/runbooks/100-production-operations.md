@@ -476,14 +476,19 @@ applies migration 062; new bars are marked at insert. Measured on the test
 cluster: one production-sized chunk (10.1 M rows) in about 400 s, so all
 history is about 50 h in one process. Passes stay live while it runs.
 
-It needs the maintenance (DDL) URL, passed explicitly, from an interactive
-shell (the URL is deliberately not in the service environment):
+It needs the maintenance (DDL) URL, from an interactive shell (the URL is
+deliberately not in the service environment). Export it, then pass the
+variable's *name*: the URL holds the `trading_migrate` password and must never
+be a command-line argument, which any user on the host can read with `ps` for
+the whole run. The tool reads only the variable you name and exits 2 if it is
+unset or empty. Run `mt-run` as a `manta-trading` group member so the
+exported variable reaches `mt`; `sudo` drops it.
 
 ```bash
 export MT_TIMESCALE_MAINTENANCE_URL='postgresql://...'      # interactive shell only
-mt-run data off-tape sweep --maintenance-url "$MT_TIMESCALE_MAINTENANCE_URL" --dry-run
+mt-run data off-tape sweep --maintenance-url-env MT_TIMESCALE_MAINTENANCE_URL --dry-run
 # chunks: 1216 total, 1216 to sweep (1215 compressed, 1 uncompressed)
-nohup mt-run data off-tape sweep --maintenance-url "$MT_TIMESCALE_MAINTENANCE_URL" \
+nohup mt-run data off-tape sweep --maintenance-url-env MT_TIMESCALE_MAINTENANCE_URL \
     > ~/off-tape-sweep.log 2>&1 &
 ```
 

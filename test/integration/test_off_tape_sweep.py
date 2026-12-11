@@ -95,9 +95,12 @@ def history(migrated_db: str) -> Iterator[str]:
     yield migrated_db
 
 
+_URL_VAR = "MT_TEST_OFF_TAPE_SWEEP_URL"
+
+
 def _cli(url: str, *extra: str) -> Any:
-    args = ["data", "off-tape", "sweep", "--maintenance-url", url, *extra]
-    return CliRunner().invoke(app, args)
+    args = ["data", "off-tape", "sweep", "--maintenance-url-env", _URL_VAR, *extra]
+    return CliRunner().invoke(app, args, env={_URL_VAR: url})
 
 
 def _conn(url: str) -> psycopg.Connection:
