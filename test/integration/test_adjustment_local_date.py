@@ -50,7 +50,7 @@ def minute_db(migrated_db: str) -> Iterator[TimescaleMinuteDataDB]:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-                "volume) VALUES (%s, %s, %s, %s, %s, %s, 10)",
+                "volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, 10, 0)",
                 [
                     (ts, SYMBOL, RAW, RAW, RAW, RAW)
                     for ts in session_minutes + evening + ex_day
@@ -109,8 +109,8 @@ def test_symbol_without_an_instrument_is_unknown(migrated_db: str) -> None:
 
     with psycopg.connect(migrated_db) as conn:
         conn.execute(
-            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume) "
-            "VALUES ('2026-01-13 15:00+00', 'ORPH', 1, 1, 1, 1, 10)"
+            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume, "
+            "off_tape) VALUES ('2026-01-13 15:00+00', 'ORPH', 1, 1, 1, 1, 10, 0)"
         )
         conn.execute(
             "INSERT INTO instruments (canonical_id, symbol, asset_class, venue, "

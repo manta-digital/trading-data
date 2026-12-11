@@ -20,6 +20,11 @@ from typing import Any
 import psycopg
 import typer
 
+from manta_trading.constants import (
+    OFF_TAPE_SWEEP_KEEPALIVE_COUNT,
+    OFF_TAPE_SWEEP_KEEPALIVE_IDLE_SECONDS,
+    OFF_TAPE_SWEEP_KEEPALIVE_INTERVAL_SECONDS,
+)
 from manta_trading.market.maintenance.off_tape_sweep import (
     ChecksumMismatch,
     list_chunks,
@@ -62,10 +67,19 @@ def _url_from_env(name: str) -> str:
 
 
 def _connect(url: str) -> psycopg.Connection[Any]:
-    conn = psycopg.connect(url, autocommit=True)
+    # Keepalives: a chunk statement runs for minutes with no traffic, so a
+    # dead server or network would otherwise hang the client forever (#36).
+    conn = psycopg.connect(
+        url,
+        autocommit=True,
+        keepalives=1,
+        keepalives_idle=OFF_TAPE_SWEEP_KEEPALIVE_IDLE_SECONDS,
+        keepalives_interval=OFF_TAPE_SWEEP_KEEPALIVE_INTERVAL_SECONDS,
+        keepalives_count=OFF_TAPE_SWEEP_KEEPALIVE_COUNT,
+    )
     conn.execute("SET timezone = 'UTC'")
-    # One chunk rewrite can outlast a role's statement_timeout; waits are
-    # bounded by OFF_TAPE_SWEEP_LOCK_TIMEOUT inside each chunk transaction.
+    # One chunk rewrite can outlast a role's statement_timeout; each chunk
+    # transaction sets its own lock and statement limits.
     conn.execute("SET statement_timeout = 0")
     return conn
 
@@ -78,8 +92,9 @@ def _dry_run(conn: psycopg.Connection[Any]) -> None:
         f"chunks: {len(chunks)} total, {len(swept.pending)} to sweep "
         f"({compressed} compressed, {len(swept.pending) - compressed} uncompressed)"
     )
-    if swept.deferred is not None:
-        typer.echo(f"deferred while a minute pass runs: {swept.deferred.name}")
+    if swept.deferred:
+        names = ", ".join(chunk.name for chunk in swept.deferred)
+        typer.echo(f"deferred while a minute pass runs: {names}")
 
 
 @off_tape_app.command("sweep")
@@ -104,8 +119,8 @@ def sweep(
             typer.echo(f"stopped: {exc}; chunk rolled back", err=True)
             raise typer.Exit(1) from exc
     typer.echo(f"swept {len(report.done)} chunk(s)")
-    if report.deferred is not None:
-        typer.echo(f"deferred while a minute pass runs: {report.deferred}")
+    if report.deferred:
+        typer.echo(f"deferred while a minute pass runs: {', '.join(report.deferred)}")
     if report.unlocked:
         typer.echo(f"still locked after retry: {', '.join(report.unlocked)}", err=True)
         raise typer.Exit(1)

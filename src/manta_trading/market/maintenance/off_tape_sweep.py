@@ -2,22 +2,38 @@
 
 One chunk per transaction, oldest first, single process (design "Sweep"):
 
-    SET LOCAL lock_timeout -> LOCK the chunk (inserts wait, reads continue)
+    SET LOCAL lock_timeout, statement_timeout
+      -> LOCK the chunk and every chunk its widened read touches
+         (inserts wait, reads continue)
       -> raw checksum -> read the chunk's bars widened to whole ET days
       -> masks per symbol-day -> decompress_chunk (if compressed)
       -> UPDATE every row of the chunk -> raw checksum -> compress_chunk
       -> COMMIT
 
-The lock comes first so no insert lands in the chunk between the read and the
-write. An insert that waits re-marks its days after this commit, so the two
-paths cannot disagree.
+The locks come first so no insert lands anywhere the sweep reads between the
+read and the write. That includes the neighbour chunks holding the context of
+a day that crosses a chunk edge (#36): an insert there, uncommitted when the
+sweep read, would re-mark only masks that differ from what it saw before this
+commit, so the sweep's older mask could survive. Context chunks are locked
+before the chunk itself, so in a deadlock with an insert the sweep is the
+waiter that times out first, and it treats the deadlock like a lock timeout.
 
 Progress is data state: a chunk is pending while it holds any ``NULL`` mark,
 so a rerun skips finished chunks and redoes an interrupted one. The newest
-chunk is deferred while a minute pass is running, so acquisition never waits
-on a chunk rewrite. Failure handling follows the design's table: a lock
-timeout skips the chunk and retries it once at the end; a checksum mismatch
-rolls back and stops; anything else is logged and re-raised.
+chunk, and any chunk whose widened read reaches it, is deferred while a
+minute pass is running, so acquisition never waits on a chunk rewrite.
+
+Failure handling (#36):
+
+- lock timeout or deadlock: skip the chunk and retry it once at the end;
+- checksum mismatch: roll back and stop;
+- a statement over ``OFF_TAPE_SWEEP_STATEMENT_TIMEOUT``, a dropped connection
+  (TCP keepalives on the CLI's connection detect a dead peer) or any other
+  error: the transaction rolls back (the server aborts it when the client is
+  gone), the error is logged and re-raised, and the process exits non-zero;
+- a commit whose acknowledgement was lost: nothing to repair. The rerun reads
+  the data: a committed chunk holds no ``NULL`` mark and is skipped, an
+  uncommitted one is redone.
 """
 
 from __future__ import annotations
@@ -36,6 +52,7 @@ from manta_trading.constants import (
     MINUTE_OHLCV_TABLE,
     OFF_TAPE_DAY_TZ,
     OFF_TAPE_SWEEP_LOCK_TIMEOUT,
+    OFF_TAPE_SWEEP_STATEMENT_TIMEOUT,
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunRepository
 from manta_trading.data.quality.off_tape import mark_symbol_days
@@ -91,14 +108,14 @@ class ChunkResult:
 @dataclass
 class SweepPlan:
     pending: list[Chunk]
-    deferred: Chunk | None
+    deferred: list[Chunk]
 
 
 @dataclass
 class SweepReport:
     done: list[str] = field(default_factory=list)
     unlocked: list[str] = field(default_factory=list)
-    deferred: str | None = None
+    deferred: list[str] = field(default_factory=list)
 
 
 def list_chunks(conn: psycopg.Connection[Any]) -> list[Chunk]:
@@ -132,13 +149,18 @@ def unevaluated_chunks(conn: psycopg.Connection[Any]) -> list[Chunk]:
 
 
 def plan(conn: psycopg.Connection[Any]) -> SweepPlan:
-    """Pending chunks oldest first; the newest is held back during a pass."""
+    """Pending chunks oldest first.
+
+    During a minute pass, a chunk that would lock the newest chunk (the
+    newest itself, or one whose widened read reaches it) is held back.
+    """
     chunks = list_chunks(conn)
     pending = unevaluated_chunks(conn)
-    deferred = None
-    if chunks and pending and pending[-1] == chunks[-1] and minute_pass_running(conn):
-        deferred = pending.pop()
-    return SweepPlan(pending, deferred)
+    if not chunks or not minute_pass_running(conn):
+        return SweepPlan(pending, [])
+    newest = chunks[-1]
+    held = [c for c in pending if newest in (c, *context_chunks(chunks, c))]
+    return SweepPlan([c for c in pending if c not in held], held)
 
 
 def _checksum(conn: psycopg.Connection[Any], chunk: Chunk) -> tuple[object, ...]:
@@ -154,6 +176,12 @@ def _widened(chunk: Chunk) -> tuple[datetime, datetime]:
     return et_day_start(first), et_day_start(last + timedelta(days=1))
 
 
+def context_chunks(chunks: list[Chunk], chunk: Chunk) -> list[Chunk]:
+    """The other chunks the widened read of ``chunk`` touches, oldest first."""
+    start, end = _widened(chunk)
+    return [c for c in chunks if c != chunk and c.start < end and c.end > start]
+
+
 def chunk_masks(conn: psycopg.Connection[Any], chunk: Chunk) -> pd.DataFrame:
     """Masks (``symbol, time, mask``) for every row inside ``chunk``."""
     start, end = _widened(chunk)
@@ -167,12 +195,21 @@ def chunk_masks(conn: psycopg.Connection[Any], chunk: Chunk) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
-def sweep_chunk(conn: psycopg.Connection[Any], chunk: Chunk) -> ChunkResult:
-    """Rewrite one chunk's masks in one transaction (module docstring)."""
+def sweep_chunk(
+    conn: psycopg.Connection[Any], chunk: Chunk, context: list[Chunk]
+) -> ChunkResult:
+    """Rewrite one chunk's masks in one transaction (module docstring).
+
+    ``context`` is ``context_chunks`` for ``chunk``: locked with it, first.
+    """
     began = clock.perf_counter()
+    locked = ", ".join(c.name for c in (*context, chunk))
     with conn.transaction():
         conn.execute(f"SET LOCAL lock_timeout = '{OFF_TAPE_SWEEP_LOCK_TIMEOUT}'")
-        conn.execute(f"LOCK TABLE {chunk.name} IN EXCLUSIVE MODE")
+        conn.execute(
+            f"SET LOCAL statement_timeout = '{OFF_TAPE_SWEEP_STATEMENT_TIMEOUT}'"
+        )
+        conn.execute(f"LOCK TABLE {locked} IN EXCLUSIVE MODE")
         before = _checksum(conn, chunk)
         masks = chunk_masks(conn, chunk)
         if chunk.compressed:
@@ -186,12 +223,19 @@ def sweep_chunk(conn: psycopg.Connection[Any], chunk: Chunk) -> ChunkResult:
     return ChunkResult(rows, marked, clock.perf_counter() - began)
 
 
-def _attempt(conn: psycopg.Connection[Any], chunk: Chunk, report: SweepReport) -> bool:
-    """Sweep one chunk; False when its lock was not granted in time."""
+def _attempt(
+    conn: psycopg.Connection[Any],
+    chunk: Chunk,
+    context: list[Chunk],
+    report: SweepReport,
+) -> bool:
+    """Sweep one chunk; False when its locks were not granted."""
     try:
-        result = sweep_chunk(conn, chunk)
-    except psycopg.errors.LockNotAvailable:
+        result = sweep_chunk(conn, chunk, context)
+    except (psycopg.errors.LockNotAvailable, psycopg.errors.DeadlockDetected):
         # Design failure table: skip the locked chunk, retry it at the end.
+        # A deadlock with an insert is the same contention (module docstring);
+        # the transaction rolled back, so nothing is half-written.
         logger.warning("off-tape sweep: %s locked, skipped", chunk.name)
         return False
     except Exception:
@@ -218,13 +262,14 @@ def run_sweep(conn: psycopg.Connection[Any]) -> SweepReport:
     """
     if not conn.autocommit:
         raise ValueError("run_sweep needs an autocommit connection")
+    chunks = list_chunks(conn)
     swept = plan(conn)
-    report = SweepReport(deferred=swept.deferred.name if swept.deferred else None)
+    report = SweepReport(deferred=[c.name for c in swept.deferred])
     locked: list[Chunk] = []
     for chunk in swept.pending:
-        if not _attempt(conn, chunk, report):
+        if not _attempt(conn, chunk, context_chunks(chunks, chunk), report):
             locked.append(chunk)
     for chunk in locked:  # one retry each, after everything else
-        if not _attempt(conn, chunk, report):
+        if not _attempt(conn, chunk, context_chunks(chunks, chunk), report):
             report.unlocked.append(chunk.name)
     return report

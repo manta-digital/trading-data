@@ -107,7 +107,8 @@ def test_adjusted_true_calls_adjusted_fn_when_nonempty() -> None:
     """adjusted=True must call adjusted_fn when the DataFrame is non-empty."""
     db = _make_db()
     ts = datetime(2020, 8, 28, 14, 30, tzinfo=timezone.utc)
-    _mock_pool_returning_rows(db, [(ts, 100.0, 110.0, 90.0, 105.0, 1_000_000)])
+    # An eligible read's rows end with the unevaluated flag (#36).
+    _mock_pool_returning_rows(db, [(ts, 100.0, 110.0, 90.0, 105.0, 1_000_000, False)])
 
     sentinel_df = pd.DataFrame({"close": [99.9]})
     zone = ZoneInfo("America/New_York")

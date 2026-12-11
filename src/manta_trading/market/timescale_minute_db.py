@@ -27,6 +27,10 @@ from manta_trading.constants import (
 from manta_trading.data.adjustment import adjusted as adjusted_fn
 from manta_trading.data.adjustment import symbol_calendar_zone
 from manta_trading.data.base.symbol_calendar import UnknownSymbolError
+from manta_trading.data.quality.off_tape import (
+    UnevaluatedBarsError,
+    without_unevaluated_flag,
+)
 from manta_trading.data.quality.off_tape_store import mark_inserted
 from manta_trading.logging import get_logger
 from manta_trading.market.schema.eligible_sql import eligible_value, has_eligible_price
@@ -38,13 +42,15 @@ if TYPE_CHECKING:
 _logger = get_logger(__name__)
 
 #: Tape-eligible 1m bars (slice 171). Rendered once from ``eligible_sql``.
+#: The last column flags an unevaluated bar, which the reader refuses (#36).
 _ELIGIBLE_MINUTE_QUERY = f"""
     SELECT time,
            {eligible_value("open")} AS open,
            {eligible_value("high")} AS high,
            {eligible_value("low")} AS low,
            {eligible_value("close")} AS close,
-           volume
+           volume,
+           off_tape IS NULL AS unevaluated
     FROM minute_ohlcv
     WHERE symbol = %s
     AND time >= %s
@@ -263,6 +269,8 @@ class TimescaleMinuteDataDB:
         Raises:
             ValueError: ``prints=ALL`` with an aggregation: the rollups hold
                 eligible values only.
+            UnevaluatedBarsError: an eligible 1m read met a bar with no
+                off-tape mark (#36).
             psycopg.Error: any database failure, including a cancelled query.
                 An empty frame always means an empty window.
         """
@@ -290,6 +298,8 @@ class TimescaleMinuteDataDB:
                     with conn.cursor() as cur:
                         cur.execute(query, (symbol, start_time, end_time))
                         rows = cur.fetchall()
+                if prints is PrintMode.ELIGIBLE:
+                    rows = without_unevaluated_flag(rows, symbol)
 
                 df = self._rows_to_dataframe(rows)
 
@@ -304,6 +314,10 @@ class TimescaleMinuteDataDB:
 
             return df
 
+        except UnevaluatedBarsError:
+            # Broken data, not a failed query: logged once where it is
+            # served, as the API's catch-all logs every 500 (#36).
+            raise
         except UnknownSymbolError:
             # No instrument, so no calendar to date the bars by: the API's
             # "unknown symbol" 404, not a failed query (slice 174).
@@ -347,6 +361,8 @@ class TimescaleMinuteDataDB:
             MissingExtendedBoundsError: an extended read over a session row
                 without extended bounds (broken data: a logged 500).
             UnknownSymbolError: the symbol has no instrument.
+            UnevaluatedBarsError: an eligible read met a bar with no
+                off-tape mark (#36).
         """
         with self._ensure_pool().connection() as conn:
             return read_session_bars(

@@ -1643,6 +1643,18 @@ Twice the highest daily share in the same measurement (0.347%).
 OFF_TAPE_SWEEP_LOCK_TIMEOUT: Final[str] = "30s"
 """lock_timeout for one chunk rewrite in the off-tape sweep (slice 171)."""
 
+OFF_TAPE_SWEEP_STATEMENT_TIMEOUT: Final[str] = "30min"
+"""statement_timeout for each statement of one off-tape sweep chunk rewrite
+(#36). The longest statement is the UPDATE or recompression of one chunk; a
+whole production-sized chunk (10.1 M rows) measured about 400 s on the test
+cluster, so 30 min is a 4x margin that still ends a hung statement."""
+
+OFF_TAPE_SWEEP_KEEPALIVE_IDLE_SECONDS: Final[int] = 60
+OFF_TAPE_SWEEP_KEEPALIVE_INTERVAL_SECONDS: Final[int] = 10
+OFF_TAPE_SWEEP_KEEPALIVE_COUNT: Final[int] = 6
+"""TCP keepalives on the sweep's connection (#36): a dead peer is detected
+about two minutes after traffic stops, instead of never."""
+
 DEFAULT_PRINT_MODE: Final[PrintMode] = PrintMode.ELIGIBLE
 """What a bars read serves when the caller does not say (slice 173)."""
 

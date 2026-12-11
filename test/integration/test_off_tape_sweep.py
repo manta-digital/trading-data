@@ -30,7 +30,8 @@ from manta_trading.data.acquisition.pass_runs import (
     PassRunRepository,
 )
 from manta_trading.data.gaps.minute_accounting import compute_minute_accounting
-from manta_trading.data.quality.off_tape import mark_day
+from manta_trading.data.quality.off_tape import mark_day, mark_symbol_days
+from manta_trading.data.quality.off_tape_store import read_days
 from manta_trading.market.maintenance import off_tape_sweep
 from manta_trading.market.maintenance.off_tape_sweep import (
     ChecksumMismatch,
@@ -232,11 +233,13 @@ def test_newest_chunk_deferred_while_a_minute_pass_runs(history: str) -> None:
     with _conn(history) as conn:
         names = [c.name for c in list_chunks(conn)]
         report = run_sweep(conn)
-        assert report.deferred == names[-1]
-        assert report.done == names[:-1]
+        # The last two chunks are adjacent weeks (2026-09-11, 2026-09-22): the
+        # older one's widened read reaches the newest, so it waits too (#36).
+        assert report.deferred == names[-2:]
+        assert report.done == names[:-2]
         nulls = _nulls_by_chunk(conn)
-        assert nulls[names[-1]] > 0
-        assert all(nulls[name] == 0 for name in names[:-1])
+        assert all(nulls[name] > 0 for name in names[-2:])
+        assert all(nulls[name] == 0 for name in names[:-2])
 
 
 def test_checksum_mismatch_rolls_back_and_exits_non_zero(
@@ -307,3 +310,37 @@ def test_dry_run_writes_nothing(history: str) -> None:
     assert "chunks: 6 total, 6 to sweep (5 compressed, 1 uncompressed)" in result.output
     with _conn(history) as conn:
         assert _nulls_by_chunk(conn) == before
+
+
+#: SPY's 2026-01-07 ET day crosses the chunk edge at 00:00 UTC Thursday; a bar
+#: at 20:30 ET lands in the next chunk but belongs to that day.
+_EDGE_DAY_LATE_BAR = datetime(2026, 1, 8, 1, 30, tzinfo=UTC)
+
+
+def test_uncommitted_insert_in_a_neighbour_chunk_blocks_the_sweep(
+    history: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#36: the edge day's context comes from the neighbour chunk. An insert
+    there, uncommitted when the sweep would read, must hold the sweep off, so
+    the day's masks are computed with the inserted bar."""
+    monkeypatch.setattr(off_tape_sweep, "OFF_TAPE_SWEEP_LOCK_TIMEOUT", "200ms")
+    with _conn(history) as conn, psycopg.connect(history) as holder:
+        chunks = list_chunks(conn)
+        edge = next(c for c in chunks if c.end == datetime(2026, 1, 8, tzinfo=UTC))
+        neighbour = next(c for c in chunks if c.start == edge.end)
+        holder.execute(
+            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume)"
+            " VALUES (%s, 'SPY', 1.0, 1.0, 1.0, 1.0, 1)",
+            (_EDGE_DAY_LATE_BAR,),
+        )
+        report = run_sweep(conn)
+        assert edge.name in report.unlocked
+        assert neighbour.name in report.unlocked
+        holder.commit()
+        report = run_sweep(conn)
+        assert {edge.name, neighbour.name} <= set(report.done)
+        assert set(_nulls_by_chunk(conn).values()) == {0}
+        day = _EDGE_DAY_LATE_BAR.date().replace(day=7)
+        bars = read_days(conn, "SPY", day, day)
+        assert _EDGE_DAY_LATE_BAR in set(bars["time"])
+        assert bars["off_tape"].tolist() == mark_symbol_days(bars).tolist()

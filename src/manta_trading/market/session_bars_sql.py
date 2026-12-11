@@ -43,7 +43,8 @@ SESSION_BAR_COLUMNS: Final = (
     "close",
     "volume",
 )
-"""The statement's columns, in order."""
+"""The statement's columns, in order. An eligible statement adds a last
+``unevaluated`` flag, which the reader drops after checking it (#36)."""
 
 
 def session_bars_sql(prints: PrintMode) -> str:
@@ -53,7 +54,11 @@ def session_bars_sql(prints: PrintMode) -> str:
     if prints is PrintMode.ALL:
         ohlcv, having = _RAW_OHLCV, ""
     else:
-        ohlcv = eligible_ohlcv_select(_ALIAS, _INDENT)
+        # Last column: the unevaluated flag the reader refuses (#36).
+        ohlcv = (
+            eligible_ohlcv_select(_ALIAS, _INDENT)
+            + f",\n{_INDENT}bool_or({_ALIAS}.off_tape IS NULL) AS unevaluated"
+        )
         having = f"HAVING bool_or({has_eligible_price(_ALIAS)})"
     return f"""
 WITH p (session_date, phase, phase_start, phase_end) AS (

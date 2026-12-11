@@ -91,3 +91,24 @@ Issue [#83](https://github.com/manta-digital/trading-data/issues/83). `compute_m
 - [x] **2.1** CHANGELOG `### Fixed`, release the patch per the release skill, run `uv run python scripts/cutover_083_daily_gaps.py vX.Y.Z`; the report lands in `project-documents/user/notes/`. Released 0.28.1 (d347aa55): CI green, GitHub release and PyPI up. Cutover PASSED: 15,941 rows became 77,962 (overlapping parent rows produced identical sub-ranges), a dry re-check found nothing left to change.
 - [x] **2.2** Production check: a read-only dry reconcile reports nothing to change, and `compute_missing_ranges(conn, "SPY", "daily", 2021-12-29Z, 2022-01-05Z)` returns `[]`. Both hold on production 2026-11-21 (SPY returns `[]`).
 - [x] **2.3** Comment the result on #83 and close it.
+
+## #36 Slice 171 defects: sweep race, unevaluated bars read as clean, unbounded sweep
+
+Issue [#36](https://github.com/manta-digital/trading-data/issues/36), from the slice 171 design re-review (FAIL, `project-documents/user/reviews/171-review.slice.off-tape-prints.md`).
+
+**State found 2026-12-10.** The production history sweep finished on 2026-10-18 (1,216 chunks), and both minute insert paths mark inside their own transaction, so no committed `NULL` mark should exist. The sweep has locked its chunk before reading since it was written (the review read the design, not the code). All three defects are latent, not live.
+
+- **Race (1).** One hole remains. The chunk-edge days read context bars from the neighbouring chunk, which the sweep did not lock. A backfill insert there that is uncommitted when the sweep reads is invisible to it. The insert's `mark_days` writes only masks that differ from what it read before the sweep committed, so the sweep's older mask can survive. **Decision:** lock every chunk the widened read touches. A deadlock with an insert is treated like a lock timeout: skip the chunk and retry it at the end. The newest chunk is held back during a minute pass, and so is a chunk whose widened read reaches it.
+- **NULL reads as clean (2).** The rollup definitions render from `eligible_sql`, so changing `COALESCE(off_tape, 0)` would rewrite recorded migration SQL and need a cagg rebuild. **Decision:** the two read paths that serve raw 1m rows (1m eligible bars, session bars) refuse with `UnevaluatedBarsError` when the range holds an unevaluated bar. That is broken data now, a logged 500 like `MissingExtendedBoundsError`. The rollups rely on the insert invariant.
+- **Unbounded sweep (3).** Inserts inherit `DB_BULK_SESSION` (300 s) and the health query sets its own limit, so only the sweep is unbounded. **Decision:** a per-chunk statement timeout constant, TCP keepalives on the sweep connection, and the rerun/uncertain-commit behaviour written into the module docstring (progress is data state, so a rerun after a lost commit acknowledgement either skips the chunk or redoes it).
+
+### 1. Fix
+
+- [x] **1.1** Sweep locks the chunk and every chunk its widened read touches in one `LOCK TABLE`; `DeadlockDetected` is handled like `LockNotAvailable`; the plan also defers a chunk whose widened read reaches the newest chunk during a minute pass.
+  - [x] Unit tests: the context chunks for an edge chunk, the lock statement, the deadlock skip, the widened deferral.
+  - [x] Integration test on a throwaway database: an uncommitted insert into the neighbour chunk blocks the sweep, and the sweep's masks include the inserted bars. Fails on the old code (the edge chunk is swept past the uncommitted insert). The deferral test now expects the fixture's last two chunks held back (adjacent weeks).
+- [x] **1.2** `UnevaluatedBarsError` in `data/quality/off_tape.py`; the 1m eligible query and the eligible session-bars statement carry an unevaluated flag and the readers raise on it.
+  - [x] Unit tests on the row check; integration test: an eligible 1m read and a session read over a `NULL`-marked bar raise, `prints=all` still serves it.
+- [x] **1.3** `OFF_TAPE_SWEEP_STATEMENT_TIMEOUT` set per chunk transaction; keepalives on the sweep connection; failure handling documented in the sweep module docstring.
+  - [x] Unit test: the chunk transaction sets the statement timeout.
+- [x] **1.4** **Commit**: format, lint, mypy on the touched files, unit tier and the off-tape integration tests, then `fix: close slice 171 sweep race, refuse unevaluated bars, bound the sweep` with `Fixes #36`. Fixtures that seeded clean minute bars as `NULL` now write mask 0 (session bars, bars session API, adjustment local date, load conftest and 174 NFR; two unit mocks gained the flag column). Unit tier 5,998 passed (40 DB tests need the test URL); integration: the touched files 89 passed, the full tier's only other failures are the known main failures; load 174 and 187: 9 passed, `/status` latency is the known main failure.

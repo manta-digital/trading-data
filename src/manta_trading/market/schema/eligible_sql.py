@@ -4,7 +4,11 @@ For a bar with ``off_tape`` mask ``f``, let ``E`` be its unmarked values among
 open/high/low/close, ``lo = min(E)`` and ``hi = max(E)``. Each value ``v``
 becomes ``clamp(v, lo, hi)``. A bar with every value marked has no eligible
 price and is excluded, price and volume (slice 171 design, "Eligible bar
-values"). ``NULL`` (not evaluated) reads as clean.
+values"). ``NULL`` (not evaluated) reads as clean here: these fragments are
+rendered into the recorded rollup definitions, so they cannot change without
+a rebuild. The 1m and session read paths refuse a ``NULL`` bar instead (#36,
+``UnevaluatedBarsError``); the rollups rely on both insert paths marking in
+the insert's own transaction, so no committed ``NULL`` reaches them.
 
 Rendered from :class:`OffTape` only, so the bits have one definition. The
 fragments contain column names, never user input. Slice 172 renders them

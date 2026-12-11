@@ -74,8 +74,8 @@ def year_of_spy(ephemeral_db: str) -> str:
         ).fetchall()
         with conn.cursor() as cur:
             with cur.copy(
-                "COPY minute_ohlcv (time, symbol, open, high, low, close, volume) "
-                "FROM STDIN"
+                "COPY minute_ohlcv (time, symbol, open, high, low, close, volume, "
+                "off_tape) FROM STDIN"
             ) as copy:
                 for ext_open, ext_close in sessions:
                     minutes = int((ext_close - ext_open) / timedelta(minutes=1))
@@ -83,7 +83,7 @@ def year_of_spy(ephemeral_db: str) -> str:
                         price = 500 + (i % 50) * 0.01
                         copy.write_row(
                             (ext_open + timedelta(minutes=i), "SPY",
-                             price, price + 0.05, price - 0.05, price, 100 + i)
+                             price, price + 0.05, price - 0.05, price, 100 + i, 0)
                         )  # fmt: skip
     return ephemeral_db
 

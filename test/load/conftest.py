@@ -163,18 +163,23 @@ def _seed_prod_shape(url: str) -> None:
                         )
                     )
 
-            for table, stamps in (
-                ("minute_ohlcv", minute_ts),
-                ("daily_ohlcv", daily_ts),
+            # Minute bars carry a clean off-tape mark (0), as the insert
+            # paths write them; NULL is unevaluated and refused (#36).
+            for table, stamps, marks in (
+                ("minute_ohlcv", minute_ts, ", off_tape"),
+                ("daily_ohlcv", daily_ts, ""),
             ):
+                mark = (0,) if marks else ()
                 with cur.copy(
                     f"COPY {table} "
-                    "(time, symbol, open, high, low, close, volume) FROM STDIN"
+                    f"(time, symbol, open, high, low, close, volume{marks}) FROM STDIN"
                 ) as copy:
                     for i in range(SYMBOL_COUNT):
                         sym = symbol_name(i)
                         for ts in stamps:
-                            copy.write_row((ts, sym, 10.0, 10.0, 10.0, 10.0, 100))
+                            copy.write_row(
+                                (ts, sym, 10.0, 10.0, 10.0, 10.0, 100, *mark)
+                            )
         conn.commit()
 
 
@@ -247,7 +252,7 @@ def _seed_dense(url: str, days: int) -> None:
             )
             with cur.copy(
                 "COPY minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) FROM STDIN"
+                "(time, symbol, open, high, low, close, volume, off_tape) FROM STDIN"
             ) as copy:
                 for day in range(days):
                     day_start = DENSE_START + timedelta(days=day)
@@ -261,6 +266,7 @@ def _seed_dense(url: str, days: int) -> None:
                                 10.0,
                                 10.0,
                                 100,
+                                0,
                             )
                         )
         conn.commit()
@@ -405,7 +411,7 @@ def _seed_session_mass_shape(url: str) -> None:
             # [session_open, session_close) — the window the mass query reads.
             with cur.copy(
                 "COPY minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) FROM STDIN"
+                "(time, symbol, open, high, low, close, volume, off_tape) FROM STDIN"
             ) as copy:
                 bases = [
                     max(
@@ -427,6 +433,7 @@ def _seed_session_mass_shape(url: str) -> None:
                                     10.0,
                                     10.0,
                                     100,
+                                    0,
                                 )
                             )
         conn.commit()

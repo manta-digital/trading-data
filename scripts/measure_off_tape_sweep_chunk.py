@@ -29,7 +29,11 @@ import psycopg
 from psycopg import sql
 from psycopg_pool import ConnectionPool
 
-from manta_trading.market.maintenance.off_tape_sweep import list_chunks, sweep_chunk
+from manta_trading.market.maintenance.off_tape_sweep import (
+    context_chunks,
+    list_chunks,
+    sweep_chunk,
+)
 from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
 from manta_trading.market.schema.runner import apply_migrations
 
@@ -101,7 +105,7 @@ def main() -> None:
                 (c for c in chunks if c.start >= args.start and c.end <= args.end),
                 key=lambda c: c.end,
             )
-            result = sweep_chunk(conn, chunk)
+            result = sweep_chunk(conn, chunk, context_chunks(chunks, chunk))
     rate = result.rows / result.seconds
     print(f"chunk {chunk.name} [{chunk.start} → {chunk.end}]")
     print(f"swept {result.rows:,} rows in {result.seconds:.1f} s ({rate:,.0f} rows/s)")

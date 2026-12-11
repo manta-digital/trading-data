@@ -15,15 +15,19 @@ from manta_trading.constants import (
     OFF_TAPE_DAY_TZ,
     OFF_TAPE_REGULAR_MINUTES_ET,
     OffTape,
+    PrintMode,
 )
 from manta_trading.data.quality.off_tape import (
     PRICE_BITS,
     Calibration,
+    UnevaluatedBarsError,
     et_days_of,
     mark_day,
     mark_symbol_days,
     split_et_days,
+    without_unevaluated_flag,
 )
+from manta_trading.market.session_bars_sql import session_bars_sql
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "off_tape"
 
@@ -180,3 +184,20 @@ def test_threshold_floor_spares_tick_bound_dip() -> None:
     assert bars.loc[dip, "mask"].tolist() == [0]
     unfloored = mark_day(load("ARRY_2026-10-08"), Calibration(min_absolute=0.0))
     assert unfloored[dip].tolist() == [int(OffTape.LOW)]
+
+
+def test_unevaluated_flag_is_dropped_when_every_bar_is_marked() -> None:
+    rows = [(1, "a", False), (2, "b", False)]
+    assert without_unevaluated_flag(rows, "SPY") == [(1, "a"), (2, "b")]
+
+
+def test_an_unevaluated_bar_refuses_the_read() -> None:
+    rows = [(1, "a", False), (2, "b", True), (3, "c", True)]
+    with pytest.raises(UnevaluatedBarsError, match="SPY: 2 row"):
+        without_unevaluated_flag(rows, "SPY")
+
+
+def test_eligible_session_statement_ends_with_the_flag_and_raw_has_none() -> None:
+    eligible = session_bars_sql(PrintMode.ELIGIBLE)
+    assert "bool_or(m.off_tape IS NULL) AS unevaluated" in eligible
+    assert "unevaluated" not in session_bars_sql(PrintMode.ALL)

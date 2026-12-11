@@ -26,7 +26,7 @@ from manta_trading.constants import (
     SessionPhase,
 )
 from manta_trading.data.base.trading_calendar import OutOfHorizonError
-from manta_trading.data.quality.off_tape import eligible_bar
+from manta_trading.data.quality.off_tape import UnevaluatedBarsError, eligible_bar
 from manta_trading.market.session_bars import (
     MissingExtendedBoundsError,
     read_session_bars,
@@ -57,12 +57,14 @@ def _price(i: int, k: int) -> float:
 
 def _minutes(bounds: SessionBounds, symbol: str) -> list[tuple[Any, ...]]:
     """Every minute from the extended open to the extended close inclusive
-    (the close-stamp minute too), with deterministic prices and BBB's marks."""
+    (the close-stamp minute too), with deterministic prices and BBB's marks.
+    A clean minute is mask 0, as the insert paths write it; ``NULL`` means
+    unevaluated, which an eligible read refuses (#36)."""
     assert bounds.extended_open and bounds.extended_close
     rows, ts, i = [], bounds.extended_open, 0
     while ts <= bounds.extended_close:
         o, h, lo, c = _price(i, 0), _price(i, 3) + 1, _price(i, 5) - 1, _price(i, 9)
-        mask = None
+        mask = 0
         if symbol == "BBB":
             et = ts.astimezone(_ET)
             if et.hour == 10 and et.minute < 5:
@@ -338,5 +340,40 @@ def test_null_extended_bound_raises(migrated_db: str) -> None:
         with pytest.raises(MissingExtendedBoundsError, match="AAA.*2026-01-14"):
             _read(db, "AAA", Granularity.H1, EXT, FULL)
         assert len(_read(db, "AAA", Granularity.H1, REG, FULL)) == 0
+    finally:
+        db.close()
+
+
+def test_an_unevaluated_bar_refuses_eligible_reads(migrated_db: str) -> None:
+    """A ``NULL`` mark is unevaluated, never clean (#36): the session and 1m
+    eligible reads refuse it; ``prints=all`` still serves the raw bar."""
+    with psycopg.connect(migrated_db) as conn:
+        conn.execute(
+            "INSERT INTO instruments (canonical_id, symbol, asset_class, venue, "
+            "trading_calendar_id, eodhd_type, eodhd_exchange) VALUES "
+            "('AAA.US', 'AAA', 'equity', 'US', 'NYSE', 'Common Stock', 'NYSE')"
+        )
+        bounds = session_bounds(conn, "NYSE", FULL, FULL, EXT)[0]
+        minutes = _minutes(bounds, "AAA")
+        unevaluated = next(r for r in minutes if r[0] == bounds.open)
+        rows = [(*r[:7], None if r is unevaluated else r[7]) for r in minutes]
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
+                "volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                rows,
+            )
+    db = TimescaleMinuteDataDB(migrated_db)
+    try:
+        with pytest.raises(UnevaluatedBarsError, match="AAA: 1 row"):
+            _read(db, "AAA", Granularity.M5, REG, FULL)
+        when = unevaluated[0]
+        with pytest.raises(UnevaluatedBarsError, match="AAA: 1 row"):
+            db.get_minute_data("AAA", when, when, adjusted=False)
+        raw = db.get_minute_data(
+            "AAA", when, when, adjusted=False, prints=PrintMode.ALL
+        )
+        assert len(raw) == 1
+        assert len(_read(db, "AAA", Granularity.M5, REG, FULL, prints=PrintMode.ALL))
     finally:
         db.close()

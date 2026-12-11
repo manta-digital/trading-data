@@ -23,6 +23,7 @@ from manta_trading.constants import (
 from manta_trading.data.adjustment import adjusted as adjusted_fn
 from manta_trading.data.base.symbol_calendar import SymbolCalendar, symbol_calendar
 from manta_trading.data.base.trading_calendar import OutOfHorizonError
+from manta_trading.data.quality.off_tape import without_unevaluated_flag
 from manta_trading.market.session_bars_sql import SESSION_BAR_COLUMNS, session_bars_sql
 from manta_trading.market.session_phases import PhaseInterval, SessionBounds, phases_for
 
@@ -124,6 +125,8 @@ def read_session_bars(
     Raises:
         OutOfHorizonError: ``end`` is past the calendar's holiday bound.
         MissingExtendedBoundsError: an extended read over a row without them.
+        UnevaluatedBarsError: an eligible read met a bar with no off-tape
+            mark (#36).
         ValueError: ``mode`` is ``utc``, or the symbol has no calendar.
     """
     if mode is SessionMode.UTC:
@@ -145,7 +148,10 @@ def read_session_bars(
         "starts": [p.start for _, p in phases],
         "ends": [p.end for _, p in phases],
     }
-    df = _frame(conn.execute(session_bars_sql(prints), params).fetchall())
+    rows = conn.execute(session_bars_sql(prints), params).fetchall()
+    if prints is not PrintMode.ALL:
+        rows = without_unevaluated_flag(rows, symbol)
+    df = _frame(rows)
     if adjusted and not df.empty:
         df = adjusted_fn(df, symbol, conn, dates_in=calendar.zone)
     return df

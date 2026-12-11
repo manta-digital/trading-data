@@ -165,10 +165,10 @@ class TestTimescaleMinuteDataDBUnit:
         pool, conn, cur = _mock_pool()
         db._pool = pool
 
-        # Return sample rows (time, open, high, low, close, volume)
+        # Eligible rows: (time, open, high, low, close, volume, unevaluated)
         cur.fetchall.return_value = [
-            (datetime(2024, 8, 22, 9, 30), 341.0, 342.0, 340.0, 341.5, 10000),
-            (datetime(2024, 8, 22, 9, 31), 341.5, 343.0, 341.0, 342.0, 12000),
+            (datetime(2024, 8, 22, 9, 30), 341.0, 342.0, 340.0, 341.5, 10000, False),
+            (datetime(2024, 8, 22, 9, 31), 341.5, 343.0, 341.0, 342.0, 12000, False),
         ]
 
         result = db.get_minute_data(

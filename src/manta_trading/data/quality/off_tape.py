@@ -23,6 +23,7 @@ import warnings
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -170,3 +171,32 @@ def eligible_bar(
     lo, hi = min(eligible), max(eligible)
     clamped = [min(max(price, lo), hi) for price in prices]
     return clamped[0], clamped[1], clamped[2], clamped[3]
+
+
+class UnevaluatedBarsError(RuntimeError):
+    """An eligible read met bars with no off-tape mark (#36).
+
+    ``NULL`` means "not evaluated", and the eligible SQL would serve such a
+    bar as clean. The history sweep finished and both insert paths mark in
+    their own transaction, so a committed ``NULL`` is broken data: it
+    surfaces as a logged 500, never as an unchecked bar labelled eligible.
+    """
+
+
+def without_unevaluated_flag(
+    rows: list[tuple[Any, ...]], symbol: str
+) -> list[tuple[Any, ...]]:
+    """Rows of an eligible read whose last column is its unevaluated flag,
+    with the flag dropped.
+
+    Raises:
+        UnevaluatedBarsError: any row's flag is true.
+    """
+    unevaluated = sum(1 for row in rows if row[-1])
+    if unevaluated:
+        raise UnevaluatedBarsError(
+            f"{symbol}: {unevaluated} row(s) in the requested range hold bars"
+            " with no off-tape mark; eligible values cannot be served"
+            " (mt data off-tape sweep marks them)"
+        )
+    return [row[:-1] for row in rows]
