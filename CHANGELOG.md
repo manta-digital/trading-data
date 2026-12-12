@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-11
+
+### Fixed
+- **The off-tape sweep no longer puts the migration password on the command line** (#35). `mt data off-tape sweep` takes `--maintenance-url-env NAME`, the name of the variable holding the maintenance URL, instead of the URL, which any user on the host could read from the process list. `--maintenance-url` is gone.
+- **An unevaluated bar is never served as clean** (#36). An eligible 1m or session-aligned read that meets a bar with no off-tape mark now fails as a logged 500 instead of serving it as eligible. Production holds none: the history sweep finished and both insert paths mark in their own transaction.
+- **The off-tape sweep can no longer leave a stale mark at a chunk edge** (#36). It now also locks the neighbouring chunks its whole-day read touches, sets a per-chunk statement timeout and uses TCP keepalives.
+
 ## [0.29.1] - 2026-12-07
 
 ### Fixed
