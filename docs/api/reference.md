@@ -663,6 +663,7 @@ The instrument fields are those of §3.3, plus:
 
 | Field | Type | Null? | Unit / time base | Meaning |
 |---|---|---|---|---|
+| `calendar` | string | yes | — | Trading calendar id, accepted by the sessions route (§3.9). `null` when the instrument has none. |
 | `available` | object | no | — | Granularity to `{start, end}`. A grain with no data is **omitted entirely**. |
 | `available.<grain>.start` | string | no | UTC date | First day with data — see the asymmetry below. |
 | `available.<grain>.end` | string | no | UTC date | Last day with data. |
@@ -710,14 +711,15 @@ curl 'http://127.0.0.1:8137/api/v1/symbols/SPY'
   "asset_class": "equity",
   "active": true,
   "name": "State Street® SPDR® S&P 500® ETF Trust",
+  "calendar": "NYSE",
   "available": {
-    "1d": {"start":"1993-01-29","end":"2026-09-15"},
-    "1m": {"start":"2013-08-13","end":"2026-09-12"}
+    "1d": {"start":"1993-01-29","end":"2026-12-11"},
+    "1m": {"start":"2013-08-13","end":"2026-12-12"}
   }
 }
 ```
 
-*Captured 2026-09-16. Truncated: nine grains returned
+*Captured 2026-12-13. Truncated: nine grains returned
 (`1d` `1w` `1mo` `1q` `1m` `5m` `15m` `1h` `4h`), two shown.*
 
 **Errors**: `404` if the symbol is unknown; `504` on statement timeout.

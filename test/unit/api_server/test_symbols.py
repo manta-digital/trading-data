@@ -76,6 +76,7 @@ def test_symbol_detail_available_empty() -> None:
         asset_class="equity",
         active=True,
         name="Apple Inc",
+        calendar=None,
         available={},
     )
     assert detail.available == {}
@@ -113,7 +114,7 @@ _DAILY = CycleGranularity.DAILY
 _EDGE = date(2026, 6, 12)
 """Universe coverage edge the mocked head probe is bounded by."""
 
-_INSTRUMENT = ("AAPL", "US", "cs", "equity", True, "Apple Inc")
+_INSTRUMENT = ("AAPL", "US", "cs", "equity", True, "Apple Inc", "NYSE")
 
 
 def _mock_conn_for_list(rows: list[Any]) -> MagicMock:
@@ -250,6 +251,18 @@ def test_symbol_detail_daily_only(test_app: FastAPI) -> None:
     body = response.json()
     assert "1d" in body["available"]
     assert "1m" not in body["available"]
+
+
+@pytest.mark.parametrize("calendar", ["NYSE", None])
+def test_symbol_detail_returns_the_calendar(
+    test_app: FastAPI, calendar: str | None
+) -> None:
+    mock_conn = _mock_conn_for_detail((*_INSTRUMENT[:-1], calendar))
+    test_app.dependency_overrides[get_db] = lambda: mock_conn
+
+    response = TestClient(test_app).get("/api/v1/symbols/AAPL")
+    assert response.status_code == 200
+    assert response.json()["calendar"] == calendar
 
 
 def test_symbol_detail_not_found(test_app: FastAPI) -> None:

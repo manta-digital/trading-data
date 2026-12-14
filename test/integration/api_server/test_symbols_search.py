@@ -75,3 +75,16 @@ def test_name_is_returned(client: TestClient) -> None:
 def test_underscore_matches_literally(client: TestClient) -> None:
     """``_`` is not a one-character wildcard: "b_" finds B_F only."""
     assert _search(client, "b_") == ["B_F"]
+
+
+def test_detail_names_a_calendar_the_sessions_route_accepts(
+    client: TestClient,
+) -> None:
+    detail = client.get("/api/v1/symbols/AAPL").json()
+    assert detail["calendar"] == "NYSE"
+
+    sessions = client.get(
+        f"/api/v1/calendars/{detail['calendar']}/sessions",
+        params={"start": "2026-03-02", "end": "2026-03-06"},
+    )
+    assert sessions.status_code == 200

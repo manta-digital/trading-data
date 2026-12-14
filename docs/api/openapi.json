@@ -4676,6 +4676,17 @@
             "title": "Available",
             "type": "object"
           },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -4721,6 +4732,7 @@
           "asset_class",
           "active",
           "name",
+          "calendar",
           "available"
         ],
         "title": "SymbolDetail",

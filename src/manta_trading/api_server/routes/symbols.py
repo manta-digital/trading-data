@@ -64,7 +64,7 @@ _LIST_FILTERED_SQL = """
 
 _INSTRUMENT_SQL = """
     SELECT symbol, eodhd_exchange, eodhd_type, asset_class,
-           NOT delisted_at_eodhd AS active, name
+           NOT delisted_at_eodhd AS active, name, trading_calendar_id
     FROM instruments
     WHERE symbol = %s
 """
@@ -180,5 +180,6 @@ async def get_symbol(
         asset_class=row[3],
         active=row[4],
         name=row[5],
+        calendar=row[6],
         available=available,
     )

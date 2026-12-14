@@ -162,7 +162,8 @@ next UTC day's factor on the evening before an ex-date.
 ### "Does this symbol exist? What range do you have?"
 
 `GET /api/v1/symbols/{symbol}` → instrument metadata plus an `available` map of
-granularity to `{start, end}`.
+granularity to `{start, end}`. `calendar` is the instrument's trading calendar
+id (`null` when it has none), for the sessions route.
 
 <!-- endpoint: /api/v1/symbols/{symbol}
      params: -
@@ -276,7 +277,7 @@ The status is one of `open`, `closed`, `early_close` or `late_open`.
 The calendar id comes from `GET /api/v1/calendars` →
 `{calendars[{calendar_id, name, timezone, has_extended_hours,
 holidays_seeded_through}], count}`, or from `calendar` on
-`/api/v1/futures/products`.
+`/api/v1/symbols/{symbol}` or `/api/v1/futures/products`.
 
 <!-- endpoint: /api/v1/calendars
      params: -

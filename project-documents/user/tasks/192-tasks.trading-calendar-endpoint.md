@@ -190,19 +190,19 @@ No commit until Task 7: a new route without its artifact and documents turns the
 
 ### Task 8: `calendar` on the symbol detail read (effort 1)
 
-- [ ] **Field**
-  - [ ] `_INSTRUMENT_SQL` in `routes/symbols.py` also selects `trading_calendar_id`, as its last column. The two list statements are not changed.
-  - [ ] `SymbolDetail` gains `calendar: str | None` with no default, declared between `name` and `available`, so the artifact's `required` list changes by an added line only. `get_symbol` fills it.
-- [ ] **Unit tests** in `test_symbols.py`
-  - [ ] `_INSTRUMENT` gains the calendar column, and `test_symbol_detail_available_empty` passes `calendar=None`.
-  - [ ] A detail read returns the calendar; a null column returns `calendar: null`; an unknown symbol is still `404`.
-- [ ] **Integration tests**
-  - [ ] In `test_symbols_search.py`, whose seeded rows are on NYSE: the detail read carries `calendar: "NYSE"`, and the sessions route answers `200` for that value.
-- [ ] **Documents**
-  - [ ] Regenerate the artifact. The diff against the previous commit is additions only.
-  - [ ] Reference §3.4: the field table gains `calendar` (the id the sessions route accepts; null when the instrument has none), and the SPY example is captured again as in Task 6, with its new date.
-  - [ ] `agents.md`: the "Does this symbol exist?" entry mentions `calendar`, and the Task 7 entry adds it to where a calendar id comes from.
-- [ ] Both `--check` scripts exit 0; `test/unit/api_server/` and the files this task touched pass.
+- [x] **Field**
+  - [x] `_INSTRUMENT_SQL` in `routes/symbols.py` also selects `trading_calendar_id`, as its last column. The two list statements are not changed.
+  - [x] `SymbolDetail` gains `calendar: str | None` with no default, declared between `name` and `available`, so the artifact's `required` list changes by an added line only. `get_symbol` fills it.
+- [x] **Unit tests** in `test_symbols.py`
+  - [x] `_INSTRUMENT` gains the calendar column, and `test_symbol_detail_available_empty` passes `calendar=None`.
+  - [x] A detail read returns the calendar; a null column returns `calendar: null`; an unknown symbol is still `404`.
+- [x] **Integration tests**
+  - [x] In `test_symbols_search.py`, whose seeded rows are on NYSE: the detail read carries `calendar: "NYSE"`, and the sessions route answers `200` for that value.
+- [x] **Documents**
+  - [x] Regenerate the artifact. The diff against the previous commit is additions only.
+  - [x] Reference §3.4: the field table gains `calendar` (the id the sessions route accepts; null when the instrument has none), and the SPY example is captured again as in Task 6, with its new date.
+  - [x] `agents.md`: the "Does this symbol exist?" entry mentions `calendar`, and the Task 7 entry adds it to where a calendar id comes from.
+- [x] Both `--check` scripts exit 0; `test/unit/api_server/` and the files this task touched pass.
 
 **Commit**: `feat: add calendar to symbol detail`
 
