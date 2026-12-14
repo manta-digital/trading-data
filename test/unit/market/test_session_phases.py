@@ -11,6 +11,7 @@ from manta_trading.constants import SessionMode, SessionPhase
 from manta_trading.market.session_phases import (
     SessionBounds,
     assign,
+    assign_span,
     estimate_bars,
     estimate_minutes,
     phases_for,
@@ -149,3 +150,45 @@ def test_one_missing_extended_side_raises(side: str) -> None:
     with pytest.raises(ValueError, match="2026-01-14"):
         phases_for(bounds, EXT)
     assert estimate_minutes([bounds], REG) == 390
+
+
+@pytest.mark.parametrize("width", [HOUR / 60, HOUR / 4, HOUR, 4 * HOUR])
+@pytest.mark.parametrize("bounds", [FULL, EARLY, *DST])
+def test_bucket_end_is_the_width_cut_at_the_phase_end(
+    bounds: SessionBounds, width: timedelta
+) -> None:
+    for interval in phases_for(bounds, EXT):
+        ts = interval.start
+        while ts < interval.end:
+            span = assign_span(ts, bounds, EXT, width)
+            assert span is not None
+            phase, start, end = span
+            assert phase is interval.phase
+            assert start <= ts < end <= interval.end
+            assert end == min(start + width, interval.end)
+            ts += timedelta(minutes=1)
+
+
+def test_last_pre_market_hour_is_thirty_minutes_ending_at_the_open() -> None:
+    day = FULL.session_date
+    span = assign_span(_et(day, "09:15"), FULL, EXT, HOUR)
+    assert span == (SessionPhase.PRE, _et(day, "09:00"), _et(day, "09:30"))
+
+
+def test_regular_four_hour_buckets_are_four_hours_then_two_and_a_half() -> None:
+    day = FULL.session_date
+    first = assign_span(_et(day, "09:30"), FULL, REG, 4 * HOUR)
+    last = assign_span(_et(day, "15:59"), FULL, REG, 4 * HOUR)
+    phase = SessionPhase.REGULAR
+    assert first == (phase, _et(day, "09:30"), _et(day, "13:30"))
+    assert last == (phase, _et(day, "13:30"), _et(day, "16:00"))
+
+
+def test_early_close_four_hour_bucket_is_three_and_a_half_hours() -> None:
+    day = EARLY.session_date
+    span = assign_span(_et(day, "12:59"), EARLY, REG, 4 * HOUR)
+    assert span == (SessionPhase.REGULAR, _et(day, "09:30"), _et(day, "13:00"))
+
+
+def test_outside_the_phases_there_is_no_span() -> None:
+    assert assign_span(_et(FULL.session_date, "20:00"), FULL, EXT, HOUR) is None

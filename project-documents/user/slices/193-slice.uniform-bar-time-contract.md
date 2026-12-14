@@ -9,7 +9,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261213
 dateUpdated: 20261214
-status: not_started
+status: complete
 turns: 25
 promptTokens: 2023449
 cachedTokens: 1882922
@@ -71,8 +71,8 @@ Included, one row model each:
 Also included:
 
 - The docs changes listed under Documentation.
-- `scripts/check_openapi_additive.py`, which proves a new OpenAPI document only
-  adds to an old one.
+- `scripts/check_openapi_additive.py`, which proves the responses of a new
+  OpenAPI document only add to an old one (D8).
 
 Excluded:
 
@@ -306,9 +306,11 @@ Status: decided
 Status: decided
 
 - `scripts/check_openapi_additive.py OLD NEW` fails when a path, response,
-  schema or property of `OLD` is missing from `NEW`, or when an existing
-  property's type or nullability differs. New properties, and their joining a
-  response schema's `required` list, pass.
+  schema, property or component enum member of `OLD` is missing from `NEW`, or
+  when an existing property leaves its schema's `required` list or its
+  definition differs, annotations aside. New properties and enum members, and a
+  property's joining a response schema's `required` list, pass. Request
+  parameters are not compared.
 - The tests that pin row shapes change with the models, in the same step:
   - `test/unit/api_server/test_futures_models.py:94`: the model's fields are
     `BAR_COLUMNS` plus `period_start`, `period_end`.
@@ -426,27 +428,27 @@ return the same data" is amended with this design to say so.
 
 ### Functional Requirements
 
-- [ ] Every row of every route in Technical Scope carries `period_start` and
+- [x] Every row of every route in Technical Scope carries `period_start` and
   `period_end` as the contract table states, in `json` and `msgpack`, including
   `limit` reads and product reads that cross a roll.
-- [ ] `closing_print` is `true`, `false` or `null` exactly as D5 defines, and a
+- [x] `closing_print` is `true`, `false` or `null` exactly as D5 defines, and a
   `true` bar has a zero-length period.
-- [ ] A damaged calendar (a missing extended close, disagreeing instruments) or
+- [x] A damaged calendar (a missing extended close, disagreeing instruments) or
   a failed calendar read fails the request; it never yields a mark.
 
 ### Technical Requirements
 
-- [ ] `scripts/check_openapi_additive.py` passes between the pre-slice and
+- [x] `scripts/check_openapi_additive.py` passes between the pre-slice and
   post-slice `docs/api/openapi.json`.
-- [ ] Every line of Test Cases is a test.
-- [ ] `BAR_COLUMNS` and `TICK_BAR_COLUMNS` are unchanged, and CLI output is
+- [x] Every line of Test Cases is a test.
+- [x] `BAR_COLUMNS` and `TICK_BAR_COLUMNS` are unchanged, and CLI output is
   byte-identical for one time-bar and one tick-bar read.
-- [ ] A ceiling-sized `1m` equity read (75,000 bars) is measured before and
+- [x] A ceiling-sized `1m` equity read (75,000 bars) is measured before and
   after: wall time, and body size as JSON, gzip and msgpack, recorded under the
   task. The load tier's bars bound (15 s at the ceiling,
   `test/load/test_187_api_nfr.py`) still passes.
-- [ ] Format, lint, typecheck and the API, market and tick test areas pass.
-- [ ] The Documentation list is done; `scripts/check_api_docs.py` and the
+- [x] Format, lint, typecheck and the API, market and tick test areas pass.
+- [x] The Documentation list is done; `scripts/check_api_docs.py` and the
   OpenAPI drift test pass.
 
 ### Integration Requirements
@@ -458,17 +460,25 @@ return the same data" is amended with this design to say so.
 
 ### Verification Walkthrough
 
-Draft, against the production API (`B=http://127.0.0.1:8100/api/v1` on
-manta9000) once the release is deployed.
+Run in Phase 6 on 2026-12-14 against this checkout's server on the production
+databases (`B=http://127.0.0.1:8137/api/v1`; start it with
+`mt serve --host 127.0.0.1 --port 8137` from the checkout root). After release,
+run the same steps against production, `B=http://127.0.0.1:8100/api/v1` on
+manta9000. Before the release, port 8100 returns none of the new fields. Every
+request only reads.
 
-1. **Additions only.**
+1. **Additions only.** (Needs no server.)
 
    ```sh
    git show 2c4c0e3a:docs/api/openapi.json > /tmp/openapi-before.json
    uv run python scripts/check_openapi_additive.py /tmp/openapi-before.json docs/api/openapi.json
    ```
 
-   Exits 0 and lists the added properties.
+   Exits 0, lists twelve properties and ends
+   `additions only: 12 properties added`: `period_start` and `period_end` on
+   `BarRecord`, `SessionBarRecord`, `CandleRecord`, `FuturesBarRecord` and
+   `FuturesTickBarRecord`, and `closing_print` on `BarRecord` and
+   `SessionBarRecord`.
 
 2. **Equity `utc`, intraday, and the closing print.** 2026-11-27 was an early
    close (13:00 New York, extended close 17:00 = 22:00 UTC).
@@ -479,8 +489,9 @@ manta9000) once the release is deployed.
    ```
 
    The 21:59 bar has a one-minute period and `closing_print: false`. The 22:00
-   bar has `period_start == period_end == "2026-11-27T22:00:00Z"` and
-   `closing_print: true`. The count is 1.
+   bar (close 728.32, volume 1,371,056) has
+   `period_start == period_end == "2026-11-27T22:00:00Z"` and
+   `closing_print: true`. The count is `1`.
 
    A print stamped on the UTC day after its session (2026-11-26 was a holiday;
    the 2026-11-25 session's extended close is 01:00 UTC on 2026-11-26):
@@ -492,6 +503,8 @@ manta9000) once the release is deployed.
 
    `["2026-11-26T01:00:00Z", "2026-11-26T01:00:00Z", true]`.
 
+   A day before the calendar's first held session:
+
    ```sh
    curl -s "$B/bars/SPY?granularity=1m&start=2019-12-30&end=2019-12-30" \
      | jq '[.bars[].closing_print] | unique'                # [null]
@@ -501,53 +514,67 @@ manta9000) once the release is deployed.
 
    ```sh
    curl -s "$B/bars/SPY?granularity=1w&start=2026-11-01&end=2026-12-01" \
-     | jq '.bars[] | [.timestamp, .period_start, .period_end, .closing_print]'
+     | jq -c '.bars[] | [.timestamp, .period_start, .period_end, .closing_print]'
    ```
 
-   Each `period_end` is the following Monday 00:00 UTC; `closing_print` is
-   `false`.
+   Five bars, stamped 2026-11-02 to 2026-11-30. Each `period_end` is the
+   following Monday 00:00 UTC (the last is `2026-12-07T00:00:00Z`);
+   `closing_print` is `false`.
 
 4. **Equity session bars cut by the calendar.**
 
    ```sh
    curl -s "$B/bars/SPY?granularity=4h&session=regular&start=2026-11-25&end=2026-11-27" \
-     | jq '.bars[] | [.session_date, .period_start, .period_end]'
+     | jq -c '.bars[] | [.session_date, .period_start, .period_end]'
    ```
 
-   2026-11-25: `14:30Z → 18:30Z`, then `18:30Z → 21:00Z` (cut at the close).
-   2026-11-27: one bar, `14:30Z → 18:00Z` (the early close). Compare the ends
-   with `GET $B/calendars/NYSE/sessions?start=2026-11-25&end=2026-11-27`.
+   ```
+   ["2026-11-25","2026-11-25T14:30:00Z","2026-11-25T18:30:00Z"]
+   ["2026-11-25","2026-11-25T18:30:00Z","2026-11-25T21:00:00Z"]
+   ["2026-11-27","2026-11-27T14:30:00Z","2026-11-27T18:00:00Z"]
+   ```
 
-5. **Futures time bars.** Pick a session the tick tier holds
-   (`GET $B/futures/products` gives each product's held range), then:
+   The second bar is cut at the close and the third at the early close. The ends
+   agree with `close_time` in
+   `GET $B/calendars/NYSE/sessions?start=2026-11-25&end=2026-11-27`
+   (`21:00:00Z`, then `18:00:00Z`).
+
+5. **Futures time bars.** Use session 2024-12-03 (ESZ4).
+   `GET $B/futures/products/ES/contracts` gives each contract's held sessions
+   (`held`); `/futures/products` does not.
 
    ```sh
-   curl -s "$B/futures/products/ES/bars?granularity=4h&start=<session>&end=<session+1>" \
-     | jq '.bars[] | [.time, .period_start, .period_end]'
+   curl -s "$B/futures/products/ES/bars?granularity=4h&start=2024-12-03&end=2024-12-04" \
+     | jq -c '.bars[] | [.time, .period_start, .period_end]'
    ```
 
-   Five bars of four hours and a last bar of three hours ending at the session
-   close, which matches the `CME_EQUITY` calendar's `close_time` for that date.
-   With `granularity=1d` there is one bar, open to close.
+   Six bars: five of four hours from `2024-12-02T23:00:00.000000000Z`, then one
+   of three hours ending `2024-12-03T22:00:00.000000000Z`, the `close_time` of
+   `GET $B/calendars/CME_EQUITY/sessions?start=2024-12-03&end=2024-12-03`.
+   With `granularity=1d` there is one bar, `23:00:00` to `22:00:00`, open to
+   close.
 
 6. **Futures tick bars.**
 
    ```sh
-   curl -s "$B/futures/products/ES/tick-bars?ticks_per_bar=1000&start=<session>&end=<session+1>" \
-     | jq '[.bars[] | select(.period_start != .open_time or .period_end != .close_time)] | length'   # 0
+   curl -s "$B/futures/products/ES/tick-bars?ticks_per_bar=1000&start=2024-12-03&end=2024-12-04" \
+     | jq '(.bars|length), ([.bars[] | select(.period_start != .open_time or .period_end != .close_time)] | length)'
    ```
 
-7. **Kalshi candles.** Take a market ticker from `GET $B/kalshi/search`, then
-   for `period_minutes` 1, 60 and 1440:
+   `263`, then `0`.
+
+7. **Kalshi candles.** Market `KXGREENLAND-29-26MAY`, for `period_minutes` 1,
+   60 and 1440:
 
    ```sh
-   curl -s "$B/kalshi/markets/<ticker>/candlesticks?period_minutes=60" \
-     | jq '.collected, .count, ([.candlesticks[] | select(.period_end != .end_period_ts)] | length)'
+   curl -s "$B/kalshi/markets/KXGREENLAND-29-26MAY/candlesticks?period_minutes=60&start=2026-04-25T00:00:00Z&end=2026-05-01T14:05:00Z" \
+     | jq -c '.collected, .count, ([.candlesticks[] | select(.period_end != .end_period_ts)] | length), ([.candlesticks[] | (.period_end|fromdateiso8601) - (.period_start|fromdateiso8601)] | unique)'
    ```
 
-   `collected` must be `true` and `count` above zero; if not, pick another
-   ticker. The last number is 0, and `period_end − period_start` is the period
-   on every candle.
+   `collected` is `true`. Counts are 207, 66 and 7; the mismatch count is `0`;
+   the period lengths are `[60]`, `[3600]` and `[86400]`. Keep the window: the
+   market's whole 1-minute history is over the 75,000 row limit and returns
+   `422`.
 
 ### Test Cases
 
@@ -593,7 +620,7 @@ manta9000) once the release is deployed.
 - Kalshi derived 60 and 1440 minute candles: start is on the UTC hour or day.
 - Kalshi newest partial derived candle: period is the whole bucket.
 - msgpack response of each route family: the new fields are present.
-- OpenAPI check: a removed property, a changed type and a removed path each fail; an added property, and its addition to `required`, pass.
+- OpenAPI check: a removed property, a changed type, a removed path, a removed component enum member and a property leaving `required` each fail; an added property, and its addition to `required`, pass.
 
 ## Risk Assessment
 

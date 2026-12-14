@@ -3,8 +3,8 @@
 One module database (full chain, so NYSE sessions carry extended bounds) with
 every minute of six sessions seeded for two symbols, AAA clean and BBB with
 off-tape marks. Each bar is checked against an independent Python oracle:
-``session_phases.assign`` places each eligible minute, and the bar is the
-aggregate of the minutes placed in it.
+``session_phases.assign_span`` places each eligible minute and gives the bar's
+end, and the bar is the aggregate of the minutes placed in it.
 """
 
 from __future__ import annotations
@@ -32,7 +32,12 @@ from manta_trading.market.session_bars import (
     read_session_bars,
     session_bounds,
 )
-from manta_trading.market.session_phases import SessionBounds, assign, estimate_bars
+from manta_trading.market.session_phases import (
+    SessionBounds,
+    assign,
+    assign_span,
+    estimate_bars,
+)
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 FULL, EARLY = date(2026, 1, 14), date(2025, 11, 28)
@@ -134,22 +139,24 @@ def _read(
 
 def _oracle(
     seeded: dict[str, Any], symbol: str, granularity: Granularity, mode: SessionMode
-) -> dict[tuple[datetime, date, str], tuple[float, ...]]:
+) -> dict[tuple[datetime, date, str], tuple[Any, ...]]:
+    """Each bar's values, its ``period_end`` last."""
     width = timedelta(minutes=GRANULARITY_BAR_MINUTES[granularity])
     groups: dict[tuple[datetime, date, str], list[tuple[Any, ...]]] = {}
+    ends: dict[tuple[datetime, date, str], datetime] = {}
     for ts, sym, o, h, lo, c, v, mask in seeded["rows"]:
         if sym != symbol:
             continue
         session = seeded["bounds"][ts.astimezone(_ET).date()]
-        placed = assign(ts, session, mode, width)
+        placed = assign_span(ts, session, mode, width)
         prices = eligible_bar(o, h, lo, c, mask)
         if placed is None or prices is None:
             continue
-        phase, bucket = placed
-        groups.setdefault((bucket, session.session_date, str(phase)), []).append(
-            (ts, *prices, v)
-        )
-    result: dict[tuple[datetime, date, str], tuple[float, ...]] = {}
+        phase, bucket, end = placed
+        key = (bucket, session.session_date, str(phase))
+        ends[key] = end
+        groups.setdefault(key, []).append((ts, *prices, v))
+    result: dict[tuple[datetime, date, str], tuple[Any, ...]] = {}
     for key, minutes in groups.items():
         minutes.sort()
         result[key] = (
@@ -158,14 +165,16 @@ def _oracle(
             min(m[3] for m in minutes),
             minutes[-1][4],
             sum(m[5] for m in minutes),
+            ends[key],
         )
     return result
 
 
-def _as_dict(df: pd.DataFrame) -> dict[tuple[datetime, date, str], tuple[float, ...]]:
+def _as_dict(df: pd.DataFrame) -> dict[tuple[datetime, date, str], tuple[Any, ...]]:
     return {
         (ts.to_pydatetime(), row.session_date, row.phase): (
-            row.open, row.high, row.low, row.close, row.volume
+            row.open, row.high, row.low, row.close, row.volume,
+            row.period_end.to_pydatetime(),
         )
         for ts, row in df.iterrows()
     }  # fmt: skip
@@ -222,8 +231,9 @@ def test_bars_equal_the_eligible_minutes_they_cover(
     df = _read(db, symbol, granularity, mode, min(SESSIONS), max(SESSIONS))
     got, want = _as_dict(df), _oracle(seeded, symbol, granularity, mode)
     assert got.keys() == want.keys()
-    for key, values in want.items():
-        assert got[key] == pytest.approx(values), key
+    for key, (*values, end) in want.items():
+        assert got[key][:-1] == pytest.approx(tuple(values)), key
+        assert got[key][-1] == end, key
 
 
 def test_all_marked_bucket_is_absent(db: TimescaleMinuteDataDB) -> None:
@@ -316,6 +326,25 @@ def test_prints_all_returns_raw_values(db: TimescaleMinuteDataDB, seeded: Any) -
     marked = next(ts for ts in raw.index if rows[ts.to_pydatetime()][7] == 2)
     assert raw.loc[marked, "high"] == pytest.approx(rows[marked.to_pydatetime()][3])
     assert len(raw) == 390
+
+
+@pytest.mark.parametrize("prints", list(PrintMode))
+def test_both_print_modes_carry_the_period_and_never_the_closing_print(
+    db: TimescaleMinuteDataDB, prints: PrintMode
+) -> None:
+    df = _read(db, "BBB", Granularity.H4, REG, FULL, prints=prints)
+    assert [end.tz_convert(_ET).strftime("%H:%M") for end in df["period_end"]] == [
+        "13:30",
+        "16:00",
+    ]
+    assert str(df["period_end"].dt.tz) == "UTC"
+    assert df["closing_print"].tolist() == [False, False]
+
+
+def test_an_empty_frame_has_both_period_columns(db: TimescaleMinuteDataDB) -> None:
+    df = _read(db, "AAA", Granularity.H1, REG, date(2026, 1, 17))  # a Saturday
+    assert df.empty
+    assert {"period_end", "closing_print"} <= set(df.columns)
 
 
 def test_past_the_horizon_raises(db: TimescaleMinuteDataDB) -> None:

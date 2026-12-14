@@ -54,12 +54,15 @@ from manta_trading.data.tick.roll_types import (
 )
 from manta_trading.data.tick.schema_families import SchemaFamily
 from manta_trading.data.tick.tick_accounting import TickAccountingLine
-from manta_trading.data.tick.tick_reads import BAR_COLUMNS
+from manta_trading.data.tick.tick_format import ts_text
+from manta_trading.data.tick.tick_reads import BAR_COLUMNS, TickWindow
 from manta_trading.data.tick.tick_status import TickSessionStatus
+from manta_trading.data.tick.time_bar_size import NS_PER_SECOND
 from manta_trading.data.tick.time_bar_source import SourceRun
 
 #: 2024-09-18 14:00 UTC plus 123456789 ns: past 2^53, as every 2024 stamp is.
 TS_2024 = 1_726_668_000_123_456_789
+HOUR_NS = 3_600 * NS_PER_SECOND
 ESU4 = ActiveContract(
     session_date=date(2024, 9, 17),
     instrument_id=118,
@@ -91,7 +94,11 @@ def _json(model: Any) -> Any:
 
 
 def test_bar_fields_are_the_read_columns_in_order() -> None:
-    assert tuple(FuturesBarRecord.model_fields) == BAR_COLUMNS
+    assert tuple(FuturesBarRecord.model_fields) == (
+        *BAR_COLUMNS,
+        "period_start",
+        "period_end",
+    )
 
 
 def test_a_contract_answer_equals_contract_dict() -> None:
@@ -187,8 +194,10 @@ def test_no_integer_on_the_wire_reaches_2_to_the_53() -> None:
     row = (*_tick(5_950_250_000_000), None, None, None, None, None, None, 9, 0)
     bar = (TS_2024, date(2024, 9, 18), "ESZ4", 1, *[5_950_250_000_000] * 4, 10)
 
+    window = TickWindow(date(2024, 9, 18), 1, "ESZ4", TS_2024, TS_2024 + HOUR_NS)
+
     ticks = _json(FuturesTicksResponse.from_plan(_plan(), [row], (None, None)))
-    bars = _bars(_plan(), "1m", [bar])
+    bars = _bars(replace(_plan(), segments=(window,)), "1m", [bar])
 
     assert max(_integers(ticks) + _integers(bars)) < 2**53
 
@@ -271,6 +280,117 @@ def test_a_contract_segment_has_no_basis_and_a_ranked_one_names_its_family() -> 
     plan = replace(_plan(), display=(named,))
     body = _json(FuturesTicksResponse.from_plan(plan, [], (None, None)))
     assert [s["basis"] for s in body["segments"]] == [None]
+
+
+# -- the time bars' periods (slice 193 D4) ----------------------------------------
+
+
+def _parsed(text: str) -> int:
+    """Nine-digit text back to nanoseconds, for whole-second stamps."""
+    return _ns(datetime.fromisoformat(text[:19]).replace(tzinfo=UTC))
+
+
+def _ns(instant: datetime) -> int:
+    return int(instant.timestamp()) * NS_PER_SECOND
+
+
+def _window(day: date, open_at: datetime, close_at: datetime, iid: int = 1) -> Any:
+    return TickWindow(day, iid, "ESZ4", _ns(open_at), _ns(close_at))
+
+
+def _bar_at(window: TickWindow, stamp_ns: int) -> tuple[Any, ...]:
+    price = 5_950_250_000_000
+    day, iid = window.session_date, window.instrument_id
+    return (stamp_ns, day, window.raw_symbol, iid, *[price] * 4, 10)
+
+
+def _session_bars(window: TickWindow, width_ns: int) -> list[tuple[Any, ...]]:
+    """One row per bucket of the session, stamped from its open."""
+    stamps = range(window.open_ns, window.close_ns, width_ns)
+    return [_bar_at(window, stamp) for stamp in stamps]
+
+
+def _periods(
+    windows: tuple[TickWindow, ...], size: str, rows: list[tuple[Any, ...]]
+) -> list[tuple[str, str]]:
+    body = _bars(replace(_plan(), segments=windows), size, rows)
+    assert all(b["period_start"] == b["time"] for b in body["bars"])
+    return [(b["period_start"], b["period_end"]) for b in body["bars"]]
+
+
+def _text(year: int, month: int, day: int, hour: int, minute: int = 0) -> str:
+    return ts_text(_ns(datetime(year, month, day, hour, minute, tzinfo=UTC)))
+
+
+#: A regular 23-hour session and an early-close one (13:15 New York).
+FULL = _window(
+    date(2024, 9, 18),
+    datetime(2024, 9, 17, 22, tzinfo=UTC),
+    datetime(2024, 9, 18, 21, tzinfo=UTC),
+)
+EARLY = _window(
+    date(2024, 11, 29),
+    datetime(2024, 11, 28, 23, tzinfo=UTC),
+    datetime(2024, 11, 29, 18, 15, tzinfo=UTC),
+)
+
+
+def test_four_hour_bars_of_a_full_session_end_with_a_three_hour_bar() -> None:
+    periods = _periods((FULL,), "4h", _session_bars(FULL, 4 * HOUR_NS))
+
+    assert len(periods) == 6
+    lengths = [_parsed(end) - _parsed(start) for start, end in periods]
+    assert lengths == [4 * HOUR_NS] * 5 + [3 * HOUR_NS]
+    assert periods[-1][1] == ts_text(FULL.close_ns)
+
+
+def test_the_last_bar_of_an_early_close_ends_at_the_early_close() -> None:
+    periods = _periods((EARLY,), "4h", _session_bars(EARLY, 4 * HOUR_NS))
+
+    assert periods[-1] == (_text(2024, 11, 29, 15), _text(2024, 11, 29, 18, 15))
+
+
+def test_the_session_day_bar_is_open_to_close() -> None:
+    periods = _periods((FULL,), "1d", [_bar_at(FULL, FULL.open_ns)])
+
+    assert periods == [(ts_text(FULL.open_ns), ts_text(FULL.close_ns))]
+
+
+def test_a_bar_stamped_at_the_close_has_a_zero_length_period() -> None:
+    periods = _periods((FULL,), "1h", [_bar_at(FULL, FULL.close_ns)])
+
+    assert periods == [(ts_text(FULL.close_ns), ts_text(FULL.close_ns))]
+
+
+def test_a_width_that_does_not_divide_the_session_ends_short_at_the_close() -> None:
+    width = 90 * 60 * NS_PER_SECOND
+    periods = _periods((FULL,), "90m", _session_bars(FULL, width))
+
+    start, end = periods[-1]
+    assert end == ts_text(FULL.close_ns)
+    assert _parsed(end) - _parsed(start) < width
+
+
+def test_each_contract_of_a_roll_uses_its_own_session_close() -> None:
+    second = _window(
+        date(2024, 9, 19),
+        datetime(2024, 9, 18, 22, tzinfo=UTC),
+        datetime(2024, 9, 19, 17, tzinfo=UTC),
+        iid=2,
+    )
+    rows = [_bar_at(FULL, FULL.open_ns), _bar_at(second, second.open_ns)]
+
+    periods = _periods((FULL, second), "1d", rows)
+
+    assert [end for _, end in periods] == [
+        ts_text(FULL.close_ns),
+        ts_text(second.close_ns),
+    ]
+
+
+def test_a_row_with_no_planned_window_is_an_error() -> None:
+    with pytest.raises(KeyError):
+        _periods((EARLY,), "1h", [_bar_at(FULL, FULL.open_ns)])
 
 
 # -- the status tick block's families (slice 305 D8) -----------------------------

@@ -11,6 +11,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+import msgpack
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -43,6 +44,7 @@ FIELDS = [
     "session_date", "index", "open_time", "close_time", "raw_symbol",
     "instrument_id", "open", "high", "low", "close", "volume", "trade_count",
     "buy_volume", "sell_volume", "bid_px", "ask_px", "partial",
+    "period_start", "period_end",
 ]  # fmt: skip
 SEC = 1_000_000_000
 
@@ -82,6 +84,21 @@ def test_contract_bars_carry_every_field_in_order(client: TestClient) -> None:
     assert per_session == {"2024-09-18": FIRST_COUNT, "2024-09-19": SECOND_COUNT}
     assert [b["index"] for b in bars if b["session_date"] == "2024-09-19"][0] == 0
     assert any(b["bid_px"] is not None for b in bars)
+
+
+def test_msgpack_bars_carry_the_period(client: TestClient) -> None:
+    response = client.get(
+        CONTRACT.format("ESZ4"),
+        params={"ticks_per_bar": 7, "format": "msgpack", **ONE_SESSION},
+    )
+
+    assert response.status_code == 200, response.text
+    bars = msgpack.unpackb(response.content, raw=False)["bars"]
+    assert bars
+    assert all(
+        (b["period_start"], b["period_end"]) == (b["open_time"], b["close_time"])
+        for b in bars
+    )
 
 
 def test_n_above_a_session_is_one_partial_bar_and_equal_is_one_full(

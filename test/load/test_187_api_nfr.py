@@ -60,6 +60,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import httpx
+import msgpack
 import pytest
 
 from manta_trading.api_server.app import create_app
@@ -69,7 +70,7 @@ from manta_trading.api_server.routes.bars_admission import (
 from manta_trading.constants import API_MAX_BARS_PER_REQUEST, Granularity, PrintMode
 from manta_trading.market.maintenance.cagg_freshness import reset_freshness_cache
 
-from .conftest import DENSE_START, DENSE_SYMBOL, symbol_name
+from .conftest import DENSE_BARS_PER_DAY, DENSE_START, DENSE_SYMBOL, symbol_name
 
 pytestmark = [
     pytest.mark.skipif(
@@ -360,6 +361,59 @@ def test_ceiling_request_is_not_bounded_by_statement_timeout(
         "exactly what it cannot be relied on to do (186 D12b)"
     )
     assert response.status_code == 200
+
+
+_BODY_ENCODINGS: tuple[tuple[str, str, str], ...] = (
+    ("json", "json", "identity"),
+    ("gzip", "json", "gzip"),
+    ("msgpack", "msgpack", "identity"),
+)
+"""Label, ``format`` parameter and ``Accept-Encoding`` of each body measured."""
+
+
+def test_ceiling_body_sizes(dense_minute_db: str) -> None:
+    """Body size and wall time of the largest ``1m`` read, in three encodings.
+
+    Slice 193 adds three keys to every equity bar, so the size is recorded
+    before and after. There is no bound on size; only the time bound holds.
+    """
+    days = API_MAX_BARS_PER_REQUEST // DENSE_BARS_PER_DAY
+    start = DENSE_START.date()
+    end = start + timedelta(days=days - 1)
+
+    async def _run() -> list[tuple[str, float, httpx.Response]]:
+        results = []
+        async with _client(dense_minute_db) as client:
+            for label, fmt, encoding in _BODY_ENCODINGS:
+                reset_freshness_cache()
+                started = time.perf_counter()
+                response = await client.get(
+                    f"/api/v1/bars/{DENSE_SYMBOL}",
+                    params={
+                        "granularity": Granularity.M1.value,
+                        "start": start.isoformat(),
+                        "end": end.isoformat(),
+                        "format": fmt,
+                    },
+                    headers={"Accept-Encoding": encoding},
+                )
+                results.append((label, time.perf_counter() - started, response))
+        return results
+
+    for label, elapsed, response in asyncio.run(_run()):
+        assert response.status_code == 200, response.text[:300]
+        # httpx decompresses the body, so the wire size is the header's.
+        size = int(response.headers["content-length"])
+        if label == "msgpack":
+            count = msgpack.unpackb(response.content, timestamp=3)["count"]
+        else:
+            count = response.json()["count"]
+        print(
+            f"\nceiling-body {label}: rows={count} bytes={size} "
+            f"elapsed={elapsed:.3f}s bound={_BARS_BOUND_S:.1f}s"
+        )
+        assert count == days * DENSE_BARS_PER_DAY
+        assert elapsed < _BARS_BOUND_S, f"{label} took {elapsed:.3f}s"
 
 
 # --- assertion 3 (D10.3) — feeds the D11 decision ---------------------------

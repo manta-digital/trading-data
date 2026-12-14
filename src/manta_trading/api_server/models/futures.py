@@ -28,9 +28,10 @@ from manta_trading.data.tick.tick_accounting import (
     lines_by_product,
     tier_line,
 )
-from manta_trading.data.tick.tick_format import cell_value
+from manta_trading.data.tick.tick_format import cell_value, ts_text
 from manta_trading.data.tick.tick_reads import BAR_COLUMNS, Row
 from manta_trading.data.tick.tick_status import TickSessionStatus
+from manta_trading.data.tick.time_bar_size import parse_bar_size
 from manta_trading.data.tick.time_bar_source import SourceRun
 
 
@@ -94,8 +95,12 @@ class IncompleteRecord(BaseModel):
 
 
 class FuturesBarRecord(BaseModel):
-    """One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` in
-    order. ``time`` is the bucket start; ``1d`` is the whole session."""
+    """One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` and the
+    bar's period. ``time`` is the bucket start; ``1d`` is the whole session.
+
+    The bar covers ``[period_start, period_end)``, where ``period_end`` is cut
+    at the session close; a session's last bar includes the close instant. A
+    bar stamped at the session close has a zero-length period."""
 
     time: str
     session_date: date
@@ -106,6 +111,8 @@ class FuturesBarRecord(BaseModel):
     low: str | None
     close: str | None
     volume: int
+    period_start: str
+    period_end: str
 
 
 def plan_envelope(plan: GetPlan) -> dict[str, Any]:
@@ -136,18 +143,23 @@ def plan_envelope(plan: GetPlan) -> dict[str, Any]:
     }
 
 
-def _records[M: BaseModel](
-    model: type[M], columns: Sequence[str], rows: Sequence[Row]
-) -> list[M]:
-    return [
-        model.model_validate(
-            {
-                name: cell_value(name, value)
-                for name, value in zip(columns, row, strict=True)
-            }
-        )
-        for row in rows
-    ]
+def _bar_records(
+    plan: GetPlan, granularity: str, rows: Sequence[Row]
+) -> list[FuturesBarRecord]:
+    """``rows`` with each bar's period: from its stamp to the end of its width,
+    cut at its own session's close (slice 193 D4)."""
+    closes = {(w.session_date, w.instrument_id): w.close_ns for w in plan.segments}
+    width_ns = parse_bar_size(granularity).width_ns  # None: the whole session
+    records = []
+    for row in rows:
+        raw = dict(zip(BAR_COLUMNS, row, strict=True))
+        close_ns = closes[raw["session_date"], raw["instrument_id"]]
+        end_ns = close_ns if width_ns is None else min(raw["time"] + width_ns, close_ns)
+        cells = {name: cell_value(name, value) for name, value in raw.items()}
+        cells["period_start"] = cells["time"]
+        cells["period_end"] = ts_text(end_ns)
+        records.append(FuturesBarRecord.model_validate(cells))
+    return records
 
 
 class SourceRunRecord(BaseModel):
@@ -238,7 +250,7 @@ class FuturesBarsResponse(BaseModel):
             ],
             applied=applied,
             count=len(rows),
-            bars=_records(FuturesBarRecord, BAR_COLUMNS, rows),
+            bars=_bar_records(plan, applied.granularity, rows),
         )
 
 

@@ -353,8 +353,8 @@ class TimescaleMinuteDataDB:
         """Session-aligned bars over the session dates ``[start, end]`` (slice 174).
 
         Built at read time from eligible 1m bars; see ``session_bars``. The
-        frame is indexed by bucket start (UTC) and carries ``session_date``
-        and ``phase`` beside OHLCV.
+        frame is indexed by bucket start (UTC) and carries ``session_date``,
+        ``phase``, ``period_end`` and ``closing_print`` beside OHLCV.
 
         Raises:
             OutOfHorizonError: ``end`` is past the calendar's holiday bound.

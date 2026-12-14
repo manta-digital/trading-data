@@ -119,8 +119,9 @@ def read_session_bars(
     adjusted: bool,
     prints: PrintMode,
 ) -> pd.DataFrame:
-    """Session bars indexed by bucket start (UTC), with OHLCV, ``session_date``
-    and ``phase``.
+    """Session bars indexed by bucket start (UTC), with OHLCV, ``session_date``,
+    ``phase``, ``period_end`` (UTC: the bucket end cut to the phase end) and
+    ``closing_print`` (``False``: a session bar is never the closing print).
 
     Raises:
         OutOfHorizonError: ``end`` is past the calendar's holiday bound.
@@ -160,6 +161,8 @@ def read_session_bars(
 def _frame(rows: list[tuple[Any, ...]]) -> pd.DataFrame:
     df = pd.DataFrame(rows, columns=list(SESSION_BAR_COLUMNS))
     df["bucket"] = pd.to_datetime(df["bucket"], utc=True)
+    df["period_end"] = pd.to_datetime(df["period_end"], utc=True)
+    df["closing_print"] = False
     df = df.set_index("bucket")
     df[list(PRICES)] = df[list(PRICES)].astype("float64")
     df["volume"] = df["volume"].astype("int64")

@@ -200,4 +200,5 @@ def test_an_unevaluated_bar_refuses_the_read() -> None:
 def test_eligible_session_statement_ends_with_the_flag_and_raw_has_none() -> None:
     eligible = session_bars_sql(PrintMode.ELIGIBLE)
     assert "bool_or(m.off_tape IS NULL) AS unevaluated" in eligible
+    assert eligible.index("AS period_end") < eligible.index("AS unevaluated")
     assert "unevaluated" not in session_bars_sql(PrintMode.ALL)

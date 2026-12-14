@@ -423,7 +423,10 @@ class TestSerialization:
 
         assert response.headers["content-type"] == "application/x-msgpack"
         body = msgpack.unpackb(response.content, raw=False)
-        assert body["candlesticks"][0]["yes_bid"]["open_dollars"] == "0.4900"
+        candle = body["candlesticks"][0]
+        assert candle["yes_bid"]["open_dollars"] == "0.4900"
+        assert candle["period_end"] == candle["end_period_ts"]
+        assert candle["period_start"] < candle["period_end"]
 
     def test_trades_msgpack_round_trips(
         self, client: TestClient, calls: dict[str, Any]

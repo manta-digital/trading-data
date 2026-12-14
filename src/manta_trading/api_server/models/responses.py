@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -50,7 +51,15 @@ class HealthResponse(BaseModel):
 
 
 class BarRecord(BaseModel):
-    """A single OHLCV bar."""
+    """A single OHLCV bar.
+
+    The bar covers ``[period_start, period_end)``; ``period_start`` is
+    ``timestamp``. When the two are equal the bar is a single instant.
+    ``closing_print`` is ``true`` for the bar stamped at a session's extended
+    close, which holds no minute of trading; ``false`` for every other bar the
+    calendar covers; ``null`` when the calendar cannot say (before or after the
+    held sessions, or a symbol with no calendar).
+    """
 
     timestamp: datetime
     open: float
@@ -58,6 +67,26 @@ class BarRecord(BaseModel):
     low: float
     close: float
     volume: int
+    period_start: datetime
+    period_end: datetime
+    closing_print: bool | None
+
+
+def bar_values(stamp: Hashable, row: pd.Series) -> dict[str, Any]:
+    """One frame row as the fields of a :class:`BarRecord`. A frame without
+    ``period_end`` and ``closing_print`` raises; neither is ever filled in."""
+    timestamp = cast(pd.Timestamp, stamp).to_pydatetime()
+    return {
+        "timestamp": timestamp,
+        "open": float(row["open"]),
+        "high": float(row["high"]),
+        "low": float(row["low"]),
+        "close": float(row["close"]),
+        "volume": int(row["volume"]),
+        "period_start": timestamp,
+        "period_end": cast(pd.Timestamp, row["period_end"]).to_pydatetime(),
+        "closing_print": row["closing_print"],
+    }
 
 
 class AppliedEquityBarParams(BaseModel):
@@ -105,23 +134,14 @@ class BarsResponse(BaseModel):
         """Build a ``BarsResponse`` from a DB result DataFrame.
 
         The DataFrame index must be a ``DatetimeIndex``; columns must
-        include ``open``, ``high``, ``low``, ``close``, and ``volume``.
+        include ``open``, ``high``, ``low``, ``close``, ``volume``,
+        ``period_end`` and ``closing_print``.
 
         ``is_stale`` is keyword-only and has no default: staleness is a fact
         about the serving cagg that the caller must establish (slice 185 D7),
         never something that silently defaults to "fresh".
         """
-        bars = [
-            BarRecord(
-                timestamp=cast(pd.Timestamp, idx).to_pydatetime(),
-                open=float(row["open"]),
-                high=float(row["high"]),
-                low=float(row["low"]),
-                close=float(row["close"]),
-                volume=int(row["volume"]),
-            )
-            for idx, row in df.iterrows()
-        ]
+        bars = [BarRecord(**bar_values(idx, row)) for idx, row in df.iterrows()]
         return cls(
             symbol=symbol,
             granularity=applied.granularity,
