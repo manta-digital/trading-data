@@ -253,8 +253,10 @@ This settles issue #78 work item 3.
   `1h` bucket stamped at the extended close holds nothing but the print, and so
   does the summer `4h` bucket (00:00 UTC). In winter the print (01:00 UTC)
   falls inside the `4h` bucket stamped 00:00 UTC with the 19:00 to 19:59 New
-  York minutes; that bar is `false` with a four-hour period, and the docs name
-  it and say the print is separable only at `1h` and below.
+  York minutes, and an early close's print (21:00 UTC in summer, 22:00 UTC in
+  winter) falls inside the bucket stamped 20:00 UTC. Each such bar is `false`
+  with a four-hour period, and the docs name both cases and say the print is
+  separable only at `1h` and below.
 - Daily-family and session bars are always `false`.
 - **The session rows read.** A session's print is stamped on the next UTC date
   (00:00 or 01:00 UTC) on a regular day. The read uses `session_bounds` over
