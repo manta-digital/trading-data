@@ -83,30 +83,30 @@ usageByModel:
 
 ### Task 2: Calendar reads and the day projection (effort 2)
 
-- [ ] **Types in `calendar_days.py`**
-  - [ ] `SessionStatus(StrEnum)`: `OPEN = "open"`, and `CLOSED`, `EARLY_CLOSE`, `LATE_OPEN` taking their values from `MarketStatus` (`data/base/trading_calendar.py`). These values are not written as literals anywhere else in the slice's source.
-  - [ ] `CalendarDay`: frozen dataclass with the seven fields of the response row (`session_date`, `status`, `open_time`, `close_time`, `extended_open_time`, `extended_close_time`, `holiday_name`).
-  - [ ] `CalendarSpanError(ValueError)` and `CalendarDataError(RuntimeError)`, each with a docstring saying which HTTP answer it becomes.
-- [ ] **Projection**: a pure function that takes a date, its `SessionBounds` or none, and its holiday (name and status) or none, and returns the `CalendarDay`, following the D3 status table row by row.
-  - [ ] The four instants come from the session row, converted with `astimezone(UTC)`. The extended pair stays null when the row has none. All four are null on a closed date.
-  - [ ] `holiday_name` is the stored name for any date with a holiday row, otherwise null (D4).
-  - [ ] The two contradictory combinations in D3 raise `CalendarDataError` naming the date and both stored facts.
-- [ ] **Reads**
-  - [ ] `calendar_by_id(conn, calendar_id) -> SymbolCalendar`: one statement on `trading_calendars`; no row raises the existing `CalendarNotFoundError`. The `SymbolCalendar` dataclass is not changed.
-  - [ ] `session_span(conn, calendar_id) -> tuple[date, date] | None`: the first and last `session_date`, or `None` when there are no sessions.
-  - [ ] One private statement for the holiday rows in the range (`holiday_date`, `holiday_name`, `market_status`).
-- [ ] **`calendar_days(conn, calendar, start, end) -> list[CalendarDay]`**, in this order:
+- [x] **Types in `calendar_days.py`**
+  - [x] `SessionStatus(StrEnum)`: `OPEN = "open"`, and `CLOSED`, `EARLY_CLOSE`, `LATE_OPEN` taking their values from `MarketStatus` (`data/base/trading_calendar.py`). These values are not written as literals anywhere else in the slice's source.
+  - [x] `CalendarDay`: frozen dataclass with the seven fields of the response row (`session_date`, `status`, `open_time`, `close_time`, `extended_open_time`, `extended_close_time`, `holiday_name`).
+  - [x] `CalendarSpanError(ValueError)` and `CalendarDataError(RuntimeError)`, each with a docstring saying which HTTP answer it becomes.
+- [x] **Projection**: a pure function that takes a date, its `SessionBounds` or none, and its holiday (name and status) or none, and returns the `CalendarDay`, following the D3 status table row by row.
+  - [x] The four instants come from the session row, converted with `astimezone(UTC)`. The extended pair stays null when the row has none. All four are null on a closed date.
+  - [x] `holiday_name` is the stored name for any date with a holiday row, otherwise null (D4).
+  - [x] The two contradictory combinations in D3 raise `CalendarDataError` naming the date and both stored facts.
+- [x] **Reads**
+  - [x] `calendar_by_id(conn, calendar_id) -> SymbolCalendar`: one statement on `trading_calendars`; no row raises the existing `CalendarNotFoundError`. The `SymbolCalendar` dataclass is not changed.
+  - [x] `session_span(conn, calendar_id) -> tuple[date, date] | None`: the first and last `session_date`, or `None` when there are no sessions.
+  - [x] One private statement for the holiday rows in the range (`holiday_date`, `holiday_name`, `market_status`).
+- [x] **`calendar_days(conn, calendar, start, end) -> list[CalendarDay]`**, in this order:
   1. `check_horizon(calendar, end)` from `market/session_bars.py`, so a date past the holiday bound is always `calendar_horizon`.
   2. `session_span`. `None` raises `CalendarSpanError("{id} holds no sessions")`. A range outside the span raises it with the D2 message, which names both held dates and the requested range.
   3. `session_bounds(conn, calendar_id, start, end, SessionMode.EXTENDED)` from `market/session_bars.py`, and the holiday rows. Both come back as lists; build a dict keyed by date from each.
   4. One projected row per date from `start` to `end` inclusive, in order.
   - On a calendar with no sessions, an `end` past the holiday bound gives the `calendar_horizon` refusal and any other range gives `holds no sessions` (D2).
-- [ ] **Unit tests** in a new `test/unit/market/test_calendar_days.py`, no database
-  - [ ] `SessionStatus` wire values are pinned: `open`, `closed`, `early_close`, `late_open`.
-  - [ ] Projection, one test per D3 row and these Test Cases: open weekday; weekend; closed holiday; early close; late open; a late open that also closes early (`late_open`, with the early `close_time`); a calendar without extended hours; a session row with a `closed` holiday (`CalendarDataError`); an `early_close` and a `late_open` holiday with no session row (`CalendarDataError`).
-  - [ ] Instants given in America/Denver come back equal and with a zero UTC offset.
-  - [ ] `calendar_days` with the module's read functions patched: `start == end` gives one row; `start` on the first and `end` on the last session date is served; one day before the first, and after the last but inside the holiday bound, raise `CalendarSpanError` naming both held dates; one day past the holiday bound raises `SessionHorizonError`; no sessions raises `CalendarSpanError`, and no sessions with an `end` past the holiday bound raises `SessionHorizonError`. On every refusal, `session_bounds` and the holiday read are not called.
-- [ ] `test/unit/market/` passes; ruff and mypy A report nothing in the new files.
+- [x] **Unit tests** in a new `test/unit/market/test_calendar_days.py`, no database
+  - [x] `SessionStatus` wire values are pinned: `open`, `closed`, `early_close`, `late_open`.
+  - [x] Projection, one test per D3 row and these Test Cases: open weekday; weekend; closed holiday; early close; late open; a late open that also closes early (`late_open`, with the early `close_time`); a calendar without extended hours; a session row with a `closed` holiday (`CalendarDataError`); an `early_close` and a `late_open` holiday with no session row (`CalendarDataError`).
+  - [x] Instants given in America/Denver come back equal and with a zero UTC offset.
+  - [x] `calendar_days` with the module's read functions patched: `start == end` gives one row; `start` on the first and `end` on the last session date is served; one day before the first, and after the last but inside the holiday bound, raise `CalendarSpanError` naming both held dates; one day past the holiday bound raises `SessionHorizonError`; no sessions raises `CalendarSpanError`, and no sessions with an `end` past the holiday bound raises `SessionHorizonError`. On every refusal, `session_bounds` and the holiday read are not called.
+- [x] `test/unit/market/` passes; ruff and mypy A report nothing in the new files.
 
 **Commit**: `feat: add calendar day reads`
 
