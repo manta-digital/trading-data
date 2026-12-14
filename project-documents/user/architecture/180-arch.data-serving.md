@@ -81,15 +81,15 @@ Response shape:
 }
 ```
 
-For large responses, msgpack format reduces payload size **~35.5%** vs JSON for
-equity bars — flat from four days to eight weeks, so a longer window does not
-improve it (measured 2026-09-16, slice 190 D3). Kalshi time series save far
-less: 20.1% for candlesticks, 14.2% for trades, because `mode="json"`
-stringifies their fixed-point `Decimal` prices before either encoder runs
-(`serialization.py:30-36`) and msgpack cannot pack a string more tightly than
-JSON. Bars cap at ~36% for the same reason applied to timestamps, rendered as
-25-character ISO-8601 strings rather than packed integers; the savings are key
-and delimiter overhead, not the values. The UI can request this once the
+For large responses, msgpack format reduces payload size **~27%** vs JSON for
+equity bars with adjusted prices and **~12%** with raw prices, whose JSON form is
+shorter than the nine bytes msgpack gives a float (measured 2026-12-14, slice
+193). The ratio is flat from four days to eight weeks, so a longer window does
+not improve it. Kalshi time series: ~18% for candlesticks (2026-12-14), 14.2% for
+trades (2026-09-16, slice 190 D3). `mode="json"` stringifies their fixed-point
+`Decimal` prices before either encoder runs (`serialization.py:30-36`), and every
+timestamp is an ISO-8601 string rather than a packed integer; msgpack cannot pack
+a string more tightly than JSON can. The UI can request this once the
 TypeScript msgpack decoder is wired.
 
 An earlier revision of this document gave ~40-60% here and at Serialization
@@ -253,7 +253,7 @@ Two properties distinguish these responses from the equity ones:
 - **ASGI server**: Uvicorn (new dependency). Single worker is fine for single-user local network use.
 - **CORS**: Permissive for local network. trading-ui runs on a different port (Vite dev server on 5173 or similar), so CORS must allow the origin.
 - **Database connection**: the API shares the existing `Settings` and the same `MT_TIMESCALE_DB_URL` the CLI uses — no new *connection* config (no separate credentials, host, or database). **Corrected by slice 186 (D1, D11):** "same pool" was never true as built. The API process opens **three** independent psycopg3 pools — its own (`app.state.db_pool`, for health/status/symbols/gaps and the freshness probe) plus the class-owned pools inside `TimescaleMinuteDataDB` and `TimescaleDailyDataDB`, which serve the bars path. Slice 186 gives all three serving-sized session settings (`statement_timeout`, `work_mem`) via an optional constructor argument whose defaults preserve CLI and daemon behavior. Consolidating to a single shared pool was deferred to slice 187, which built the load-test tier that could size it. **Decided there (D11, 2026-08-04): not now.** 16 concurrent symbol-detail requests against `app.state.db_pool` at `max_size=8` all completed in 144 ms wall clock, per-request median 88 ms and max 141 ms against a 32 ms uncontended median — a clean two-wave staircase, which is the pool working rather than a bottleneck. The two class-owned pools are idle on that path, so consolidation would not have moved any measured number; the remaining concern is idle-connection *resource* cost, which this measurement cannot speak to. Reopening it needs a load assertion that drives the **bars** path concurrently, and the tier now exists to host one. Two API *policy* settings are added (`MT_API_MAX_BARS_PER_REQUEST`, `MT_API_STATEMENT_TIMEOUT`); both default to constants in `constants.py`. Existing DB methods are synchronous; the API will use `asyncio.get_event_loop().run_in_executor(None, ...)` to call them from async route handlers. This is appropriate for single-user local network use; migrate to `AsyncConnection` only if profiling shows contention.
-- **Serialization**: orjson (new dependency) for fast JSON serialization. Optional msgpack via the `msgpack` library (new dependency) for large bar responses — reduces payload ~35.5% vs JSON for equity bars, less for Kalshi time series (measured; see the bars endpoint above). The TypeScript client must use a compatible msgpack decoder (e.g. `@msgpack/msgpack`) when requesting this format.
+- **Serialization**: orjson (new dependency) for fast JSON serialization. Optional msgpack via the `msgpack` library (new dependency) for large bar responses — reduces payload ~27% vs JSON for equity bars with adjusted prices and ~12% with raw prices (measured 2026-12-14; see the bars endpoint above). The TypeScript client must use a compatible msgpack decoder (e.g. `@msgpack/msgpack`) when requesting this format.
 - **New pyproject.toml additions**: `fastapi`, `uvicorn[standard]`, `orjson`, `msgpack`.
 
 ## CLI Integration
@@ -354,7 +354,7 @@ The API now applies a **pre-query admission cap**: estimated bars for the reques
 
 "No DB work is done for a rejected request" therefore holds for the bars route only. The tick routes' `from`/`until` instant bounds are how a client reads a session larger than the ceiling; there is still no server-side pagination. See slice 231 TD4.
 
-The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-sized bars response measured 11.58 MB (slice 186), a ceiling-sized Kalshi candle response 34.80 MB (slice 188, 2026-09-13), because a candle carries sixteen decimal strings where a bar carries five floats. Whether a byte ceiling is ever wanted is open; no slice has needed one yet.
+The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-sized bars response measured 14.53 MB (74,880 rows, slice 193, 2026-12-14), a ceiling-sized Kalshi candle response 34.80 MB (slice 188, 2026-09-13), because a candle carries sixteen decimal strings where a bar carries five numbers, timestamps aside. Whether a byte ceiling is ever wanted is open; no slice has needed one yet.
 
 ## What This Does NOT Include
 

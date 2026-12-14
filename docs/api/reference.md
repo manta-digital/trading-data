@@ -558,16 +558,15 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1h&start=2026-01-14&end=
   "applied": {"granularity":"1h","start":"2026-01-14","end":"2026-01-14","limit":null,"adjusted":false,"prints":"eligible","session":"regular","format":"json"},
   "count": 7,
   "bars": [
-    {"timestamp":"2026-01-14T14:30:00Z","open":100.0,"high":101.0,"low":99.0,"close":100.5,"volume":600,"session_date":"2026-01-14","phase":"regular"},
-    {"timestamp":"2026-01-14T20:30:00Z","open":100.0,"high":101.0,"low":99.0,"close":100.5,"volume":300,"session_date":"2026-01-14","phase":"regular"}
+    {"timestamp":"2026-01-14T14:30:00Z","open":691.0,"high":691.72,"low":687.67,"close":688.76,"volume":19119347,"period_start":"2026-01-14T14:30:00Z","period_end":"2026-01-14T15:30:00Z","closing_print":false,"session_date":"2026-01-14","phase":"regular"},
+    {"timestamp":"2026-01-14T20:30:00Z","open":689.15,"high":690.64,"low":688.62,"close":690.44,"volume":17846233,"period_start":"2026-01-14T20:30:00Z","period_end":"2026-01-14T21:00:00Z","closing_print":false,"session_date":"2026-01-14","phase":"regular"}
   ]
 }
 ```
 
-*Captured 2026-11-20 against a test database seeded with every minute of the
-2026-01-14 session at constant prices (`test/integration/api_server/test_bars_session.py`).
-Truncated: 7 bars returned, the first and the last shown; the last covers
-15:30-16:00 ET, so it holds 30 minutes' volume.*
+*Captured 2026-12-14. Truncated: 7 bars returned, the first and the last
+shown; the last covers 15:30-16:00 ET, so its `period_end` is the close at
+`21:00:00Z`, thirty minutes after its `timestamp`.*
 
 A session request past the calendar's horizon:
 
@@ -612,19 +611,18 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1d&start=2024-06-10&end=
   "adjusted": true,
   "prints": "eligible",
   "is_stale": false,
-  "applied": {"granularity":"1d","start":"2024-06-10","end":"2024-06-14","adjusted":true,"prints":"eligible","format":"json"},
+  "applied": {"granularity":"1d","start":"2024-06-10","end":"2024-06-14","limit":null,"adjusted":true,"prints":"eligible","session":"utc","format":"json"},
   "count": 5,
   "bars": [
-    {"timestamp":"2024-06-10T00:00:00Z","open":531.8102650701792,"high":534.6130462038436,"low":531.2018321550421,"close":534.2838939710646,"volume":35686100},
-    {"timestamp":"2024-06-11T00:00:00Z","open":532.6979786676744,"high":535.6304258324336,"low":530.6831680306628,"close":535.5705799719284,"volume":36383400}
+    {"timestamp":"2024-06-10T00:00:00Z","open":530.4930618404749,"high":533.2889009637948,"low":529.8861359097898,"close":532.9605639848996,"volume":35686100,"period_start":"2024-06-10T00:00:00Z","period_end":"2024-06-11T00:00:00Z","closing_print":false},
+    {"timestamp":"2024-06-11T00:00:00Z","open":531.3785767229499,"high":534.3037607167437,"low":529.3687564278943,"close":534.2440630842174,"volume":36383400,"period_start":"2024-06-11T00:00:00Z","period_end":"2024-06-12T00:00:00Z","closing_print":false}
   ]
 }
 ```
 
-*Captured 2026-09-16, `prints` added 2026-10-16 (slice 171) and its default
-changed to `eligible` (slice 173). Truncated: 5 bars
-returned, 2 shown — Monday through Friday inclusive, which is §2.2 in one
-request.*
+*Captured 2026-12-14. Truncated: 5 bars returned, 2 shown — Monday through
+Friday inclusive, which is §2.2 in one request. Adjusted prices move with each
+new dividend, so a later read of the same days returns different prices.*
 
 The same minute raw and eligible. SPY's 16:01 ET bar carries a 770.3516 high
 the market never traded near (it traded about 766). The default serves the
@@ -641,19 +639,18 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1m&start=2026-09-08&end=
   "adjusted": false,
   "prints": "eligible",
   "is_stale": false,
+  "applied": {"granularity":"1m","start":"2026-09-08","end":"2026-09-08","limit":null,"adjusted":false,"prints":"eligible","session":"utc","format":"json"},
   "count": 958,
   "bars": [
-    {"timestamp":"2026-09-08T20:01:00Z","open":765.96,"high":765.96,"low":765.85,"close":765.9196,"volume":227166},
-    {"timestamp":"2026-09-08T20:02:00Z","open":765.88,"high":766.02,"low":765.71,"close":765.85,"volume":326122}
+    {"timestamp":"2026-09-08T20:01:00Z","open":765.96,"high":765.96,"low":765.85,"close":765.9196,"volume":227166,"period_start":"2026-09-08T20:01:00Z","period_end":"2026-09-08T20:02:00Z","closing_print":false},
+    {"timestamp":"2026-09-08T20:02:00Z","open":765.88,"high":766.02,"low":765.71,"close":765.85,"volume":326122,"period_start":"2026-09-08T20:02:00Z","period_end":"2026-09-08T20:03:00Z","closing_print":false}
   ]
 }
 ```
 
-*Captured 2026-10-16 against a test database holding production's SPY
-2026-09-08 bars (production serves `prints` from the release that applies
-migration 062). Truncated: 958 bars returned, 2 shown. With `prints=all` the
-20:01 bar's `high` is `770.3516`. The 5m and 1h bars holding that minute do
-not carry it either.*
+*Captured 2026-12-14. Truncated: 958 bars returned, 2 shown. With
+`prints=all` the 20:01 bar's `high` is `770.3516`. The 5m and 1h bars holding
+that minute do not carry it either.*
 
 **Errors**
 
@@ -1763,12 +1760,15 @@ curl 'http://127.0.0.1:8137/api/v1/kalshi/markets/KXGREENLAND-29-26MAY/candlesti
      "yes_bid":{"open_dollars":"0.0000","high_dollars":"0.0000","low_dollars":"0.0000","close_dollars":"0.0000"},
      "yes_ask":{"open_dollars":"0.0010","high_dollars":"0.0010","low_dollars":"0.0010","close_dollars":"0.0010"},
      "price":{"open_dollars":null,"high_dollars":null,"low_dollars":null,"close_dollars":null,"previous_dollars":"0.0010","mean_dollars":null},
-     "volume_fp":"0.00","open_interest_fp":"661247.92"}
+     "volume_fp":"0.00",
+     "open_interest_fp":"661247.92",
+     "period_start":"2026-05-01T05:25:00Z",
+     "period_end":"2026-05-01T05:26:00Z"}
   ]
 }
 ```
 
-*Captured 2026-09-16. Truncated: 3 candles returned, 1 shown. Note the null
+*Captured 2026-12-14. Truncated: 3 candles returned, 1 shown. Note the null
 `price` fields — the period had a book but no trade — beside a non-null
 `previous_dollars`.*
 
@@ -2626,25 +2626,34 @@ The response body is
 the JSON form. Both media types are declared on the `200` of each of them,
 so a generated client must expect either.
 
-**Measured savings, captured 2026-09-16:**
+**Measured savings, body sizes without gzip:**
 
-| Route | Payload reduction vs JSON |
-|---|---|
-| Equity bars | **35.5%** — flat from four days to eight weeks |
-| Kalshi candlesticks | **20.1%** |
-| Kalshi trades | **14.2%** |
+| Route | Payload reduction vs JSON | Measured on |
+|---|---|---|
+| Equity bars, adjusted prices | **27%** | 2026-12-14 |
+| Equity bars, raw prices | **12%** | 2026-12-14 |
+| Kalshi candlesticks | **18%** | 2026-12-14 |
+| Kalshi trades | **14.2%** | 2026-09-16 |
 
-Two things follow that are easy to get wrong:
+The equity figures are SPY `1m` over June-August 2024, at four days (2,975
+bars), four weeks and eight weeks (29,231 bars), with `adjusted=true` and
+`adjusted=false`. The candlestick figure is one market's 207 one-minute candles.
 
-- **A longer window does not improve the ratio.** Bars measured flat across
-  windows from four days to eight weeks. If 35% is not enough, a bigger request
-  will not help.
-- **The Kalshi routes save least, and it is structural.** `mode="json"`
-  stringifies their fixed-point `Decimal` prices *before* either encoder runs
-  (§2.3), and msgpack cannot pack a string more tightly than JSON can. Bars cap
-  at ~36% for the same reason applied to timestamps, which are 25-character
-  ISO-8601 strings rather than packed integers. What msgpack saves here is key
-  and delimiter overhead, not the values.
+Three things follow that are easy to get wrong:
+
+- **A longer window does not improve the ratio.** At either price setting, bars
+  measured flat from four days to eight weeks. If 27% is not enough, a bigger
+  request will not help.
+- **The bars saving depends on how long the prices are.** msgpack stores every
+  float in nine bytes. An adjusted price such as `530.4930618404749` is longer
+  than that in JSON; a raw price such as `765.96` is shorter. An adjusted read of
+  days since the latest ex-dividend date returns raw-length prices, so a window
+  across that date falls between 12% and 27%.
+- **msgpack cannot shorten a string, and that is structural.** `mode="json"`
+  stringifies the Kalshi routes' fixed-point `Decimal` prices *before* either
+  encoder runs (§2.3). Every timestamp is likewise an ISO-8601 string rather
+  than a packed integer, and a bar carries three of them. What msgpack saves on
+  strings is key and delimiter overhead, not the values.
 
 Use it when bandwidth is the constraint and you already have a decoder. It is
 not a substitute for narrowing a window.

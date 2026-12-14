@@ -27,7 +27,7 @@ tables; it tells you which route to call and how to read what happens.
 - **Base URL**: all routes are prefixed `/api/v1`. The server default is
   `0.0.0.0:8100`.
 - **Every response is JSON** unless you ask for msgpack with `format=msgpack`,
-  which the time-series routes accept. It saves 14–36% (see
+  which the time-series routes accept. It saves 12–27% (see
   [`reference.md` §7](reference.md#7-msgpack-what-it-actually-saves)); prefer
   JSON unless bandwidth is the constraint.
 - **All timestamps are UTC**, RFC 3339 with a `Z` suffix. Naive input is read

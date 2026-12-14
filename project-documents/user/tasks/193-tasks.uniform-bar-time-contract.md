@@ -324,34 +324,61 @@ Ceiling latency, against the 15 s bound: `prints=all` 4.726 → 6.962 s, `prints
 
 ### Task 13: Captured examples and measured sizes (effort 2)
 
-- [ ] **Capture** with a local server on this checkout. The checkout's `.env` points it at the production databases with the app roles, and every route only reads. Port 8100 on this host is the production service, which does not have the new fields.
-  - [ ] Write one throwaway shell script outside the repo. It does `cd` to the checkout root (`Settings` reads `.env` from the working directory), starts `.venv/bin/mt serve --host 127.0.0.1 --port 8137` in the background (not through `uv run`, so `$!` is the server), sets `trap 'kill $PID' EXIT`, polls `/api/v1/health` for at most 30 seconds, then runs the requests.
-  - [ ] Requests: the three pasted equity bars examples of §3.2 and the candlesticks example of §5.1, as their `curl` lines are written today. All four still return rows on production (2026-12-13).
-  - [ ] For §7, the body sizes as JSON and msgpack without gzip of: SPY `1m` over four days, four weeks and eight weeks, and one Kalshi market with a few hundred candles.
-  - [ ] Afterwards `ss -ltn 'sport = :8137'` shows no listener. If one remains (the script was killed), `ss -ltnp 'sport = :8137'` names its PID; kill it.
-- [ ] **`docs/api/reference.md`**
-  - [ ] The four examples are replaced with the captured output and new dates. The session example now shows real prices, so its caption no longer says it comes from a seeded database. A `*Captured` line must follow within 2,000 characters of its `curl` block.
-  - [ ] §7: the equity bars and Kalshi candlesticks savings, their date, and the "~36%" explanation below the table match the new figures. The trades figure is unchanged and keeps its own date.
-- [ ] **`docs/api/agents.md`**
-  - [ ] The "saves 14–36%" figure in §1 matches the new §7.
-- [ ] **`user/architecture/180-arch.data-serving.md`**. The derived-fields exception and the session-bars paragraph are already amended; only figures change.
-  - [ ] The msgpack savings under the bars endpoint and again under Serialization take the figures of §7 and date.
-  - [ ] "a ceiling-sized bars response measured 11.58 MB (slice 186)" takes the Task 11 JSON size, its row count and date, and the sentence that compares a bar's fields with a candle's still reads true.
-- [ ] `scripts/check_api_docs.py --check` and `scripts/dump_openapi.py --check` exit 0; `test_api_docs.py` and `test/integration/test_api_docs_examples.py` pass.
+- [x] **Capture** with a local server on this checkout. The checkout's `.env` points it at the production databases with the app roles, and every route only reads. Port 8100 on this host is the production service, which does not have the new fields.
+  - [x] Write one throwaway shell script outside the repo. It does `cd` to the checkout root (`Settings` reads `.env` from the working directory), starts `.venv/bin/mt serve --host 127.0.0.1 --port 8137` in the background (not through `uv run`, so `$!` is the server), sets `trap 'kill $PID' EXIT`, polls `/api/v1/health` for at most 30 seconds, then runs the requests.
+  - [x] Requests: the three pasted equity bars examples of §3.2 and the candlesticks example of §5.1, as their `curl` lines are written today. All four still return rows on production (2026-12-13).
+  - [x] For §7, the body sizes as JSON and msgpack without gzip of: SPY `1m` over four days, four weeks and eight weeks, and one Kalshi market with a few hundred candles.
+  - [x] Afterwards `ss -ltn 'sport = :8137'` shows no listener. If one remains (the script was killed), `ss -ltnp 'sport = :8137'` names its PID; kill it.
+- [x] **`docs/api/reference.md`**
+  - [x] The four examples are replaced with the captured output and new dates. The session example now shows real prices, so its caption no longer says it comes from a seeded database. A `*Captured` line must follow within 2,000 characters of its `curl` block.
+  - [x] §7: the equity bars and Kalshi candlesticks savings, their date, and the "~36%" explanation below the table match the new figures. The trades figure is unchanged and keeps its own date.
+- [x] **`docs/api/agents.md`**
+  - [x] The "saves 14–36%" figure in §1 matches the new §7.
+- [x] **`user/architecture/180-arch.data-serving.md`**. The derived-fields exception and the session-bars paragraph are already amended; only figures change.
+  - [x] The msgpack savings under the bars endpoint and again under Serialization take the figures of §7 and date.
+  - [x] "a ceiling-sized bars response measured 11.58 MB (slice 186)" takes the Task 11 JSON size, its row count and date, and the sentence that compares a bar's fields with a candle's still reads true.
+- [x] `scripts/check_api_docs.py --check` and `scripts/dump_openapi.py --check` exit 0; `test_api_docs.py` and `test/integration/test_api_docs_examples.py` pass.
 
 This task is committed with Task 14.
 
+Done (2026-12-14). Sizes, JSON to msgpack, `Accept-Encoding: identity`:
+
+- SPY `1m` starting 2026-09-08: four days 782,760 to 568,958 (27.3%), four weeks 3,813,919 to 3,084,916 (19.1%), eight weeks 7,464,945 to 6,278,055 (15.9%). The ratio moves because the window crosses the 2026-09-18 ex-dividend date: bars after it have short, unadjusted prices.
+- SPY `1m` from 2024-06-10, `adjusted=true`: 27.4%, 27.4%, 27.3%. `adjusted=false`: 12.0%, 12.0%, 11.9%. Decided: §7 reports these two equity figures, which isolate the cause, instead of one.
+- `KXGREENLAND-29-26MAY` candles: 207 rows 108,417 to 88,879 (18.0%); 635 rows 334,688 to 276,003 (17.5%).
+- The captured `1m` example now carries `applied`, which the old one omitted.
+
 ### Task 14: Full validation (effort 1)
 
-- [ ] **Run the design's Verification Walkthrough**, steps 1 to 7, with `B=http://127.0.0.1:8137/api/v1` and the server started and stopped as in Task 13. For steps 5 and 6 use session 2024-12-03 (`end=2024-12-04`), which production holds.
-  - [ ] Every step gives the output the design expects. Write the results as a note under this task. Where the design's steps needed a correction, correct them there.
-- [ ] **CLI unchanged**: repeat the two reads of Task 0; `cmp` finds no difference. `git diff main` shows no change to `BAR_COLUMNS` or `TICK_BAR_COLUMNS`.
-- [ ] **Validation**
-  - [ ] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
-  - [ ] mypy A and B report no more errors than in Task 0.
-  - [ ] `test/unit/` passes. `test/integration/` has no failure that is not in the Task 0 list; re-run a setup error alone before investigating it (a known flake when databases are created concurrently).
-  - [ ] `scripts/check_openapi_additive.py` against the pre-slice document, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` exit 0.
-- [ ] Each line of the design's Test Cases has a test. Note the test file for each route family under this task.
-- [ ] Check off the design's Functional and Technical Requirements, each on the test, measurement or walkthrough step that shows it. Its Integration Requirements need the release and stay open for Phase 7.
+- [x] **Run the design's Verification Walkthrough**, steps 1 to 7, with `B=http://127.0.0.1:8137/api/v1` and the server started and stopped as in Task 13. For steps 5 and 6 use session 2024-12-03 (`end=2024-12-04`), which production holds.
+  - [x] Every step gives the output the design expects. Write the results as a note under this task. Where the design's steps needed a correction, correct them there.
+- [x] **CLI unchanged**: repeat the two reads of Task 0; `cmp` finds no difference. `git diff main` shows no change to `BAR_COLUMNS` or `TICK_BAR_COLUMNS`.
+- [x] **Validation**
+  - [x] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
+  - [x] mypy A and B report no more errors than in Task 0.
+  - [x] `test/unit/` passes. `test/integration/` has no failure that is not in the Task 0 list; re-run a setup error alone before investigating it (a known flake when databases are created concurrently).
+  - [x] `scripts/check_openapi_additive.py` against the pre-slice document, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` exit 0.
+- [x] Each line of the design's Test Cases has a test. Note the test file for each route family under this task.
+- [x] Check off the design's Functional and Technical Requirements, each on the test, measurement or walkthrough step that shows it. Its Integration Requirements need the release and stay open for Phase 7.
+
+Done (2026-12-14):
+
+- Walkthrough steps 1 to 7 pass against this checkout's server on production data; the design's walkthrough now holds the commands and output. Corrected: step 5 takes held sessions from `/futures/products/ES/contracts`, not `/futures/products`; step 7 needs `start`/`end`, because the market's whole 1-minute history is over the row ceiling (`422`).
+- CLI: both reads byte-identical to Task 0 (`cmp`). `BAR_COLUMNS` and `TICK_BAR_COLUMNS` unchanged.
+- Lint: the only findings on touched files are the four in `timescale_minute_db.py` that `main` has too. New files pass `ruff format --check`; `timescale_minute_db.py` and `test_query_canceled.py` differed from the formatter before this slice.
+- mypy A and B: 84 errors in 16 files, as in Task 0.
+- `test/unit/`: 6168 passed, 5 skipped. `test/integration/` (195 files): 1706 passed, 9 failed, 128 skipped; the 9 are the Task 0 list. `test_policy_advances_head.py` hit the batch runner's time limit once and was re-run whole.
+- `check_openapi_additive.py` (12 properties added), `dump_openapi.py --check`, `check_api_docs.py --check`: exit 0.
+
+Test files by route family:
+
+| Route family | Tests |
+|---|---|
+| Equity `utc` | `test/unit/market/test_bar_periods.py`, `test/integration/test_bar_periods.py`, `test/integration/test_symbol_calendar.py`, `test/integration/api_server/test_bar_periods_route.py`, `test/unit/api_server/test_bars.py` |
+| Equity session | `test/unit/market/test_session_phases.py`, `test/integration/test_session_bars.py`, `test/integration/api_server/test_bars_session.py` |
+| Futures time bars | `test/unit/api_server/test_futures_models.py`, `test/integration/api_server/test_futures_time_bars.py` |
+| Futures tick bars | `test/unit/api_server/test_futures_tick_bar_models.py`, `test/integration/api_server/test_futures_tick_bars.py` |
+| Kalshi candles | `test/unit/api_server/test_kalshi_models.py`, `test/unit/api_server/test_kalshi_timeseries.py`, `test/integration/test_kalshi_candle_periods.py` |
+| OpenAPI check | `test/unit/scripts/test_check_openapi_additive.py` |
 
 **Commit**: `docs: refresh the captured examples and measured response sizes`
