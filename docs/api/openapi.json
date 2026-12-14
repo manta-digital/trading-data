@@ -1991,7 +1991,7 @@
         "type": "object"
       },
       "FuturesTickBarRecord": {
-        "description": "One bar of ``ticks_per_bar`` trades (D2). ``partial`` is true only for\na session's last bar holding fewer trades; ``buy_volume + sell_volume`` is\nbelow ``volume`` by the trades with no aggressor side.",
+        "description": "One bar of ``ticks_per_bar`` trades (D2). ``partial`` is true only for\na session's last bar holding fewer trades; ``buy_volume + sell_volume`` is\nbelow ``volume`` by the trades with no aggressor side.\n\n``period_start`` is the first trade's time (``open_time``) and\n``period_end`` the last's (``close_time``). Unlike a time bar, the period is\nclosed at both ends, and consecutive bars can share a nanosecond;\n``(session_date, index)`` orders them.",
         "properties": {
           "ask_px": {
             "anyOf": [
@@ -2083,6 +2083,14 @@
             "title": "Partial",
             "type": "boolean"
           },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
           "raw_symbol": {
             "title": "Raw Symbol",
             "type": "string"
@@ -2122,7 +2130,9 @@
           "sell_volume",
           "bid_px",
           "ask_px",
-          "partial"
+          "partial",
+          "period_start",
+          "period_end"
         ],
         "title": "FuturesTickBarRecord",
         "type": "object"

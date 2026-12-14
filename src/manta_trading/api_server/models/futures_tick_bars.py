@@ -29,7 +29,12 @@ from manta_trading.data.tick.tick_reads import Row
 class FuturesTickBarRecord(BaseModel):
     """One bar of ``ticks_per_bar`` trades (D2). ``partial`` is true only for
     a session's last bar holding fewer trades; ``buy_volume + sell_volume`` is
-    below ``volume`` by the trades with no aggressor side."""
+    below ``volume`` by the trades with no aggressor side.
+
+    ``period_start`` is the first trade's time (``open_time``) and
+    ``period_end`` the last's (``close_time``). Unlike a time bar, the period is
+    closed at both ends, and consecutive bars can share a nanosecond;
+    ``(session_date, index)`` orders them."""
 
     session_date: date
     index: int
@@ -48,6 +53,8 @@ class FuturesTickBarRecord(BaseModel):
     bid_px: str | None
     ask_px: str | None
     partial: bool
+    period_start: str
+    period_end: str
 
     @classmethod
     def from_row(cls, row: Row) -> FuturesTickBarRecord:
@@ -57,6 +64,8 @@ class FuturesTickBarRecord(BaseModel):
         for name in ("open", "high", "low", "close", "bid_px", "ask_px"):
             raw = cells[name]
             cells[name] = None if raw is None else price_text(raw)
+        cells["period_start"] = cells["open_time"]
+        cells["period_end"] = cells["close_time"]
         return cls.model_validate(cells)
 
 

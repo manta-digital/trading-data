@@ -136,14 +136,14 @@ Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 
 
 ### Task 4: Futures tick bars (effort 1)
 
-- [ ] **`api_server/models/futures_tick_bars.py`** (D6)
-  - [ ] `FuturesTickBarRecord` gains `period_start` and `period_end` (`str`). `from_row` sets them to the already formatted `open_time` and `close_time`. `TICK_BAR_COLUMNS` is not changed. The docstring tells a client that the period is the first trade to the last, closed at both ends.
-- [ ] **Tests**
-  - [ ] `test_row_order_is_the_record_field_order` in `test_futures_tick_bar_models.py` pins `(*TICK_BAR_COLUMNS, "period_start", "period_end")`.
-  - [ ] New there: a full bar and a partial bar have `period_start == open_time` and `period_end == close_time`; a bar of one trade (equal times) has a zero-length period.
-  - [ ] `FIELDS` in `test/integration/api_server/test_futures_tick_bars.py` gains the two names, and one request there with `format=msgpack` returns them.
-- [ ] Regenerate the artifact; the added properties are those of Task 3 and the two on `FuturesTickBarRecord`.
-- [ ] The touched test files and mypy A and B pass.
+- [x] **`api_server/models/futures_tick_bars.py`** (D6)
+  - [x] `FuturesTickBarRecord` gains `period_start` and `period_end` (`str`). `from_row` sets them to the already formatted `open_time` and `close_time`. `TICK_BAR_COLUMNS` is not changed. The docstring tells a client that the period is the first trade to the last, closed at both ends.
+- [x] **Tests**
+  - [x] `test_row_order_is_the_record_field_order` in `test_futures_tick_bar_models.py` pins `(*TICK_BAR_COLUMNS, "period_start", "period_end")`.
+  - [x] New there: a full bar and a partial bar have `period_start == open_time` and `period_end == close_time`; a bar of one trade (equal times) has a zero-length period.
+  - [x] `FIELDS` in `test/integration/api_server/test_futures_tick_bars.py` gains the two names, and one request there with `format=msgpack` returns them.
+- [x] Regenerate the artifact; the added properties are those of Task 3 and the two on `FuturesTickBarRecord`.
+- [x] The touched test files and mypy A and B pass.
 
 **Commit**: `feat: add period_start and period_end to futures tick bars`
 
