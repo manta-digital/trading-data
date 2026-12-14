@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import msgpack
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -30,10 +31,11 @@ from tick_support.parity_seed import (
 )
 from tick_support.roll_seed import seed_tier_days
 from tick_support.rows import insert_bar, insert_bar_ledger_row
+from tick_support.tick_bar_seed import seed_tick_bar_sessions
 
 from manta_trading.api_server.deps import get_max_time_bar_trades
 from manta_trading.data.tick import time_bar_reads
-from manta_trading.data.tick.constants import TickSchema
+from manta_trading.data.tick.constants import CME_EQUITY_CALENDAR_ID, TickSchema
 from manta_trading.data.tick.schema_families import FAMILY_LEDGER, SchemaFamily
 from manta_trading.data.tick.tick_format import ts_text
 from manta_trading.data.tick.time_bar_size import BAR_SIZE_FORM, NS_PER_SECOND
@@ -104,6 +106,88 @@ def test_ticks_only_contract_bars_come_from_ticks(
 
     assert body["count"] > 0 and _sources(body) == {"ticks"}
     assert "rule" not in body["applied"]
+
+
+# -- periods (slice 193 D4) -------------------------------------------------------
+
+
+@pytest.mark.parametrize(("size", "width_s"), [("4h", 4 * 3_600), ("1d", None)])
+def test_bar_periods_are_cut_at_the_session_close(
+    ticks_only: ParityDb, tick_client: TestClient, size: str, width_s: int | None
+) -> None:
+    body = _get(tick_client, PRODUCT, granularity=size, **ONE_SESSION)
+
+    window = ticks_only.window
+    width = window.close_ns - window.open_ns
+    if width_s is not None:
+        width = width_s * NS_PER_SECOND
+    buckets = {
+        ts_text(start): ts_text(min(start + width, window.close_ns))
+        for start in range(window.open_ns, window.close_ns, width)
+    }
+    assert body["bars"]
+    for bar in body["bars"]:
+        assert bar["period_start"] == bar["time"]
+        assert bar["period_end"] == buckets[bar["time"]]
+
+
+def test_from_until_return_whole_bars_with_whole_periods(
+    ticks_only: ParityDb, tick_client: TestClient
+) -> None:
+    lower_ns = min(ticks_only.tick_minutes) + 60 * NS_PER_SECOND
+    lower = datetime.fromtimestamp(lower_ns / NS_PER_SECOND, UTC)
+    bounds = {
+        "from": lower.isoformat(),
+        "until": (lower + timedelta(minutes=33)).isoformat(),
+    }
+    unbounded = _get(tick_client, PRODUCT, granularity="5m", **ONE_SESSION)["bars"]
+
+    bounded = _get(tick_client, PRODUCT, granularity="5m", **ONE_SESSION, **bounds)
+
+    assert bounded["bars"]
+    by_time = {bar["time"]: bar for bar in unbounded}
+    assert all(bar == by_time[bar["time"]] for bar in bounded["bars"])
+
+
+def test_msgpack_bars_carry_the_period(
+    ticks_only: ParityDb, tick_client: TestClient
+) -> None:
+    response = tick_client.get(
+        PRODUCT, params={"granularity": "1h", "format": "msgpack", **ONE_SESSION}
+    )
+
+    assert response.status_code == 200, response.text
+    bars = msgpack.unpackb(response.content, raw=False)["bars"]
+    assert bars
+    assert all(b["period_start"] == b["time"] < b["period_end"] for b in bars)
+
+
+def test_each_bar_across_a_roll_ends_at_its_own_session_close(
+    migrated_tick_db: str, session_migrated_db: str, tick_client: TestClient
+) -> None:
+    seed_tick_bar_sessions(migrated_tick_db)
+    with psycopg.connect(session_migrated_db) as conn:
+        closes = dict(
+            conn.execute(
+                "SELECT session_date::text, session_close_utc FROM trading_sessions"
+                " WHERE calendar_id = %s AND session_date BETWEEN %s AND %s",
+                (CME_EQUITY_CALENDAR_ID, "2024-09-17", "2024-09-19"),
+            ).fetchall()
+        )
+
+    body = _get(
+        tick_client, PRODUCT, granularity="1d", start="2024-09-17", end="2024-09-20"
+    )
+
+    assert [(b["session_date"], b["raw_symbol"]) for b in body["bars"]] == [
+        ("2024-09-17", "ESU4"),
+        ("2024-09-18", "ESZ4"),
+        ("2024-09-19", "ESZ4"),
+    ]
+    assert [b["period_end"] for b in body["bars"]] == [
+        ts_text(int(closes[b["session_date"]].timestamp()) * NS_PER_SECOND)
+        for b in body["bars"]
+    ]
 
 
 # -- success: both (criterion 3 at the route) ----------------------------------

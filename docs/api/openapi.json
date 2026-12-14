@@ -1631,7 +1631,7 @@
         "type": "object"
       },
       "FuturesBarRecord": {
-        "description": "One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` in\norder. ``time`` is the bucket start; ``1d`` is the whole session.",
+        "description": "One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` and the\nbar's period. ``time`` is the bucket start; ``1d`` is the whole session.\n\nThe bar covers ``[period_start, period_end)``, where ``period_end`` is cut\nat the session close; a session's last bar includes the close instant. A\nbar stamped at the session close has a zero-length period.",
         "properties": {
           "close": {
             "anyOf": [
@@ -1681,6 +1681,14 @@
             ],
             "title": "Open"
           },
+          "period_end": {
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "title": "Period Start",
+            "type": "string"
+          },
           "raw_symbol": {
             "title": "Raw Symbol",
             "type": "string"
@@ -1708,7 +1716,9 @@
           "high",
           "low",
           "close",
-          "volume"
+          "volume",
+          "period_start",
+          "period_end"
         ],
         "title": "FuturesBarRecord",
         "type": "object"

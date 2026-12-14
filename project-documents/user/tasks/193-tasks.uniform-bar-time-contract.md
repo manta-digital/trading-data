@@ -149,30 +149,32 @@ Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 
 
 ### Task 5: Futures time bars (effort 2)
 
-- [ ] **`api_server/models/futures.py`** (D4)
-  - [ ] `FuturesBarRecord` gains `period_start` and `period_end` (`str`). Its docstring says the fields are `BAR_COLUMNS` and the period, and that a bar stamped at the session close has a zero-length period.
-  - [ ] `FuturesBarsResponse.from_plan` keeps its signature. It maps `(session_date, instrument_id)` to `close_ns` from `plan.segments`, and takes the width from `parse_bar_size(applied.granularity).width_ns`.
-  - [ ] Per row, working on the raw nanoseconds before formatting: `period_start` is `time`; `period_end` is the close when the width is `None` (`1d`), else the smaller of `time + width` and the close. Both go through `ts_text`.
-  - [ ] A row whose session and instrument are not in the plan raises (a plain dictionary lookup does). There is no fallback end.
-  - [ ] `BAR_COLUMNS` is not changed.
-- [ ] **Unit tests** in `test_futures_models.py`
-  - [ ] `test_bar_fields_are_the_read_columns_in_order` pins `(*BAR_COLUMNS, "period_start", "period_end")`.
-  - [ ] `test_no_integer_on_the_wire_reaches_2_to_the_53` builds one bar on a plan with no windows: give that plan the bar's `TickWindow`. Other tests there that pass rows need the same.
-  - [ ] New, on hand-built windows and rows:
-    - [ ] `4h`, 23-hour session: five 4-hour bars, then one of 3 hours ending at the close;
-    - [ ] `4h`, early-close session: the last bar ends at the early close;
-    - [ ] `1d`: open to close;
-    - [ ] `1h` with a row stamped at the close: a zero-length period at the close;
-    - [ ] `90m`: the session's last bar is short and ends at the close;
-    - [ ] two sessions of two contracts (a roll), with different closes: each bar uses its own session's close;
-    - [ ] a row with no matching window raises.
-- [ ] **Integration tests** in `test/integration/api_server/test_futures_time_bars.py`, on `ticks_only`
-  - [ ] `4h` and `1d`: every `period_end` equals the Python value from the seeded window's `open_ns` and `close_ns`.
-  - [ ] `5m` with `from`/`until` inside the session: each returned bar equals the same bar of the unbounded read, periods included, so the bounds never cut a period.
-  - [ ] One request with `format=msgpack` returns both fields.
-  - [ ] A product read across a roll, seeded with `seed_tick_bar_sessions` (`test/tick_support/tick_bar_seed.py`) in place of `ticks_only`: ES at `1d`, `start=2024-09-17`, `end=2024-09-20`, default rule. It returns one ESU4 bar and two ESZ4 bars, and each `period_end` is that session's own close, read from `trading_sessions`.
-- [ ] Regenerate the artifact; the new additions are the two properties on `FuturesBarRecord`.
-- [ ] The touched test files and mypy A and B pass.
+- [x] **`api_server/models/futures.py`** (D4)
+  - [x] `FuturesBarRecord` gains `period_start` and `period_end` (`str`). Its docstring says the fields are `BAR_COLUMNS` and the period, and that a bar stamped at the session close has a zero-length period.
+  - [x] `FuturesBarsResponse.from_plan` keeps its signature. It maps `(session_date, instrument_id)` to `close_ns` from `plan.segments`, and takes the width from `parse_bar_size(applied.granularity).width_ns`.
+  - [x] Per row, working on the raw nanoseconds before formatting: `period_start` is `time`; `period_end` is the close when the width is `None` (`1d`), else the smaller of `time + width` and the close. Both go through `ts_text`.
+  - [x] A row whose session and instrument are not in the plan raises (a plain dictionary lookup does). There is no fallback end.
+  - [x] `BAR_COLUMNS` is not changed.
+- [x] **Unit tests** in `test_futures_models.py`
+  - [x] `test_bar_fields_are_the_read_columns_in_order` pins `(*BAR_COLUMNS, "period_start", "period_end")`.
+  - [x] `test_no_integer_on_the_wire_reaches_2_to_the_53` builds one bar on a plan with no windows: give that plan the bar's `TickWindow`. Other tests there that pass rows need the same.
+  - [x] New, on hand-built windows and rows:
+    - [x] `4h`, 23-hour session: five 4-hour bars, then one of 3 hours ending at the close;
+    - [x] `4h`, early-close session: the last bar ends at the early close;
+    - [x] `1d`: open to close;
+    - [x] `1h` with a row stamped at the close: a zero-length period at the close;
+    - [x] `90m`: the session's last bar is short and ends at the close;
+    - [x] two sessions of two contracts (a roll), with different closes: each bar uses its own session's close;
+    - [x] a row with no matching window raises.
+- [x] **Integration tests** in `test/integration/api_server/test_futures_time_bars.py`, on `ticks_only`
+  - [x] `4h` and `1d`: every `period_end` equals the Python value from the seeded window's `open_ns` and `close_ns`.
+  - [x] `5m` with `from`/`until` inside the session: each returned bar equals the same bar of the unbounded read, periods included, so the bounds never cut a period.
+  - [x] One request with `format=msgpack` returns both fields.
+  - [x] A product read across a roll, seeded with `seed_tick_bar_sessions` (`test/tick_support/tick_bar_seed.py`) in place of `ticks_only`: ES at `1d`, `start=2024-09-17`, `end=2024-09-20`, default rule. It returns one ESU4 bar and two ESZ4 bars, and each `period_end` is that session's own close, read from `trading_sessions`.
+- [x] Regenerate the artifact; the new additions are the two properties on `FuturesBarRecord`.
+- [x] The touched test files and mypy A and B pass.
+
+Note: `test_contract_bars_equal_the_cli` and `test_product_bars_across_the_roll_equal_the_cli` (`test_futures_series.py`) now compare the CLI rows with the `BAR_COLUMNS` of the API bars; the CLI does not write the period (the design's exclusion of the CLI). mypy A and B: 84 errors, as in Task 0.
 
 **Commit**: `feat: add period_start and period_end to futures time bars`
 

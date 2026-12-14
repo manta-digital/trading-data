@@ -48,7 +48,13 @@ from manta_trading.data.tick.ingest_records import utc_ns
 from manta_trading.data.tick.manifest_reads import Conn
 from manta_trading.data.tick.schema_families import SchemaFamily
 from manta_trading.data.tick.tick_format import row_cells
-from manta_trading.data.tick.tick_reads import OnBatch, Row, TickWindow, read_ticks
+from manta_trading.data.tick.tick_reads import (
+    BAR_COLUMNS,
+    OnBatch,
+    Row,
+    TickWindow,
+    read_ticks,
+)
 
 N_TICKS = 30
 SESSION = date(2024, 9, 18)
@@ -335,6 +341,11 @@ def test_contract_routes_are_503_with_the_tick_database_down(
 # -- contract bars (6.7) -------------------------------------------------------
 
 
+def _cli_columns(bars: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """API bars without the period, which the CLI does not write (slice 193)."""
+    return [{k: v for k, v in bar.items() if k in BAR_COLUMNS} for bar in bars]
+
+
 @pytest.mark.parametrize("granularity", ["1m", "1d"])
 def test_contract_bars_equal_the_cli(
     client: TestClient,
@@ -354,7 +365,7 @@ def test_contract_bars_equal_the_cli(
         *("--contract", "ESZ4", "--start", "2024-09-18", "--end", "2024-09-19"),
     )
 
-    assert body["bars"] == cli["rows"] and body["count"] > 0
+    assert _cli_columns(body["bars"]) == cli["rows"] and body["count"] > 0
     assert body["granularity"] == granularity
     # Every session is held complete in provider minutes, so all come from them.
     assert [run["source"] for run in body["sources"]] == ["ohlcv-1m"]
@@ -404,7 +415,7 @@ def test_product_bars_across_the_roll_equal_the_cli(
     assert [s["raw_symbol"] for s in body["segments"]] == [ESU4.raw_symbol, "ESZ4"]
     assert body["segments"] == cli["segments"]
     assert (body["target"]["rule"], body["target"]["is_default"]) == ("v.0", True)
-    assert body["bars"] == cli["rows"] and body["count"] > 0
+    assert _cli_columns(body["bars"]) == cli["rows"] and body["count"] > 0
     # Every session is held complete in provider minutes, so all come from them.
     assert [run["source"] for run in body["sources"]] == ["ohlcv-1m"]
 
