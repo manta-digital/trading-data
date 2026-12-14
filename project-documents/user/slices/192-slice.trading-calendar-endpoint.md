@@ -11,7 +11,7 @@ interfaces:
 - 193
 dateCreated: 20261213
 dateUpdated: 20261213
-status: not_started
+status: complete
 turns: 25
 promptTokens: 1627152
 cachedTokens: 1471163
@@ -132,17 +132,18 @@ Status: decided
 ### D3 — Status is the stored status
 Status: decided
 
-`status` is derived from stored rows: it is `trading_holidays.market_status` where the date has a holiday row, `open` for a session row with no holiday row, and `closed` for a date with neither.
+`status` is derived from stored rows: it is `trading_holidays.market_status` where the date has a holiday row, `open` for a session row with no holiday row, and `closed` for a Saturday or Sunday with neither. A weekday with neither is damaged data: the session population writes a row for every weekday that is not a `closed` holiday.
 
 | `trading_sessions` row | `trading_holidays` row | `status` |
 |---|---|---|
 | present | none | `open` |
 | present | `early_close` or `late_open` | that value |
-| absent | none, or `closed` | `closed` |
+| absent | `closed`, or none on a weekend | `closed` |
+| absent | none on a weekday | `CalendarDataError` |
 | present | `closed` | `CalendarDataError` |
 | absent | `early_close` or `late_open` | `CalendarDataError` |
 
-- The two contradictory combinations do not occur today (production, all 623 holiday rows agree with the sessions). If one appears the calendar is damaged and the request fails as a logged `500`, as `MissingExtendedBoundsError` does for the session bars.
+- The three error combinations do not occur today (production: all 623 holiday rows agree with the sessions, and no weekday in a held span lacks both rows). If one appears the calendar is damaged and the request fails as a logged `500`, as `MissingExtendedBoundsError` does for the session bars.
 - The values are defined once: a `SessionStatus` enum in `calendar_days.py` whose three exception members take their values from `MarketStatus`, plus `OPEN`.
 - The instants are the authority. Three CME_EQUITY dates (2010-11-26, 2011-11-25, 2012-10-30) are stored as `late_open` and also close early; their status is `late_open` and their `close_time` is the real early close. The docs say a client computing bar availability reads the instants.
 
@@ -165,7 +166,7 @@ Status: decided
 | `end` past the seeded horizon | `422` | the existing `calendar_horizon` body with `holidays_seeded_through` |
 | Range outside the held sessions, or a calendar with none | `422` | `error` only |
 | Missing or unparseable `start` / `end` | `422` | FastAPI's own validation body |
-| Contradictory calendar rows | `500` | the app's sanitized body; the detail is logged |
+| Contradictory or missing calendar rows | `500` | the app's sanitized body; the detail is logged |
 
 ## Implementation Details
 
@@ -248,27 +249,35 @@ Each section's `curl` example is executed and carries a `*Captured YYYY-MM-DD.*`
 
 ### Functional Requirements
 
-- [ ] `GET /api/v1/calendars` returns every `trading_calendars` row with the five fields of the contract, ordered by id.
-- [ ] `GET /api/v1/calendars/{calendar_id}/sessions` returns exactly one row per date in `[start, end]`, in order, with the status of D3, the fields of D4, and instants equal to the `trading_sessions` row's.
-- [ ] Every case in D5 returns the status and body listed there, and no rows.
-- [ ] `GET /api/v1/symbols/{symbol}` carries `calendar`, and that value is accepted by the sessions route.
+- [x] `GET /api/v1/calendars` returns every `trading_calendars` row with the five fields of the contract, ordered by id.
+- [x] `GET /api/v1/calendars/{calendar_id}/sessions` returns exactly one row per date in `[start, end]`, in order, with the status of D3, the fields of D4, and instants equal to the `trading_sessions` row's.
+- [x] Every case in D5 returns the status and body listed there, and no rows.
+- [x] `GET /api/v1/symbols/{symbol}` carries `calendar`, and that value is accepted by the sessions route.
 
 ### Technical Requirements
 
-- [ ] Session rows come from `session_bounds`, the horizon refusal from `check_horizon`, and the calendar list from the one `CALENDARS_LIST_SQL` the CLI also uses.
-- [ ] Unit tests cover the D3 table row by row and every case in Test Cases. An integration test runs both routes against `migrated_db`, reading the calendars, sessions and holidays the migration chain creates there; it inserts no row under those four calendar ids.
-- [ ] `docs/api/openapi.json` is regenerated (`scripts/dump_openapi.py`); its diff is additions only.
-- [ ] The reference sections, markers, capture dates, `agents.md` entry and the changes listed under "Existing tests and text that change" are made; `uv run python scripts/check_api_docs.py --check` passes.
-- [ ] Format, lint, typecheck and the unit and integration tiers for `api_server` pass.
+- [x] Session rows come from `session_bounds`, the horizon refusal from `check_horizon`, and the calendar list from the one `CALENDARS_LIST_SQL` the CLI also uses.
+- [x] Unit tests cover the D3 table row by row and every case in Test Cases. An integration test runs both routes against `migrated_db`, reading the calendars, sessions and holidays the migration chain creates there; it inserts no row under those four calendar ids.
+- [x] `docs/api/openapi.json` is regenerated (`scripts/dump_openapi.py`); its diff is additions only.
+- [x] The reference sections, markers, capture dates, `agents.md` entry and the changes listed under "Existing tests and text that change" are made; `uv run python scripts/check_api_docs.py --check` passes.
+- [x] Format, lint, typecheck and the unit and integration tiers for `api_server` pass.
 
 ### Integration Requirements
 
-- [ ] From `GET /api/v1/futures/products`, each product's `calendar` resolves on the sessions route, and the session instants for a date equal the bounds the futures bars for that date were cut on.
-- [ ] From `GET /api/v1/symbols/SPY`, `calendar` resolves on the sessions route.
+- [x] From `GET /api/v1/futures/products`, each product's `calendar` resolves on the sessions route, and the session instants for a date equal the bounds the futures bars for that date were cut on.
+- [x] From `GET /api/v1/symbols/SPY`, `calendar` resolves on the sessions route.
 
 ### Verification Walkthrough
 
-The routes do not exist yet. `$API` is the server base (`http://localhost:8100` for a local `mt serve`; the production host after release).
+Run on 2026-12-13 from the slice branch; steps 1 to 7 gave the output below. `$API` is the server base. Before release, start a server from the checkout; port 8100 is the production service and does not have these routes until release.
+
+```bash
+uv run mt serve --host 127.0.0.1 --port 8137     # reads .env; leave running, stop it when done
+export API=http://127.0.0.1:8137
+curl -s $API/api/v1/health                       # {"status":"ok","db":"ok","coverage":"ok","tick_db":"ok"}
+```
+
+Step 3 reads the tick database, so `tick_db` must be `ok`.
 
 1. List the calendars.
    ```bash
@@ -280,7 +289,7 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
    ```bash
    CAL=$(curl -s $API/api/v1/symbols/SPY | jq -r .calendar)      # NYSE
    curl -s "$API/api/v1/calendars/$CAL/sessions?start=2025-07-01&end=2025-07-07" \
-     | jq -c '.sessions[] | [.session_date, .status, .close_time, .holiday_name]'
+     | jq -c '.sessions[] | [.session_date, .status, .close_time, .extended_close_time, .holiday_name]'
    ```
    Expect seven rows. 07-01 and 07-02 `open`, closing 20:00 UTC. 07-03 `early_close`, closing 17:00 UTC, extended close 21:00 UTC, "Day before Independence Day". 07-04 `closed`, "Independence Day", null instants. 07-05 and 07-06 `closed` with no holiday name. 07-07 `open`.
 
@@ -293,19 +302,36 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
    curl -s "$API/api/v1/futures/products/ES/bars?granularity=1h&start=2024-09-16&end=2024-09-17" \
      | jq -c '{count, first: .bars[0].time, last: .bars[-1].time}'
    ```
-   The second command: 07-03 `early_close` (open 2025-07-02T22:00Z, close 17:15Z), 07-04 `early_close` (close 17:00Z), 07-05 and 07-06 `closed`, extended fields null throughout. The third: open 2024-09-15T22:00Z, close 2024-09-16T21:00Z. The fourth (futures `end` is exclusive, so this is the one session): 23 bars, the first at 2024-09-15T22:00Z, which is the session's `open_time`, and the last at 2024-09-16T20:00Z, before its `close_time`.
+   The first command prints `ES	CME_EQUITY` and `GC	CME_METALS`. The second command: 07-03 `early_close` (open 2025-07-02T22:00Z, close 17:15Z), 07-04 `early_close` (close 17:00Z), 07-05 and 07-06 `closed`, extended fields null throughout, `holiday_name` "Independence Day eve" on 07-03 and "Independence Day" on 07-04. The third: open 2024-09-15T22:00Z, close 2024-09-16T21:00Z. The fourth (futures `end` is exclusive, so this is the one session): 23 bars, the first at 2024-09-15T22:00Z, which is the session's `open_time`, and the last at 2024-09-16T20:00Z, before its `close_time`. The bar times are printed with nanoseconds (`2024-09-15T22:00:00.000000000Z`), the session instants without.
+
+   The same comparison for GC needs another date: 2024-09-16 holds no GC bars (`count: 0`).
+   ```bash
+   curl -s "$API/api/v1/calendars/CME_METALS/sessions?start=2024-12-30&end=2024-12-30" \
+     | jq -c '.sessions[] | [.status, .open_time, .close_time]'
+   curl -s "$API/api/v1/futures/products/GC/bars?granularity=1h&start=2024-12-30&end=2024-12-31" \
+     | jq -c '{count, first: .bars[0].time, last: .bars[-1].time}'
+   ```
+   `open`, 2024-12-29T23:00Z to 2024-12-30T22:00Z; 23 bars, the first at the open and the last at 21:00Z.
 
 4. Ask past the horizon and before the start.
    ```bash
    curl -s -w '\n%{http_code}\n' "$API/api/v1/calendars/NYSE/sessions?start=2028-12-01&end=2029-01-31"
    curl -s -w '\n%{http_code}\n' "$API/api/v1/calendars/NYSE/sessions?start=2019-12-01&end=2020-01-31"
    ```
-   Expect `422` both times and no `sessions` key. The first has `reason: calendar_horizon` and `holidays_seeded_through: 2028-12-31`; the second's `error` names 2020-01-02 and 2028-12-29.
+   Expect `422` both times and no `sessions` key:
+   ```
+   {"error":"NYSE sessions are known through 2028-12-31; end 2029-01-31 is past them","reason":"calendar_horizon","holidays_seeded_through":"2028-12-31"}
+   {"error":"NYSE sessions are held from 2020-01-02 through 2028-12-29; the requested range 2019-12-01..2020-01-31 is outside them"}
+   ```
 
 5. The other refusals.
    ```bash
    curl -s -w '\n%{http_code}\n' "$API/api/v1/calendars/LSE/sessions?start=2025-01-01&end=2025-01-31"   # 404
    curl -s -w '\n%{http_code}\n' "$API/api/v1/calendars/NYSE/sessions?start=2025-02-01&end=2025-01-01"  # 422 range_reversed
+   ```
+   ```
+   {"error":"Trading calendar 'LSE' not found"}
+   {"error":"start (2025-02-01) is after end (2025-01-01); the requested range is empty","reason":"range_reversed"}
    ```
 
 6. A year of sessions, timed.
@@ -314,13 +340,17 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
    curl -s "$API/api/v1/calendars/NYSE/sessions?start=2025-01-01&end=2025-12-31" \
      | jq '{count, trading: ([.sessions[] | select(.status != "closed")] | length)}'
    ```
-   Expect well under a second, `count: 365`, `trading: 250`.
+   Expect well under a second (measured: 0.0055 s), `count: 365`, `trading: 250`.
 
 7. The docs gate and the schema diff.
    ```bash
    uv run python scripts/check_api_docs.py --check
-   git diff --stat main -- docs/api/openapi.json
+   uv run python scripts/dump_openapi.py --check
+   git diff main -- docs/api/openapi.json | grep '^-'
    ```
+   The docs gate reports 30 paths and `docs/api documentation is consistent with openapi.json`; the artifact is up to date. Against `main` as it was at implementation, the only removed line is `info.version` (0.28.3, which `main`'s copy still carried); everything else is additions. After the merge the diff is empty.
+
+Caveat: `test/unit/test_cutover_267.py` fails two tests in a shell that has the production `MT_TIMESCALE_DB_URL` or `MT_TIMESCALE_MAINTENANCE_URL` exported; run it with both unset. This slice does not touch it.
 
 ### Test Cases
 
@@ -331,6 +361,7 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
 - Late open: `late_open`, `open_time` equals the session row's open.
 - Late open that also closes early (CME_EQUITY 2012-10-30 shape): `late_open`, `close_time` is the early instant.
 - Calendar without extended hours: both extended instants null on trading dates.
+- Calendar with extended hours whose session row lacks an extended bound: `CalendarDataError`, `500`.
 - Session dated by close (CME_EQUITY Monday): `open_time` falls on the previous calendar day; the Sunday row is `closed`.
 - `start == end`: one row.
 - `start` equal to the first session date and `end` equal to the last: served.
@@ -340,6 +371,7 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
 - Calendar with no session rows (inserted under its own id): listed; a sessions request inside its holiday bound is the `holds no sessions` `422`, and one past it the `calendar_horizon` `422`.
 - Session row present with a `closed` holiday row: `CalendarDataError`, `500`.
 - No session row with an `early_close` holiday row: `CalendarDataError`, `500`.
+- Weekday inside the held span with no session row and no holiday row: `CalendarDataError`, `500`.
 - `start > end`: `422` `range_reversed`, no database read.
 - Unknown calendar id: `404` with the D5 body.
 - Missing `start` or `end`, or an unparseable date: FastAPI's validation `422`.

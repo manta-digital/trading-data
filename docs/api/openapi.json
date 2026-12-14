@@ -469,6 +469,112 @@
         "title": "BarsResponse",
         "type": "object"
       },
+      "CalendarSessionsResponse": {
+        "description": "Response body for ``GET /api/v1/calendars/{calendar_id}/sessions``.",
+        "properties": {
+          "calendar_id": {
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "count": {
+            "description": "The number of dates from ``start`` to ``end``, both included.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "One row per date, in date order, closed dates included.",
+            "items": {
+              "$ref": "#/components/schemas/SessionDay"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "timezone",
+          "start",
+          "end",
+          "count",
+          "sessions"
+        ],
+        "title": "CalendarSessionsResponse",
+        "type": "object"
+      },
+      "CalendarSummary": {
+        "description": "One trading calendar.",
+        "properties": {
+          "calendar_id": {
+            "description": "The id the sessions route accepts.",
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "has_extended_hours": {
+            "title": "Has Extended Hours",
+            "type": "boolean"
+          },
+          "holidays_seeded_through": {
+            "description": "The last date whose holidays are known.",
+            "format": "date",
+            "title": "Holidays Seeded Through",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone of the exchange.",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "name",
+          "timezone",
+          "has_extended_hours",
+          "holidays_seeded_through"
+        ],
+        "title": "CalendarSummary",
+        "type": "object"
+      },
+      "CalendarsResponse": {
+        "description": "Response body for ``GET /api/v1/calendars``.",
+        "properties": {
+          "calendars": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarSummary"
+            },
+            "title": "Calendars",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calendars",
+          "count"
+        ],
+        "title": "CalendarsResponse",
+        "type": "object"
+      },
       "CandleBidAsk": {
         "description": "One side's OHLC over the period, in dollars.",
         "properties": {
@@ -4176,6 +4282,95 @@
         "title": "SessionBarsResponse",
         "type": "object"
       },
+      "SessionDay": {
+        "description": "One calendar date. The instants are UTC and are the authority on when\nthe session opens and closes.",
+        "properties": {
+          "close_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a closed date.",
+            "title": "Close Time"
+          },
+          "extended_close_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a closed date and on a calendar without extended hours.",
+            "title": "Extended Close Time"
+          },
+          "extended_open_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a closed date and on a calendar without extended hours.",
+            "title": "Extended Open Time"
+          },
+          "holiday_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on any date that is a holiday or has altered hours.",
+            "title": "Holiday Name"
+          },
+          "open_time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a closed date.",
+            "title": "Open Time"
+          },
+          "session_date": {
+            "description": "The calendar's own date for the session, not a UTC date.",
+            "format": "date",
+            "title": "Session Date",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          }
+        },
+        "required": [
+          "session_date",
+          "status",
+          "open_time",
+          "close_time",
+          "extended_open_time",
+          "extended_close_time",
+          "holiday_name"
+        ],
+        "title": "SessionDay",
+        "type": "object"
+      },
       "SessionMode": {
         "description": "How intraday bars are bucketed (slice 174).\n\n``utc``: UTC-aligned buckets from the rollups (the default). ``regular``:\nbuckets anchored at the regular open, regular hours only. ``extended``:\npre, regular and post phases, each bucketed from its own start.",
         "enum": [
@@ -4194,6 +4389,17 @@
           "post"
         ],
         "title": "SessionPhase",
+        "type": "string"
+      },
+      "SessionStatus": {
+        "description": "What a calendar date is: a normal session, a closure or an altered one.",
+        "enum": [
+          "open",
+          "closed",
+          "early_close",
+          "late_open"
+        ],
+        "title": "SessionStatus",
         "type": "string"
       },
       "SourceRecord": {
@@ -4470,6 +4676,17 @@
             "title": "Available",
             "type": "object"
           },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -4515,6 +4732,7 @@
           "asset_class",
           "active",
           "name",
+          "calendar",
           "available"
         ],
         "title": "SymbolDetail",
@@ -4940,7 +5158,7 @@
   "info": {
     "description": "Data serving API for OHLCV bars, symbol metadata, gap status, the Kalshi prediction-market catalog and time series, and operations coverage: pass state, source freshness and provider credits.",
     "title": "Manta Trading API",
-    "version": "0.28.3"
+    "version": "0.29.2"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5136,6 +5354,126 @@
           }
         },
         "summary": "Get Bars"
+      }
+    },
+    "/api/v1/calendars": {
+      "get": {
+        "description": "Return every trading calendar, ordered by id.",
+        "operationId": "get_calendars_api_v1_calendars_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The database cancelled the query at the server's statement timeout. Narrow the requested range or use a coarser granularity."
+          }
+        },
+        "summary": "Get Calendars"
+      }
+    },
+    "/api/v1/calendars/{calendar_id}/sessions": {
+      "get": {
+        "description": "Return one row per date from ``start`` to ``end``, closed dates included.\n\nA range that leaves the sessions the calendar holds, or that ends past\n``holidays_seeded_through``, is refused rather than shortened.",
+        "operationId": "get_calendar_sessions_api_v1_calendars__calendar_id__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First date, inclusive.",
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "description": "First date, inclusive.",
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last date, inclusive.",
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "description": "Last date, inclusive.",
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarSessionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The calendar named in the path does not exist."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The database cancelled the query at the server's statement timeout. Narrow the requested range or use a coarser granularity."
+          }
+        },
+        "summary": "Get Calendar Sessions"
       }
     },
     "/api/v1/credits": {

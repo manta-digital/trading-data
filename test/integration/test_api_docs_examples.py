@@ -111,6 +111,48 @@ class TestDocumentedEnvelopes:
             "volume",
         }
 
+    def test_calendars_shape(self, migrated_db: str) -> None:
+        with _client(migrated_db) as client:
+            response = client.get("/api/v1/calendars")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {"calendars", "count"}
+        assert body["count"] == len(body["calendars"])
+        assert set(body["calendars"][0]) == {
+            "calendar_id",
+            "name",
+            "timezone",
+            "has_extended_hours",
+            "holidays_seeded_through",
+        }
+
+    def test_calendar_sessions_shape(self, migrated_db: str) -> None:
+        with _client(migrated_db) as client:
+            response = client.get(
+                "/api/v1/calendars/NYSE/sessions?start=2025-07-03&end=2025-07-03"
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {
+            "calendar_id",
+            "timezone",
+            "start",
+            "end",
+            "count",
+            "sessions",
+        }
+        assert set(body["sessions"][0]) == {
+            "session_date",
+            "status",
+            "open_time",
+            "close_time",
+            "extended_open_time",
+            "extended_close_time",
+            "holiday_name",
+        }
+
     def test_status_shape(self, migrated_db: str) -> None:
         """The documented envelope, including the `summary`/`count` split that
         §3.5 of the reference warns about."""

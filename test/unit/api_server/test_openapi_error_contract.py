@@ -28,9 +28,10 @@ from manta_trading.api_server.admission import (
 
 ARTIFACT_PATH = Path(__file__).resolve().parents[3] / "docs" / "api" / "openapi.json"
 
-#: Every route that can answer 404: an unknown symbol, product, contract,
-#: series, event or market named in its path.
+#: Every route that can answer 404: an unknown symbol, calendar, product,
+#: contract, series, event or market named in its path.
 NOT_FOUND_ROUTES = {
+    "/api/v1/calendars/{calendar_id}/sessions",
     "/api/v1/bars/{symbol}",
     "/api/v1/symbols/{symbol}",
     "/api/v1/kalshi/series/{ticker}",

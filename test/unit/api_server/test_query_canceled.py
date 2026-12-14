@@ -205,5 +205,7 @@ def test_504_is_declared_on_every_data_route() -> None:
         "/api/v1/symbols/{symbol}",
         "/api/v1/gaps/{symbol}",
         "/api/v1/quotes",
+        "/api/v1/calendars",
+        "/api/v1/calendars/{calendar_id}/sessions",
     ):
         assert "504" in paths[path]["get"]["responses"], path

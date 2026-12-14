@@ -3,7 +3,7 @@ docType: reference
 title: Data Serving API — agent reference
 project: trading-data
 dateCreated: 20260916
-dateUpdated: 20261013
+dateUpdated: 20261213
 status: complete
 ---
 
@@ -162,7 +162,8 @@ next UTC day's factor on the evening before an ex-date.
 ### "Does this symbol exist? What range do you have?"
 
 `GET /api/v1/symbols/{symbol}` → instrument metadata plus an `available` map of
-granularity to `{start, end}`.
+granularity to `{start, end}`. `calendar` is the instrument's trading calendar
+id (`null` when it has none), for the sessions route.
 
 <!-- endpoint: /api/v1/symbols/{symbol}
      params: -
@@ -258,6 +259,41 @@ rows (`mt data extend` cannot).
 or over the cap (do not retry; fix the list). `422` `{"detail": [...]}`: no
 `symbols` key or a non-boolean `realtime`. `504`: retry later; the shared
 body's advice to narrow a range does not apply here. `500`: once, then stop.
+
+### "Is this date a trading day, and when does its session open and close?"
+
+`GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` →
+`{calendar_id, timezone, start, end, count, sessions[]}`, one row per date, both
+ends inclusive, closed dates included: `session_date, status, open_time,
+close_time, extended_open_time, extended_close_time, holiday_name`.
+
+<!-- endpoint: /api/v1/calendars/{calendar_id}/sessions
+     params: start:date, end:date
+     errors: 404, 422, 504 -->
+
+The status is one of `open`, `closed`, `early_close` or `late_open`.
+<!-- from: manta_trading.market.calendar_days.SessionStatus -->
+
+The calendar id comes from `GET /api/v1/calendars` →
+`{calendars[{calendar_id, name, timezone, has_extended_hours,
+holidays_seeded_through}], count}`, or from `calendar` on
+`/api/v1/symbols/{symbol}` or `/api/v1/futures/products`.
+
+<!-- endpoint: /api/v1/calendars
+     params: -
+     errors: 504 -->
+
+- The instants are UTC and are the authority: a `late_open` date can also close
+  early, so compute when a bar is complete from `close_time`, not from `status`.
+- `session_date` is the calendar's own date. A CME session opens the previous
+  calendar day, and its Sunday is `closed`.
+- All four instants are `null` on a closed date; the extended pair is also
+  `null` on the CME calendars.
+
+**Failures.** `404`: unknown calendar id. `422`, none of them retryable:
+`range_reversed`; `calendar_horizon` (`end` is past `holidays_seeded_through`);
+or, with `error` only, a range outside the sessions the calendar holds, which
+the message names. A range is never shortened for you.
 
 ### "What prediction markets exist?"
 
@@ -593,8 +629,8 @@ change that resolves it.
 | Status | Retry? | What to do |
 |---|---|---|
 | `200` with `count: 0` | **No.** Nothing is wrong. | Read §4 — the response tells you which of the five meanings applies. Do not re-request. |
-| `404` | **No.** The identifier is unknown. | Check spelling; use `/api/v1/symbols/{symbol}` or the Kalshi catalog routes to find a valid one. Retrying will never succeed. |
-| `422` | **No. Retrying the same request cannot help.** | The request is malformed or asks for too much. **Narrow the window**, filter the list, fix the reversed range, or correct the invalid token. The message names what to change. |
+| `404` | **No.** The identifier is unknown. | Check spelling; use `/api/v1/symbols/{symbol}`, `/api/v1/calendars` or the Kalshi catalog routes to find a valid one. Retrying will never succeed. |
+| `422` | **No. Retrying the same request cannot help.** | The request is malformed or asks for too much. **Narrow the window**, filter the list, fix the reversed range, or correct the invalid token. A calendar sessions range outside the dates the calendar holds needs moving inside the dates the message names; narrowing alone does not help. The message names what to change. |
 | `500` | **Once, then stop.** | An unexpected server fault; the body is sanitized. If it repeats, the server needs attention — a client cannot fix it. |
 | `503` | **Later, not now.** | Futures routes only: the tick database is down or unconfigured; equities routes are unaffected. `not configured …` and `migrations pending …` need an operator, so do not retry those; `unreachable: …` may clear. `/api/v1/health`'s `tick_db` says which without failing. |
 | `504` | **Yes, retry may help.** | The database cancelled the query at the statement timeout. The same request may succeed under lighter load, but **narrowing the window is more reliable** than retrying unchanged. |
@@ -634,7 +670,7 @@ Both come from the same route with the same status. Which you get:
 | Condition | Shape |
 |---|---|
 | Unparseable date, unknown enum token, wrong scalar type | `{"detail": [...]}` — FastAPI's own validation |
-| Reversed range, over the row ceiling, invalid status filter | `{"error": "…"}` — a hand-written refusal |
+| Reversed range, over the row ceiling, invalid status filter, a sessions range outside the dates a calendar holds | `{"error": "…"}` — a hand-written refusal |
 
 **Parse by key.** `error` is a refusal; `detail` is a parameter that failed to
 parse. `openapi.json` declares both on every `422` (`anyOf` `ErrorResponse`,

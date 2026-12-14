@@ -20,6 +20,7 @@ from manta_trading.api_server.admission import Refusal, RefusalReason
 from manta_trading.api_server.models.responses import ErrorResponse
 from manta_trading.api_server.queries import UniverseEdgeCache
 from manta_trading.api_server.routes.bars import router as bars_router
+from manta_trading.api_server.routes.calendars import router as calendars_router
 from manta_trading.api_server.routes.futures_catalog import (
     router as futures_catalog_router,
 )
@@ -212,6 +213,7 @@ def create_app(db_url: str | None = None, tick_db_url: str | None = None) -> Fas
     app.include_router(bars_router)
     app.include_router(symbols_router)
     app.include_router(quotes_router)
+    app.include_router(calendars_router)
     app.include_router(gaps_router)
     app.include_router(status_router)
     app.include_router(operations_router)

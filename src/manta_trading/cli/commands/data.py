@@ -875,22 +875,6 @@ def instruments_populate_delisted_dates(
         raise typer.Exit(code=1)
 
 
-# Schema columns (migrations 004 and 057), aliased to the names the output
-# uses — the same aliases TradingCalendar._ensure_loaded uses.
-CALENDARS_LIST_SQL = (
-    "SELECT calendar_id,"
-    "  exchange_name AS calendar_name,"
-    "  timezone,"
-    "  market_open AS market_open_time,"
-    "  market_close AS market_close_time,"
-    "  has_extended_hours,"
-    "  extended_open AS extended_open_time,"
-    "  extended_close AS extended_close_time,"
-    "  holidays_seeded_through "
-    "FROM trading_calendars ORDER BY calendar_id"
-)
-
-
 @calendars_app.command("list")
 def calendars_list(
     ctx: typer.Context,
@@ -899,6 +883,8 @@ def calendars_list(
     """Show registered trading calendars."""
     import psycopg
     from psycopg.rows import dict_row as psycopg_dict_row
+
+    from manta_trading.market.calendar_days import CALENDARS_LIST_SQL
 
     conninfo = _get_timescale_url(ctx)
 

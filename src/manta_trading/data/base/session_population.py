@@ -46,6 +46,11 @@ def session_interval(
     return session_open.astimezone(_UTC), session_close.astimezone(_UTC)
 
 
+def is_weekend(day: date) -> bool:
+    """Whether ``day`` is a Saturday or Sunday; no session is dated on one."""
+    return day.weekday() >= 5
+
+
 def populate_trading_sessions(
     calendar_id: str,
     start_date: date,
@@ -99,8 +104,7 @@ def populate_trading_sessions(
     one_day = timedelta(days=1)
 
     while current <= end_date:
-        # Skip weekends (Mon=0 … Sun=6; Sat=5, Sun=6)
-        if current.weekday() >= 5:
+        if is_weekend(current):
             current += one_day
             continue
 
