@@ -318,8 +318,8 @@ def _periods(
     return [(b["period_start"], b["period_end"]) for b in body["bars"]]
 
 
-def _text(*args: int) -> str:
-    return ts_text(_ns(datetime(*args, tzinfo=UTC)))
+def _text(year: int, month: int, day: int, hour: int, minute: int = 0) -> str:
+    return ts_text(_ns(datetime(year, month, day, hour, minute, tzinfo=UTC)))
 
 
 #: A regular 23-hour session and an early-close one (13:00 New York).

@@ -167,7 +167,7 @@ def test_each_bar_across_a_roll_ends_at_its_own_session_close(
 ) -> None:
     seed_tick_bar_sessions(migrated_tick_db)
     with psycopg.connect(session_migrated_db) as conn:
-        closes = dict(
+        closes: dict[str, datetime] = dict(
             conn.execute(
                 "SELECT session_date::text, session_close_utc FROM trading_sessions"
                 " WHERE calendar_id = %s AND session_date BETWEEN %s AND %s",

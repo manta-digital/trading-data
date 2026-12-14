@@ -68,15 +68,25 @@ def phases_for(bounds: SessionBounds, mode: SessionMode) -> list[PhaseInterval]:
     ]
 
 
+def assign_span(
+    ts: datetime, bounds: SessionBounds, mode: SessionMode, width: timedelta
+) -> tuple[SessionPhase, datetime, datetime] | None:
+    """The phase, bucket start and bucket end of the minute at ``ts``, or
+    ``None`` outside. The end is cut to the phase end (slice 193 D3)."""
+    for interval in phases_for(bounds, mode):
+        if interval.start <= ts < interval.end:
+            buckets = (ts - interval.start) // width
+            start = interval.start + buckets * width
+            return interval.phase, start, min(start + width, interval.end)
+    return None
+
+
 def assign(
     ts: datetime, bounds: SessionBounds, mode: SessionMode, width: timedelta
 ) -> tuple[SessionPhase, datetime] | None:
     """The phase and bucket start of the minute at ``ts``, or ``None`` outside."""
-    for interval in phases_for(bounds, mode):
-        if interval.start <= ts < interval.end:
-            buckets = (ts - interval.start) // width
-            return interval.phase, interval.start + buckets * width
-    return None
+    span = assign_span(ts, bounds, mode, width)
+    return None if span is None else span[:2]
 
 
 def estimate_bars(

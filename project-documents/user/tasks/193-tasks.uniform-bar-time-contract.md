@@ -174,7 +174,7 @@ Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 
 - [x] Regenerate the artifact; the new additions are the two properties on `FuturesBarRecord`.
 - [x] The touched test files and mypy A and B pass.
 
-Note: `test_contract_bars_equal_the_cli` and `test_product_bars_across_the_roll_equal_the_cli` (`test_futures_series.py`) now compare the CLI rows with the `BAR_COLUMNS` of the API bars; the CLI does not write the period (the design's exclusion of the CLI). mypy A and B: 84 errors, as in Task 0.
+Note: `test_contract_bars_equal_the_cli` and `test_product_bars_across_the_roll_equal_the_cli` (`test_futures_series.py`) now compare the CLI rows with the `BAR_COLUMNS` of the API bars; the CLI does not write the period (the design's exclusion of the CLI). mypy A and B: 84 errors, as in Task 0. (Commit `43be72c3` itself had three new mypy errors in the two touched test files; they are fixed in the Task 6 commit.)
 
 **Commit**: `feat: add period_start and period_end to futures time bars`
 
@@ -182,20 +182,22 @@ Note: `test_contract_bars_equal_the_cli` and `test_product_bars_across_the_roll_
 
 The response does not change yet: `SessionBarRecord` inherits from `BarRecord`, so both equity models change together in Task 9.
 
-- [ ] **`market/session_phases.py`** (D3): a pure `assign_span(ts, bounds, mode, width)` returns the phase, the bucket start and the bucket end cut to the phase end, or `None` outside the phases. `assign` keeps its signature and results; let it call `assign_span`, so the rule is written once.
-- [ ] **Unit tests** in `test_session_phases.py`
-  - [ ] On a full day, an early close and the sessions either side of both daylight-saving changes, for every phase: the end is never past the phase end, and is `start + width` whenever that fits.
-  - [ ] Extended `1h`: the last pre-market bucket is 30 minutes and ends at the open. Regular `4h`: 4 hours then 2.5 hours; on the early close, one bucket of 3.5 hours.
-  - [ ] The existing `assign` tests pass unchanged.
-- [ ] **`market/session_bars_sql.py`**
-  - [ ] The statement selects `LEAST(date_bin(width, time, phase_start) + width, phase_end) AS period_end` after `volume`, and `p.phase_end` joins the `GROUP BY`. Repeat the `date_bin` expression; an alias cannot be used in the same select list. (Checked on the test cluster, 2026-12-13: this form runs and gives 14:30 to 18:30 and 18:30 to 21:00 UTC for a regular day at `4h`.)
-  - [ ] `period_end` is appended to `SESSION_BAR_COLUMNS`. The eligible statement's `unevaluated` flag stays the very last column, because the reader drops it by position; today that flag is joined to the end of the price and volume text, so it has to move out of there.
-- [ ] **`market/session_bars.py`**: `_frame` converts `period_end` to UTC as it does `bucket`, and adds a `closing_print` column that is `False` on every row. Both columns exist on an empty frame too. Update the docstrings of `read_session_bars` and `TimescaleMinuteDataDB.get_session_bars` that list the frame's columns.
-- [ ] **Tests**
-  - [ ] `test_eligible_session_statement_ends_with_the_flag_and_raw_has_none` in `test_off_tape.py` also checks that `period_end` comes before the flag.
-  - [ ] `test/integration/test_session_bars.py`: the oracle takes the end from `assign_span`, and `test_bars_equal_the_eligible_minutes_they_cover` compares every bar's `period_end` with it, for all sizes, both modes and both symbols. Its sessions include an early close and both daylight-saving weeks.
-  - [ ] There too: `prints=all` and `prints=eligible` both carry `period_end`; every `closing_print` is `False`; the two-time-zone test still compares equal frames.
-- [ ] The touched test files, `test/integration/api_server/test_bars_session.py` and mypy A pass.
+- [x] **`market/session_phases.py`** (D3): a pure `assign_span(ts, bounds, mode, width)` returns the phase, the bucket start and the bucket end cut to the phase end, or `None` outside the phases. `assign` keeps its signature and results; let it call `assign_span`, so the rule is written once.
+- [x] **Unit tests** in `test_session_phases.py`
+  - [x] On a full day, an early close and the sessions either side of both daylight-saving changes, for every phase: the end is never past the phase end, and is `start + width` whenever that fits.
+  - [x] Extended `1h`: the last pre-market bucket is 30 minutes and ends at the open. Regular `4h`: 4 hours then 2.5 hours; on the early close, one bucket of 3.5 hours.
+  - [x] The existing `assign` tests pass unchanged.
+- [x] **`market/session_bars_sql.py`**
+  - [x] The statement selects `LEAST(date_bin(width, time, phase_start) + width, phase_end) AS period_end` after `volume`, and `p.phase_end` joins the `GROUP BY`. Repeat the `date_bin` expression; an alias cannot be used in the same select list. (Checked on the test cluster, 2026-12-13: this form runs and gives 14:30 to 18:30 and 18:30 to 21:00 UTC for a regular day at `4h`.)
+  - [x] `period_end` is appended to `SESSION_BAR_COLUMNS`. The eligible statement's `unevaluated` flag stays the very last column, because the reader drops it by position; today that flag is joined to the end of the price and volume text, so it has to move out of there.
+- [x] **`market/session_bars.py`**: `_frame` converts `period_end` to UTC as it does `bucket`, and adds a `closing_print` column that is `False` on every row. Both columns exist on an empty frame too. Update the docstrings of `read_session_bars` and `TimescaleMinuteDataDB.get_session_bars` that list the frame's columns.
+- [x] **Tests**
+  - [x] `test_eligible_session_statement_ends_with_the_flag_and_raw_has_none` in `test_off_tape.py` also checks that `period_end` comes before the flag.
+  - [x] `test/integration/test_session_bars.py`: the oracle takes the end from `assign_span`, and `test_bars_equal_the_eligible_minutes_they_cover` compares every bar's `period_end` with it, for all sizes, both modes and both symbols. Its sessions include an early close and both daylight-saving weeks.
+  - [x] There too: `prints=all` and `prints=eligible` both carry `period_end`; every `closing_print` is `False`; the two-time-zone test still compares equal frames.
+- [x] The touched test files, `test/integration/api_server/test_bars_session.py` and mypy A pass.
+
+Note: `timescale_minute_db.py` (docstring change only) has four ruff errors and a format difference from before this slice; it was left unformatted.
 
 **Commit**: `feat: carry the cut bucket end on session bar frames`
 
