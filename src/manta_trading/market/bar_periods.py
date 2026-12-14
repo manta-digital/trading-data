@@ -123,7 +123,8 @@ def _extended_closes(
     stamps: pd.DatetimeIndex,
 ) -> list[datetime]:
     """The extended closes a stamp could sit on. A session's print is stamped
-    on the next UTC date, so the read starts a day before the first stamp."""
+    on the same or the next UTC date, so the read starts a day before the first
+    stamp."""
     sessions = session_bounds(
         conn,
         calendar_id,

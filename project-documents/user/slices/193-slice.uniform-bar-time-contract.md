@@ -306,9 +306,10 @@ Status: decided
 Status: decided
 
 - `scripts/check_openapi_additive.py OLD NEW` fails when a path, response,
-  schema or property of `OLD` is missing from `NEW`, or when an existing
-  property's type or nullability differs. New properties, and their joining a
-  response schema's `required` list, pass.
+  schema, property or component enum member of `OLD` is missing from `NEW`, or
+  when an existing property's definition differs, annotations aside. New
+  properties and enum members, and a property's joining a response schema's
+  `required` list, pass.
 - The tests that pin row shapes change with the models, in the same step:
   - `test/unit/api_server/test_futures_models.py:94`: the model's fields are
     `BAR_COLUMNS` plus `period_start`, `period_end`.
@@ -618,7 +619,7 @@ request only reads.
 - Kalshi derived 60 and 1440 minute candles: start is on the UTC hour or day.
 - Kalshi newest partial derived candle: period is the whole bucket.
 - msgpack response of each route family: the new fields are present.
-- OpenAPI check: a removed property, a changed type and a removed path each fail; an added property, and its addition to `required`, pass.
+- OpenAPI check: a removed property, a changed type, a removed path and a removed component enum member each fail; an added property, and its addition to `required`, pass.
 
 ## Risk Assessment
 

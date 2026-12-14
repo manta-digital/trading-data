@@ -1,9 +1,10 @@
 """Check that a new OpenAPI document only adds to an old one (slice 193 D8).
 
-A path, operation, response status, component schema or schema property of the
-old document that is missing from the new one is a failure, and so is an
-existing property whose type or nullability differs. New paths, schemas and
-properties pass, also when a property joins ``required``.
+A path, operation, response status, component schema, schema property or
+component enum member of the old document that is missing from the new one is a
+failure, and so is an existing property whose definition differs, annotations
+aside. New paths, schemas, properties and component enum members pass, also
+when a property joins ``required``.
 
 Run:
     git show <commit>:docs/api/openapi.json > /tmp/openapi-before.json
@@ -89,6 +90,12 @@ def _compare_schemas(
         if schema not in new:
             result.failures.append(f"removed schema: {schema}")
             continue
+        members = new[schema].get("enum", [])
+        result.failures.extend(
+            f"removed enum member: {schema}.{member}"
+            for member in body.get("enum", [])
+            if member not in members
+        )
         new_properties = new[schema].get(_PROPERTIES, {})
         for name, definition in body.get(_PROPERTIES, {}).items():
             if name not in new_properties:
@@ -97,7 +104,7 @@ def _compare_schemas(
             before, after = _type_of(definition), _type_of(new_properties[name])
             if before != after:
                 result.failures.append(
-                    f"changed type or nullability: {schema}.{name}: "
+                    f"changed definition: {schema}.{name}: "
                     f"{json.dumps(before)} -> {json.dumps(after)}"
                 )
     for schema, body in new.items():

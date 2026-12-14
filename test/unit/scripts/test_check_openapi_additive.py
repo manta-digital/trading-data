@@ -34,6 +34,7 @@ def _document() -> dict[str, Any]:
         },
         "components": {
             "schemas": {
+                "Grain": {"type": "string", "enum": ["1m", "4h"]},
                 "Bar": {
                     "description": "A bar.",
                     "properties": {
@@ -41,7 +42,7 @@ def _document() -> dict[str, Any]:
                         "title": {"type": "string"},
                     },
                     "required": ["close"],
-                }
+                },
             }
         },
     }
@@ -79,6 +80,10 @@ def _remove_property(d: dict[str, Any]) -> None:
     del _bar(d)["properties"]["close"]
 
 
+def _remove_enum_member(d: dict[str, Any]) -> None:
+    d["components"]["schemas"]["Grain"]["enum"].remove("4h")
+
+
 def _change_type(d: dict[str, Any]) -> None:
     _bar(d)["properties"]["close"]["type"] = "string"
 
@@ -95,8 +100,9 @@ def _make_nullable(d: dict[str, Any]) -> None:
         (_remove_response, "removed response: GET /bars 422"),
         (_remove_schema, "removed schema: Bar"),
         (_remove_property, "removed property: Bar.close"),
-        (_change_type, "changed type or nullability: Bar.close"),
-        (_make_nullable, "changed type or nullability: Bar.close"),
+        (_remove_enum_member, "removed enum member: Grain.4h"),
+        (_change_type, "changed definition: Bar.close"),
+        (_make_nullable, "changed definition: Bar.close"),
     ],
 )
 def test_a_removal_or_a_change_fails_and_is_named(
@@ -124,6 +130,12 @@ def test_an_added_property_passes_and_is_listed(
     _bar(new)["required"] = required
     assert _run(script, tmp_path, _document(), new) == 0
     assert "Bar.period_end" in capsys.readouterr().out
+
+
+def test_an_added_enum_member_passes(script: ModuleType, tmp_path: Path) -> None:
+    new = _document()
+    new["components"]["schemas"]["Grain"]["enum"].append("1d")
+    assert _run(script, tmp_path, _document(), new) == 0
 
 
 def test_a_changed_description_passes(script: ModuleType, tmp_path: Path) -> None:

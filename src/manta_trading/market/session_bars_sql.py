@@ -1,7 +1,7 @@
 """The session-aligned bar statement (slice 174 D1, D2).
 
 The phase intervals come from ``session_phases.phases_for`` and arrive as
-arrays, so the phase rule has one definition. The statement only buckets:
+arrays, so the phase rule has one definition. The statement buckets:
 ``date_bin(width, time, phase_start)`` is ``phase_start + floor((time -
 phase_start) / width) * width``, so each phase is bucketed from its own start
 and no bar crosses a phase. Prices and volume are aggregated as the eligible

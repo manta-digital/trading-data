@@ -8,7 +8,7 @@ phase starting at ``anchor`` belongs to the bucket
 phase can be short. The instant ``extended_close`` is in no phase (D4).
 
 Pure: the SQL in ``session_bars_sql`` implements the same rule, and its tests
-check every minute against :func:`assign`.
+check every minute against :func:`assign_span`.
 """
 
 from __future__ import annotations
