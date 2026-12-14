@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-14
+
 ### Added
 - **Trading calendars over HTTP** (#39). `GET /api/v1/calendars` lists the calendars. `GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` returns one row per date, closed dates included, with the status (`open`, `closed`, `early_close`, `late_open`), the session instants in UTC and the holiday name. A range past the known holidays is refused with the `calendar_horizon` `422`, and one outside the held sessions with `calendar_span`.
 - **`calendar` on `GET /api/v1/symbols/{symbol}`**: the calendar id to pass to the sessions route, `null` when the instrument has none.
