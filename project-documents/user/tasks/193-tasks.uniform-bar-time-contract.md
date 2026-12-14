@@ -291,24 +291,34 @@ Note: renamed `test_cagg_granularity_checks_out_exactly_one_connection` to `test
 
 ### Task 11: Measure after the change (effort 1)
 
-- [ ] Run the Task 1 load command again. Write the times and sizes beside the "before" figures, as a note under this task. `_BARS_BOUND_S` (15 s) holds for the `1m` reads in both print modes and the `5m` read.
-- [ ] Run `MT_RUN_LOAD_TESTS=1 uv run pytest -s test/load/test_187_api_nfr.py::test_latest_minute_bars_latency test/load/test_174_session_bars_nfr.py`. Both files' tests pass and none is skipped. The second covers the session statement Task 6 changed. Do not run the whole load tier.
+- [x] Run the Task 1 load command again. Write the times and sizes beside the "before" figures, as a note under this task. `_BARS_BOUND_S` (15 s) holds for the `1m` reads in both print modes and the `5m` read.
+- [x] Run `MT_RUN_LOAD_TESTS=1 uv run pytest -s test/load/test_187_api_nfr.py::test_latest_minute_bars_latency test/load/test_174_session_bars_nfr.py`. Both files' tests pass and none is skipped. The second covers the session statement Task 6 changed. Do not run the whole load tier.
 
 If a bound fails, build the row dictionaries without validating each new field separately, as the design's Mitigation Strategies says. Do not drop a field and do not raise the bound. Commit that fix here with its own message, `fix: ...`.
 
+After figures (2026-12-14, same command, data and window; all 5 selected tests passed):
+
+| Body (`1m`, 74,880 rows) | Bytes before → after | Wall time before → after |
+|---|---|---|
+| JSON | 7,338,507 → 14,526,987 (1.98×) | 3.299 → 4.752 s |
+| gzip | 236,904 → 675,168 (2.85×) | 3.229 → 4.820 s |
+| msgpack | 7,188,684 → 13,253,964 (1.84×) | 3.027 → 4.681 s |
+
+Ceiling latency, against the 15 s bound: `prints=all` 4.726 → 6.962 s, `prints=eligible` 4.850 → 7.106 s, `5m` 4.736 → 7.016 s. `test_latest_minute_bars_latency`: median 0.145 s (bound 1 s). Session bars (`test_174_session_bars_nfr.py`): read p95 0.754 s, health p95 0.076 s. Both passed, none skipped. Every bound holds, so no fix commit was needed. The growth is large and is the cost of D9 (the fields are on every row).
+
 ### Task 12: The contract in the reference and agents documents (effort 2)
 
-- [ ] **`docs/api/reference.md`**
-  - [ ] A new subsection in §2, "Bar periods", after the last existing one so no section number moves: the design's contract table; the half-open rule and its two exceptions; what `closing_print` `true`, `false` and `null` mean, and that minute bars reach back further than the calendar (2020-01-02), so older bars are `null`.
-  - [ ] It says where a `4h` bar hides the print, that is, where the extended close is not on a four-hour UTC boundary: a regular winter close (01:00 UTC, in the 00:00 bucket) and an early close in either season (21:00 or 22:00 UTC, in the 20:00 bucket). In each case the print can be told apart only at `1h` and below. It gives which symbols carry the print as D5 states it, and says the flag tells nothing about the bar's volume.
-  - [ ] The bar field tables of §3.2, §5.1, §6.6 and §6.9 gain their rows and link to it. §6.8 and §6.10 refer to those tables already.
-  - [ ] §3.2's close-stamp paragraph, and the stub-bar and short-`4h` text of §6.1, link to it. Their existing guidance stays.
-  - [ ] The shape-only futures examples (§6.6, §6.8, §6.9) show the two fields.
-  - [ ] §8 gains a row each for the period and `closing_print`.
-- [ ] **`docs/api/agents.md`**
-  - [ ] The four capability entries for equity bars, Kalshi candles, futures bars and futures tick bars name the fields and say how to tell when a bar is complete.
-  - [ ] "Closing volume" gains one line: `closing_print` identifies the print. The 16:00-minute guidance stays.
-- [ ] `scripts/check_api_docs.py --check` and `scripts/dump_openapi.py --check` exit 0; `test_api_docs.py` and `test/integration/test_api_docs_examples.py` pass.
+- [x] **`docs/api/reference.md`**
+  - [x] A new subsection in §2, "Bar periods", after the last existing one so no section number moves: the design's contract table; the half-open rule and its two exceptions; what `closing_print` `true`, `false` and `null` mean, and that minute bars reach back further than the calendar (2020-01-02), so older bars are `null`.
+  - [x] It says where a `4h` bar hides the print, that is, where the extended close is not on a four-hour UTC boundary: a regular winter close (01:00 UTC, in the 00:00 bucket) and an early close in either season (21:00 or 22:00 UTC, in the 20:00 bucket). In each case the print can be told apart only at `1h` and below. It gives which symbols carry the print as D5 states it, and says the flag tells nothing about the bar's volume.
+  - [x] The bar field tables of §3.2, §5.1, §6.6 and §6.9 gain their rows and link to it. §6.8 and §6.10 refer to those tables already.
+  - [x] §3.2's close-stamp paragraph, and the stub-bar and short-`4h` text of §6.1, link to it. Their existing guidance stays.
+  - [x] The shape-only futures examples (§6.6, §6.8, §6.9) show the two fields.
+  - [x] §8 gains a row each for the period and `closing_print`.
+- [x] **`docs/api/agents.md`**
+  - [x] The four capability entries for equity bars, Kalshi candles, futures bars and futures tick bars name the fields and say how to tell when a bar is complete.
+  - [x] "Closing volume" gains one line: `closing_print` identifies the print. The 16:00-minute guidance stays.
+- [x] `scripts/check_api_docs.py --check` and `scripts/dump_openapi.py --check` exit 0; `test_api_docs.py` and `test/integration/test_api_docs_examples.py` pass.
 
 **Commit**: `docs: state the bar period contract in the API documents`
 
