@@ -84,6 +84,10 @@ def _remove_enum_member(d: dict[str, Any]) -> None:
     d["components"]["schemas"]["Grain"]["enum"].remove("4h")
 
 
+def _make_optional(d: dict[str, Any]) -> None:
+    _bar(d)["required"] = []
+
+
 def _change_type(d: dict[str, Any]) -> None:
     _bar(d)["properties"]["close"]["type"] = "string"
 
@@ -101,6 +105,7 @@ def _make_nullable(d: dict[str, Any]) -> None:
         (_remove_schema, "removed schema: Bar"),
         (_remove_property, "removed property: Bar.close"),
         (_remove_enum_member, "removed enum member: Grain.4h"),
+        (_make_optional, "no longer required: Bar.close"),
         (_change_type, "changed definition: Bar.close"),
         (_make_nullable, "changed definition: Bar.close"),
     ],

@@ -322,7 +322,7 @@ def _text(year: int, month: int, day: int, hour: int, minute: int = 0) -> str:
     return ts_text(_ns(datetime(year, month, day, hour, minute, tzinfo=UTC)))
 
 
-#: A regular 23-hour session and an early-close one (13:00 New York).
+#: A regular 23-hour session and an early-close one (13:15 New York).
 FULL = _window(
     date(2024, 9, 18),
     datetime(2024, 9, 17, 22, tzinfo=UTC),

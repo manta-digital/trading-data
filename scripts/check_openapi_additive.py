@@ -2,9 +2,10 @@
 
 A path, operation, response status, component schema, schema property or
 component enum member of the old document that is missing from the new one is a
-failure, and so is an existing property whose definition differs, annotations
-aside. New paths, schemas, properties and component enum members pass, also
-when a property joins ``required``.
+failure, and so is an existing property that leaves its schema's ``required``
+list or whose definition differs, annotations aside. New paths, schemas,
+properties and component enum members pass, also when a property joins
+``required``. Request parameters are not compared.
 
 Run:
     git show <commit>:docs/api/openapi.json > /tmp/openapi-before.json
@@ -97,6 +98,12 @@ def _compare_schemas(
             if member not in members
         )
         new_properties = new[schema].get(_PROPERTIES, {})
+        required = new[schema].get("required", [])
+        result.failures.extend(
+            f"no longer required: {schema}.{name}"
+            for name in body.get("required", [])
+            if name in new_properties and name not in required
+        )
         for name, definition in body.get(_PROPERTIES, {}).items():
             if name not in new_properties:
                 result.failures.append(f"removed property: {schema}.{name}")
