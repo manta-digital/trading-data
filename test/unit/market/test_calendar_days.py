@@ -166,7 +166,7 @@ def _reads(
         patch.object(module, "session_span", return_value=span),
         patch.object(module, "session_bounds", return_value=held) as bounds,
         patch.object(module, "_holiday_rows", return_value=[]) as holidays,
-        patch.object(module, "_has_extended_hours", return_value=True),
+        patch.object(module, "has_extended_hours", return_value=True),
     ):
         yield bounds, holidays
 
@@ -234,7 +234,7 @@ def test_extended_calendar_without_a_bound_is_damaged_data(
 def test_calendar_without_extended_hours_is_served_with_nulls() -> None:
     with _reads() as (bounds, _):
         bounds.return_value = [_session(FIRST, extended=False)]
-        with patch.object(module, "_has_extended_hours", return_value=False):
+        with patch.object(module, "has_extended_hours", return_value=False):
             (row,) = _days(FIRST, FIRST)
     assert row.extended_open_time is None
     assert row.extended_close_time is None

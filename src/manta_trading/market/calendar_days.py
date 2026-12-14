@@ -170,7 +170,7 @@ def _holiday_rows(
     ).fetchall()
 
 
-def _has_extended_hours(conn: psycopg.Connection[Any], calendar_id: str) -> bool:
+def has_extended_hours(conn: psycopg.Connection[Any], calendar_id: str) -> bool:
     row = conn.execute(
         "SELECT has_extended_hours FROM trading_calendars WHERE calendar_id = %s",
         (calendar_id,),
@@ -208,7 +208,7 @@ def calendar_days(
         s.session_date: s
         for s in session_bounds(conn, calendar_id, start, end, SessionMode.EXTENDED)
     }
-    if _has_extended_hours(conn, calendar_id):
+    if has_extended_hours(conn, calendar_id):
         for session in sessions.values():
             if session.extended_open is None or session.extended_close is None:
                 raise CalendarDataError(

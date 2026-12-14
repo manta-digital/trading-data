@@ -205,47 +205,47 @@ Note: `timescale_minute_db.py` (docstring change only) has four ruff errors and 
 
 Nothing calls this module yet. It is committed with Task 8.
 
-- [ ] **`constants.py`** (D2): one mapping beside `GRANULARITY_BAR_MINUTES` with the calendar width of `1d`, `1w`, `1mo` and `1q` as whole months and days. A test in `test_constants.py` checks that the two mappings share no granularity and together cover every `Granularity`.
-- [ ] **`market/bar_periods.py`** (new), imports nothing from `api_server`
-  - [ ] Pure: the grid end of each stamp for all nine granularities, and `with_grid_periods(frame, granularity)`, which returns the frame with `period_end` at the grid end and `closing_print` false. The daily family uses only this.
-  - [ ] Pure: the three-valued mark of D5, from the stamps, the covered dates, the calendar's zone and the set of extended closes. A bar's date is its date in the calendar's zone, computed in Python.
-  - [ ] `closing_print` is an object column holding Python `True`, `False` and `None`. Never let it become NaN or a nullable-boolean `NA`.
-  - [ ] Work on whole columns: the frame can hold 75,000 rows.
-- [ ] **Unit tests** in a new `test/unit/market/test_bar_periods.py`, no database
-  - [ ] Grid ends: each intraday size; a `1d` bar is one UTC day; `1w` runs Monday to Monday; `1mo` for February 2024 is 29 days; `1q` runs to the next quarter's first day, over a year end too.
-  - [ ] `with_grid_periods` gives `False` on every row and leaves the input frame unchanged.
-- [ ] The touched test files and mypy A pass.
+- [x] **`constants.py`** (D2): one mapping beside `GRANULARITY_BAR_MINUTES` with the calendar width of `1d`, `1w`, `1mo` and `1q` as whole months and days. A test in `test_constants.py` checks that the two mappings share no granularity and together cover every `Granularity`.
+- [x] **`market/bar_periods.py`** (new), imports nothing from `api_server`
+  - [x] Pure: the grid end of each stamp for all nine granularities, and `with_grid_periods(frame, granularity)`, which returns the frame with `period_end` at the grid end and `closing_print` false. The daily family uses only this.
+  - [x] Pure: the three-valued mark of D5, from the stamps, the covered dates, the calendar's zone and the set of extended closes. A bar's date is its date in the calendar's zone, computed in Python.
+  - [x] `closing_print` is an object column holding Python `True`, `False` and `None`. Never let it become NaN or a nullable-boolean `NA`.
+  - [x] Work on whole columns: the frame can hold 75,000 rows.
+- [x] **Unit tests** in a new `test/unit/market/test_bar_periods.py`, no database
+  - [x] Grid ends: each intraday size; a `1d` bar is one UTC day; `1w` runs Monday to Monday; `1mo` for February 2024 is 29 days; `1q` runs to the next quarter's first day, over a year end too.
+  - [x] `with_grid_periods` gives `False` on every row and leaves the input frame unchanged.
+- [x] The touched test files and mypy A pass.
 
 ### Task 8: Equity `utc` periods, the calendar read (effort 3)
 
-- [ ] **`data/base/symbol_calendar.py`** (D5)
-  - [ ] `symbol_calendar_or_none(conn, symbol) -> SymbolCalendar | None`: `None` when the symbol has no instrument row, or when its instruments name no calendar; the existing `ValueError` when they disagree (two calendars, or one calendar and one row without).
-  - [ ] `symbol_calendar` keeps its behavior and messages: `UnknownSymbolError` with no instrument row, `ValueError` with no calendar or a disagreement. The two "none" cases raise different errors, so both functions share one private read of the rows; the query is not written twice.
-- [ ] **Tests** in a new `test/integration/test_symbol_calendar.py`, on `migrated_db`
-  - [ ] One calendar; no instrument row; an instrument with no calendar; two instruments of one symbol on NYSE and NASDAQ; one on NYSE and one with none. Assert both functions for each.
-  - [ ] `test_symbol_without_an_instrument_is_unknown` in `test_adjustment_local_date.py` passes unchanged.
-- [ ] **`market/calendar_days.py`**: rename `_has_extended_hours` to `has_extended_hours`, now that a second module uses it. Update the two patches in `test_calendar_days.py`.
-- [ ] **`with_periods(conn, symbol, granularity, frame)`** in `market/bar_periods.py` returns the frame with both columns. In this order:
-  - [ ] No query for an empty frame (returned as it is) or a daily-family granularity (`with_grid_periods`).
-  - [ ] `symbol_calendar_or_none`, then `session_span`. No calendar, or a calendar with no sessions: every mark is null.
-  - [ ] Covered dates run from the first held session to the earlier of the last held session and `holidays_seeded_through`.
-  - [ ] `has_extended_hours` false: every covered bar is `False`; session rows are not read.
-  - [ ] Otherwise `session_bounds` in `EXTENDED` mode, from one day before the frame's first UTC date through its last UTC date. A row with no extended close raises `MissingExtendedBoundsError` naming the symbol and the date.
-  - [ ] A `True` bar's `period_end` is its own stamp.
-- [ ] **Unit test** in `test/unit/market/test_bar_periods.py`
-  - [ ] `with_periods` with a connection that fails on any use: an empty frame and each daily-family size return without touching it.
-- [ ] **Integration tests** in a new `test/integration/test_bar_periods.py`: hand-made frames passed to `with_periods` on a migrated database. Minute rows are not needed. Real NYSE sessions: 2026-01-14 (winter, extended close 01:00 UTC on the 15th), 2026-07-09 (summer, 00:00 UTC on the 10th), 2025-11-28 (early close, 22:00 UTC).
-  - [ ] `1m` inside a session: one minute, `False`.
-  - [ ] `1m` stamped at the extended close, on the winter, summer and early-close days: zero length, `True`. The same for `5m`, `15m` and `1h` on the winter day.
-  - [ ] A frame holding only bars of 2026-01-15 UTC marks the 01:00 bar `True`: its session is the day before.
-  - [ ] `4h` stamped 00:00 UTC: summer `True` with zero length; winter `False` with four hours. `4h` stamped 20:00 UTC on the early-close day (the 22:00 UTC print is inside it): `False` with four hours.
-  - [ ] Dated before 2020-01-02: grid period, `None`. Dated 2028-12-30 (after the last held session) and 2029-01-02 (past the holiday bound): `None`. A frame that crosses from 2019 into 2020 holds both kinds.
-  - [ ] Saturday 2026-01-17: `False`.
-  - [ ] A test calendar with `has_extended_hours` false and a few sessions: `False` on every covered bar, `None` outside. The same calendar with `holidays_seeded_through` before its last session: `None` after the bound.
-  - [ ] No instrument row, and an instrument with no calendar: every mark `None`. Instruments on two calendars: `ValueError`.
-  - [ ] One session row in range with a null `extended_close_utc`: `MissingExtendedBoundsError`. A null outside the range does not raise.
-  - [ ] The result is the same on connections set to UTC and to America/Denver.
-- [ ] The touched test files and mypy A pass.
+- [x] **`data/base/symbol_calendar.py`** (D5)
+  - [x] `symbol_calendar_or_none(conn, symbol) -> SymbolCalendar | None`: `None` when the symbol has no instrument row, or when its instruments name no calendar; the existing `ValueError` when they disagree (two calendars, or one calendar and one row without).
+  - [x] `symbol_calendar` keeps its behavior and messages: `UnknownSymbolError` with no instrument row, `ValueError` with no calendar or a disagreement. The two "none" cases raise different errors, so both functions share one private read of the rows; the query is not written twice.
+- [x] **Tests** in a new `test/integration/test_symbol_calendar.py`, on `migrated_db`
+  - [x] One calendar; no instrument row; an instrument with no calendar; two instruments of one symbol on NYSE and NASDAQ; one on NYSE and one with none. Assert both functions for each.
+  - [x] `test_symbol_without_an_instrument_is_unknown` in `test_adjustment_local_date.py` passes unchanged.
+- [x] **`market/calendar_days.py`**: rename `_has_extended_hours` to `has_extended_hours`, now that a second module uses it. Update the two patches in `test_calendar_days.py`.
+- [x] **`with_periods(conn, symbol, granularity, frame)`** in `market/bar_periods.py` returns the frame with both columns. In this order:
+  - [x] No query for an empty frame (returned as it is) or a daily-family granularity (`with_grid_periods`).
+  - [x] `symbol_calendar_or_none`, then `session_span`. No calendar, or a calendar with no sessions: every mark is null.
+  - [x] Covered dates run from the first held session to the earlier of the last held session and `holidays_seeded_through`.
+  - [x] `has_extended_hours` false: every covered bar is `False`; session rows are not read.
+  - [x] Otherwise `session_bounds` in `EXTENDED` mode, from one day before the frame's first UTC date through its last UTC date. A row with no extended close raises `MissingExtendedBoundsError` naming the symbol and the date.
+  - [x] A `True` bar's `period_end` is its own stamp.
+- [x] **Unit test** in `test/unit/market/test_bar_periods.py`
+  - [x] `with_periods` with a connection that fails on any use: an empty frame and each daily-family size return without touching it.
+- [x] **Integration tests** in a new `test/integration/test_bar_periods.py`: hand-made frames passed to `with_periods` on a migrated database. Minute rows are not needed. Real NYSE sessions: 2026-01-14 (winter, extended close 01:00 UTC on the 15th), 2026-07-09 (summer, 00:00 UTC on the 10th), 2025-11-28 (early close, 22:00 UTC).
+  - [x] `1m` inside a session: one minute, `False`.
+  - [x] `1m` stamped at the extended close, on the winter, summer and early-close days: zero length, `True`. The same for `5m`, `15m` and `1h` on the winter day.
+  - [x] A frame holding only bars of 2026-01-15 UTC marks the 01:00 bar `True`: its session is the day before.
+  - [x] `4h` stamped 00:00 UTC: summer `True` with zero length; winter `False` with four hours. `4h` stamped 20:00 UTC on the early-close day (the 22:00 UTC print is inside it): `False` with four hours.
+  - [x] Dated before 2020-01-02: grid period, `None`. Dated 2028-12-30 (after the last held session) and 2029-01-02 (past the holiday bound): `None`. A frame that crosses from 2019 into 2020 holds both kinds.
+  - [x] Saturday 2026-01-17: `False`.
+  - [x] A test calendar with `has_extended_hours` false and a few sessions: `False` on every covered bar, `None` outside. The same calendar with `holidays_seeded_through` before its last session: `None` after the bound.
+  - [x] No instrument row, and an instrument with no calendar: every mark `None`. Instruments on two calendars: `ValueError`.
+  - [x] One session row in range with a null `extended_close_utc`: `MissingExtendedBoundsError`. A null outside the range does not raise.
+  - [x] The result is the same on connections set to UTC and to America/Denver.
+- [x] The touched test files and mypy A pass.
 
 **Commit**: `feat: compute equity bar periods and the closing print`
 
