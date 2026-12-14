@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 
-
 from manta_trading.api_server.models.futures_tick_bars import (
     FuturesTickBarRecord,
     FuturesTickBarsResponse,
