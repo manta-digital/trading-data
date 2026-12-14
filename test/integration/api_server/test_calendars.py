@@ -254,7 +254,10 @@ def test_a_calendar_without_sessions(empty_calendar_client: TestClient) -> None:
         _url("T192"), params={"start": "2030-01-01", "end": "2030-12-31"}
     )
     assert inside.status_code == 422
-    assert inside.json() == {"error": "T192 holds no sessions"}
+    assert inside.json() == {
+        "error": "T192 holds no sessions",
+        "reason": "calendar_span",
+    }
 
     past = empty_calendar_client.get(
         _url("T192"), params={"start": "2030-01-01", "end": "2031-01-01"}
