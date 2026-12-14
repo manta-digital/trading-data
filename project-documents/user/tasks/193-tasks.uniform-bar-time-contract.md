@@ -106,16 +106,16 @@ Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 
 
 ### Task 2: The additions-only check (effort 2)
 
-- [ ] **Create `scripts/check_openapi_additive.py OLD NEW`** (D8), in the style of `scripts/dump_openapi.py`: a `main(argv) -> int` and a pure comparison function over the two loaded documents.
-  - [ ] It reports as a failure: a path, an operation's method, a response status, a component schema or a schema property of `OLD` that is missing from `NEW`; and an existing property whose type or nullability differs.
-  - [ ] "Type" is the property's schema with annotation keys (`title`, `description`, `examples`) removed at every depth, so a changed `$ref`, `format`, `anyOf`, `items` or `enum` is a difference and a changed description is not.
-  - [ ] New paths, schemas and properties pass, and so does a property joining `required`.
-  - [ ] It prints each failure to stderr and exits 1, or lists the added properties as `Schema.property` and exits 0. A file that is missing or is not an OpenAPI document (no `paths`) is an error with a message, never a pass.
-- [ ] **Tests** in a new `test/unit/scripts/test_check_openapi_additive.py`, importing the script as `test_purchase_accounting.py` beside it does
-  - [ ] A removed path, a removed response, a removed schema, a removed property, a changed type and a property becoming nullable each fail, and the message names it.
-  - [ ] An added property passes and is listed, also when it joins `required`. A changed description passes.
-  - [ ] The committed `docs/api/openapi.json` compared with itself passes with nothing added; a copy of it with `BarRecord`'s `close` removed fails.
-  - [ ] A document without `paths` is refused.
+- [x] **Create `scripts/check_openapi_additive.py OLD NEW`** (D8), in the style of `scripts/dump_openapi.py`: a `main(argv) -> int` and a pure comparison function over the two loaded documents.
+  - [x] It reports as a failure: a path, an operation's method, a response status, a component schema or a schema property of `OLD` that is missing from `NEW`; and an existing property whose type or nullability differs.
+  - [x] "Type" is the property's schema with annotation keys (`title`, `description`, `examples`) removed at every depth, so a changed `$ref`, `format`, `anyOf`, `items` or `enum` is a difference and a changed description is not.
+  - [x] New paths, schemas and properties pass, and so does a property joining `required`.
+  - [x] It prints each failure to stderr and exits 1, or lists the added properties as `Schema.property` and exits 0. A file that is missing or is not an OpenAPI document (no `paths`) is an error with a message, never a pass.
+- [x] **Tests** in a new `test/unit/scripts/test_check_openapi_additive.py`, importing the script as `test_purchase_accounting.py` beside it does
+  - [x] A removed path, a removed response, a removed schema, a removed property, a changed type and a property becoming nullable each fail, and the message names it.
+  - [x] An added property passes and is listed, also when it joins `required`. A changed description passes.
+  - [x] The committed `docs/api/openapi.json` compared with itself passes with nothing added; a copy of it with `BarRecord`'s `close` removed fails.
+  - [x] A document without `paths` is refused.
 
 **Commit**: `feat: add an additions-only check for the OpenAPI document`
 
