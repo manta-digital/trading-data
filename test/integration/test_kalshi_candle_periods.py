@@ -16,6 +16,7 @@ import pytest
 from kalshi_helpers import write_catalog
 from test_kalshi_candles import RULE_C, fixture_markets
 
+from manta_trading.api_server.models.kalshi_timeseries import CandlesResponse
 from manta_trading.data.kalshi import models as km
 from manta_trading.data.kalshi import serve_candle_periods as cp
 from manta_trading.data.kalshi.candle_repository import (
@@ -23,6 +24,7 @@ from manta_trading.data.kalshi.candle_repository import (
     CandleRepository,
 )
 from manta_trading.data.kalshi.constants import COLLECTED_CANDLE_PERIOD, CandlePeriod
+from manta_trading.data.kalshi.serve_timeseries import MarketContext
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -205,6 +207,37 @@ class TestDayAggregation:
         assert _value(day, "price_open_dollars") == D("0.50")
         assert _value(day, "price_close_dollars") == D("0.62")
         assert _value(day, "volume_fp") == D("8")
+
+
+def _served(conn: psycopg.Connection, period: int) -> CandlesResponse:
+    context = MarketContext(
+        ticker=TICKER,
+        candle_collected=True,
+        candle_coverage_from=SEP1,
+        candle_complete_through=SEP2,
+        series_category=None,
+    )
+    return CandlesResponse.build(context, period, _fetch(conn, period))
+
+
+class TestServedPeriods:
+    async def test_hourly_candles_start_on_the_utc_hour(self, minutes):
+        for candle in _served(minutes, HOUR).candlesticks:
+            assert candle.period_end == candle.end_period_ts
+            assert candle.period_start == candle.end_period_ts - timedelta(hours=1)
+            assert candle.period_start.astimezone(UTC).minute == 0
+
+    async def test_daily_candles_start_at_utc_midnight(self, minutes):
+        starts = [c.period_start for c in _served(minutes, DAY).candlesticks]
+        assert starts == [SEP1 - timedelta(days=1), SEP1]
+
+    async def test_a_partial_hour_reports_the_whole_hour(self, minutes):
+        """Hour ending 11:00 holds four stored minutes."""
+        candle = next(
+            c for c in _served(minutes, HOUR).candlesticks
+            if c.end_period_ts == _at(11, 0)
+        )  # fmt: skip
+        assert (candle.period_start, candle.period_end) == (_at(10, 0), _at(11, 0))
 
 
 class TestWindows:

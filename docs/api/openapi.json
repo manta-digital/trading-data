@@ -734,7 +734,7 @@
         "type": "object"
       },
       "CandleRecord": {
-        "description": "One candlestick, in the shape Kalshi serves and ``Candlestick`` parses.",
+        "description": "One candlestick, in the shape Kalshi serves and ``Candlestick`` parses.\n\nThe candle covers the half-open interval ``[period_start, period_end)``.\n``period_end`` equals ``end_period_ts``.",
         "properties": {
           "end_period_ts": {
             "format": "date-time",
@@ -752,6 +752,16 @@
               }
             ],
             "title": "Open Interest Fp"
+          },
+          "period_end": {
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date-time",
+            "title": "Period Start",
+            "type": "string"
           },
           "price": {
             "$ref": "#/components/schemas/CandlePrice"
@@ -781,7 +791,9 @@
           "yes_ask",
           "price",
           "volume_fp",
-          "open_interest_fp"
+          "open_interest_fp",
+          "period_start",
+          "period_end"
         ],
         "title": "CandleRecord",
         "type": "object"

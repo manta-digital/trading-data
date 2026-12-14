@@ -121,16 +121,16 @@ Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 
 
 ### Task 3: Kalshi candles (effort 1)
 
-- [ ] **`api_server/models/kalshi_timeseries.py`** (D7)
-  - [ ] `CandleRecord` gains `period_start` and `period_end` (`datetime`). Its docstring tells a client that the candle covers `[period_start, period_end)` and that `period_end` equals `end_period_ts`.
-  - [ ] `CandleRecord.from_row(row, period_minutes)`: `period_end` is `row.end_period_ts`; `period_start` is that minus `period_minutes`. `CandlesResponse.build` passes the period it already receives.
-- [ ] **Tests**
-  - [ ] `test/unit/api_server/test_kalshi_models.py`: the existing `from_row` calls pass a period. `test_nested_field_set_is_exactly_what_candle_columns_describes` skips the two period keys as it skips `end_period_ts`.
-  - [ ] New in that file: for periods 1, 60 and 1440, `period_end` equals `end_period_ts` and the difference is the period.
-  - [ ] `test/integration/test_kalshi_candle_periods.py`, on the rows its `minutes` fixture stores: built through `CandlesResponse.build`, derived hourly candles start on the UTC hour and daily candles at 00:00 UTC; the partial hour ending 11:00 (four stored minutes) still has the whole hour as its period.
-  - [ ] `test/unit/api_server/test_kalshi_timeseries.py`: the msgpack test also finds both fields on a candle.
-- [ ] Regenerate the artifact; the added properties are exactly the two on `CandleRecord`.
-- [ ] The touched test files and mypy A pass.
+- [x] **`api_server/models/kalshi_timeseries.py`** (D7)
+  - [x] `CandleRecord` gains `period_start` and `period_end` (`datetime`). Its docstring tells a client that the candle covers `[period_start, period_end)` and that `period_end` equals `end_period_ts`.
+  - [x] `CandleRecord.from_row(row, period_minutes)`: `period_end` is `row.end_period_ts`; `period_start` is that minus `period_minutes`. `CandlesResponse.build` passes the period it already receives.
+- [x] **Tests**
+  - [x] `test/unit/api_server/test_kalshi_models.py`: the existing `from_row` calls pass a period. `test_nested_field_set_is_exactly_what_candle_columns_describes` skips the two period keys as it skips `end_period_ts`.
+  - [x] New in that file: for periods 1, 60 and 1440, `period_end` equals `end_period_ts` and the difference is the period.
+  - [x] `test/integration/test_kalshi_candle_periods.py`, on the rows its `minutes` fixture stores: built through `CandlesResponse.build`, derived hourly candles start on the UTC hour and daily candles at 00:00 UTC; the partial hour ending 11:00 (four stored minutes) still has the whole hour as its period.
+  - [x] `test/unit/api_server/test_kalshi_timeseries.py`: the msgpack test also finds both fields on a candle.
+- [x] Regenerate the artifact; the added properties are exactly the two on `CandleRecord`.
+- [x] The touched test files and mypy A pass.
 
 **Commit**: `feat: add period_start and period_end to Kalshi candles`
 
