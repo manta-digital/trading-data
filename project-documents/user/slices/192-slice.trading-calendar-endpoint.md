@@ -102,7 +102,7 @@ Sessions request:
 
 1. FastAPI parses `start` and `end` as dates. `start > end` is refused before any read.
 2. `calendar_by_id` loads the calendar. No row: `CalendarNotFoundError`. `check_horizon` refuses an `end` past `holidays_seeded_through`. A range that starts before the first session date or ends after the last raises `CalendarSpanError` (D2).
-3. `session_bounds` and the holiday statement each return the range's rows, keyed by date.
+3. `session_bounds` and the holiday statement each return the range's rows, which Python keys by date.
 4. Python walks the dates from `start` to `end` and projects each to a row (D3). A date whose two rows contradict each other raises `CalendarDataError`.
 
 Calendar list: the one moved statement. Symbol detail: the existing instrument statement returns one more column.
@@ -125,7 +125,7 @@ Status: decided
 
 - An `end` past `trading_calendars.holidays_seeded_through` is refused by the existing `check_horizon`, with the existing `calendar_horizon` `422` and its existing body. The reason keeps its one meaning, the body gains no field, and the list route reports the same `holidays_seeded_through` per calendar. This is what slice plan entry 12 specifies.
 - The dates served are the calendar's held sessions: a range that starts before its first `session_date` or ends after its last is a `422` whose `error` names both (`NYSE sessions are held from 2020-01-02 through 2028-12-29; the requested range 2019-12-01..2020-01-31 is outside them`). It has no `reason` and no extra field. Outside the held sessions a missing row means "not held", not "closed": 2019 on NYSE must not read as a year of closures, and neither must a year the holidays are seeded for but the session extension has not reached. The session extension never populates past the holiday bound, so the horizon check runs first and this one catches only the gap between the two (on production today, NYSE 2028-12-30 and 12-31).
-- A calendar with no sessions refuses every request with `X holds no sessions`.
+- A calendar with no sessions refuses every request inside its holiday bound with `X holds no sessions`. Past the bound the horizon check, which runs first, refuses it as on any other calendar.
 - These two bounds cap every answer at the held span (6,417 dates for the longest calendar, CME_EQUITY), so the route takes no row ceiling of its own.
 - Rejected: clamping the range and returning fewer rows ("never with silently short data").
 
@@ -337,7 +337,7 @@ The routes do not exist yet. `$API` is the server base (`http://localhost:8100` 
 - `end` one day past `holidays_seeded_through`: the `calendar_horizon` `422`.
 - `start` one day before the first session date: `422` naming the held span.
 - `end` after the last session date but not past `holidays_seeded_through`: `422` naming the held span, not rows marked `closed`.
-- Calendar with no session rows (inserted under its own id): listed; any sessions request is the `holds no sessions` `422`.
+- Calendar with no session rows (inserted under its own id): listed; a sessions request inside its holiday bound is the `holds no sessions` `422`, and one past it the `calendar_horizon` `422`.
 - Session row present with a `closed` holiday row: `CalendarDataError`, `500`.
 - No session row with an `early_close` holiday row: `CalendarDataError`, `500`.
 - `start > end`: `422` `range_reversed`, no database read.
