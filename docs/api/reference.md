@@ -3,7 +3,7 @@ docType: reference
 title: Data Serving API reference
 project: trading-data
 dateCreated: 20260916
-dateUpdated: 20261013
+dateUpdated: 20261213
 status: complete
 ---
 
@@ -76,7 +76,8 @@ Timestamp *input* is read as UTC when it carries no offset: a naive
 if you mean something else.
 
 Date-only fields (`available.*.start`, `available.*.end`) are UTC calendar
-dates with no time component.
+dates with no time component. `session_date` is the one that is not: it is the
+trading calendar's own date for the session, not a UTC date (§3.9).
 
 ### 2.2 Date windows are inclusive at both ends
 
@@ -232,7 +233,7 @@ the `error` prose is unchanged:
 | `estimate` | integer | equity bars, Kalshi lists and series, futures trade and session ceilings | The rows, trades or sessions the request would have read. The futures row ceiling stops reading at the limit, so it has none. |
 | `granularity` | string | equity bars | The granularity the estimate is for. |
 | `max_span_days` | integer | equity bars, `session=utc` | The longest inclusive window this granularity admits. |
-| `holidays_seeded_through` | date | `calendar_horizon` | The last date the symbol's calendar knows closures for; a session request may not end after it. |
+| `holidays_seeded_through` | date | `calendar_horizon` | The last date the symbol's calendar knows closures for; a session request may not end after it. The calendar sessions route (§3.9) sends it too, for the calendar in its path. |
 | `session` | string | `session_granularity` | The `session` value refused with a daily or longer granularity. |
 
 ```json
@@ -252,8 +253,8 @@ failure, which keeps its native body so clients keep the per-field detail:
 
 | Status | Meaning |
 |---|---|
-| `404` | The symbol, product, contract, series, event or market named in the path is not known. **Only** that. Declared in `openapi.json` on every route that sends it. |
-| `422` | The request is malformed, the range is reversed, or the result would exceed a ceiling. |
+| `404` | The symbol, calendar, product, contract, series, event or market named in the path is not known. **Only** that. Declared in `openapi.json` on every route that sends it. |
+| `422` | The request is malformed, the range is reversed, the result would exceed a ceiling, or a calendar sessions range is outside the dates the calendar holds. |
 | `500` | An unexpected server fault. The body is sanitized. |
 | `503` | Futures routes only: the tick database is not configured, unreachable, or has migrations pending (§6.1). Every other route is unaffected. |
 | `504` | The database cancelled the query at the statement timeout. Narrow the range or use a coarser granularity. |
@@ -266,7 +267,7 @@ route that has a `422` (`anyOf` `ErrorResponse`, `HTTPValidationError`):
 | Condition | Shape | Produced by |
 |---|---|---|
 | Unparseable date, unknown enum value, wrong scalar type | `{"detail": [...]}` | FastAPI's own request validation, before the handler runs |
-| Reversed range, result over a ceiling, invalid status filter | `{"error": "…"}` plus the fields above where they apply | A hand-written refusal inside the route |
+| Reversed range, result over a ceiling, invalid status filter, a sessions range outside the dates a calendar holds (`error` only) | `{"error": "…"}` plus the fields above where they apply | A hand-written refusal inside the route |
 
 Both, from the same route, captured 2026-09-16:
 
@@ -1084,6 +1085,156 @@ curl 'http://127.0.0.1:8137/api/v1/quotes'
 ```
 
 *Captured 2026-12-02.*
+
+### 3.8 `GET /api/v1/calendars`
+
+<!-- endpoint: /api/v1/calendars
+     params: -
+     errors: 504 -->
+
+Every trading calendar: the ids §3.9 accepts, each with its time zone and how
+far its holidays are known. An equity's calendar is `calendar` on §3.4; a
+futures product's is `calendar` on §6.2.
+
+**Response**
+
+| Field | Type | Null? | Meaning |
+|---|---|---|---|
+| `calendars` | array | no | Ordered by `calendar_id`. |
+| `calendars[].calendar_id` | string | no | The id §3.9 takes in its path. |
+| `calendars[].name` | string | no | The exchange's name. |
+| `calendars[].timezone` | string | no | IANA time zone of the exchange. |
+| `calendars[].has_extended_hours` | boolean | no | Whether sessions carry pre- and post-market bounds. |
+| `calendars[].holidays_seeded_through` | date | no | The last date whose holidays are known; §3.9 refuses an `end` after it. |
+| `count` | integer | no | Calendars returned. |
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/calendars'
+```
+
+```json
+{"calendars":[
+  {"calendar_id":"CME_EQUITY","name":"CME Globex Equity Index","timezone":"America/Chicago","has_extended_hours":false,"holidays_seeded_through":"2027-12-31"},
+  {"calendar_id":"CME_METALS","name":"CME Globex Metals","timezone":"America/Chicago","has_extended_hours":false,"holidays_seeded_through":"2027-12-31"},
+  {"calendar_id":"NASDAQ","name":"NASDAQ Stock Market","timezone":"America/New_York","has_extended_hours":true,"holidays_seeded_through":"2028-12-31"},
+  {"calendar_id":"NYSE","name":"New York Stock Exchange","timezone":"America/New_York","has_extended_hours":true,"holidays_seeded_through":"2028-12-31"}
+ ],
+ "count":4}
+```
+
+*Captured 2026-12-13.*
+
+**Errors**: `504` on statement timeout.
+
+### 3.9 `GET /api/v1/calendars/{calendar_id}/sessions`
+
+<!-- endpoint: /api/v1/calendars/{calendar_id}/sessions
+     params: start:date, end:date
+     errors: 404, 422, 504 -->
+
+One row per calendar date in a range: whether it trades, and when its session
+opens and closes. These are the session rows the equity session bars and the
+futures bars are built from.
+
+**Parameters**
+
+| Name | Type | Required | Meaning |
+|---|---|---|---|
+| `start` | date | yes | First date, inclusive. |
+| `end` | date | yes | Last date, inclusive. |
+
+Both dates are inclusive, on the futures calendars too: the exclusive `end` of
+the `/api/v1/futures/*` routes does not apply here.
+
+**Response**
+
+| Field | Type | Null? | Unit / time base | Meaning |
+|---|---|---|---|---|
+| `calendar_id` | string | no | — | As requested. |
+| `timezone` | string | no | — | IANA time zone of the exchange. |
+| `start`, `end` | date | no | calendar date | As requested. |
+| `count` | integer | no | — | Rows returned: every date from `start` to `end`. |
+| `sessions[].session_date` | date | no | calendar date | The calendar's own date for the session. |
+| `sessions[].status` | string | no | — | See below. |
+| `sessions[].open_time` | string | yes | UTC | Regular session open. `null` on a closed date. |
+| `sessions[].close_time` | string | yes | UTC | Regular session close. `null` on a closed date. |
+| `sessions[].extended_open_time` | string | yes | UTC | Pre-market open. `null` on a closed date and on the CME calendars, which hold none. |
+| `sessions[].extended_close_time` | string | yes | UTC | Post-market close. `null` as above. |
+| `sessions[].holiday_name` | string | yes | — | The holiday's name on a holiday or a date with altered hours, else `null`. |
+
+The status is one of `open`, `closed`, `early_close` or `late_open`.
+<!-- from: manta_trading.market.calendar_days.SessionStatus -->
+
+**Closed dates are rows.** A weekend is `closed` with no holiday name; a holiday
+closure is `closed` with its name.
+
+**`session_date` is not a UTC date.** A CME session is dated by its close, so it
+opens on the previous calendar day: the session dated Monday 2024-09-16 opens at
+`2024-09-15T22:00:00Z`, and Sunday 2024-09-15 is `closed`.
+
+**Read the instants, not the status, to know when a session ends.** A
+`late_open` date can also close early (CME_EQUITY 2012-10-30 is `late_open` and
+closes at `13:15Z`).
+
+**A range is answered whole or refused, never shortened.** The dates served are
+those from the calendar's first to its last held session, and no `end` may pass
+`holidays_seeded_through`. Outside the held sessions a missing row would not mean
+"closed". The held span caps the answer, so the §2.5 row ceiling does not apply.
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/calendars/NYSE/sessions?start=2025-07-03&end=2025-07-05'
+```
+
+```json
+{"calendar_id":"NYSE","timezone":"America/New_York","start":"2025-07-03","end":"2025-07-05","count":3,"sessions":[
+  {"session_date":"2025-07-03","status":"early_close","open_time":"2025-07-03T13:30:00Z","close_time":"2025-07-03T17:00:00Z","extended_open_time":"2025-07-03T08:00:00Z","extended_close_time":"2025-07-03T21:00:00Z","holiday_name":"Day before Independence Day"},
+  {"session_date":"2025-07-04","status":"closed","open_time":null,"close_time":null,"extended_open_time":null,"extended_close_time":null,"holiday_name":"Independence Day"},
+  {"session_date":"2025-07-05","status":"closed","open_time":null,"close_time":null,"extended_open_time":null,"extended_close_time":null,"holiday_name":null}
+]}
+```
+
+*Captured 2026-12-13.*
+
+**Errors**
+
+| Status | Body | When |
+|---|---|---|
+| `404` | `{"error": "…"}` | No calendar has this id. |
+| `422` | `error`, `reason: range_reversed` | `start` is after `end`. |
+| `422` | `error`, `reason: calendar_horizon`, `holidays_seeded_through` | `end` is after `holidays_seeded_through`. |
+| `422` | `error` only | The range starts before the first held session or ends after the last (the message names both), or the calendar holds no sessions. |
+| `422` | `{"detail": [...]}` | `start` or `end` missing or not a date: FastAPI's own validation (§2.7). |
+| `504` | `{"error": "…"}` | The database did not answer in time. |
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/calendars/NYSE/sessions?start=2028-12-01&end=2029-01-31'
+```
+
+```json
+{"error":"NYSE sessions are known through 2028-12-31; end 2029-01-31 is past them","reason":"calendar_horizon","holidays_seeded_through":"2028-12-31"}
+```
+
+*Captured 2026-12-13.*
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/calendars/NYSE/sessions?start=2019-12-01&end=2020-01-31'
+```
+
+```json
+{"error":"NYSE sessions are held from 2020-01-02 through 2028-12-29; the requested range 2019-12-01..2020-01-31 is outside them"}
+```
+
+*Captured 2026-12-13.*
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/calendars/LSE/sessions?start=2025-01-01&end=2025-01-31'
+```
+
+```json
+{"error":"Trading calendar 'LSE' not found"}
+```
+
+*Captured 2026-12-13.*
 
 ## 4. Endpoints: Kalshi catalog
 
