@@ -101,9 +101,10 @@ stated about. Corrected 2026-09-16 from the slice 190 measurements.
 granularities to `TimescaleMinuteDataDB.get_session_bars`; `start`/`end` are
 then session dates. The response is `SessionBarsResponse`: each bar adds
 `session_date` and `phase` (`pre`, `regular`, `post`), and `timestamp` is the
-bucket start (a phase's last bar can be short). A default request keeps
-`BarsResponse` unchanged apart from `applied.session`; the OpenAPI schema
-declares both bodies. No freshness probe in session mode (`is_stale` false).
+bucket start (a phase's last bar can be short). A default request kept
+`BarsResponse` unchanged apart from `applied.session` until slice 193, which
+adds `period_start`, `period_end` and `closing_print` to every equity bar,
+default bars included (193 D9); the OpenAPI schema declares both bodies. No freshness probe in session mode (`is_stale` false).
 Admission adds three `422` reasons: `session_granularity` (session mode with
 `1d` or longer), `calendar_horizon` (an `end` past the calendar's
 `holidays_seeded_through`, with that date) and `minute_ceiling` (phase minutes
@@ -366,7 +367,7 @@ The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-si
 **Amendment 2026-09-12 — an unserved surface is a sequencing note, not a boundary.** The tick exclusion above states the rule this initiative actually follows: a data surface is absent from the API because its storage has not landed, and it is added once that storage exists. Kalshi (initiative 260) and the slice-922 operator surfaces both landed without anyone asking the question, leaving 585M+ rows of collected Kalshi data (`kalshi.trades` 345.1M, `kalshi.candlesticks` 239.8M, measured on production 2026-09-12) reachable only by CLI or direct SQL. Slices 188-190 close that gap.
 
 The standing consequence, which belongs here rather than in any one slice: **every initiative that lands a new data surface must answer explicitly whether it belongs on the API, as part of its design.** Answering "no" is fine and is a decision; not answering is how 260 shipped a complete initiative with no HTTP access. This applies to 200 (event infrastructure), 220 (futures tick), and 240 (flat-file import) as they land.
-- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status.
+- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status. Exception (slice 193): every bar and candle row carries `period_start` and `period_end`, and equity bars `closing_print`, derived per row from the row's stamp, its width and stored calendar instants.
 
 ## Relationship to trading-engine
 
@@ -375,7 +376,7 @@ trading-engine can consume data two ways:
 1. **Direct DB connection** — Python process, imports psycopg3, runs the same queries. No API needed. This is the default for backtesting (avoids HTTP overhead for bulk data pulls).
 2. **Via this API** — useful if the engine runs on a different host, or for standardization. The `IDataClient` protocol in the engine concept can have both `TimescaleDataClient` and `ApiDataClient` implementations.
 
-Both paths return the same data. The API is primarily for non-Python consumers (trading-ui) and convenience.
+Both paths return the same stored data. Fields the API derives per row (slice 193: `period_start`, `period_end`, `closing_print`) are on the API path only. The API is primarily for non-Python consumers (trading-ui) and convenience.
 
 ## Sequencing
 
