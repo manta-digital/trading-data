@@ -15,7 +15,7 @@ projectState: Slice 192 is merged to main and unreleased; release 0.29.2 is in p
   a period yet.
 dateCreated: 20261213
 dateUpdated: 20261214
-status: not_started
+status: complete
 turns: 48
 promptTokens: 3122248
 cachedTokens: 2796043
