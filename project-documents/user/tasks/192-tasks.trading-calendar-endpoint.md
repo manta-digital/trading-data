@@ -208,19 +208,23 @@ No commit until Task 7: a new route without its artifact and documents turns the
 
 ### Task 9: Architecture entry and full validation (effort 1)
 
-- [ ] **`user/architecture/180-arch.data-serving.md`**, the changes the design lists under "Existing tests and text that change"
-  - [ ] Endpoints: a "Calendars" entry after "Quotes", in that entry's form, naming the two routes and the reused horizon refusal.
-  - [ ] Symbol Detail: `calendar` in the example.
-  - [ ] Error Handling: `404` also means an unknown calendar; `422` also means a sessions range outside the held sessions.
-  - [ ] "What This Does NOT Include", the "Aggregation or computation" line: the slice 192 exception, that `status` is derived from the presence of a session row and the stored holiday status.
-- [ ] **Run the design's Verification Walkthrough**, steps 1 to 7, with `API=http://127.0.0.1:8137` and the server started and stopped as in Task 6
-  - [ ] Every step gives the output the design expects. Write the results, with the step 6 time, as a note under this task.
-  - [ ] Step 3 reads the tick database; `/api/v1/health` on the local server shows `tick_db: ok`.
-- [ ] **Validation**
-  - [ ] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
-  - [ ] mypy A and B report no more errors than in Task 0.
-  - [ ] `test/unit/` passes. `test/integration/api_server/` and `test/integration/test_api_docs_examples.py` pass; re-run a setup error alone before investigating it (a known flake when databases are created concurrently).
-  - [ ] Both `--check` scripts exit 0.
-- [ ] Check off the design's Success Criteria, each on the test or walkthrough step that shows it.
+- [x] **`user/architecture/180-arch.data-serving.md`**, the changes the design lists under "Existing tests and text that change"
+  - [x] Endpoints: a "Calendars" entry after "Quotes", in that entry's form, naming the two routes and the reused horizon refusal.
+  - [x] Symbol Detail: `calendar` in the example.
+  - [x] Error Handling: `404` also means an unknown calendar; `422` also means a sessions range outside the held sessions.
+  - [x] "What This Does NOT Include", the "Aggregation or computation" line: the slice 192 exception, that `status` is derived from the presence of a session row and the stored holiday status.
+- [x] **Run the design's Verification Walkthrough**, steps 1 to 7, with `API=http://127.0.0.1:8137` and the server started and stopped as in Task 6
+  - [x] Every step gives the output the design expects. Write the results, with the step 6 time, as a note under this task.
+  - [x] Step 3 reads the tick database; `/api/v1/health` on the local server shows `tick_db: ok`.
+- [x] **Validation**
+  - [x] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
+  - [x] mypy A and B report no more errors than in Task 0.
+  - [x] `test/unit/` passes. `test/integration/api_server/` and `test/integration/test_api_docs_examples.py` pass; re-run a setup error alone before investigating it (a known flake when databases are created concurrently).
+  - [x] Both `--check` scripts exit 0.
+- [x] Check off the design's Success Criteria, each on the test or walkthrough step that shows it.
+
+Note (2026-12-13), walkthrough against a local server on port 8137, `tick_db: ok`: steps 1 to 7 gave the expected output. Step 6: 0.0055 s, `count: 365`, `trading: 250`. Step 7: the docs gate passes (30 paths); against `main` the artifact changes by additions plus one line, `info.version` 0.28.3 to 0.29.2 (`main`'s copy carried a stale version). Also checked GC: its bars for 2024-12-30 start at the CME_METALS `open_time` and end before `close_time`.
+
+Note (2026-12-13), validation: ruff findings on touched files are identical to `main`'s; mypy A and B 84 each, as in Task 0; `test/unit/` 6069 passed, 5 skipped, 2 failed in `test_cutover_267.py` because this shell carries the production `MT_TIMESCALE_*` URLs, and all 12 tests in that file pass with them unset (untouched by this slice); integration 204 passed.
 
 **Commit**: `docs: add calendars to the 180 architecture`

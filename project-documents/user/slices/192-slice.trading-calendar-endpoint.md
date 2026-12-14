@@ -248,23 +248,23 @@ Each section's `curl` example is executed and carries a `*Captured YYYY-MM-DD.*`
 
 ### Functional Requirements
 
-- [ ] `GET /api/v1/calendars` returns every `trading_calendars` row with the five fields of the contract, ordered by id.
-- [ ] `GET /api/v1/calendars/{calendar_id}/sessions` returns exactly one row per date in `[start, end]`, in order, with the status of D3, the fields of D4, and instants equal to the `trading_sessions` row's.
-- [ ] Every case in D5 returns the status and body listed there, and no rows.
-- [ ] `GET /api/v1/symbols/{symbol}` carries `calendar`, and that value is accepted by the sessions route.
+- [x] `GET /api/v1/calendars` returns every `trading_calendars` row with the five fields of the contract, ordered by id.
+- [x] `GET /api/v1/calendars/{calendar_id}/sessions` returns exactly one row per date in `[start, end]`, in order, with the status of D3, the fields of D4, and instants equal to the `trading_sessions` row's.
+- [x] Every case in D5 returns the status and body listed there, and no rows.
+- [x] `GET /api/v1/symbols/{symbol}` carries `calendar`, and that value is accepted by the sessions route.
 
 ### Technical Requirements
 
-- [ ] Session rows come from `session_bounds`, the horizon refusal from `check_horizon`, and the calendar list from the one `CALENDARS_LIST_SQL` the CLI also uses.
-- [ ] Unit tests cover the D3 table row by row and every case in Test Cases. An integration test runs both routes against `migrated_db`, reading the calendars, sessions and holidays the migration chain creates there; it inserts no row under those four calendar ids.
-- [ ] `docs/api/openapi.json` is regenerated (`scripts/dump_openapi.py`); its diff is additions only.
-- [ ] The reference sections, markers, capture dates, `agents.md` entry and the changes listed under "Existing tests and text that change" are made; `uv run python scripts/check_api_docs.py --check` passes.
-- [ ] Format, lint, typecheck and the unit and integration tiers for `api_server` pass.
+- [x] Session rows come from `session_bounds`, the horizon refusal from `check_horizon`, and the calendar list from the one `CALENDARS_LIST_SQL` the CLI also uses.
+- [x] Unit tests cover the D3 table row by row and every case in Test Cases. An integration test runs both routes against `migrated_db`, reading the calendars, sessions and holidays the migration chain creates there; it inserts no row under those four calendar ids.
+- [x] `docs/api/openapi.json` is regenerated (`scripts/dump_openapi.py`); its diff is additions only.
+- [x] The reference sections, markers, capture dates, `agents.md` entry and the changes listed under "Existing tests and text that change" are made; `uv run python scripts/check_api_docs.py --check` passes.
+- [x] Format, lint, typecheck and the unit and integration tiers for `api_server` pass.
 
 ### Integration Requirements
 
-- [ ] From `GET /api/v1/futures/products`, each product's `calendar` resolves on the sessions route, and the session instants for a date equal the bounds the futures bars for that date were cut on.
-- [ ] From `GET /api/v1/symbols/SPY`, `calendar` resolves on the sessions route.
+- [x] From `GET /api/v1/futures/products`, each product's `calendar` resolves on the sessions route, and the session instants for a date equal the bounds the futures bars for that date were cut on.
+- [x] From `GET /api/v1/symbols/SPY`, `calendar` resolves on the sessions route.
 
 ### Verification Walkthrough
 
