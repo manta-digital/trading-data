@@ -10,13 +10,13 @@ dependencies:
 - 301
 interfaces:
 - 193
-projectState: Slice 192 is designed and not started. Release 0.29.2 is in production.
-  The OpenAPI artifact has 28 paths. The calendar tables hold NYSE and NASDAQ sessions
+projectState: Slice 192 is implemented on its branch, unmerged and unreleased. Release
+  0.29.2 is in production. The OpenAPI artifact has 30 paths. The calendar tables hold NYSE and NASDAQ sessions
   2020-01-02 to 2028-12-29 and CME_EQUITY and CME_METALS sessions 2010-06-07 to 2027-12-31,
   in production and in the migrated test database alike.
 dateCreated: 20261213
 dateUpdated: 20261213
-status: in_progress
+status: complete
 turns: 43
 promptTokens: 2755381
 cachedTokens: 2500035
