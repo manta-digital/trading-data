@@ -19,11 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Trading calendars over HTTP** (#39). `GET /api/v1/calendars` lists the calendars. `GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` returns one row per date, closed dates included, with the status (`open`, `closed`, `early_close`, `late_open`), the session instants in UTC and the holiday name. A range past the known holidays is refused with the `calendar_horizon` `422`.
 - **`calendar` on `GET /api/v1/symbols/{symbol}`**: the calendar id to pass to the sessions route, `null` when the instrument has none.
-- **Every bar and candle says what time it covers** (#49). Rows from the equity bars, futures bars, futures tick bars and Kalshi candlesticks routes carry `period_start` and `period_end`, so a client no longer needs each market's stamp convention. Bars cut short by a session or phase close or an early close report their real end. A futures tick bar's period is its first trade to its last. Existing fields are unchanged. See "Bar periods" (§2.9) in `docs/api/reference.md`.
-- **`closing_print` on equity bars** (#78): `true` for the print stamped at the extended close (its period has zero length), `false` otherwise, `null` where the calendar cannot say.
+- **Every bar and candle response says how its rows are stamped** (#49). Equity bars, futures bars and Kalshi candlesticks responses carry a top-level `stamp`: `period_start` or `period_end`, the end of its period a row's stamp is. Bars that can be cut short by a session or phase close or an early close (equity session bars, futures time bars) report their real end in `period_end`. Existing fields are unchanged. See "Bar periods" (§2.9) in `docs/api/reference.md`.
+- **`closing_print` on equity bars** (#78): `true` for the print stamped at the extended close (a single instant), `false` otherwise, `null` where the calendar cannot say.
 
 ### Changed
-- **Bars responses are larger.** Measured at 74,880 one-minute equity bars: JSON grew from 7.3 MB to 14.5 MB, gzip from 237 KB to 675 KB, msgpack from 7.2 MB to 13.3 MB, and the response took about 4.8 s instead of 3.3 s (the limit is 15 s).
+- **Equity bars responses are larger**, by `closing_print` on each bar. Measured at 74,880 one-minute equity bars: JSON grew from 7.3 MB to 9.0 MB, gzip from 237 KB to 245 KB, msgpack from 7.2 MB to 8.3 MB, and the response took about 4.3 s instead of 3.3 s (the limit is 15 s).
 
 ## [0.29.2] - 2026-12-11
 

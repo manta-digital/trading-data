@@ -14,6 +14,10 @@ Format: `## YYYYMMDD` followed by brief notes (1-3 lines per session). Written f
 
 ## 20261214
 
+**Slice 193 trimmed before release (PM decision)**
+- `period_start` dropped everywhere; `period_end` kept only on `SessionBarRecord` and `FuturesBarRecord`; `closing_print` kept. `BarsResponse`, `FuturesBarsResponse` and `CandlesResponse` gain `stamp` (`BarStamp`). `market/bar_periods.py` became `market/closing_print.py` (`with_closing_print`, `without_closing_print`); `grid_ends` and `GRANULARITY_CALENDAR_WIDTH` removed.
+- Ceiling body (74,880 `1m` rows): JSON 8.99 MB, gzip 245 KB, msgpack 8.31 MB (was 14.53 MB, 675 KB, 13.25 MB). Unit 6146 passed, 5 skipped. trading-engine agreed.
+
 **p6: devlog-4**
 - branch-0:branch-0: PASS
 - implement-1:cf-op-0: PASS

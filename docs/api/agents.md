@@ -27,7 +27,7 @@ tables; it tells you which route to call and how to read what happens.
 - **Base URL**: all routes are prefixed `/api/v1`. The server default is
   `0.0.0.0:8100`.
 - **Every response is JSON** unless you ask for msgpack with `format=msgpack`,
-  which the time-series routes accept. It saves 12–27% (see
+  which the time-series routes accept. It saves 13–34% (see
   [`reference.md` §7](reference.md#7-msgpack-what-it-actually-saves)); prefer
   JSON unless bandwidth is the constraint.
 - **All timestamps are UTC**, RFC 3339 with a `Z` suffix. Naive input is read
@@ -101,13 +101,15 @@ family — **not** a granularity token like `1m`. See §7.
 ### "What bars do you have for this symbol?"
 
 `GET /api/v1/bars/{symbol}?granularity=1d&start=…&end=…` →
-`{symbol, granularity, adjusted, prints, is_stale, applied, count, bars[]}`.
+`{symbol, granularity, adjusted, prints, is_stale, stamp, applied, count, bars[]}`.
 `applied` echoes every query parameter used, defaults included, so a parameter
 you did not send still shows its value.
 
-Each bar carries `period_start`, `period_end` (the half-open span it covers;
-equal for a single instant) and `closing_print`. A bar is over once
-`period_end` is past; check `is_stale` for whether the server has all of it
+`timestamp` is each bar's start (`stamp: "period_start"`), and a bar covers one
+`granularity` from it. A session bar (`session=regular|extended`) also carries
+`period_end`, because the last bar of a phase is cut short. Each bar carries
+`closing_print`. A bar is over once its end is past; check `is_stale` for
+whether the server has all of it
 ([`reference.md` §2.9](reference.md#29-bar-periods)).
 
 <!-- endpoint: /api/v1/bars/{symbol}
@@ -395,9 +397,9 @@ presence of the object.
 Hourly and daily candles are built from the stored minutes. The newest one is
 partial if it ends after `complete_through` (no flag is served).
 
-Each candle carries `period_start` and `period_end` (half-open;
-`period_end` equals `end_period_ts`). A candle is complete when `period_end` is
-at or before `complete_through`.
+`end_period_ts` is each candle's end (`stamp: "period_end"`), and it covers the
+`period_minutes` before it. A candle is complete when `end_period_ts` is at or
+before `complete_through`.
 
 **Check `collected` before reading `count`.** `collected: false` means this
 market is not in the candle collection set at all — no candles are stored for
@@ -508,10 +510,11 @@ whole session. `from`/`until` select bars by start, each kept whole: a busy
 session at `1s` is over the row ceiling, so page it. A tick cut is refused with
 a `422` past `MT_API_MAX_TIME_BAR_TRADES` trades (default 2,000,000); narrow
 `start`/`end`. On a regular session `5m`, `15m` and `1h` can end with a stub bar
-stamped at the close; it is real data, not a fault. Each bar carries
-`period_start` and `period_end`, cut at the session close (equal for the stub);
-the session's last bar includes the close instant. A bar is over once
-`period_end` is past; a session in `incomplete` may not be fully held.
+stamped at the close; it is real data, not a fault. `time` is each bar's start
+(`stamp: "period_start"`), and each bar carries `period_end`, cut at the session
+close (equal to `time` for the stub); the session's last bar includes the close
+instant. A bar is over once `period_end` is past; a session in `incomplete` may
+not be fully held.
 
 <!-- endpoint: /api/v1/futures/contracts/{symbol}/bars
      params: granularity:string, start:date, end:date, from:date-time,
@@ -537,8 +540,7 @@ of N trades, any `N` ≥ 1, cut from the stored ticks. Each bar has
 `bid_px`/`ask_px` of its last trade, and `partial`, true only for a session's
 last bar with fewer than N trades. `(session_date, index)` is unique and
 ascending. `from`/`until` select bars by `open_time` and never change a bar.
-`period_start`/`period_end` repeat `open_time`/`close_time` (closed at both
-ends). A bar with `partial: false` holds its N trades and is complete, unless its
+A bar covers `open_time` to `close_time`, closed at both ends. A bar with `partial: false` holds its N trades and is complete, unless its
 session is in `incomplete`.
 
 <!-- endpoint: /api/v1/futures/contracts/{symbol}/tick-bars

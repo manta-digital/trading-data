@@ -81,11 +81,11 @@ Response shape:
 }
 ```
 
-For large responses, msgpack format reduces payload size **~27%** vs JSON for
-equity bars with adjusted prices and **~12%** with raw prices, whose JSON form is
+For large responses, msgpack format reduces payload size **~34%** vs JSON for
+equity bars with adjusted prices and **~13%** with raw prices, whose JSON form is
 shorter than the nine bytes msgpack gives a float (measured 2026-12-14, slice
 193). The ratio is flat from four days to eight weeks, so a longer window does
-not improve it. Kalshi time series: ~18% for candlesticks (2026-12-14), 14.2% for
+not improve it. Kalshi time series: ~19% for candlesticks (2026-12-14), 14.2% for
 trades (2026-09-16, slice 190 D3). `mode="json"` stringifies their fixed-point
 `Decimal` prices before either encoder runs (`serialization.py:30-36`), and every
 timestamp is an ISO-8601 string rather than a packed integer; msgpack cannot pack
@@ -103,8 +103,8 @@ then session dates. The response is `SessionBarsResponse`: each bar adds
 `session_date` and `phase` (`pre`, `regular`, `post`), and `timestamp` is the
 bucket start (a phase's last bar can be short). A default request kept
 `BarsResponse` unchanged apart from `applied.session` until slice 193, which
-adds `period_start`, `period_end` and `closing_print` to every equity bar,
-default bars included (193 D9); the OpenAPI schema declares both bodies. No freshness probe in session mode (`is_stale` false).
+adds `closing_print` to every equity bar and `period_end` to session bars only
+(193 D9, as amended 2026-12-14); the OpenAPI schema declares both bodies. No freshness probe in session mode (`is_stale` false).
 Admission adds three `422` reasons: `session_granularity` (session mode with
 `1d` or longer), `calendar_horizon` (an `end` past the calendar's
 `holidays_seeded_through`, with that date) and `minute_ceiling` (phase minutes
@@ -253,7 +253,7 @@ Two properties distinguish these responses from the equity ones:
 - **ASGI server**: Uvicorn (new dependency). Single worker is fine for single-user local network use.
 - **CORS**: Permissive for local network. trading-ui runs on a different port (Vite dev server on 5173 or similar), so CORS must allow the origin.
 - **Database connection**: the API shares the existing `Settings` and the same `MT_TIMESCALE_DB_URL` the CLI uses — no new *connection* config (no separate credentials, host, or database). **Corrected by slice 186 (D1, D11):** "same pool" was never true as built. The API process opens **three** independent psycopg3 pools — its own (`app.state.db_pool`, for health/status/symbols/gaps and the freshness probe) plus the class-owned pools inside `TimescaleMinuteDataDB` and `TimescaleDailyDataDB`, which serve the bars path. Slice 186 gives all three serving-sized session settings (`statement_timeout`, `work_mem`) via an optional constructor argument whose defaults preserve CLI and daemon behavior. Consolidating to a single shared pool was deferred to slice 187, which built the load-test tier that could size it. **Decided there (D11, 2026-08-04): not now.** 16 concurrent symbol-detail requests against `app.state.db_pool` at `max_size=8` all completed in 144 ms wall clock, per-request median 88 ms and max 141 ms against a 32 ms uncontended median — a clean two-wave staircase, which is the pool working rather than a bottleneck. The two class-owned pools are idle on that path, so consolidation would not have moved any measured number; the remaining concern is idle-connection *resource* cost, which this measurement cannot speak to. Reopening it needs a load assertion that drives the **bars** path concurrently, and the tier now exists to host one. Two API *policy* settings are added (`MT_API_MAX_BARS_PER_REQUEST`, `MT_API_STATEMENT_TIMEOUT`); both default to constants in `constants.py`. Existing DB methods are synchronous; the API will use `asyncio.get_event_loop().run_in_executor(None, ...)` to call them from async route handlers. This is appropriate for single-user local network use; migrate to `AsyncConnection` only if profiling shows contention.
-- **Serialization**: orjson (new dependency) for fast JSON serialization. Optional msgpack via the `msgpack` library (new dependency) for large bar responses — reduces payload ~27% vs JSON for equity bars with adjusted prices and ~12% with raw prices (measured 2026-12-14; see the bars endpoint above). The TypeScript client must use a compatible msgpack decoder (e.g. `@msgpack/msgpack`) when requesting this format.
+- **Serialization**: orjson (new dependency) for fast JSON serialization. Optional msgpack via the `msgpack` library (new dependency) for large bar responses — reduces payload ~34% vs JSON for equity bars with adjusted prices and ~13% with raw prices (measured 2026-12-14; see the bars endpoint above). The TypeScript client must use a compatible msgpack decoder (e.g. `@msgpack/msgpack`) when requesting this format.
 - **New pyproject.toml additions**: `fastapi`, `uvicorn[standard]`, `orjson`, `msgpack`.
 
 ## CLI Integration
@@ -354,7 +354,7 @@ The API now applies a **pre-query admission cap**: estimated bars for the reques
 
 "No DB work is done for a rejected request" therefore holds for the bars route only. The tick routes' `from`/`until` instant bounds are how a client reads a session larger than the ceiling; there is still no server-side pagination. See slice 231 TD4.
 
-The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-sized bars response measured 14.53 MB (74,880 rows, slice 193, 2026-12-14), a ceiling-sized Kalshi candle response 34.80 MB (slice 188, 2026-09-13), because a candle carries sixteen decimal strings where a bar carries five numbers, timestamps aside. Whether a byte ceiling is ever wanted is open; no slice has needed one yet.
+The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-sized bars response measured 8.99 MB (74,880 rows, slice 193, 2026-12-14), a ceiling-sized Kalshi candle response 34.80 MB (slice 188, 2026-09-13), because a candle carries sixteen decimal strings where a bar carries five numbers, timestamps aside. Whether a byte ceiling is ever wanted is open; no slice has needed one yet.
 
 ## What This Does NOT Include
 
@@ -367,7 +367,7 @@ The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-si
 **Amendment 2026-09-12 — an unserved surface is a sequencing note, not a boundary.** The tick exclusion above states the rule this initiative actually follows: a data surface is absent from the API because its storage has not landed, and it is added once that storage exists. Kalshi (initiative 260) and the slice-922 operator surfaces both landed without anyone asking the question, leaving 585M+ rows of collected Kalshi data (`kalshi.trades` 345.1M, `kalshi.candlesticks` 239.8M, measured on production 2026-09-12) reachable only by CLI or direct SQL. Slices 188-190 close that gap.
 
 The standing consequence, which belongs here rather than in any one slice: **every initiative that lands a new data surface must answer explicitly whether it belongs on the API, as part of its design.** Answering "no" is fine and is a decision; not answering is how 260 shipped a complete initiative with no HTTP access. This applies to 200 (event infrastructure), 220 (futures tick), and 240 (flat-file import) as they land.
-- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status. Exception (slice 193): every bar and candle row carries `period_start` and `period_end`, and equity bars `closing_print`, derived per row from the row's stamp, its width and stored calendar instants.
+- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status. Exception (slice 193): equity bars carry `closing_print`, and equity session bars and futures time bars `period_end`, derived per row from the row's stamp, its width and stored calendar instants. Rows whose period is the stamp plus the bar width carry no period field; the response states the stamp convention once, in `stamp`.
 
 ## Relationship to trading-engine
 
@@ -376,7 +376,7 @@ trading-engine can consume data two ways:
 1. **Direct DB connection** — Python process, imports psycopg3, runs the same queries. No API needed. This is the default for backtesting (avoids HTTP overhead for bulk data pulls).
 2. **Via this API** — useful if the engine runs on a different host, or for standardization. The `IDataClient` protocol in the engine concept can have both `TimescaleDataClient` and `ApiDataClient` implementations.
 
-Both paths return the same stored data. Fields the API derives per row (slice 193: `period_start`, `period_end`, `closing_print`) are on the API path only. The API is primarily for non-Python consumers (trading-ui) and convenience.
+Both paths return the same stored data. Fields the API derives per row (slice 193: `period_end`, `closing_print`) are on the API path only. The API is primarily for non-Python consumers (trading-ui) and convenience.
 
 ## Sequencing
 

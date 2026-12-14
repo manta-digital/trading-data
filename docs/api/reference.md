@@ -309,22 +309,27 @@ once in [`admission.py`](../../src/manta_trading/api_server/admission.py):
 
 ### 2.9 Bar periods
 
-Every bar and candle row carries `period_start` and `period_end`, the span of
-time the row covers, beside the stamp the route already had. They use the same
-time format as that stamp.
+Each bar and candle response says once which end of its period a row's stamp
+is, in a top-level `stamp`, beside the bar width it already echoes. A row
+carries its own `period_end` only where a bar can be cut short, so the end
+cannot be computed from the stamp and the width.
 
-| Rows | `period_start` | `period_end` |
-|---|---|---|
-| Equity bars, `session=utc`, `1m` to `4h` | `timestamp` | `timestamp` + granularity |
-| Equity closing print (`closing_print: true`) | `timestamp` | `timestamp` |
-| Equity `1d` `1w` `1mo` `1q` | `timestamp` | start of the next UTC day, week (Monday), month or quarter |
-| Equity session bars (`session=regular`, `extended`) | `timestamp` | `timestamp` + granularity, cut at the end of the phase |
-| Futures time bars | `time` | `time` + granularity, cut at the session close; `1d` ends at the close |
-| Futures tick bars | `open_time` | `close_time` |
-| Kalshi candles | `end_period_ts` − period | `end_period_ts` |
+| Rows | `stamp` | Stamp field | Width | The row covers |
+|---|---|---|---|---|
+| Equity bars, `session=utc`, `1m` to `4h` | `period_start` | `timestamp` | `granularity` | `timestamp` to `timestamp` + granularity |
+| Equity closing print (`closing_print: true`) | `period_start` | `timestamp` | — | the single instant `timestamp` |
+| Equity `1d` `1w` `1mo` `1q` | `period_start` | `timestamp` | `granularity` | `timestamp` to the start of the next UTC day, week (Monday), month or quarter |
+| Equity session bars (`session=regular`, `extended`) | `period_start` | `timestamp` | `granularity` | `timestamp` to the row's `period_end`: `timestamp` + granularity, cut at the end of the phase |
+| Futures time bars | `period_start` | `time` | `granularity` | `time` to the row's `period_end`: `time` + granularity, cut at the session close; `1d` ends at the close |
+| Futures tick bars | (none) | `open_time`, `close_time` | `ticks_per_bar` trades | `open_time` to `close_time` |
+| Kalshi candles | `period_end` | `end_period_ts` | `period_minutes` | `end_period_ts` − period to `end_period_ts` |
 
-A period is **half-open**, `[period_start, period_end)`. When the two are equal
-the row is a single instant. There are two exceptions:
+`granularity` is a token, not a duration: `1mo` and `1q` are calendar months,
+so add them as calendar units and never as a fixed number of seconds.
+
+A period is **half-open**: it includes its start and excludes its end. A row
+whose `period_end` equals its stamp is a single instant. There are two
+exceptions:
 
 - A futures session is closed at both ends, so a session's last time bar
   includes the close instant (§6.1).
@@ -336,8 +341,8 @@ instants are on the calendar route (§3.9). Equity `utc` intraday buckets are no
 cut by the calendar: a `1h` bar that spans the 09:30 ET open covers the whole
 UTC hour.
 
-`period_end` in the past means the period is over. It does not mean the server
-holds everything that happened in it: that is `is_stale` for equity bars (§2.6),
+A period that has ended is over. That does not mean the server holds
+everything that happened in it: that is `is_stale` for equity bars (§2.6),
 `incomplete` for futures (§6.1) and `complete_through` for candles (§5.1).
 
 **`closing_print` (equity bars only).** Some symbols carry a bar stamped exactly
@@ -346,7 +351,7 @@ minute of trading carries that stamp: it is a single print at the closing price.
 
 | Value | Meaning |
 |---|---|
-| `true` | The calendar covers this bar, and it is stamped at a session's extended close. Its period is a single instant. |
+| `true` | The calendar covers this bar, and it is stamped at a session's extended close. It is a single instant, not one granularity. |
 | `false` | The calendar covers this bar, and it is not. Daily-family and session bars are always `false`. |
 | `null` | The calendar cannot say: the bar is before the first held session or after the last, past the calendar's known holidays, or the symbol has no calendar. |
 
@@ -356,7 +361,7 @@ older bars are `null`. `null` is not `false`.
 A `4h` bar **hides** the print where the extended close is not on a four-hour
 UTC boundary: a regular winter close (01:00 UTC, inside the bar stamped 00:00)
 and an early close in either season (21:00 or 22:00 UTC, inside the bar stamped
-20:00). Each such bar is `false` with a four-hour period, and the print can be
+20:00). Each such bar is `false` and covers its four hours, and the print can be
 told apart only at `1h` and below. The summer regular close (00:00 UTC) is a
 `4h` boundary, so that bar is `true`.
 
@@ -555,11 +560,12 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1h&start=2026-01-14&end=
   "adjusted": false,
   "prints": "eligible",
   "is_stale": false,
+  "stamp": "period_start",
   "applied": {"granularity":"1h","start":"2026-01-14","end":"2026-01-14","limit":null,"adjusted":false,"prints":"eligible","session":"regular","format":"json"},
   "count": 7,
   "bars": [
-    {"timestamp":"2026-01-14T14:30:00Z","open":691.0,"high":691.72,"low":687.67,"close":688.76,"volume":19119347,"period_start":"2026-01-14T14:30:00Z","period_end":"2026-01-14T15:30:00Z","closing_print":false,"session_date":"2026-01-14","phase":"regular"},
-    {"timestamp":"2026-01-14T20:30:00Z","open":689.15,"high":690.64,"low":688.62,"close":690.44,"volume":17846233,"period_start":"2026-01-14T20:30:00Z","period_end":"2026-01-14T21:00:00Z","closing_print":false,"session_date":"2026-01-14","phase":"regular"}
+    {"timestamp":"2026-01-14T14:30:00Z","open":691.0,"high":691.72,"low":687.67,"close":688.76,"volume":19119347,"closing_print":false,"period_end":"2026-01-14T15:30:00Z","session_date":"2026-01-14","phase":"regular"},
+    {"timestamp":"2026-01-14T20:30:00Z","open":689.15,"high":690.64,"low":688.62,"close":690.44,"volume":17846233,"closing_print":false,"period_end":"2026-01-14T21:00:00Z","session_date":"2026-01-14","phase":"regular"}
   ]
 }
 ```
@@ -583,6 +589,7 @@ A session request past the calendar's horizon:
 | `adjusted` | boolean | no | — | Whether prices are adjusted. |
 | `prints` | string | no | — | The `prints` mode served, echoed back. |
 | `is_stale` | boolean | no | — | The serving aggregate is behind its source (§2.6). |
+| `stamp` | string | no | — | Always `period_start`: `bars[].timestamp` is each bar's start (§2.9). |
 | `applied` | object | no | — | Every query parameter used, defaults included: `granularity`, `start`, `end`, `limit`, `adjusted`, `prints`, `session`, `format`. A parameter added to this route later appears here too, so a client can detect it (issue #77). |
 | `count` | integer | no | rows | Number of bars returned. |
 | `bars[].timestamp` | string | no | UTC, RFC 3339 | Bar open instant. |
@@ -591,9 +598,8 @@ A session request past the calendar's horizon:
 | `bars[].low` | float | no | price | Lowest trade price. |
 | `bars[].close` | float | no | price | Last trade price. |
 | `bars[].volume` | integer | no | shares | Shares traded in the bar. |
-| `bars[].period_start` | string | no | UTC, RFC 3339 | Start of the span the bar covers; equals `timestamp` (§2.9). |
-| `bars[].period_end` | string | no | UTC, RFC 3339 | End of that span, exclusive; equal to `period_start` for the closing print (§2.9). |
 | `bars[].closing_print` | boolean | yes | — | Whether the bar is the print at the extended close; `null` when the calendar cannot say (§2.9). |
+| `bars[].period_end` | string | no | UTC, RFC 3339 | Session mode only: where the bar ends, exclusive; `timestamp` + granularity, cut at the end of its phase (§2.9). Absent when `session=utc`. |
 | `bars[].session_date` | date | no | exchange date | Session mode only: the session the bar belongs to. Absent when `session=utc`. |
 | `bars[].phase` | string | no | — | Session mode only: `pre`, `regular` or `post`. Absent when `session=utc`. |
 
@@ -611,11 +617,12 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1d&start=2024-06-10&end=
   "adjusted": true,
   "prints": "eligible",
   "is_stale": false,
+  "stamp": "period_start",
   "applied": {"granularity":"1d","start":"2024-06-10","end":"2024-06-14","limit":null,"adjusted":true,"prints":"eligible","session":"utc","format":"json"},
   "count": 5,
   "bars": [
-    {"timestamp":"2024-06-10T00:00:00Z","open":530.4930618404749,"high":533.2889009637948,"low":529.8861359097898,"close":532.9605639848996,"volume":35686100,"period_start":"2024-06-10T00:00:00Z","period_end":"2024-06-11T00:00:00Z","closing_print":false},
-    {"timestamp":"2024-06-11T00:00:00Z","open":531.3785767229499,"high":534.3037607167437,"low":529.3687564278943,"close":534.2440630842174,"volume":36383400,"period_start":"2024-06-11T00:00:00Z","period_end":"2024-06-12T00:00:00Z","closing_print":false}
+    {"timestamp":"2024-06-10T00:00:00Z","open":530.4930618404749,"high":533.2889009637948,"low":529.8861359097898,"close":532.9605639848996,"volume":35686100,"closing_print":false},
+    {"timestamp":"2024-06-11T00:00:00Z","open":531.3785767229499,"high":534.3037607167437,"low":529.3687564278943,"close":534.2440630842174,"volume":36383400,"closing_print":false}
   ]
 }
 ```
@@ -639,11 +646,12 @@ curl 'http://127.0.0.1:8137/api/v1/bars/SPY?granularity=1m&start=2026-09-08&end=
   "adjusted": false,
   "prints": "eligible",
   "is_stale": false,
+  "stamp": "period_start",
   "applied": {"granularity":"1m","start":"2026-09-08","end":"2026-09-08","limit":null,"adjusted":false,"prints":"eligible","session":"utc","format":"json"},
   "count": 958,
   "bars": [
-    {"timestamp":"2026-09-08T20:01:00Z","open":765.96,"high":765.96,"low":765.85,"close":765.9196,"volume":227166,"period_start":"2026-09-08T20:01:00Z","period_end":"2026-09-08T20:02:00Z","closing_print":false},
-    {"timestamp":"2026-09-08T20:02:00Z","open":765.88,"high":766.02,"low":765.71,"close":765.85,"volume":326122,"period_start":"2026-09-08T20:02:00Z","period_end":"2026-09-08T20:03:00Z","closing_print":false}
+    {"timestamp":"2026-09-08T20:01:00Z","open":765.96,"high":765.96,"low":765.85,"close":765.9196,"volume":227166,"closing_print":false},
+    {"timestamp":"2026-09-08T20:02:00Z","open":765.88,"high":766.02,"low":765.71,"close":765.85,"volume":326122,"closing_print":false}
   ]
 }
 ```
@@ -1730,13 +1738,12 @@ The four described fields below carry the descriptions published in the schema.
 |---|---|---|---|---|
 | `market_ticker` | string | no | — | Echoed back. |
 | `period_minutes` | integer | no | minutes | Candle period: the request's `period_minutes`, echoed back. |
+| `stamp` | string | no | — | Always `period_end`: `end_period_ts` is each candle's end, and the candle covers the `period_minutes` before it (§2.9). |
 | `collected` | boolean | no | — | Whether this market is in the candle collection set. **`false` means no candles are stored for it — not that the window was empty.** |
 | `coverage_from` | string | yes | UTC | Oldest period this market's candles have been collected from. Null when the market is not collected. |
 | `complete_through` | string | yes | UTC | Requested and stored through this instant — **not "the newest stored candle"**. A quiet market produces no candle for a period it was nonetheless asked for, so the two differ. |
 | `count` | integer | no | rows | Candles returned. |
 | `candlesticks[].end_period_ts` | string | no | UTC | Closing instant of the period. |
-| `candlesticks[].period_start` | string | no | UTC | `end_period_ts` minus the period (§2.9). |
-| `candlesticks[].period_end` | string | no | UTC | Equals `end_period_ts`; exclusive (§2.9). |
 | `candlesticks[].yes_bid` | object | no | decimal strings | `{open,high,low,close}_dollars` for the yes bid. |
 | `candlesticks[].yes_ask` | object | no | decimal strings | Same four fields for the yes ask. |
 | `candlesticks[].price` | object | no | decimal strings | `{open,high,low,close,previous,mean}_dollars`; all but `previous` are null in a period with no trade. |
@@ -1751,6 +1758,7 @@ curl 'http://127.0.0.1:8137/api/v1/kalshi/markets/KXGREENLAND-29-26MAY/candlesti
 {
   "market_ticker": "KXGREENLAND-29-26MAY",
   "period_minutes": 1,
+  "stamp": "period_end",
   "collected": true,
   "coverage_from": "2026-01-10T00:00:00Z",
   "complete_through": "2026-05-01T14:01:00Z",
@@ -1761,9 +1769,7 @@ curl 'http://127.0.0.1:8137/api/v1/kalshi/markets/KXGREENLAND-29-26MAY/candlesti
      "yes_ask":{"open_dollars":"0.0010","high_dollars":"0.0010","low_dollars":"0.0010","close_dollars":"0.0010"},
      "price":{"open_dollars":null,"high_dollars":null,"low_dollars":null,"close_dollars":null,"previous_dollars":"0.0010","mean_dollars":null},
      "volume_fp":"0.00",
-     "open_interest_fp":"661247.92",
-     "period_start":"2026-05-01T05:25:00Z",
-     "period_end":"2026-05-01T05:26:00Z"}
+     "open_interest_fp":"661247.92"}
   ]
 }
 ```
@@ -2057,7 +2063,7 @@ defaults included (the rule, the resolved range, the size, the format).
   is real data, not a fault. Whether the closed-interval rule is right is issue
   #70. The command that compared tick and provider minutes, `mt data tick
   parity`, is removed; the comparison is to run automatically once provider
-  bars are held. The stub reports equal `period_start` and `period_end`.
+  bars are held. The stub's `period_end` equals its `time`.
   Every time bar says where it ends: `period_end` is cut at the session close,
   so a short last `4h` bar reports its real span (§2.9).
 - **Statistics are not served** (open interest, settlement, cleared volume).
@@ -2448,17 +2454,17 @@ Futures bar sizes are any whole number of seconds, minutes or hours up to
 | `format` | `json` \| `msgpack` | no | `json` | Response encoding (§7). |
 
 The body is the ticks envelope (§6.5) without `from`/`until`, plus
-`granularity`, `sources` and `applied`, with `bars[]` records in place of
+`granularity`, `stamp`, `sources` and `applied`, with `bars[]` records in place of
 `price_scale` and `blocks[]`:
 
 | Field | Type | Null? | Meaning |
 |---|---|---|---|
+| `stamp` | string | no | Always `period_start`: `bars[].time` is each bar's start (§2.9). |
 | `sources[]` | array | no | One entry per run of consecutive sessions that returned bars from one source; covers exactly those sessions. |
 | `sources[].first_session`, `last_session` | date | no | The run. |
 | `sources[].source` | string | no | `ticks`, or the provider schema (`ohlcv-1m`). |
 | `applied` | object | no | Every parameter used, defaults included: `granularity` (normalized, e.g. `5m`), `rule` (product requests only), `start` and `end` (the resolved range; null only when nothing is held and none was given), `from`, `until`, `format`. |
 | `bars[].time` | string | no | Bucket start (session-anchored), nine fraction digits. |
-| `bars[].period_start` | string | no | Equals `time` (§2.9). |
 | `bars[].period_end` | string | no | `time` + granularity, cut at the session close (§2.9). |
 | `bars[].session_date`, `raw_symbol`, `instrument_id` | | no | Which session and contract. |
 | `bars[].open`, `high`, `low`, `close` | string | yes | Exact decimal text. |
@@ -2470,14 +2476,14 @@ session's stored ticks outnumber its ledger count (§6.1).
 
 ```json
 {"target":{"kind":"contract","product":null,"contract":"ESZ4","instrument_id":0,"rule":null,"is_default":null},
- "granularity":"4h",
+ "granularity":"4h","stamp":"period_start",
  "sources":[{"first_session":"2024-12-02","last_session":"2024-12-02","source":"ohlcv-1m"},
             {"first_session":"2024-12-03","last_session":"2024-12-03","source":"ticks"}],
  "applied":{"granularity":"4h","start":"2024-12-02","end":"2024-12-04","from":null,"until":null,"format":"json"},
  "start":"2024-12-02","end":"2024-12-04","definitions_as_of":null,
  "segments":[{"first_session":"2024-12-02","last_session":"2024-12-03","raw_symbol":"ESZ4","instrument_id":0,"basis":null}],
  "unresolved":[],"incomplete":[],"count":12,
- "bars":[{"time":"2024-12-01T23:00:00.000000000Z","session_date":"2024-12-02","raw_symbol":"ESZ4","instrument_id":0,"open":"…","high":"…","low":"…","close":"…","volume":0,"period_start":"2024-12-01T23:00:00.000000000Z","period_end":"2024-12-02T03:00:00.000000000Z"},…]}
+ "bars":[{"time":"2024-12-01T23:00:00.000000000Z","session_date":"2024-12-02","raw_symbol":"ESZ4","instrument_id":0,"open":"…","high":"…","low":"…","close":"…","volume":0,"period_end":"2024-12-02T03:00:00.000000000Z"},…]}
 ```
 
 *Shape only: values are elided with `…` and zeros. Two runs show a session held
@@ -2518,14 +2524,14 @@ For `GET /api/v1/futures/products/ES/bars?granularity=1d&start=2024-09-16&end=20
 
 ```json
 {"target":{"kind":"product","product":"ES","contract":null,"instrument_id":null,"rule":"v.0","is_default":true},
- "granularity":"1d",
+ "granularity":"1d","stamp":"period_start",
  "sources":[{"first_session":"2024-09-16","last_session":"2024-09-20","source":"ticks"}],
  "applied":{"granularity":"1d","rule":"v.0","start":"2024-09-16","end":"2024-09-21","from":null,"until":null,"format":"json"},
  "start":"2024-09-16","end":"2024-09-21","definitions_as_of":"2024-12-31",
  "segments":[{"first_session":"2024-09-16","last_session":"2024-09-17","raw_symbol":"ESU4","instrument_id":118,"basis":"tick_tier"},
              {"first_session":"2024-09-18","last_session":"2024-09-20","raw_symbol":"ESZ4","instrument_id":183748,"basis":"tick_tier"}],
  "unresolved":[],"incomplete":[],"count":5,
- "bars":[{"time":"2024-09-15T22:00:00.000000000Z","session_date":"2024-09-16","raw_symbol":"ESU4","instrument_id":118,"open":"…","high":"…","low":"…","close":"…","volume":0,"period_start":"2024-09-15T22:00:00.000000000Z","period_end":"2024-09-16T21:00:00.000000000Z"},…]}
+ "bars":[{"time":"2024-09-15T22:00:00.000000000Z","session_date":"2024-09-16","raw_symbol":"ESU4","instrument_id":118,"open":"…","high":"…","low":"…","close":"…","volume":0,"period_end":"2024-09-16T21:00:00.000000000Z"},…]}
 ```
 
 *Shape only: values are elided with `…` and zeros; four of five bars elided.*
@@ -2571,7 +2577,6 @@ the stored trades.
 | `bars[].buy_volume`, `sell_volume` | integer | no | Size of trades with aggressor side `B`, `A`. |
 | `bars[].bid_px`, `ask_px` | string | yes | Quote at the last trade; null on trades-tier data. |
 | `bars[].partial` | boolean | no | The session's last bar, with fewer than `ticks_per_bar` trades. |
-| `bars[].period_start`, `period_end` | string | no | Equal to `open_time` and `close_time`; closed at both ends (§2.9). |
 
 ```json
 {"target":{"kind":"contract","product":null,"contract":"ESZ4","instrument_id":0,"rule":null,"is_default":null},
@@ -2580,8 +2585,7 @@ the stored trades.
  "unresolved":[],"incomplete":[],"count":2,
  "bars":[{"session_date":"2024-12-03","index":0,"open_time":"2024-12-02T23:00:00.000000000Z","close_time":"…",
           "raw_symbol":"ESZ4","instrument_id":0,"open":"…","high":"…","low":"…","close":"…",
-          "volume":0,"trade_count":1000,"buy_volume":0,"sell_volume":0,"bid_px":"…","ask_px":"…","partial":false,
-          "period_start":"2024-12-02T23:00:00.000000000Z","period_end":"…"},…]}
+          "volume":0,"trade_count":1000,"buy_volume":0,"sell_volume":0,"bid_px":"…","ask_px":"…","partial":false},…]}
 ```
 
 *Shape only: values are elided with `…` and zeros.*
@@ -2630,9 +2634,9 @@ so a generated client must expect either.
 
 | Route | Payload reduction vs JSON | Measured on |
 |---|---|---|
-| Equity bars, adjusted prices | **27%** | 2026-12-14 |
-| Equity bars, raw prices | **12%** | 2026-12-14 |
-| Kalshi candlesticks | **18%** | 2026-12-14 |
+| Equity bars, adjusted prices | **34%** | 2026-12-14 |
+| Equity bars, raw prices | **13%** | 2026-12-14 |
+| Kalshi candlesticks | **19%** | 2026-12-14 |
 | Kalshi trades | **14.2%** | 2026-09-16 |
 
 The equity figures are SPY `1m` over June-August 2024, at four days (2,975
@@ -2642,17 +2646,17 @@ bars), four weeks and eight weeks (29,231 bars), with `adjusted=true` and
 Three things follow that are easy to get wrong:
 
 - **A longer window does not improve the ratio.** At either price setting, bars
-  measured flat from four days to eight weeks. If 27% is not enough, a bigger
+  measured flat from four days to eight weeks. If 34% is not enough, a bigger
   request will not help.
 - **The bars saving depends on how long the prices are.** msgpack stores every
   float in nine bytes. An adjusted price such as `530.4930618404749` is longer
   than that in JSON; a raw price such as `765.96` is shorter. An adjusted read of
   days since the latest ex-dividend date returns raw-length prices, so a window
-  across that date falls between 12% and 27%.
+  across that date falls between 13% and 34%.
 - **msgpack cannot shorten a string, and that is structural.** `mode="json"`
   stringifies the Kalshi routes' fixed-point `Decimal` prices *before* either
   encoder runs (§2.3). Every timestamp is likewise an ISO-8601 string rather
-  than a packed integer, and a bar carries three of them. What msgpack saves on
+  than a packed integer. What msgpack saves on
   strings is key and delimiter overhead, not the values.
 
 Use it when bandwidth is the constraint and you already have a decoder. It is
@@ -2676,7 +2680,8 @@ where it is specified.
 | `collected` | §5.1 | This market is in the candle collection set. `false` means no candles are stored at all. |
 | `complete_through` | §5.1 | Requested and stored through this instant — not "the newest stored candle". |
 | `coverage_from` | §5.1, §5.2 | The oldest instant the stored data reaches. |
-| `period_start`, `period_end` | §2.9 | The span a bar or candle covers, half-open except where §2.9 says otherwise. |
+| `stamp` | §2.9 | Which end of its period a bar or candle row's stamp is: `period_start` or `period_end`. |
+| `period_end` | §2.9 | Where a bar that can be cut short ends (equity session bars, futures time bars), exclusive except where §2.9 says otherwise. |
 | `closing_print` | §2.9 | The equity bar stamped at the extended close. `null` means the calendar cannot say, which is not `false`. |
 
 ## 9. Keeping this accurate

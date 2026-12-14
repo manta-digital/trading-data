@@ -40,6 +40,31 @@ bucket start in `timestamp`; futures bars stamp a session-anchored bucket start
 in `time`; Kalshi candles stamp the bucket end in `end_period_ts`. None of them
 says where a bar that the calendar cuts short really ends.
 
+## Amendment (2026-12-14, before release)
+
+The Project Manager cut the period fields back to where they carry information.
+As designed, the pair on every row grew a ceiling-sized equity response from
+7.34 MB to 14.53 MB of JSON, and on most rows it repeated the stamp or the
+stamp plus the bar width. What is built now, and where this document's text
+below no longer holds:
+
+- `period_start` is on no row. It always equalled the row's existing stamp.
+- `period_end` is only on equity session bars and futures time bars, the two
+  rows a session or phase close can cut short (D3, D4 stand).
+- Default equity bars, futures tick bars and Kalshi candles carry no period
+  field (D2, D6, D7 and D9's "every default row" no longer hold). Their period
+  is the stamp and the bar width, as `docs/api/reference.md` §2.9 states.
+- `closing_print` is unchanged (D5), except that the print's zero-length period
+  is no longer a field: `closing_print: true` says it.
+- The equity bars, futures bars and Kalshi candlesticks responses gain a
+  top-level `stamp`, `period_start` or `period_end`: which end of its period a
+  row's stamp is. D1 rejected a response-level statement because it cannot
+  express a per-row cut; the two cut rows keep their per-row `period_end`.
+- Ceiling-sized equity response after the amendment: JSON 8.99 MB, gzip
+  245 KB, msgpack 8.31 MB.
+
+trading-engine, the requester of issue #49, agreed (2026-12-14).
+
 ## Value
 
 - **API clients read one pair of fields on every market.** trading-engine (the
