@@ -63,10 +63,9 @@ def test_default_bars_carry_the_period_and_no_session_keys(
         "low",
         "close",
         "volume",
-        "period_start",
-        "period_end",
         "closing_print",
     }
+    assert body["stamp"] == "period_start"
 
 
 def test_session_bars_carry_session_date_and_phase(client: TestClient) -> None:
@@ -86,7 +85,7 @@ def test_session_bars_carry_session_date_and_phase(client: TestClient) -> None:
 
 
 def _hhmm(bar: dict[str, str]) -> tuple[str, str]:
-    return bar["period_start"][11:16], bar["period_end"][11:16]
+    return bar["timestamp"][11:16], bar["period_end"][11:16]
 
 
 def test_session_bars_carry_the_cut_bucket(client: TestClient) -> None:

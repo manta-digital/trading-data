@@ -17,6 +17,7 @@ from kalshi_helpers import write_catalog
 from test_kalshi_candles import RULE_C, fixture_markets
 
 from manta_trading.api_server.models.kalshi_timeseries import CandlesResponse
+from manta_trading.constants import BarStamp
 from manta_trading.data.kalshi import models as km
 from manta_trading.data.kalshi import serve_candle_periods as cp
 from manta_trading.data.kalshi.candle_repository import (
@@ -221,23 +222,20 @@ def _served(conn: psycopg.Connection, period: int) -> CandlesResponse:
 
 
 class TestServedPeriods:
-    async def test_hourly_candles_start_on_the_utc_hour(self, minutes):
+    """A candle's period is one request period up to ``end_period_ts``; the
+    response says the stamp is the end, and the ends sit on the UTC grid."""
+
+    async def test_the_response_says_the_stamp_is_the_period_end(self, minutes):
+        served = _served(minutes, HOUR)
+        assert (served.stamp, served.period_minutes) == (BarStamp.PERIOD_END, HOUR)
+
+    async def test_hourly_candles_end_on_the_utc_hour(self, minutes):
         for candle in _served(minutes, HOUR).candlesticks:
-            assert candle.period_end == candle.end_period_ts
-            assert candle.period_start == candle.end_period_ts - timedelta(hours=1)
-            assert candle.period_start.astimezone(UTC).minute == 0
+            assert candle.end_period_ts.astimezone(UTC).minute == 0
 
-    async def test_daily_candles_start_at_utc_midnight(self, minutes):
-        starts = [c.period_start for c in _served(minutes, DAY).candlesticks]
-        assert starts == [SEP1 - timedelta(days=1), SEP1]
-
-    async def test_a_partial_hour_reports_the_whole_hour(self, minutes):
-        """Hour ending 11:00 holds four stored minutes."""
-        candle = next(
-            c for c in _served(minutes, HOUR).candlesticks
-            if c.end_period_ts == _at(11, 0)
-        )  # fmt: skip
-        assert (candle.period_start, candle.period_end) == (_at(10, 0), _at(11, 0))
+    async def test_daily_candles_end_at_utc_midnight(self, minutes):
+        ends = [c.end_period_ts for c in _served(minutes, DAY).candlesticks]
+        assert ends == [SEP1, SEP2]
 
 
 class TestWindows:

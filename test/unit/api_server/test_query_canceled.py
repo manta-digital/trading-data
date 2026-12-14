@@ -26,7 +26,7 @@ from manta_trading.constants import (
     MAX_SESSION_MINUTES_PER_REQUEST,
     Granularity,
 )
-from manta_trading.market.bar_periods import with_grid_periods
+from manta_trading.market.closing_print import without_closing_print
 from manta_trading.market.maintenance.cagg_freshness import reset_freshness_cache
 from manta_trading.market.timescale_daily_db import TimescaleDailyDataDB
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
@@ -155,9 +155,9 @@ class TestCancelledProbeIsNotAGatewayTimeout:
                 f"{_FRESHNESS_MODULE}._read_refresh_job", side_effect=_cancelled()
             ),
             patch(
-                "manta_trading.api_server.routes.bars.with_periods",
-                side_effect=lambda _conn, _symbol, size, frame: with_grid_periods(
-                    frame, size
+                "manta_trading.api_server.routes.bars.with_closing_print",
+                side_effect=lambda _conn, _symbol, _size, frame: (
+                    without_closing_print(frame)
                 ),
             ),
         ):

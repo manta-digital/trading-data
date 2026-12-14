@@ -1,4 +1,4 @@
-"""The period of an equity ``utc`` bar and its closing print (slice 193 D2, D5).
+"""The closing print among equity ``utc`` bars (slice 193 D5).
 
 A ``utc`` bar covers its UTC grid bucket, ``[timestamp, timestamp + width)``.
 The one exception is the bar stamped at a session's extended close: no minute
@@ -22,7 +22,6 @@ import psycopg
 
 from manta_trading.constants import (
     GRANULARITY_BAR_MINUTES,
-    GRANULARITY_CALENDAR_WIDTH,
     Granularity,
     SessionMode,
 )
@@ -32,15 +31,6 @@ from manta_trading.market.session_bars import (
     MissingExtendedBoundsError,
     session_bounds,
 )
-
-
-def grid_ends(stamps: pd.DatetimeIndex, granularity: Granularity) -> pd.DatetimeIndex:
-    """The end of the UTC grid bucket each stamp begins."""
-    minutes = GRANULARITY_BAR_MINUTES.get(granularity)
-    if minutes is not None:
-        return stamps + pd.Timedelta(minutes=minutes)
-    width = GRANULARITY_CALENDAR_WIDTH[granularity]
-    return stamps + pd.DateOffset(months=width.months, days=width.days)
 
 
 def closing_print_marks(
@@ -64,23 +54,20 @@ def closing_print_marks(
     return marks
 
 
-def with_grid_periods(frame: pd.DataFrame, granularity: Granularity) -> pd.DataFrame:
-    """``frame`` with ``period_end`` at the grid end and ``closing_print``
-    ``False``: the whole answer for the daily family."""
-    return frame.assign(
-        period_end=grid_ends(pd.DatetimeIndex(frame.index), granularity),
-        closing_print=np.full(len(frame), False, dtype=object),
-    )
+def without_closing_print(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` with ``closing_print`` ``False``: the whole answer for the
+    daily family."""
+    return frame.assign(closing_print=np.full(len(frame), False, dtype=object))
 
 
-def with_periods(
+def with_closing_print(
     conn: psycopg.Connection[Any],
     symbol: str,
     granularity: Granularity,
     frame: pd.DataFrame,
 ) -> pd.DataFrame:
-    """``frame`` (``utc`` bars indexed by stamp) with ``period_end`` and
-    ``closing_print``; an empty frame is returned as it is.
+    """``frame`` (``utc`` bars indexed by stamp) with ``closing_print``; an
+    empty frame is returned as it is.
 
     Only an intraday, non-empty frame is queried for.
 
@@ -92,14 +79,9 @@ def with_periods(
     if frame.empty:
         return frame
     if granularity not in GRANULARITY_BAR_MINUTES:
-        return with_grid_periods(frame, granularity)
-    stamps = pd.DatetimeIndex(frame.index)
-    marks = _marks_from_calendar(conn, symbol, stamps)
-    is_print = marks == True  # noqa: E712 - element-wise over True/False/None
-    return frame.assign(
-        period_end=grid_ends(stamps, granularity).where(~is_print, stamps),
-        closing_print=marks,
-    )
+        return without_closing_print(frame)
+    marks = _marks_from_calendar(conn, symbol, pd.DatetimeIndex(frame.index))
+    return frame.assign(closing_print=marks)
 
 
 def _marks_from_calendar(

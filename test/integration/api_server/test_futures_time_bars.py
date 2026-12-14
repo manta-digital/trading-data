@@ -127,7 +127,7 @@ def test_bar_periods_are_cut_at_the_session_close(
     }
     assert body["bars"]
     for bar in body["bars"]:
-        assert bar["period_start"] == bar["time"]
+        assert "period_start" not in bar
         assert bar["period_end"] == buckets[bar["time"]]
 
 
@@ -159,7 +159,7 @@ def test_msgpack_bars_carry_the_period(
     assert response.status_code == 200, response.text
     bars = msgpack.unpackb(response.content, raw=False)["bars"]
     assert bars
-    assert all(b["period_start"] == b["time"] < b["period_end"] for b in bars)
+    assert all(b["time"] < b["period_end"] for b in bars)
 
 
 def test_each_bar_across_a_roll_ends_at_its_own_session_close(

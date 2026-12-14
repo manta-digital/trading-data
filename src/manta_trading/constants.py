@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import IntFlag, StrEnum
-from typing import Final, NamedTuple
+from typing import Final
 from zoneinfo import ZoneInfo
 
 DISTRIBUTION_NAME: Final[str] = "manta-trading-data"
@@ -1524,22 +1524,6 @@ derive from a minute width. See :data:`BARS_PER_TRADING_DAY`.
 """
 
 
-class CalendarWidth(NamedTuple):
-    """A bar width in whole calendar months and days."""
-
-    months: int
-    days: int
-
-
-GRANULARITY_CALENDAR_WIDTH: Final[dict[Granularity, CalendarWidth]] = {
-    Granularity.D1: CalendarWidth(months=0, days=1),
-    Granularity.W1: CalendarWidth(months=0, days=7),
-    Granularity.MO1: CalendarWidth(months=1, days=0),
-    Granularity.Q1: CalendarWidth(months=3, days=0),
-}
-"""Bucket width of the daily-family granularities (slice 193 D2): a ``1d`` to
-``1q`` bar covers the UTC calendar bucket it is stamped with."""
-
 TRADING_DAYS_PER_CALENDAR_DAY: Final[float] = 252 / 365
 """US equity trading days per calendar day — the span estimator's conversion."""
 
@@ -1607,6 +1591,14 @@ class SessionMode(StrEnum):
     UTC = "utc"
     REGULAR = "regular"
     EXTENDED = "extended"
+
+
+class BarStamp(StrEnum):
+    """Which end of its period a bar or candle row's stamp is; a response states
+    it once, beside the bar width."""
+
+    PERIOD_START = "period_start"
+    PERIOD_END = "period_end"
 
 
 class SessionPhase(StrEnum):

@@ -11,12 +11,13 @@ is served here without an edit.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal  # noqa: TC003 — pydantic needs the runtime type
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
+from manta_trading.constants import BarStamp
 from manta_trading.data.kalshi.candle_repository import CANDLE_COLUMNS
 from manta_trading.data.kalshi.serve_timeseries import TRADE_VALUE_COLUMNS
 
@@ -66,8 +67,8 @@ _CANDLE_OBJECTS: dict[str, type[BaseModel]] = {
 class CandleRecord(BaseModel):
     """One candlestick, in the shape Kalshi serves and ``Candlestick`` parses.
 
-    The candle covers the half-open interval ``[period_start, period_end)``.
-    ``period_end`` equals ``end_period_ts``.
+    ``end_period_ts`` is the candle's end: it covers the half-open interval
+    of one period up to it.
     """
 
     end_period_ts: datetime
@@ -76,11 +77,9 @@ class CandleRecord(BaseModel):
     price: CandlePrice
     volume_fp: Decimal | None
     open_interest_fp: Decimal | None
-    period_start: datetime
-    period_end: datetime
 
     @classmethod
-    def from_row(cls, row: CandleRow, period_minutes: int) -> CandleRecord:
+    def from_row(cls, row: CandleRow) -> CandleRecord:
         """Re-nest the stored columns by walking ``CANDLE_COLUMNS``.
 
         Its second element is already the ``(object, field)`` path the wire
@@ -103,8 +102,6 @@ class CandleRecord(BaseModel):
             price=CandlePrice(**nested["price"]),
             volume_fp=flat["volume_fp"],
             open_interest_fp=flat["open_interest_fp"],
-            period_start=row.end_period_ts - timedelta(minutes=period_minutes),
-            period_end=row.end_period_ts,
         )
 
 
@@ -116,6 +113,10 @@ class CandlesResponse(BaseModel):
         description=(
             "Candle period in minutes: the request's ``period_minutes``, echoed back."
         )
+    )
+    stamp: BarStamp = Field(
+        default=BarStamp.PERIOD_END,
+        description="``end_period_ts`` is each candle's end.",
     )
     collected: bool = Field(
         description=(
@@ -143,7 +144,7 @@ class CandlesResponse(BaseModel):
     def build(
         cls, context: MarketContext, period_minutes: int, rows: list[CandleRow]
     ) -> CandlesResponse:
-        records = [CandleRecord.from_row(row, period_minutes) for row in rows]
+        records = [CandleRecord.from_row(row) for row in rows]
         return cls(
             market_ticker=context.ticker,
             period_minutes=period_minutes,

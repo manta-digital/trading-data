@@ -381,7 +381,7 @@
         "type": "object"
       },
       "BarRecord": {
-        "description": "A single OHLCV bar.\n\nThe bar covers ``[period_start, period_end)``; ``period_start`` is\n``timestamp``. When the two are equal the bar is a single instant.\n``closing_print`` is ``true`` for the bar stamped at a session's extended\nclose, which holds no minute of trading; ``false`` for every other bar the\ncalendar covers; ``null`` when the calendar cannot say (before or after the\nheld sessions, or a symbol with no calendar).",
+        "description": "A single OHLCV bar.\n\n``timestamp`` is the bar's start, and the bar covers one granularity from\nit. ``closing_print`` is ``true`` for the bar stamped at a session's\nextended close, which holds no minute of trading and is a single instant;\n``false`` for every other bar the calendar covers; ``null`` when the\ncalendar cannot say (before or after the held sessions, or a symbol with no\ncalendar).",
         "properties": {
           "close": {
             "title": "Close",
@@ -410,16 +410,6 @@
             "title": "Open",
             "type": "number"
           },
-          "period_end": {
-            "format": "date-time",
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_start": {
-            "format": "date-time",
-            "title": "Period Start",
-            "type": "string"
-          },
           "timestamp": {
             "format": "date-time",
             "title": "Timestamp",
@@ -437,12 +427,19 @@
           "low",
           "close",
           "volume",
-          "period_start",
-          "period_end",
           "closing_print"
         ],
         "title": "BarRecord",
         "type": "object"
+      },
+      "BarStamp": {
+        "description": "Which end of its period a bar or candle row's stamp is; a response states\nit once, beside the bar width.",
+        "enum": [
+          "period_start",
+          "period_end"
+        ],
+        "title": "BarStamp",
+        "type": "string"
       },
       "BarsResponse": {
         "description": "Response body for ``GET /api/v1/bars/{symbol}``.",
@@ -474,6 +471,10 @@
           },
           "prints": {
             "$ref": "#/components/schemas/PrintMode"
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/BarStamp",
+            "default": "period_start"
           },
           "symbol": {
             "title": "Symbol",
@@ -758,7 +759,7 @@
         "type": "object"
       },
       "CandleRecord": {
-        "description": "One candlestick, in the shape Kalshi serves and ``Candlestick`` parses.\n\nThe candle covers the half-open interval ``[period_start, period_end)``.\n``period_end`` equals ``end_period_ts``.",
+        "description": "One candlestick, in the shape Kalshi serves and ``Candlestick`` parses.\n\n``end_period_ts`` is the candle's end: it covers the half-open interval\nof one period up to it.",
         "properties": {
           "end_period_ts": {
             "format": "date-time",
@@ -776,16 +777,6 @@
               }
             ],
             "title": "Open Interest Fp"
-          },
-          "period_end": {
-            "format": "date-time",
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_start": {
-            "format": "date-time",
-            "title": "Period Start",
-            "type": "string"
           },
           "price": {
             "$ref": "#/components/schemas/CandlePrice"
@@ -815,9 +806,7 @@
           "yes_ask",
           "price",
           "volume_fp",
-          "open_interest_fp",
-          "period_start",
-          "period_end"
+          "open_interest_fp"
         ],
         "title": "CandleRecord",
         "type": "object"
@@ -875,6 +864,11 @@
             "description": "Candle period in minutes: the request's ``period_minutes``, echoed back.",
             "title": "Period Minutes",
             "type": "integer"
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/BarStamp",
+            "default": "period_end",
+            "description": "``end_period_ts`` is each candle's end."
           }
         },
         "required": [
@@ -1655,7 +1649,7 @@
         "type": "object"
       },
       "FuturesBarRecord": {
-        "description": "One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` and the\nbar's period. ``time`` is the bucket start; ``1d`` is the whole session.\n\nThe bar covers ``[period_start, period_end)``, where ``period_end`` is cut\nat the session close; a session's last bar includes the close instant. A\nbar stamped at the session close has a zero-length period.",
+        "description": "One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` and the\nbar's period. ``time`` is the bucket start; ``1d`` is the whole session.\n\nThe bar covers ``[time, period_end)``, where ``period_end`` is cut at the\nsession close; a session's last bar includes the close instant. A bar\nstamped at the session close has a zero-length period.",
         "properties": {
           "close": {
             "anyOf": [
@@ -1709,10 +1703,6 @@
             "title": "Period End",
             "type": "string"
           },
-          "period_start": {
-            "title": "Period Start",
-            "type": "string"
-          },
           "raw_symbol": {
             "title": "Raw Symbol",
             "type": "string"
@@ -1741,7 +1731,6 @@
           "low",
           "close",
           "volume",
-          "period_start",
           "period_end"
         ],
         "title": "FuturesBarRecord",
@@ -1812,6 +1801,10 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/BarStamp",
+            "default": "period_start"
           },
           "start": {
             "anyOf": [
@@ -2025,7 +2018,7 @@
         "type": "object"
       },
       "FuturesTickBarRecord": {
-        "description": "One bar of ``ticks_per_bar`` trades (D2). ``partial`` is true only for\na session's last bar holding fewer trades; ``buy_volume + sell_volume`` is\nbelow ``volume`` by the trades with no aggressor side.\n\n``period_start`` is the first trade's time (``open_time``) and\n``period_end`` the last's (``close_time``). Unlike a time bar, the period is\nclosed at both ends, and consecutive bars can share a nanosecond;\n``(session_date, index)`` orders them.",
+        "description": "One bar of ``ticks_per_bar`` trades (D2). ``partial`` is true only for\na session's last bar holding fewer trades; ``buy_volume + sell_volume`` is\nbelow ``volume`` by the trades with no aggressor side.\n\nThe bar covers its first trade (``open_time``) to its last\n(``close_time``). Unlike a time bar, the period is closed at both ends, and\nconsecutive bars can share a nanosecond; ``(session_date, index)`` orders\nthem.",
         "properties": {
           "ask_px": {
             "anyOf": [
@@ -2117,14 +2110,6 @@
             "title": "Partial",
             "type": "boolean"
           },
-          "period_end": {
-            "title": "Period End",
-            "type": "string"
-          },
-          "period_start": {
-            "title": "Period Start",
-            "type": "string"
-          },
           "raw_symbol": {
             "title": "Raw Symbol",
             "type": "string"
@@ -2164,9 +2149,7 @@
           "sell_volume",
           "bid_px",
           "ask_px",
-          "partial",
-          "period_start",
-          "period_end"
+          "partial"
         ],
         "title": "FuturesTickBarRecord",
         "type": "object"
@@ -4274,11 +4257,6 @@
             "title": "Period End",
             "type": "string"
           },
-          "period_start": {
-            "format": "date-time",
-            "title": "Period Start",
-            "type": "string"
-          },
           "phase": {
             "$ref": "#/components/schemas/SessionPhase"
           },
@@ -4304,9 +4282,8 @@
           "low",
           "close",
           "volume",
-          "period_start",
-          "period_end",
           "closing_print",
+          "period_end",
           "session_date",
           "phase"
         ],
@@ -4343,6 +4320,10 @@
           },
           "prints": {
             "$ref": "#/components/schemas/PrintMode"
+          },
+          "stamp": {
+            "$ref": "#/components/schemas/BarStamp",
+            "default": "period_start"
           },
           "symbol": {
             "title": "Symbol",

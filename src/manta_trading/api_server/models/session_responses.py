@@ -6,7 +6,8 @@ and ``phase``; they are the only fields a default request's bars do not have.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from typing import cast
 
 import pandas as pd
 
@@ -24,6 +25,9 @@ class SessionBarRecord(BarRecord):
     of a phase can be shorter than the granularity, and ``period_end`` says where
     it ends. ``closing_print`` is always ``false``."""
 
+    period_end: datetime
+    """Where the bar ends: one granularity after ``timestamp``, or the end of
+    its phase when that comes first."""
     session_date: date
     """The exchange session the bar belongs to (its date in the calendar's zone)."""
     phase: SessionPhase
@@ -50,6 +54,7 @@ class SessionBarsResponse(BarsResponse):
         bars = [
             SessionBarRecord(
                 **bar_values(idx, row),
+                period_end=cast(pd.Timestamp, row["period_end"]).to_pydatetime(),
                 session_date=row["session_date"],
                 phase=SessionPhase(row["phase"]),
             )

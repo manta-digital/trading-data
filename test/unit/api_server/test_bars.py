@@ -35,7 +35,7 @@ from manta_trading.constants import (
     PrintMode,
     SessionMode,
 )
-from manta_trading.market.bar_periods import with_grid_periods
+from manta_trading.market.closing_print import without_closing_print
 from manta_trading.market.maintenance.cagg_freshness import (
     FreshnessVerdict,
     StalenessSignal,
@@ -109,17 +109,17 @@ def _mocked_probe(*, is_fresh: bool) -> Iterator[MagicMock]:
         yield probe
 
 
-def _grid_periods(
-    _conn: object, _symbol: str, granularity: Granularity, frame: pd.DataFrame
+def _no_print(
+    _conn: object, _symbol: str, _granularity: Granularity, frame: pd.DataFrame
 ) -> pd.DataFrame:
-    return with_grid_periods(frame, granularity)
+    return without_closing_print(frame)
 
 
 @pytest.fixture(autouse=True)
 def periods() -> Iterator[MagicMock]:
-    """The stub connection cannot answer the calendar read, so intraday periods
-    come from the grid alone (slice 193)."""
-    with patch(f"{_BARS_MODULE}.with_periods", side_effect=_grid_periods) as mock:
+    """The stub connection cannot answer the calendar read, so no intraday bar
+    is marked a closing print (slice 193)."""
+    with patch(f"{_BARS_MODULE}.with_closing_print", side_effect=_no_print) as mock:
         yield mock
 
 
@@ -158,7 +158,7 @@ def _applied(**overrides: Any) -> AppliedEquityBarParams:
 
 
 def test_from_dataframe_count() -> None:
-    df = with_grid_periods(_make_ohlcv_df(3), Granularity.D1)
+    df = without_closing_print(_make_ohlcv_df(3))
     result = BarsResponse.from_dataframe("SPY", df, applied=_applied(), is_stale=False)
     assert result.count == 3
     assert len(result.bars) == 3
@@ -168,7 +168,7 @@ def test_from_dataframe_count() -> None:
 
 
 def test_from_dataframe_field_types() -> None:
-    df = with_grid_periods(_make_ohlcv_df(2), Granularity.D1)
+    df = without_closing_print(_make_ohlcv_df(2))
     result = BarsResponse.from_dataframe("SPY", df, applied=_applied(), is_stale=True)
     bar = result.bars[0]
     assert isinstance(bar.volume, int)
@@ -866,7 +866,7 @@ class TestLimit:
         assert not test_app.state.daily_db.get_daily_data.called
 
 
-# --- period_start, period_end, closing_print (slice 193) ---
+# --- closing_print, and a session bar's period_end (slice 193) ---
 
 
 @pytest.mark.parametrize(
@@ -894,7 +894,7 @@ def test_a_failed_calendar_read_is_never_a_null_mark(
         assert response.json() == {"error": "internal server error"}
 
 
-def test_a_limit_read_that_widens_computes_periods_once(
+def test_a_limit_read_that_widens_reads_the_calendar_once(
     test_app: FastAPI, periods: MagicMock
 ) -> None:
     sparse = _days(date(2020, 1, 2), date(2020, 1, 4))
@@ -915,7 +915,7 @@ def test_a_limit_read_that_widens_computes_periods_once(
     assert periods.call_count == 1
 
 
-def test_an_empty_result_computes_no_periods(
+def test_an_empty_result_reads_no_calendar(
     test_app: FastAPI, periods: MagicMock
 ) -> None:
     test_app.state.minute_db.get_minute_data.return_value = pd.DataFrame()
@@ -927,11 +927,14 @@ def test_an_empty_result_computes_no_periods(
     assert not periods.called
 
 
-def test_a_session_read_keeps_the_frames_periods(
+def test_a_session_read_serves_the_frames_period_end(
     test_app: FastAPI, periods: MagicMock
 ) -> None:
-    frame = with_grid_periods(_make_ohlcv_df(2), Granularity.H1).assign(
-        session_date=date(2024, 1, 2), phase="regular"
+    frame = without_closing_print(_make_ohlcv_df(2))
+    frame = frame.assign(
+        period_end=frame.index + pd.Timedelta(hours=1),
+        session_date=date(2024, 1, 2),
+        phase="regular",
     )
     test_app.state.minute_db.get_session_bars.return_value = frame
     with patch(f"{_BARS_MODULE}.admit_session_request"):
@@ -951,7 +954,6 @@ def test_the_three_marks_reach_the_client(
 ) -> None:
     test_app.state.minute_db.get_minute_data.return_value = _make_ohlcv_df(3)
     periods.side_effect = lambda _conn, _symbol, _size, frame: frame.assign(
-        period_end=frame.index,
         closing_print=pd.Series([True, False, None], frame.index, dtype=object),
     )
 
@@ -965,5 +967,5 @@ def test_the_three_marks_reach_the_client(
         else response.json()
     )
     assert [b["closing_print"] for b in body["bars"]] == [True, False, None]
-    assert all(b["period_start"] == b["timestamp"] for b in body["bars"])
-    assert all(b["period_end"] == b["timestamp"] for b in body["bars"])
+    assert body["stamp"] == "period_start"
+    assert all("period_end" not in b and "period_start" not in b for b in body["bars"])

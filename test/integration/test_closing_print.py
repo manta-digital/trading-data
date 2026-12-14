@@ -1,4 +1,4 @@
-"""``with_periods`` against the real NYSE calendar (slice 193 D5).
+"""``with_closing_print`` against the real NYSE calendar (slice 193 D5).
 
 The frames are hand made: the rule reads only the instrument and the calendar,
 so no minute bar is seeded.
@@ -7,7 +7,7 @@ so no minute bar is seeded.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 import pandas as pd
@@ -15,7 +15,7 @@ import psycopg
 import pytest
 
 from manta_trading.constants import GRANULARITY_BAR_MINUTES, Granularity
-from manta_trading.market.bar_periods import with_periods
+from manta_trading.market.closing_print import with_closing_print
 from manta_trading.market.session_bars import MissingExtendedBoundsError
 
 #: The extended close (20:00 New York, 17:00 on an early close) in UTC.
@@ -83,28 +83,25 @@ def _marked(
     granularity: Granularity,
     *texts: str,
     symbol: str = "AAA",
-) -> list[tuple[timedelta, bool | None]]:
-    """Each bar's period length and mark."""
-    got = with_periods(conn, symbol, granularity, _frame(*texts))
+) -> list[bool | None]:
+    """Each bar's mark."""
+    got = with_closing_print(conn, symbol, granularity, _frame(*texts))
     assert got["closing_print"].dtype == object
-    lengths = got["period_end"] - got.index
-    return list(zip(lengths, got["closing_print"], strict=True))
+    assert "period_end" not in got.columns
+    return list(got["closing_print"])
 
 
-MINUTE, ZERO = timedelta(minutes=1), timedelta(0)
-
-
-def test_a_minute_inside_a_session_is_one_minute(
+def test_a_minute_inside_a_session_is_not_the_print(
     conn: psycopg.Connection[Any],
 ) -> None:
-    assert _marked(conn, Granularity.M1, "2026-01-14 15:00") == [(MINUTE, False)]
+    assert _marked(conn, Granularity.M1, "2026-01-14 15:00") == [False]
 
 
 @pytest.mark.parametrize("stamp", [WINTER_CLOSE, SUMMER_CLOSE, EARLY_CLOSE])
 def test_the_bar_at_the_extended_close_is_the_print(
     conn: psycopg.Connection[Any], stamp: str
 ) -> None:
-    assert _marked(conn, Granularity.M1, stamp) == [(ZERO, True)]
+    assert _marked(conn, Granularity.M1, stamp) == [True]
 
 
 @pytest.mark.parametrize(
@@ -113,28 +110,28 @@ def test_the_bar_at_the_extended_close_is_the_print(
 def test_the_print_is_marked_at_the_other_small_sizes(
     conn: psycopg.Connection[Any], granularity: Granularity
 ) -> None:
-    assert _marked(conn, granularity, WINTER_CLOSE) == [(ZERO, True)]
+    assert _marked(conn, granularity, WINTER_CLOSE) == [True]
 
 
 def test_a_print_whose_session_is_the_day_before_the_frame(
     conn: psycopg.Connection[Any],
 ) -> None:
     got = _marked(conn, Granularity.M1, WINTER_CLOSE, "2026-01-15 01:01")
-    assert got == [(ZERO, True), (MINUTE, False)]
+    assert got == [True, False]
 
 
 @pytest.mark.parametrize(
-    ("stamp", "length", "mark"),
+    ("stamp", "mark"),
     [
-        (SUMMER_CLOSE, ZERO, True),
-        ("2026-01-15 00:00", timedelta(hours=4), False),  # the print is inside
-        ("2025-11-28 20:00", timedelta(hours=4), False),  # likewise
+        (SUMMER_CLOSE, True),
+        ("2026-01-15 00:00", False),  # the print is inside
+        ("2025-11-28 20:00", False),  # likewise
     ],
 )
 def test_a_four_hour_bar_that_only_contains_the_print_is_not_it(
-    conn: psycopg.Connection[Any], stamp: str, length: timedelta, mark: bool
+    conn: psycopg.Connection[Any], stamp: str, mark: bool
 ) -> None:
-    assert _marked(conn, Granularity.H4, stamp) == [(length, mark)]
+    assert _marked(conn, Granularity.H4, stamp) == [mark]
 
 
 @pytest.mark.parametrize(
@@ -148,18 +145,18 @@ def test_a_four_hour_bar_that_only_contains_the_print_is_not_it(
 def test_outside_the_calendar_the_mark_is_null(
     conn: psycopg.Connection[Any], stamp: str
 ) -> None:
-    assert _marked(conn, Granularity.M1, stamp) == [(MINUTE, None)]
+    assert _marked(conn, Granularity.M1, stamp) == [None]
 
 
 def test_a_frame_across_the_first_session_holds_both(
     conn: psycopg.Connection[Any],
 ) -> None:
     got = _marked(conn, Granularity.M1, "2019-12-31 15:00", "2020-01-02 15:00")
-    assert got == [(MINUTE, None), (MINUTE, False)]
+    assert got == [None, False]
 
 
 def test_a_day_with_no_session_is_covered(conn: psycopg.Connection[Any]) -> None:
-    assert _marked(conn, Granularity.M1, "2026-01-17 15:00") == [(MINUTE, False)]
+    assert _marked(conn, Granularity.M1, "2026-01-17 15:00") == [False]
 
 
 def test_a_calendar_without_extended_hours_has_no_print(
@@ -174,7 +171,7 @@ def test_a_calendar_without_extended_hours_has_no_print(
         "2026-01-20 15:00",
         symbol="DAY",
     )
-    assert [mark for _, mark in got] == [None, False, False, None]
+    assert got == [None, False, False, None]
 
 
 def test_the_holiday_bound_ends_the_covered_dates(
@@ -183,7 +180,7 @@ def test_the_holiday_bound_ends_the_covered_dates(
     got = _marked(
         conn, Granularity.M1, "2026-01-14 15:00", "2026-01-15 15:00", symbol="BOUND"
     )
-    assert [mark for _, mark in got] == [False, None]
+    assert got == [False, None]
 
 
 @pytest.mark.parametrize("symbol", ["ORPH", "NOCAL"])
@@ -191,7 +188,7 @@ def test_a_symbol_without_a_calendar_is_null(
     conn: psycopg.Connection[Any], symbol: str
 ) -> None:
     got = _marked(conn, Granularity.M1, WINTER_CLOSE, "2026-01-14 15:00", symbol=symbol)
-    assert got == [(MINUTE, None), (MINUTE, None)]
+    assert got == [None, None]
 
 
 def test_instruments_on_two_calendars_are_an_error(
@@ -211,7 +208,7 @@ def test_a_missing_extended_close_in_range_is_an_error(migrated_db: str) -> None
         with pytest.raises(MissingExtendedBoundsError, match="AAA.*2026-01-14"):
             _marked(conn, Granularity.M1, WINTER_CLOSE)
         # Out of the read's range: from the day before to the last stamp.
-        assert _marked(conn, Granularity.M1, "2026-01-20 15:00") == [(MINUTE, False)]
+        assert _marked(conn, Granularity.M1, "2026-01-20 15:00") == [False]
 
 
 @pytest.mark.parametrize("granularity", list(GRANULARITY_BAR_MINUTES))
@@ -223,6 +220,8 @@ def test_the_connection_timezone_does_not_change_the_answer(
     for tz in ("UTC", "America/Denver"):
         with psycopg.connect(module_migrated_db) as other:
             other.execute(f"SET TIME ZONE '{tz}'")
-            frames.append(with_periods(other, "AAA", granularity, _frame(*stamps)))
+            frames.append(
+                with_closing_print(other, "AAA", granularity, _frame(*stamps))
+            )
     pd.testing.assert_frame_equal(*frames)
     assert frames[0]["closing_print"].sum() >= 1

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 
-import pytest
 
 from manta_trading.api_server.models.futures_tick_bars import (
     FuturesTickBarRecord,
@@ -39,30 +38,7 @@ def _row(bid: int | None, ask: int | None, partial: bool = False) -> tuple[objec
 
 
 def test_row_order_is_the_record_field_order() -> None:
-    assert tuple(FuturesTickBarRecord.model_fields) == (
-        *TICK_BAR_COLUMNS,
-        "period_start",
-        "period_end",
-    )
-
-
-@pytest.mark.parametrize("partial", [False, True])
-def test_the_period_is_the_first_trade_to_the_last(partial: bool) -> None:
-    record = FuturesTickBarRecord.from_row(_row(None, None, partial=partial))
-
-    assert (record.period_start, record.period_end) == (
-        record.open_time,
-        record.close_time,
-    )
-
-
-def test_a_bar_of_one_trade_has_a_zero_length_period() -> None:
-    cells = list(_row(None, None, partial=True))
-    cells[TICK_BAR_COLUMNS.index("close_time")] = OPEN_NS
-
-    record = FuturesTickBarRecord.from_row(tuple(cells))
-
-    assert record.period_start == record.period_end
+    assert tuple(FuturesTickBarRecord.model_fields) == TICK_BAR_COLUMNS
 
 
 def test_integers_become_decimal_strings_and_nine_digit_times() -> None:

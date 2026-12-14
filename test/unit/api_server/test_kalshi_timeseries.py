@@ -425,8 +425,8 @@ class TestSerialization:
         body = msgpack.unpackb(response.content, raw=False)
         candle = body["candlesticks"][0]
         assert candle["yes_bid"]["open_dollars"] == "0.4900"
-        assert candle["period_end"] == candle["end_period_ts"]
-        assert candle["period_start"] < candle["period_end"]
+        assert body["stamp"] == "period_end"
+        assert "period_end" not in candle
 
     def test_trades_msgpack_round_trips(
         self, client: TestClient, calls: dict[str, Any]

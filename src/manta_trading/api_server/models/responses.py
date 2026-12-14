@@ -12,7 +12,7 @@ from starlette import status as http_status
 
 from manta_trading.api_server.admission import RefusalReason
 from manta_trading.api_server.models.futures import TickBlock
-from manta_trading.constants import Granularity, PrintMode, SessionMode
+from manta_trading.constants import BarStamp, Granularity, PrintMode, SessionMode
 from manta_trading.data.tick.line_state import TickLineState
 
 if TYPE_CHECKING:
@@ -53,12 +53,12 @@ class HealthResponse(BaseModel):
 class BarRecord(BaseModel):
     """A single OHLCV bar.
 
-    The bar covers ``[period_start, period_end)``; ``period_start`` is
-    ``timestamp``. When the two are equal the bar is a single instant.
-    ``closing_print`` is ``true`` for the bar stamped at a session's extended
-    close, which holds no minute of trading; ``false`` for every other bar the
-    calendar covers; ``null`` when the calendar cannot say (before or after the
-    held sessions, or a symbol with no calendar).
+    ``timestamp`` is the bar's start, and the bar covers one granularity from
+    it. ``closing_print`` is ``true`` for the bar stamped at a session's
+    extended close, which holds no minute of trading and is a single instant;
+    ``false`` for every other bar the calendar covers; ``null`` when the
+    calendar cannot say (before or after the held sessions, or a symbol with no
+    calendar).
     """
 
     timestamp: datetime
@@ -67,14 +67,12 @@ class BarRecord(BaseModel):
     low: float
     close: float
     volume: int
-    period_start: datetime
-    period_end: datetime
     closing_print: bool | None
 
 
 def bar_values(stamp: Hashable, row: pd.Series) -> dict[str, Any]:
     """One frame row as the fields of a :class:`BarRecord`. A frame without
-    ``period_end`` and ``closing_print`` raises; neither is ever filled in."""
+    ``closing_print`` raises; it is never filled in."""
     timestamp = cast(pd.Timestamp, stamp).to_pydatetime()
     return {
         "timestamp": timestamp,
@@ -83,8 +81,6 @@ def bar_values(stamp: Hashable, row: pd.Series) -> dict[str, Any]:
         "low": float(row["low"]),
         "close": float(row["close"]),
         "volume": int(row["volume"]),
-        "period_start": timestamp,
-        "period_end": cast(pd.Timestamp, row["period_end"]).to_pydatetime(),
         "closing_print": row["closing_print"],
     }
 
@@ -118,6 +114,8 @@ class BarsResponse(BaseModel):
     prints: PrintMode
     """Which prints were served: ``all`` (raw) or ``eligible`` (slice 171)."""
     is_stale: bool
+    stamp: BarStamp = BarStamp.PERIOD_START
+    """``timestamp`` is each bar's start."""
     applied: AppliedEquityBarParams
     count: int
     bars: list[BarRecord]
@@ -134,8 +132,8 @@ class BarsResponse(BaseModel):
         """Build a ``BarsResponse`` from a DB result DataFrame.
 
         The DataFrame index must be a ``DatetimeIndex``; columns must
-        include ``open``, ``high``, ``low``, ``close``, ``volume``,
-        ``period_end`` and ``closing_print``.
+        include ``open``, ``high``, ``low``, ``close``, ``volume`` and
+        ``closing_print``.
 
         ``is_stale`` is keyword-only and has no default: staleness is a fact
         about the serving cagg that the caller must establish (slice 185 D7),

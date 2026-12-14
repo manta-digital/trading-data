@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from manta_trading.constants import BarStamp
 from manta_trading.data.tick.get_plan import ContractTarget, GetPlan
 from manta_trading.data.tick.line_state import TickLineState, TickUnavailable
 from manta_trading.data.tick.roll_payload import basis_text
@@ -98,9 +99,9 @@ class FuturesBarRecord(BaseModel):
     """One session-bounded bar (``/futures/.../bars``): ``BAR_COLUMNS`` and the
     bar's period. ``time`` is the bucket start; ``1d`` is the whole session.
 
-    The bar covers ``[period_start, period_end)``, where ``period_end`` is cut
-    at the session close; a session's last bar includes the close instant. A
-    bar stamped at the session close has a zero-length period."""
+    The bar covers ``[time, period_end)``, where ``period_end`` is cut at the
+    session close; a session's last bar includes the close instant. A bar
+    stamped at the session close has a zero-length period."""
 
     time: str
     session_date: date
@@ -111,7 +112,6 @@ class FuturesBarRecord(BaseModel):
     low: str | None
     close: str | None
     volume: int
-    period_start: str
     period_end: str
 
 
@@ -146,8 +146,8 @@ def plan_envelope(plan: GetPlan) -> dict[str, Any]:
 def _bar_records(
     plan: GetPlan, granularity: str, rows: Sequence[Row]
 ) -> list[FuturesBarRecord]:
-    """``rows`` with each bar's period: from its stamp to the end of its width,
-    cut at its own session's close (slice 193 D4)."""
+    """``rows`` with each bar's end: its stamp plus its width, cut at its own
+    session's close (slice 193 D4)."""
     closes = {(w.session_date, w.instrument_id): w.close_ns for w in plan.segments}
     width_ns = parse_bar_size(granularity).width_ns  # None: the whole session
     records = []
@@ -156,7 +156,6 @@ def _bar_records(
         close_ns = closes[raw["session_date"], raw["instrument_id"]]
         end_ns = close_ns if width_ns is None else min(raw["time"] + width_ns, close_ns)
         cells = {name: cell_value(name, value) for name, value in raw.items()}
-        cells["period_start"] = cells["time"]
         cells["period_end"] = ts_text(end_ns)
         records.append(FuturesBarRecord.model_validate(cells))
     return records
@@ -217,6 +216,8 @@ class FuturesBarsResponse(BaseModel):
 
     target: FuturesTarget
     granularity: str
+    stamp: BarStamp = BarStamp.PERIOD_START
+    """``time`` is each bar's start."""
     sources: list[SourceRunRecord]
     applied: AppliedBarParams
     start: date | None

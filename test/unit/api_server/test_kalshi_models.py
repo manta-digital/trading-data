@@ -7,7 +7,7 @@ the database and then silently dropped on the way out.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, get_args, get_origin
 from uuid import UUID
@@ -197,21 +197,10 @@ def _candle_row(values: tuple[Decimal | None, ...] | None = None) -> CandleRow:
 
 
 class TestCandleRecord:
-    @pytest.mark.parametrize("period_minutes", [1, 60, 1440])
-    def test_the_period_is_the_request_period_ending_at_the_stamp(
-        self, period_minutes: int
-    ) -> None:
-        record = CandleRecord.from_row(_candle_row(), period_minutes)
-
-        assert record.period_end == record.end_period_ts == TS
-        assert record.period_end - record.period_start == timedelta(
-            minutes=period_minutes
-        )
-
     def test_every_stored_column_lands_in_its_documented_slot(self) -> None:
         """The fourteen values re-nest exactly as CANDLE_COLUMNS describes."""
         values = tuple(Decimal(f"{i}.0000") for i in range(len(CANDLE_COLUMNS)))
-        dumped = CandleRecord.from_row(_candle_row(values), 1).model_dump()
+        dumped = CandleRecord.from_row(_candle_row(values)).model_dump()
 
         for value, (_, path) in zip(values, CANDLE_COLUMNS, strict=True):
             target = dumped
@@ -221,14 +210,14 @@ class TestCandleRecord:
 
     def test_nested_field_set_is_exactly_what_candle_columns_describes(self) -> None:
         """A column added to the repository mapping cannot go unserved."""
-        dumped = CandleRecord.from_row(_candle_row(), 1).model_dump()
+        dumped = CandleRecord.from_row(_candle_row()).model_dump()
         reachable = {
             (path[0],) if len(path) == 1 else (path[0], path[1])
             for _, path in CANDLE_COLUMNS
         }
         served: set[tuple[str, ...]] = set()
         for key, value in dumped.items():
-            if key in ("end_period_ts", "period_start", "period_end"):
+            if key == "end_period_ts":
                 continue
             if isinstance(value, dict):
                 served |= {(key, inner) for inner in value}
@@ -244,7 +233,7 @@ class TestCandleRecord:
             Decimal("0.4900") if name == "price_previous_dollars" else None
             for name in columns
         )
-        dumped = CandleRecord.from_row(_candle_row(values), 1).model_dump()
+        dumped = CandleRecord.from_row(_candle_row(values)).model_dump()
 
         assert dumped["price"]["previous_dollars"] == Decimal("0.4900")
         assert dumped["price"]["open_dollars"] is None
@@ -259,7 +248,7 @@ class TestCandleRecord:
             Decimal("0.4900") if name == "yes_bid_open_dollars" else None
             for name in columns
         )
-        dumped = CandleRecord.from_row(_candle_row(values), 1).model_dump(mode="json")
+        dumped = CandleRecord.from_row(_candle_row(values)).model_dump(mode="json")
         assert dumped["yes_bid"]["open_dollars"] == "0.4900"
 
 

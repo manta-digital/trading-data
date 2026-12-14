@@ -96,7 +96,6 @@ def _json(model: Any) -> Any:
 def test_bar_fields_are_the_read_columns_in_order() -> None:
     assert tuple(FuturesBarRecord.model_fields) == (
         *BAR_COLUMNS,
-        "period_start",
         "period_end",
     )
 
@@ -314,8 +313,9 @@ def _periods(
     windows: tuple[TickWindow, ...], size: str, rows: list[tuple[Any, ...]]
 ) -> list[tuple[str, str]]:
     body = _bars(replace(_plan(), segments=windows), size, rows)
-    assert all(b["period_start"] == b["time"] for b in body["bars"])
-    return [(b["period_start"], b["period_end"]) for b in body["bars"]]
+    assert body["stamp"] == "period_start"
+    assert all("period_start" not in b for b in body["bars"])
+    return [(b["time"], b["period_end"]) for b in body["bars"]]
 
 
 def _text(year: int, month: int, day: int, hour: int, minute: int = 0) -> str:

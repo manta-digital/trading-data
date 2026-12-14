@@ -1,24 +1,19 @@
-"""Equity ``utc`` bar periods, the parts that need no database (slice 193)."""
+"""The equity closing print, the parts that need no database (slice 193)."""
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
 
-from manta_trading.constants import (
-    GRANULARITY_BAR_MINUTES,
-    GRANULARITY_CALENDAR_WIDTH,
-    Granularity,
-)
-from manta_trading.market.bar_periods import (
+from manta_trading.constants import GRANULARITY_BAR_MINUTES, Granularity
+from manta_trading.market.closing_print import (
     closing_print_marks,
-    grid_ends,
-    with_grid_periods,
-    with_periods,
+    with_closing_print,
+    without_closing_print,
 )
 
 ET = ZoneInfo("America/New_York")
@@ -32,43 +27,15 @@ def _frame(*texts: str) -> pd.DataFrame:
     return pd.DataFrame({"close": [1.0] * len(texts)}, index=_stamps(*texts))
 
 
-@pytest.mark.parametrize(("granularity", "minutes"), GRANULARITY_BAR_MINUTES.items())
-def test_intraday_grid_end_is_one_width_later(
-    granularity: Granularity, minutes: int
-) -> None:
-    stamps = _stamps("2026-01-14 12:00")
-    assert grid_ends(stamps, granularity)[0] - stamps[0] == timedelta(minutes=minutes)
-
-
-@pytest.mark.parametrize(
-    ("granularity", "stamp", "end"),
-    [
-        (Granularity.D1, "2024-12-31", "2025-01-01"),
-        (Granularity.W1, "2026-01-12", "2026-01-19"),  # Monday to Monday
-        (Granularity.MO1, "2024-02-01", "2024-03-01"),  # 29 days
-        (Granularity.Q1, "2025-04-01", "2025-07-01"),
-        (Granularity.Q1, "2025-10-01", "2026-01-01"),
-    ],
-)
-def test_daily_family_grid_end_is_the_next_calendar_bucket(
-    granularity: Granularity, stamp: str, end: str
-) -> None:
-    assert grid_ends(_stamps(stamp), granularity)[0] == _stamps(end)[0]
-
-
-@pytest.mark.parametrize("granularity", list(Granularity))
-def test_with_grid_periods_marks_nothing_and_leaves_the_input(
-    granularity: Granularity,
-) -> None:
+def test_without_closing_print_marks_nothing_and_leaves_the_input() -> None:
     frame = _frame("2026-01-05", "2026-01-12")
     before = frame.copy()
 
-    got = with_grid_periods(frame, granularity)
+    got = without_closing_print(frame)
 
     assert got["closing_print"].tolist() == [False, False]
     assert got["closing_print"].dtype == object
-    assert got["period_end"].tolist() == list(grid_ends(_stamps(
-        "2026-01-05", "2026-01-12"), granularity))  # fmt: skip
+    assert list(got.columns) == [*before.columns, "closing_print"]
     pd.testing.assert_frame_equal(frame, before)
 
 
@@ -103,13 +70,15 @@ class _UnusableConnection:
 def test_an_empty_frame_is_returned_without_a_query() -> None:
     frame = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
     conn: Any = _UnusableConnection()
-    assert with_periods(conn, "AAA", Granularity.M1, frame) is frame
+    assert with_closing_print(conn, "AAA", Granularity.M1, frame) is frame
 
 
-@pytest.mark.parametrize("granularity", list(GRANULARITY_CALENDAR_WIDTH))
+@pytest.mark.parametrize(
+    "granularity", [g for g in Granularity if g not in GRANULARITY_BAR_MINUTES]
+)
 def test_the_daily_family_is_answered_without_a_query(
     granularity: Granularity,
 ) -> None:
     conn: Any = _UnusableConnection()
-    got = with_periods(conn, "AAA", granularity, _frame("2026-01-01"))
+    got = with_closing_print(conn, "AAA", granularity, _frame("2026-01-01"))
     assert got["closing_print"].tolist() == [False]

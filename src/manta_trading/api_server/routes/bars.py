@@ -58,7 +58,10 @@ from manta_trading.constants import (
     PrintMode,
     SessionMode,
 )
-from manta_trading.market.bar_periods import with_grid_periods, with_periods
+from manta_trading.market.closing_print import (
+    with_closing_print,
+    without_closing_print,
+)
 from manta_trading.market.maintenance.cagg_freshness import (
     FreshnessVerdict,
     assert_cagg_fresh,
@@ -237,9 +240,9 @@ async def get_bars(
 
     if df.empty:
         await _raise_if_unknown(pool, symbol)
-    elif session is SessionMode.UTC:  # session frames already carry both
+    elif session is SessionMode.UTC:  # session frames already carry it
         df = await asyncio.get_running_loop().run_in_executor(
-            None, _add_periods, pool, symbol, granularity, df
+            None, _add_closing_print, pool, symbol, granularity, df
         )
 
     applied = AppliedEquityBarParams(
@@ -267,18 +270,18 @@ async def get_bars(
     return await send_timeseries(request, response, fmt)
 
 
-def _add_periods(
+def _add_closing_print(
     pool: ConnectionPool[psycopg.Connection[Any]],
     symbol: str,
     granularity: Granularity,
     df: pd.DataFrame,
 ) -> pd.DataFrame:
-    """``period_end`` and ``closing_print`` for ``utc`` bars (slice 193). Only
-    an intraday size reads the calendar, so only it checks out a connection."""
+    """``closing_print`` for ``utc`` bars (slice 193). Only an intraday size
+    reads the calendar, so only it checks out a connection."""
     if granularity not in GRANULARITY_BAR_MINUTES:
-        return with_grid_periods(df, granularity)
+        return without_closing_print(df)
     with pool.connection() as conn:
-        return with_periods(conn, symbol, granularity, df)
+        return with_closing_print(conn, symbol, granularity, df)
 
 
 def _probe_freshness(

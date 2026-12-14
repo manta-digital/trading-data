@@ -1,5 +1,4 @@
-"""``period_start``, ``period_end`` and ``closing_print`` on ``utc`` bars, over a
-real calendar (slice 193 D2, D5).
+"""``closing_print`` on ``utc`` bars, over a real calendar (slice 193 D5).
 
 One module database: SPY's minutes around the 2026-01-14 extended close (20:00
 New York, 01:00 UTC on the 15th), one 2019 minute, and ORPH, bars with no
@@ -67,22 +66,17 @@ def test_the_bar_at_the_extended_close_is_the_closing_print(
 ) -> None:
     bars = _bars(client, "1m", "start=2026-01-15&end=2026-01-15")
 
-    assert [
-        (b["period_start"][11:16], b["period_end"][11:16], b["closing_print"])
-        for b in bars
-    ] == [
-        ("00:58", "00:59", False),
-        ("00:59", "01:00", False),
-        ("01:00", "01:00", True),
+    assert [(b["timestamp"][11:16], b["closing_print"]) for b in bars] == [
+        ("00:58", False),
+        ("00:59", False),
+        ("01:00", True),
     ]
-    assert all(b["period_start"] == b["timestamp"] for b in bars)
 
 
 def test_the_hour_stamped_at_the_close_is_the_print(client: TestClient) -> None:
     bars = _bars(client, "1h", "start=2026-01-15&end=2026-01-15")
 
     assert bars[-1]["timestamp"] == "2026-01-15T01:00:00Z"
-    assert bars[-1]["period_end"] == bars[-1]["timestamp"]
     assert [b["closing_print"] for b in bars] == [False, True]
 
 
@@ -90,7 +84,6 @@ def test_before_the_calendar_the_mark_is_null(client: TestClient) -> None:
     [bar] = _bars(client, "1m", "start=2019-06-03&end=2019-06-03")
 
     assert bar["closing_print"] is None
-    assert bar["period_end"] == "2019-06-03T15:01:00Z"
 
 
 @pytest.mark.parametrize("g", ["1m", "1h"])
@@ -102,7 +95,7 @@ def test_a_limit_read_returns_the_same_rows_as_the_range(
     latest = _bars(client, g, "limit=2&adjusted=false")
 
     assert latest == ranged[-2:]
-    assert len(latest[0]) == 9
+    assert len(latest[0]) == 7
 
 
 def test_a_symbol_without_an_instrument_row_is_served_with_null(

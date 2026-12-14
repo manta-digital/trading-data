@@ -24,7 +24,6 @@ from manta_trading.constants import (
     DB_BULK_SESSION,
     EODHD_INTRADAY_HORIZON,
     GRANULARITY_BAR_MINUTES,
-    GRANULARITY_CALENDAR_WIDTH,
     HEALTH_MINUTE_RAW_STALE_AFTER,
     HEALTH_MINUTE_SESSION_CALENDAR,
     HEALTH_MINUTE_SESSION_COLLECTION_LAG,
@@ -433,9 +432,3 @@ def test_symbol_min_bars_is_a_fraction_of_a_regular_session() -> None:
     truncated."""
     regular_session_minutes = 390
     assert 1 < HEALTH_MINUTE_SESSION_SYMBOL_MIN_BARS < regular_session_minutes
-
-
-def test_every_granularity_has_exactly_one_bar_width() -> None:
-    minutes, calendar = set(GRANULARITY_BAR_MINUTES), set(GRANULARITY_CALENDAR_WIDTH)
-    assert not minutes & calendar
-    assert minutes | calendar == set(Granularity)
