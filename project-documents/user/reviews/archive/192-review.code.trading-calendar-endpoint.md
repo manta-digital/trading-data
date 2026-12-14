@@ -14,92 +14,96 @@ recipeComplete: true
 status: complete
 dateCreated: 20261213
 dateUpdated: 20261213
-reviewedSha: 6832219aaf9bdb6a9804881649900a408007e5f0
-reviewedBlob: ca3d5f8e9444b458a7326e4e546e226b6ff23e56
+reviewedSha: 62401cf2dac42e14de0f26a2947059d4e62cb031
+reviewedBlob: 7793e709234e29d9c93ffd57496cf274a5af3d0b
 reviewedBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
   - "src/manta_trading/market/calendar_days.py"
   - "src/manta_trading/api_server/routes/calendars.py"
+  - "src/manta_trading/api_server/models/calendars.py"
   - "src/manta_trading/api_server/app.py"
   - "src/manta_trading/api_server/admission.py"
+  - "src/manta_trading/data/base/trading_calendar.py"
   - "src/manta_trading/market/session_bars.py"
   - "src/manta_trading/data/base/symbol_calendar.py"
-  - "src/manta_trading/data/base/trading_calendar.py"
-  - "src/manta_trading/api_server/deps.py"
-  - "src/manta_trading/api_server/routes/symbols.py"
-  - "src/manta_trading/market/session_phases.py"
   - "test/unit/api_server/test_openapi_artifact.py"
-  - "src/manta_trading/data/base/session_population.py"
-  - "test/conftest.py"
-  - "test/tick_support/parity_seed.py"
-  - "src/manta_trading/cli/commands/data.py"
-  - "src/manta_trading/data/tick/plan_sessions.py"
-  - "test/unit/api_server/test_openapi_error_contract.py"
-  - "src/manta_trading/data/base/session_extension.py"
   - "src/manta_trading/market/schema/migrations/minute.py"
+  - "src/manta_trading/data/base/session_population.py"
+  - "src/manta_trading/api_server/routes/symbols.py"
+  - ".github/workflows/ci.yml"
+  - "src/manta_trading/api_server/deps.py"
 searches:
-  - "grep /api/v1/calendars|\"calendar\" in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
-  - "grep calendar|Calendar in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
-  - "grep API_SERVING_SESSION|GATEWAY_TIMEOUT_RESPONSE\\s*[:=]|class SessionMode|class DbSessionSettings in /home/manta/source/repos/manta/trading-data/src"
-  - "grep SymbolDetail\\(|CalendarDay\\(|SessionDay\\(|calendar_days|session_span in /home/manta/source/repos/manta/trading-data"
-  - "grep def (session_migrated_db|migrated_db|migrated_tick_db|tick_client|client_for|seed_ticks_only|sessions_dated|calendar_for_product)\\b|^SESSION\\b|asyncio_mode|timeout\\s*=|pytest-timeout|pytest-asyncio|class ParityDb|TICK_UNIVERSE\\s*[:=] in /home/manta/source/repos/manta/trading-data"
-  - "grep ^    \"/api/ in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
-  - "grep def (session_migrated_db|migrated_db|migrated_tick_db|tick_client|client_for|seed_ticks_only|sessions_dated|calendar_for_product|_client)\\b in /home/manta/source/repos/manta/trading-data/test"
-  - "grep def (populate_trading_sessions|session_interval|sessions_dated|calendar_for_product)\\b|weekday|isoweekday|weekend in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep NOT_FOUND_RESPONSE\\s*[:=]|GATEWAY_TIMEOUT_RESPONSE\\s*[:=] in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/models/responses.py"
-  - "grep America/Denver|test cluster in /home/manta/source/repos/manta/trading-data"
-  - "grep seed_ticks_only\\(|seed_parity\\(|def ingest_inputs|def session_window|def tick_minutes in /home/manta/source/repos/manta/trading-data/test"
-  - "grep def calendar_for_product|calendar=|\"calendar\"|class .*Products?.*|product: str in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/routes/futures_catalog.py"
-  - "grep missing row|reason|weekday|holds no sessions|closed date|no row in /home/manta/source/repos/manta/trading-data/project-documents/user/slices/192-slice.trading-calendar-endpoint.md"
-  - "grep INSERT INTO trading_sessions|insert into trading_sessions|trading_sessions \\( in /home/manta/source/repos/manta/trading-data/src"
-  - "grep def _at|^DENVER|^def test_weekend|^def test_closed_holiday in /home/manta/source/repos/manta/trading-data/test/unit/market/test_calendar_days.py"
-  - "grep def with_sunday_opens|def plan_segments|def is_dated|late_open|_SUNDAY|Sunday in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/base/session_eras.py"
-turns: 38
-promptTokens: 1703761
-cachedTokens: 1510274
-cacheWriteTokens: 193457
-completionTokens: 73424
-durationSeconds: 320.5
-costUsd: 0.293276
+  - "grep calendars|trading_calendar_id in /home/manta/source/repos/manta/trading-data/docs/api"
+  - "grep \"/api/v1/[a-z/{}_-]+\" in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
+  - "grep trading_holidays|trading_sessions|trading_calendar_id|holidays_seeded_through|exchange_name in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
+  - "grep SymbolDetail\\(|_INSTRUMENT_SQL|weekday\\(\\)|is_weekend in /home/manta/source/repos/manta/trading-data"
+  - "grep HTTP_422|UNPROCESSABLE|run_in_executor|asyncio.to_thread in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server"
+  - "grep class ErrorResponse|reason|holidays_seeded_through in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/models/responses.py"
+  - "grep asyncio_mode|timeout|\\[tool\\.pytest|markers in /home/manta/source/repos/manta/trading-data/pyproject.toml"
+  - "list_files test/load/**/*.py in /home/manta/source/repos/manta/trading-data"
+  - "grep def (migrated_db|session_migrated_db|migrated_tick_db|tick_client|client_for)\\b|MT_RUN_LOAD_TESTS|load in /home/manta/source/repos/manta/trading-data/test"
+  - "grep load|pytest|run_tests|on: in /home/manta/source/repos/manta/trading-data/.github/workflows"
+  - "grep def sessions_dated|def seed_ticks_only|class ParityDb|def calendar_for_product|TICK_UNIVERSE\\s*[:=]|\"calendar\" in /home/manta/source/repos/manta/trading-data"
+  - "grep class SessionBounds|^    (session_date|open|close|extended_open|extended_close): in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/session_phases.py"
+  - "grep def seed_ticks_only|MissingExtendedBounds|extended_open_utc IS NULL|has_extended_hours in /home/manta/source/repos/manta/trading-data"
+  - "grep MissingExtended|extended bounds|NULL extended|silent|null.*extended in /home/manta/source/repos/manta/trading-data/project-documents/user/reviews/192-review.code.trading-calendar-endpoint.md"
+  - "grep \"/api/v1/calendars|\"CalendarSessionsResponse\"|\"SessionDay\"|\"calendar\": \\{|\"SessionStatus\" in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
+  - "grep ^async def sessions_dated\\(|^async def seed_ticks_only\\(|^def client_for\\(|^def seed_ticks_only|^class ParityDb|window: |open_ns|^SESSION\\b in /home/manta/source/repos/manta/trading-data/test/tick_support"
+  - "grep ^async def sessions_dated\\(|^    [a-z_]+: .*,?$ in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick/plan_sessions.py"
+  - "grep CALENDARS_LIST_SQL|cli\\.commands\\.data import in /home/manta/source/repos/manta/trading-data"
+  - "grep MT_RUN_LOAD_TESTS in /home/manta/source/repos/manta/trading-data/test/load"
+turns: 36
+promptTokens: 1447062
+cachedTokens: 1255052
+cacheWriteTokens: 191984
+completionTokens: 68496
+durationSeconds: 298.0
+costUsd: 0.285751
 runId: run-20261214-p6-075cbceb
 squadronVersion: 0.25.11
 findings:
   - id: F001
     severity: concern
     category: correctness
-    summary: "A weekday with no session row and no holiday row is served as closed"
-    location: "src/manta_trading/market/calendar_days.py:93-99"
+    summary: "Extended-hours calendars can serve null extended bounds instead of failing"
+    location: "src/manta_trading/market/calendar_days.py:120-121"
   - id: F002
     severity: note
     category: consistency-rot
-    summary: "The sessions route declares its 404 with a private copy of `NOT_FOUND_RESPONSE`"
-    location: "src/manta_trading/api_server/routes/calendars.py:35-40"
+    summary: "Two different types are named `Holiday`"
+    location: "src/manta_trading/market/calendar_days.py:49"
   - id: F003
     severity: note
-    category: consistency-rot
-    summary: "Two different `Holiday` types in neighbouring modules"
-    location: "src/manta_trading/market/calendar_days.py:48-52"
+    category: architectural-decay
+    summary: "Calendar row reads and the alias list are repeated"
+    location: "src/manta_trading/market/calendar_days.py:26-37"
   - id: F004
-    severity: note
-    category: correctness
-    summary: "`calendar_days` returns an empty list for a reversed range"
-    location: "src/manta_trading/market/calendar_days.py:166-199"
-  - id: F005
-    severity: note
-    category: type-contract-debt
-    summary: "`list_calendars` hands an untyped dict across the market-to-API boundary"
-    location: "src/manta_trading/market/calendar_days.py:119-123"
-  - id: F006
     severity: pass
     category: error-handling-observability
-    summary: "Sessions-route error paths reach the handlers the design names"
+    summary: "Route exception handling follows the rules"
     location: "src/manta_trading/api_server/routes/calendars.py:100-109"
+  - id: F005
+    severity: pass
+    category: consistency-rot
+    summary: "The moved SQL constant has no stale importers"
+    location: "src/manta_trading/cli/commands/data.py:887"
+  - id: F006
+    severity: pass
+    category: documentation-drift
+    summary: "The committed OpenAPI artifact includes the new routes and schemas"
+    location: "docs/api/openapi.json"
   - id: F007
     severity: note
+    category: documentation-drift
+    summary: "Fixture comment misplaces the weekend in the calendar-days test"
+    location: "test/unit/market/test_calendar_days.py#_reads"
+  - id: F008
+    severity: note
     category: other
-    summary: "Several referenced symbols could not be verified from the diff alone"
-    location: "unverified"
+    summary: "`calendar.zone.key` depends on an attribute not visible in the diff"
+    location: "src/manta_trading/api_server/routes/calendars.py#get_calendar_sessions"
 ---
 
 # Review: code — slice 192
@@ -113,67 +117,75 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 7 findings | $0.2804 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 1 findings | $0.0129 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 7 findings | $0.2755 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 2 findings | $0.0103 |
 | dedupe haiku | dedupe | haiku | — | ok | no call | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | architectural-decay | CONCERN | src/manta_trading/market/calendar_days.py:132-139 | `calendar_by_id` repeats the trading-calendar-to-`SymbolCalendar` mapping |
+| haiku-xhigh | test-debt | CONCERN | test/load/test_192_calendar_sessions_nfr.py | The load test is opt-in, and no CI job runs tests |
 
 ## Findings
 
-### [CONCERN] A weekday with no session row and no holiday row is served as closed
+### [CONCERN] Extended-hours calendars can serve null extended bounds instead of failing
 
-`project_day` returns `SessionStatus.CLOSED` whenever there is no session row and no non-closure holiday. Every writer of `trading_sessions` goes through `populate_trading_sessions`, which skips only weekends and `closed` holidays (`src/manta_trading/data/base/session_population.py:101-112`). The writers are `session_extension.py:134-150` and the migration at `minute.py:783-789`. So a weekday inside the held span with neither row is damaged data, for example a deleted session row. The API would still return `status: closed` with a 200. That is the silent-fallback case the core rules prohibit.
+`project_day` copies `session.extended_open` and `session.extended_close` straight into the row. `calendar_days` reads them in `SessionMode.EXTENDED` (line 199) but never checks whether the calendar has extended hours. So a NYSE or NASDAQ `trading_sessions` row with a NULL extended bound comes back as `extended_open_time: null`. `SessionDay` documents null only "on a calendar without extended hours" (`models/calendars.py:47-50`), so the response breaks its own contract.
 
-The module's own `CalendarSpanError` docstring (lines 68-70) says a missing row must not be read as "closed". That reasoning applies inside the span too, and the contradiction checks do not cover this case. The unit tests miss it as well: `test_weekend` (`test/unit/market/test_calendar_days.py:75`) uses a Saturday, so no test covers a weekday gap.
+The bars path treats the same condition as broken data. `session_phases` raises `MissingExtendedBoundsError` in EXTENDED mode (`market/session_bars.py:93-103`). The slice's own commit `62401cf2` makes the parallel weekday case a logged 500.
 
-Fix: raise `CalendarDataError` when there is no session row, no holiday row, and `day.weekday() < 5`, then add a weekday case to the unit tests. I rated this CONCERN rather than FAIL because it needs a damaged database and no current writer produces it.
+Current writers always set these bounds, and `nyse_session_bounds.py:107` checks for NULLs, so this is latent rather than reachable today. The integration test `test_a_year_matches_the_stored_rows` compares against the stored rows, so it would pass on nulls and would not catch this.
 
-Reviewer: haiku-xhigh
-
-### [NOTE] The sessions route declares its 404 with a private copy of `NOT_FOUND_RESPONSE`
-
-The shared `NOT_FOUND_RESPONSE` (`src/manta_trading/api_server/models/responses.py:337-345`) is documented as "Declared on every route that can answer 404". This route declares `_CALENDAR_NOT_FOUND_RESPONSE` instead. The shared description lists symbol, product, contract, series, event and market, and omits calendar. The 404 contract test checks only which routes declare a 404, not the description, so nothing catches the drift. Adding "calendar" to the shared text and reusing it would keep the declarations in one place.
+Fix: select `has_extended_hours` in `calendar_by_id` (`calendar_days.py:139-141`) and raise `CalendarDataError` when an extended-hours calendar's row has a null extended bound. Add a unit test in `test/unit/market/test_calendar_days.py` for that case.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Two different `Holiday` types in neighbouring modules
+### [NOTE] Two different types are named `Holiday`
 
-`calendar_days.Holiday` is a NamedTuple of `(name, status)`. `src/manta_trading/data/base/trading_calendar.py:49-63` defines a `Holiday` dataclass with `holiday_date`, `holiday_name`, `market_status` and two optional times. The same name refers to two shapes in neighbouring modules, which invites mixing them up. Rename the new type, for example to `StoredHoliday`, or reuse the existing dataclass.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] `calendar_days` returns an empty list for a reversed range
-
-The route rejects `start > end` before it calls `calendar_days`, but the function does not check it. If both dates fall inside the held span, the span check passes, the reads return nothing, and `range((end - start).days + 1)` is empty. The function then returns `[]` for a call whose docstring promises one row per date. The route guard is the only protection today. Adding a `ValueError` guard inside `calendar_days` would make the function fail explicitly.
+`calendar_days.Holiday` is a NamedTuple of `(name, status)`. `manta_trading.data.base.trading_calendar.Holiday` is a dataclass with `holiday_date`, `holiday_name`, and `market_status`. Both are used in the calendar code. Importing the wrong one fails only at attribute access. Renaming the new type, for example to `StoredHoliday`, removes the ambiguity.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] `list_calendars` hands an untyped dict across the market-to-API boundary
+### [NOTE] Calendar row reads and the alias list are repeated
 
-`list_calendars` returns `list[dict[str, Any]]`. The route reads keys such as `row["calendar_name"]`, which are SQL aliases defined in `CALENDARS_LIST_SQL` (lines 25-36). The unit test's `_ROW` fixture in `test/unit/api_server/test_calendars_route.py` copies those alias names by hand, so it cannot catch an alias change. The integration test `test_list_equals_the_calendar_table` does catch it. A small typed record built in the SQL layer would move that failure to the type checker.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Sessions-route error paths reach the handlers the design names
-
-I read `app.py` and the route. An unknown id raises `CalendarNotFoundError`, which the route turns into a 404 (lines 102-104). A span refusal raises `CalendarSpanError`, which becomes a 422 `{"error": ...}` (lines 105-109) through the `HTTPException` handler at `app.py:228-246`. A horizon refusal is not caught here, so it reaches the 422 `calendar_horizon` handler at `app.py:315-331`. A `CalendarDataError` reaches the logged 500 at `app.py:333-340`. A statement timeout reaches the 504 handler at `app.py:248-287`. This matches the D5 table in the slice design. I verified this by reading the code, not by running the tests.
+`CALENDARS_LIST_SQL` repeats the column aliases of `TradingCalendar._ensure_loaded` (`data/base/trading_calendar.py:197-207`). `calendar_by_id` (`calendar_days.py:133-146`) is a third read of the same `trading_calendars` row, next to `symbol_calendar` (`data/base/symbol_calendar.py:31-52`). The duplication predates this diff, since the CLI already held the alias list. The move kept it and added an import: the CLI's `calendars list` now loads `market.calendar_days`, which imports `session_bars` and therefore pandas, only to get a SQL string. A shared column fragment in the data layer would give one place to change when a column is renamed.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Several referenced symbols could not be verified from the diff alone
+### [PASS] Route exception handling follows the rules
 
-Without file access, these references could not be checked against their definitions: `CalendarNotFoundError.calendar_id` (used in `routes/calendars.py` when building the 404), `starlette.status.HTTP_422_UNPROCESSABLE_CONTENT` (used in the sessions route's `HTTPException`), `manta_trading.api_server.app._logger` (patched in `test_calendars_route.py::test_damaged_calendar_data_is_a_sanitized_500`), and the `SessionHorizonError` constructor arity used in the unit tests. The changed lines are consistent with their usage, but a reviewer with repository access should confirm them.
+Only two specific exceptions are caught. Each is converted to a 404 or 422 with `from exc` chaining. `CalendarDataError` is not caught, so it reaches the app's `Exception` handler (`app.py:333-340`), which logs it with `logger.exception` and returns a sanitized 500.
+
+Reviewer: haiku-xhigh
+
+### [PASS] The moved SQL constant has no stale importers
+
+`CALENDARS_LIST_SQL` moved to `market/calendar_days.py`. A search finds no import from the old location. The CLI and `test/unit/test_cli_data.py` both use the new one.
+
+Reviewer: haiku-xhigh
+
+### [PASS] The committed OpenAPI artifact includes the new routes and schemas
+
+`/api/v1/calendars`, `/api/v1/calendars/{calendar_id}/sessions`, `CalendarSessionsResponse`, `SessionDay`, and `SessionStatus` are present, so the artifact was regenerated. I did not run `test_openapi_artifact.py`, so exact equality with the generated schema is unverified.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Fixture comment misplaces the weekend in the calendar-days test
+
+The comment in `_reads` says "the 4th and 5th are a weekend". Counting from FIRST (2025-01-02, a Thursday) as the 1st, the weekend dates are the 3rd and 4th (Jan 4 and 5). The held sessions list (days 2, 3, 6) is correct, so only the comment is wrong. Fixing the wording avoids confusion when someone edits the fixture.
+
+Reviewer: haiku
+
+### [NOTE] `calendar.zone.key` depends on an attribute not visible in the diff
+
+The route reads `calendar.zone.key`, while `calendar_by_id` constructs `SymbolCalendar(row[0], ZoneInfo(row[1]), row[2])`. This is consistent only if `SymbolCalendar` stores the `ZoneInfo` as `zone`, which the diff does not show. If the attribute has a different name, the sessions route fails with an `AttributeError` at runtime. The unit tests mock `calendar_by_id`, so they would not catch this. A quick check of `symbol_calendar.py` would confirm it.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 5693 chars
+- Response length: 5122 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -183,9 +195,9 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 38
-- Tokens — prompt / cached / cache write / completion / reasoning: 1703761 / 1510274 / 193457 / 73424 / not computed
-- Duration: 320.5 s
+- Turns: 36
+- Tokens — prompt / cached / cache write / completion / reasoning: 1447062 / 1255052 / 191984 / 68496 / not computed
+- Duration: 298.0 s
 - Cost: $0.29
 - `## Summary` located: not computed
 - `## Findings` located: not computed
