@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Trading calendars over HTTP** (#39). `GET /api/v1/calendars` lists the calendars. `GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` returns one row per date, closed dates included, with the status (`open`, `closed`, `early_close`, `late_open`), the session instants in UTC and the holiday name. A range past the known holidays is refused with the `calendar_horizon` `422`.
+- **Trading calendars over HTTP** (#39). `GET /api/v1/calendars` lists the calendars. `GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` returns one row per date, closed dates included, with the status (`open`, `closed`, `early_close`, `late_open`), the session instants in UTC and the holiday name. A range past the known holidays is refused with the `calendar_horizon` `422`, and one outside the held sessions with `calendar_span`.
 - **`calendar` on `GET /api/v1/symbols/{symbol}`**: the calendar id to pass to the sessions route, `null` when the instrument has none.
 - **Every bar and candle response says how its rows are stamped** (#49). Equity bars, futures bars and Kalshi candlesticks responses carry a top-level `stamp`: `period_start` or `period_end`, the end of its period a row's stamp is. Bars that can be cut short by a session or phase close or an early close (equity session bars, futures time bars) report their real end in `period_end`. Existing fields are unchanged. See "Bar periods" (§2.9) in `docs/api/reference.md`.
 - **`closing_print` on equity bars** (#78): `true` for the print stamped at the extended close (a single instant), `false` otherwise, `null` where the calendar cannot say.

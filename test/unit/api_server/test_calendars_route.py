@@ -184,7 +184,10 @@ def test_outside_the_held_sessions(app: FastAPI, reads: dict[str, MagicMock]) ->
     response = _get(app, f"{_SESSIONS_URL}?{_RANGE}")
 
     assert response.status_code == 422
-    assert response.json() == {"error": "NYSE holds no sessions"}
+    assert response.json() == {
+        "error": "NYSE holds no sessions",
+        "reason": "calendar_span",
+    }
 
 
 @pytest.mark.parametrize(

@@ -208,7 +208,8 @@ def test_a_range_outside_the_held_sessions_is_refused(
     assert response.status_code == 422
     assert response.json() == {
         "error": "NYSE sessions are held from 2020-01-02 through 2028-12-29; "
-        f"the requested range {start}..{end} is outside them"
+        f"the requested range {start}..{end} is outside them",
+        "reason": "calendar_span",
     }
 
 

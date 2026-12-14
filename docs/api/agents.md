@@ -300,7 +300,7 @@ holidays_seeded_through}], count}`, or from `calendar` on
 
 **Failures.** `404`: unknown calendar id. `422`, none of them retryable:
 `range_reversed`; `calendar_horizon` (`end` is past `holidays_seeded_through`);
-or, with `error` only, a range outside the sessions the calendar holds, which
+or `calendar_span`, a range outside the sessions the calendar holds, which
 the message names. A range is never shortened for you.
 
 ### "What prediction markets exist?"

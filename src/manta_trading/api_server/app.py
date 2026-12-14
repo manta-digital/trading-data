@@ -371,7 +371,8 @@ def _openapi_with_both_422_shapes(app: FastAPI) -> dict[str, Any]:
             if refused is not None:
                 refused["description"] = (
                     "A refused request (ErrorResponse: a ceiling, a reversed"
-                    " range, a bad filter) or an unparseable parameter"
+                    " range, a range a calendar cannot answer, a bad filter)"
+                    " or an unparseable parameter"
                     " (HTTPValidationError)."
                 )
                 refused["content"] = {"application/json": {"schema": either}}

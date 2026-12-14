@@ -66,6 +66,7 @@ class RefusalReason(StrEnum):
     SESSION_CEILING = "session_ceiling"
     RANGE_REVERSED = "range_reversed"
     CALENDAR_HORIZON = "calendar_horizon"
+    CALENDAR_SPAN = "calendar_span"
     MINUTE_CEILING = "minute_ceiling"
     SESSION_GRANULARITY = "session_granularity"
 
@@ -89,6 +90,11 @@ def _refuse(message: str, reason: RefusalReason, **fields: object) -> Refusal:
 def range_reversed(message: str) -> Refusal:
     """The ``422`` for a window whose lower bound is after its upper."""
     return _refuse(message, RefusalReason.RANGE_REVERSED)
+
+
+def calendar_span(message: str) -> Refusal:
+    """The ``422`` for a range outside the sessions a calendar holds."""
+    return _refuse(message, RefusalReason.CALENDAR_SPAN)
 
 
 def trade_ceiling(message: str, *, limit: int, estimate: int) -> Refusal:

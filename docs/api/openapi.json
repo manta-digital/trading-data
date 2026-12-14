@@ -1332,7 +1332,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was refused: a row ceiling, a trade ceiling or a reversed range.\nAbsent on every other error."
+            "description": "What was refused, for a refusal a client can act on: a ceiling, a\nreversed range, a range the calendar cannot answer. Absent on every other\nerror."
           }
         },
         "required": [
@@ -3817,6 +3817,7 @@
           "session_ceiling",
           "range_reversed",
           "calendar_horizon",
+          "calendar_span",
           "minute_ceiling",
           "session_granularity"
         ],
@@ -5384,7 +5385,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -5401,7 +5402,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -5504,7 +5505,7 @@
                 }
               }
             },
-            "description": "The calendar named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -5521,7 +5522,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -5696,7 +5697,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -5713,7 +5714,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -5883,7 +5884,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -5900,7 +5901,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6058,7 +6059,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6075,7 +6076,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6304,7 +6305,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6321,7 +6322,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6384,7 +6385,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6401,7 +6402,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6520,7 +6521,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6537,7 +6538,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6725,7 +6726,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6742,7 +6743,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -6918,7 +6919,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -6935,7 +6936,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "503": {
             "content": {
@@ -7055,7 +7056,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7153,7 +7154,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7170,7 +7171,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7236,7 +7237,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7253,7 +7254,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7303,7 +7304,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7320,7 +7321,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7442,7 +7443,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7459,7 +7460,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7570,7 +7571,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7587,7 +7588,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7658,7 +7659,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7738,7 +7739,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7788,7 +7789,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7805,7 +7806,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -7889,7 +7890,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -7906,7 +7907,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -8006,7 +8007,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -8116,7 +8117,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -8180,7 +8181,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {
@@ -8230,7 +8231,7 @@
                 }
               }
             },
-            "description": "The symbol, product, contract, series, event or market named in the path does not exist."
+            "description": "The symbol, product, contract, calendar, series, event or market named in the path does not exist."
           },
           "422": {
             "content": {
@@ -8247,7 +8248,7 @@
                 }
               }
             },
-            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a bad filter) or an unparseable parameter (HTTPValidationError)."
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
           },
           "504": {
             "content": {

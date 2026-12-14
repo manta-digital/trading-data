@@ -228,7 +228,7 @@ the `error` prose is unchanged:
 
 | Field | Type | Present on | Meaning |
 |---|---|---|---|
-| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `minute_ceiling` \| `session_granularity` | those seven refusals | What was refused. Absent on every other error. |
+| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `calendar_span` \| `minute_ceiling` \| `session_granularity` | those eight refusals | What was refused. Absent on every other error. |
 | `limit` | integer | the four ceilings | The enforced ceiling: rows, trades, sessions (futures product reads), or minutes (equity session bars, `minute_ceiling`). |
 | `estimate` | integer | equity bars, Kalshi lists and series, futures trade and session ceilings | The rows, trades or sessions the request would have read. The futures row ceiling stops reading at the limit, so it has none. |
 | `granularity` | string | equity bars | The granularity the estimate is for. |
@@ -1273,7 +1273,7 @@ curl 'http://127.0.0.1:8137/api/v1/calendars/NYSE/sessions?start=2025-07-03&end=
 | `404` | `{"error": "…"}` | No calendar has this id. |
 | `422` | `error`, `reason: range_reversed` | `start` is after `end`. |
 | `422` | `error`, `reason: calendar_horizon`, `holidays_seeded_through` | `end` is after `holidays_seeded_through`. |
-| `422` | `error` only | The range starts before the first held session or ends after the last (the message names both), or the calendar holds no sessions. |
+| `422` | `error`, `reason: calendar_span` | The range starts before the first held session or ends after the last (the message names both), or the calendar holds no sessions. |
 | `422` | `{"detail": [...]}` | `start` or `end` missing or not a date: FastAPI's own validation (§2.7). |
 | `504` | `{"error": "…"}` | The database did not answer in time. |
 

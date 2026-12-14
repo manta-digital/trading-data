@@ -340,8 +340,9 @@ class ErrorResponse(BaseModel):
 
     error: str
     reason: RefusalReason | None = None
-    """What was refused: a row ceiling, a trade ceiling or a reversed range.
-    Absent on every other error."""
+    """What was refused, for a refusal a client can act on: a ceiling, a
+    reversed range, a range the calendar cannot answer. Absent on every other
+    error."""
     limit: int | None = None
     """The enforced ceiling, rows or trades (``row_ceiling``, ``trade_ceiling``)."""
     estimate: int | None = None
@@ -355,13 +356,12 @@ class ErrorResponse(BaseModel):
 NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     http_status.HTTP_404_NOT_FOUND: {
         "model": ErrorResponse,
-        "description": "The symbol, product, contract, series, event or market"
-        " named in the path does not exist.",
+        "description": "The symbol, product, contract, calendar, series, event or"
+        " market named in the path does not exist.",
     }
 }
 """Declared on every route that can answer ``404``, as
-``GATEWAY_TIMEOUT_RESPONSE`` is for ``504``. The calendar sessions route
-declares its own."""
+``GATEWAY_TIMEOUT_RESPONSE`` is for ``504``."""
 
 
 GATEWAY_TIMEOUT_RESPONSE: dict[int | str, dict[str, Any]] = {

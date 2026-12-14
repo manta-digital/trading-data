@@ -7,10 +7,13 @@ from datetime import date
 from typing import Annotated, Any
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query
-from starlette import status as http_status
+from fastapi import APIRouter, Depends, Query
 
-from manta_trading.api_server.admission import not_found, range_reversed
+from manta_trading.api_server.admission import (
+    calendar_span,
+    not_found,
+    range_reversed,
+)
 from manta_trading.api_server.deps import get_db
 from manta_trading.api_server.models.calendars import (
     CalendarSessionsResponse,
@@ -20,7 +23,7 @@ from manta_trading.api_server.models.calendars import (
 )
 from manta_trading.api_server.models.responses import (
     GATEWAY_TIMEOUT_RESPONSE,
-    ErrorResponse,
+    NOT_FOUND_RESPONSE,
 )
 from manta_trading.data.base.trading_calendar import CalendarNotFoundError
 from manta_trading.market.calendar_days import (
@@ -31,13 +34,6 @@ from manta_trading.market.calendar_days import (
 )
 
 router = APIRouter()
-
-_CALENDAR_NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
-    http_status.HTTP_404_NOT_FOUND: {
-        "model": ErrorResponse,
-        "description": "The calendar named in the path does not exist.",
-    }
-}
 
 
 @router.get("/api/v1/calendars", responses=GATEWAY_TIMEOUT_RESPONSE)
@@ -64,7 +60,7 @@ async def get_calendars(
 
 @router.get(
     "/api/v1/calendars/{calendar_id}/sessions",
-    responses=GATEWAY_TIMEOUT_RESPONSE | _CALENDAR_NOT_FOUND_RESPONSE,
+    responses=GATEWAY_TIMEOUT_RESPONSE | NOT_FOUND_RESPONSE,
 )
 async def get_calendar_sessions(
     calendar_id: str,
@@ -104,6 +100,4 @@ async def get_calendar_sessions(
         raise not_found("Trading calendar", exc.calendar_id) from exc
     except CalendarSpanError as exc:
         # A range the calendar cannot answer is a refusal, not a fault.
-        raise HTTPException(
-            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
-        ) from exc
+        raise calendar_span(str(exc)) from exc
