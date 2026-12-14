@@ -380,7 +380,7 @@ class TestCalendarsList:
 
     def test_sql_selects_only_real_columns(self):
         """Every column the list query reads exists (migrations 004 and 057)."""
-        from manta_trading.cli.commands.data import CALENDARS_LIST_SQL
+        from manta_trading.market.calendar_days import CALENDARS_LIST_SQL
         from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
 
         ddl = " ".join(

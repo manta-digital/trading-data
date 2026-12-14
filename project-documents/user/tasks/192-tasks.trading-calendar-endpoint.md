@@ -16,7 +16,7 @@ projectState: Slice 192 is designed and not started. Release 0.29.2 is in produc
   in production and in the migrated test database alike.
 dateCreated: 20261213
 dateUpdated: 20261213
-status: not_started
+status: in_progress
 turns: 43
 promptTokens: 2755381
 cachedTokens: 2500035
@@ -61,22 +61,23 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state of the touched area before any change**
-  - [ ] Run `test/unit/api_server/`, `test/unit/market/`, `test/unit/test_cli_data.py`, `test/integration/api_server/` and `test/integration/test_api_docs_examples.py`.
-  - [ ] Run `uv run python scripts/check_api_docs.py --check` and `uv run python scripts/dump_openapi.py --check`. The second exits 1 on `main`: the artifact's `info.version` is `0.28.3` and the package is `0.29.2`. Nothing else differs.
-  - [ ] Run mypy A and B (84 errors each on 2026-12-13, none in `api_server/` or `market/session_bars.py`).
-  - [ ] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+- [x] **Record the state of the touched area before any change**
+  - [x] Run `test/unit/api_server/`, `test/unit/market/`, `test/unit/test_cli_data.py`, `test/integration/api_server/` and `test/integration/test_api_docs_examples.py`.
+  - [x] Run `uv run python scripts/check_api_docs.py --check` and `uv run python scripts/dump_openapi.py --check`. The second exits 1 on `main`: the artifact's `info.version` is `0.28.3` and the package is `0.29.2`. Nothing else differs.
+  - [x] Run mypy A and B (84 errors each on 2026-12-13, none in `api_server/` or `market/session_bars.py`).
+  - [x] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+  - Result (2026-12-13): unit (`api_server`, `market`, `test_cli_data.py`) 952 passed, 4 skipped; integration (`api_server`, docs examples) 183 passed; `check_api_docs.py --check` exit 0 (28 paths); `dump_openapi.py --check` exit 1 (only `info.version` differs); mypy A 84 errors, B 84 errors.
 
 ### Task 1: Move the calendar list statement (effort 1)
 
-- [ ] **Create `src/manta_trading/market/calendar_days.py` holding `CALENDARS_LIST_SQL`**
-  - [ ] Move the constant and the comment above it from `cli/commands/data.py`, text unchanged. No FastAPI import in this module.
-  - [ ] Add `list_calendars(conn) -> list[dict[str, Any]]`: runs the statement with a `dict_row` cursor and returns the rows.
-  - [ ] `calendars_list` in `cli/commands/data.py` imports the constant from the new module, inside the function beside its `psycopg` imports (that file's convention). Its output does not change.
-- [ ] **Tests**
-  - [ ] `test_sql_selects_only_real_columns` in `test/unit/test_cli_data.py` imports the constant from its new home.
-  - [ ] `test/unit/test_cli_data.py` passes, and so do the two integration tests that run `mt data calendars list --json` (in `test_migration_057_058_cme_calendar.py` and `test_migration_059_cme_metals_calendar.py`).
-  - [ ] `grep -rn CALENDARS_LIST_SQL src test` shows one definition.
+- [x] **Create `src/manta_trading/market/calendar_days.py` holding `CALENDARS_LIST_SQL`**
+  - [x] Move the constant and the comment above it from `cli/commands/data.py`, text unchanged. No FastAPI import in this module.
+  - [x] Add `list_calendars(conn) -> list[dict[str, Any]]`: runs the statement with a `dict_row` cursor and returns the rows.
+  - [x] `calendars_list` in `cli/commands/data.py` imports the constant from the new module, inside the function beside its `psycopg` imports (that file's convention). Its output does not change.
+- [x] **Tests**
+  - [x] `test_sql_selects_only_real_columns` in `test/unit/test_cli_data.py` imports the constant from its new home.
+  - [x] `test/unit/test_cli_data.py` passes, and so do the two integration tests that run `mt data calendars list --json` (in `test_migration_057_058_cme_calendar.py` and `test_migration_059_cme_metals_calendar.py`).
+  - [x] `grep -rn CALENDARS_LIST_SQL src test` shows one definition.
 
 **Commit**: `refactor: move the calendar list statement beside the calendar reads`
 
