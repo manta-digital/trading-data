@@ -63,21 +63,44 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state of the touched area before any change**
-  - [ ] Run `test/unit/api_server/`, `test/unit/market/`, `test/unit/test_constants.py`, `test/unit/data/quality/test_off_tape.py` and the whole of `test/integration/`. List the tests that fail by name, for the comparison in Task 14.
-  - [ ] Run mypy A and B, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` (both scripts exit 0 on `main`).
-  - [ ] Save two CLI reads to a directory outside the repo, for the byte comparison in Task 14: `mt data tick get 4h --product ES --start 2024-12-03 --end 2024-12-04 --json` and `mt data tick get ticks --product ES --start 2024-12-03 --end 2024-12-04 --csv`.
-  - [ ] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+- [x] **Record the state of the touched area before any change**
+  - [x] Run `test/unit/api_server/`, `test/unit/market/`, `test/unit/test_constants.py`, `test/unit/data/quality/test_off_tape.py` and the whole of `test/integration/`. List the tests that fail by name, for the comparison in Task 14.
+  - [x] Run mypy A and B, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` (both scripts exit 0 on `main`).
+  - [x] Save two CLI reads to a directory outside the repo, for the byte comparison in Task 14: `mt data tick get 4h --product ES --start 2024-12-03 --end 2024-12-04 --json` and `mt data tick get ticks --product ES --start 2024-12-03 --end 2024-12-04 --csv`.
+  - [x] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+
+Baseline (2026-12-13, branch at `31bb703f`, equal to `main`):
+
+- Unit areas: 1066 passed, 4 skipped, 0 failed.
+- `test/integration/` (192 files, run one file at a time): 1655 passed, 9 failed, 128 skipped. Failures:
+  - `data/test_tick_status_cli.py::test_an_unreachable_tick_database_exits_4[verb0]` and `[verb1]`
+  - `test_cli_lists.py::test_lists_ls_includes_priority1`, `::test_lists_show_priority1_emits_ten_symbols`
+  - `test_migration_051_052.py::TestChainAppliesOnColdStart::test_chain_ends_at_052`, `::TestCoverageFreshnessOnRealHistory::test_pre_167_cagg_keeps_the_generic_budget`
+  - `test_policy_advances_head.py::TestPolicyAdvancesHeadUnaided::test_closed_bucket_is_materialized_by_the_policy_alone`, `::test_open_bucket_is_never_materialized_while_open`
+  - `test_rebuild_orchestrator.py::test_rebuild_indx_rows_have_indx_venue`
+- mypy A: exit 1, 84 errors in 16 files. mypy B: exit 1, 84 errors in 16 files.
+- `dump_openapi.py --check` exit 0; `check_api_docs.py --check` exit 0.
+- CLI reads saved: `bars-before.json` 1,772 bytes, `ticks-before.csv` 26,478,075 bytes (both exit 0).
 
 The design asks for the comparison on "one time-bar and one tick-bar read". The CLI has no tick-bar read: `mt data tick get` takes `ticks` or a bar size, so those two are compared. `TICK_BAR_COLUMNS` staying unchanged is covered by the pin in Task 4.
 
 ### Task 1: Measure the ceiling-sized read before the change (effort 1)
 
-- [ ] **Add `test_ceiling_body_sizes` to `test/load/test_187_api_nfr.py`**, on `dense_minute_db`
-  - [ ] It reads `1m` bars over the window that gives the most rows not above the ceiling: `API_MAX_BARS_PER_REQUEST // DENSE_BARS_PER_DAY` days from `DENSE_START` (78 days, 74,880 bars).
-  - [ ] It prints the row count and, for each of JSON, gzip and msgpack, the body size in bytes and the wall time. Ask for JSON and msgpack with `Accept-Encoding: identity`. Take the gzip size from the `Content-Length` header, because httpx decompresses the body.
-  - [ ] It asserts that each response is a `200`, that the row count is as expected, and that each time is under `_BARS_BOUND_S`. It sets no bound on size.
-- [ ] Run `MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_187_api_nfr.py -s -k ceiling`. Everything passes; write the printed times and sizes as a note under this task. These are the "before" figures.
+- [x] **Add `test_ceiling_body_sizes` to `test/load/test_187_api_nfr.py`**, on `dense_minute_db`
+  - [x] It reads `1m` bars over the window that gives the most rows not above the ceiling: `API_MAX_BARS_PER_REQUEST // DENSE_BARS_PER_DAY` days from `DENSE_START` (78 days, 74,880 bars).
+  - [x] It prints the row count and, for each of JSON, gzip and msgpack, the body size in bytes and the wall time. Ask for JSON and msgpack with `Accept-Encoding: identity`. Take the gzip size from the `Content-Length` header, because httpx decompresses the body.
+  - [x] It asserts that each response is a `200`, that the row count is as expected, and that each time is under `_BARS_BOUND_S`. It sets no bound on size.
+- [x] Run `MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_187_api_nfr.py -s -k ceiling`. Everything passes; write the printed times and sizes as a note under this task. These are the "before" figures.
+
+Before figures (2026-12-13, `1m`, 74,880 rows, `2024-01-01..2024-04-22`, dense fixture; all 5 selected tests passed):
+
+| Body | Bytes | Wall time |
+|---|---|---|
+| JSON | 7,338,507 | 3.299 s |
+| gzip | 236,904 | 3.229 s |
+| msgpack | 7,188,684 | 3.027 s |
+
+Latency tests at the ceiling: `1m` `prints=all` 4.726 s, `1m` `prints=eligible` 4.850 s, `5m` 4.736 s (bound 15 s).
 
 **Commit**: `test: measure the ceiling-sized bars response in three encodings`
 
