@@ -14,115 +14,105 @@ recipeComplete: true
 status: complete
 dateCreated: 20261214
 dateUpdated: 20261214
-reviewedSha: 8bb0eba2151d93ba3ac2190cf2981bc9d885a999
-reviewedBlob: 94963a603af1b064848f0ad1d6990353715cd2cf
+reviewedSha: 6f88158e10c6e38f0d02e8bf112d4fe1c1ea6fa0
+reviewedBlob: f47215b3641cbd23f7a133e4ed8ba00bce8d0a69
 reviewedBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
   - "src/manta_trading/market/bar_periods.py"
-  - "src/manta_trading/api_server/models/responses.py"
   - "src/manta_trading/api_server/routes/bars.py"
-  - "src/manta_trading/api_server/models/futures.py"
-  - "src/manta_trading/market/session_bars.py"
-  - "src/manta_trading/data/tick/time_bar_size.py"
-  - "scripts/check_openapi_additive.py"
+  - "src/manta_trading/api_server/models/responses.py"
   - "src/manta_trading/market/session_phases.py"
   - "src/manta_trading/market/session_bars_sql.py"
-  - "src/manta_trading/api_server/models/kalshi_timeseries.py"
-  - "src/manta_trading/api_server/models/futures_tick_bars.py"
-  - "src/manta_trading/api_server/serialization.py"
   - "src/manta_trading/data/base/symbol_calendar.py"
+  - "src/manta_trading/api_server/models/futures.py"
+  - "src/manta_trading/api_server/models/futures_tick_bars.py"
+  - "src/manta_trading/data/tick/tick_reads.py"
+  - "src/manta_trading/data/tick/bar_reads.py"
+  - "src/manta_trading/data/tick/time_bar_size.py"
+  - "src/manta_trading/market/session_bars.py"
+  - "src/manta_trading/data/adjustment/_adjusted.py"
+  - "src/manta_trading/market/timescale_minute_db.py"
+  - "project-documents/user/slices/193-slice.uniform-bar-time-contract.md"
+  - "scripts/check_openapi_additive.py"
+  - "src/manta_trading/api_server/routes/kalshi_timeseries.py"
+  - "src/manta_trading/data/quality/off_tape.py"
 searches:
-  - "grep \\[tool\\.ruff|select\\s*=|extend-select|flake8-type-checking|line-length|strict\\s*= in /home/manta/source/repos/manta/trading-data"
-  - "grep def parse_bar_size|class .*BarSize|width_ns|NS_PER_SECOND\\s*= in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick"
-  - "grep class TickWindow|BAR_COLUMNS\\s*[:=]|def ts_text|def cell_value in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick"
-  - "grep def session_span|def has_extended_hours|def _has_extended_hours|_has_extended_hours|has_extended_hours in /home/manta/source/repos/manta/trading-data"
-  - "grep _records\\(|CandleRecord\\.from_row|from_row\\( in /home/manta/source/repos/manta/trading-data"
-  - "grep def session_span|def has_extended_hours|_has_extended_hours|def without_unevaluated_flag in /home/manta/source/repos/manta/trading-data/src"
-  - "grep def get_daily_data|def adjusted|index=|set_index|tz=|utc=True|DatetimeIndex in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep \"period_end\"|\"period_start\"|\"closing_print\" in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
-  - "grep \\bassign\\(|\\bassign,|import psycopg|^import msgpack|from manta_trading.market.session_bars import MissingExtendedBoundsError|_BARS_MODULE\\s*= in /home/manta/source/repos/manta/trading-data"
-  - "grep _has_extended_hours in /home/manta/source/repos/manta/trading-data/src"
-  - "grep _has_extended_hours in /home/manta/source/repos/manta/trading-data/test"
-  - "grep \\bassign\\b|\\bassign_span\\b in /home/manta/source/repos/manta/trading-data"
-  - "grep ^import psycopg|^import msgpack|MissingExtendedBoundsError|_BARS_MODULE = |^from manta_trading.market.bar_periods in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_bars.py"
-  - "grep \\bassign\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep def eligible_ohlcv_select|_RAW_OHLCV\\s*=|_ALIAS\\s*=|_INDENT\\s*= in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "list_files src/manta_trading/data/adjustment*.py in ."
-  - "grep def adjusted\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep clipped|def clip\\(|\\.clip\\(|segments\\s*[:=]|class GetPlan|display\\s*[:=] in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick"
-  - "grep def served_plan|FuturesBarsResponse\\.from_plan|def _served|replace\\(plan|segments= in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep DENSE_BARS_PER_DAY\\s*=|_BARS_BOUND_S\\s*=|content-length|Content-Length|StreamingResponse|def send_timeseries in /home/manta/source/repos/manta/trading-data"
-  - "grep \"(Granularity|PrintMode|SessionMode|SessionPhase)\": \\{ in /home/manta/source/repos/manta/trading-data/docs/api/openapi.json"
-  - "grep cast\\(|\\bpd\\.|_records\\b|\\bSequence\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/api_server/models"
-  - "grep ^CME_EQUITY_CALENDAR_ID\\s*[:=]|^def seed_tick_bar_sessions\\b|^def client_for\\b|^def write_catalog\\b in /home/manta/source/repos/manta/trading-data"
-  - "grep CME_EQUITY_CALENDAR_ID in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick"
-  - "grep def (session_migrated_db|migrated_tick_db|module_migrated_db|migrated_db)\\b in /home/manta/source/repos/manta/trading-data/test"
-turns: 40
-promptTokens: 3462529
-cachedTokens: 3205777
-cacheWriteTokens: 256708
-completionTokens: 109747
-durationSeconds: 457.1
-costUsd: 0.499569
+  - "grep _has_extended_hours|\\bassign\\(|CandleRecord\\.from_row|from_row\\(|_records\\(|BarsResponse\\.from_dataframe|SessionBarsResponse\\.from_dataframe|with_periods|bar_values in /home/manta/source/repos/manta/trading-data"
+  - "grep _has_extended_hours|\\bassign\\(|from_row\\(|_records\\(|with_periods|bar_values|import.*\\bassign\\b in /home/manta/source/repos/manta/trading-data/src /home/manta/source/repos/manta/trading-data/test"
+  - "grep class (GetPlan|TickWindow|SegmentRecord)|segments:|close_ns|def parse_bar_size|width_ns|NS_PER_SECOND = in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/tick"
+  - "grep ^[^\\n]{89,}$ in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/bar_periods.py"
+  - "grep .{89,} in src/manta_trading/data/base/symbol_calendar.py"
+  - "grep _has_extended_hours|\\bassign\\b|from_row\\(|_records\\(|with_periods|bar_values|DENSE_BARS_PER_DAY|_BARS_BOUND_S|seed_tick_bar_sessions|CME_EQUITY_CALENDAR_ID|def session_migrated_db|timestamp=3 in test"
+  - "grep \\bassign\\(|_has_extended_hours|CME_EQUITY_CALENDAR_ID\\b in src/manta_trading"
+  - "grep period_end|closing_print|period_start in docs/api"
+  - "grep ^from dataclasses import|^from datetime import|^import msgpack in test/unit/api_server/test_futures_models.py"
+  - "grep \\[tool\\.ruff|select\\s*=|extend-select|\"TC\"|\"ANN\"|\"D\"|line-length in ."
+  - "grep \"BarRecord\": \\{|\"FuturesBarRecord\": \\{|\"CandleRecord\": \\{ in docs/api/openapi.json"
+  - "grep .{89,} in src/manta_trading"
+  - "grep from_row\\(|BarRecord\\(|\\.from_dataframe\\(|read_session_bars\\(|get_session_bars\\(|SESSION_BAR_COLUMNS|session_span\\(|def session_bounds|CandlesResponse\\.build|_frame\\( in src/manta_trading"
+  - "grep adjusted_fn|def without_unevaluated_flag|def adjust|def session_span|-> tuple\\[date, date\\] \\| None in src/manta_trading"
+  - "grep check_openapi_additive|additions[- ]only|additive in project-documents"
+  - "grep BAR_COLUMNS: |^BAR_COLUMNS in src/manta_trading/data/tick/tick_reads.py"
+  - "grep D8|D4\\b|D3\\b|closing print|zero-length|zero length|half-open|close instant|period_end in project-documents/user/slices/193-slice.uniform-bar-time-contract.md"
+  - "grep class MarketContext|candle_collected|candle_coverage_from|candle_complete_through|series_category in src/manta_trading/data/kalshi/serve_timeseries.py"
+  - "grep def _fetch|def _at|^HOUR|^DAY|^SEP1|^SEP2|^TICKER|pytestmark|def minutes|asyncio_mode in test/integration/test_kalshi_candle_periods.py"
+  - "grep \"requestBody\"|\"in\": \"query\" in docs/api/openapi.json"
+  - "grep \"requestBody\" in docs/api/openapi.json"
+  - "grep def _rows_to_dataframe|def _get_aggregated_data|utc=True|tz_localize|set_index\\( in src/manta_trading/market/timescale_minute_db.py"
+  - "grep def (migrated_db|module_migrated_db|session_migrated_db|session_ephemeral_db)\\b|@pytest\\.fixture\\(scope= in test/conftest.py"
+  - "grep \"(example|default|deprecated)\": in docs/api/openapi.json"
+  - "grep #: A regular 23-hour session and an early-close one in test/unit/api_server/test_futures_models.py"
+  - "grep def _calendar_rows|if not rows or \\(len|def symbol_calendar_or_none in src/manta_trading/data/base/symbol_calendar.py"
+  - "grep \"(example|default|deprecated)\": in docs/api/openapi.json"
+  - "grep ^MINUTE_COVERAGE_VIEW|^GRANULARITY_SOURCE|^def client_for in src"
+  - "grep def client_for in test"
+turns: 52
+promptTokens: 3905089
+cachedTokens: 3646196
+cacheWriteTokens: 258845
+completionTokens: 126493
+durationSeconds: 529.3
+costUsd: 0.545448
 runId: run-20261214-p6-7952d3e4
 squadronVersion: 0.25.11
 findings:
   - id: F001
     severity: concern
     category: correctness
-    summary: "The additions-only check cannot see removed enum members"
-    location: "scripts/check_openapi_additive.py:85-109"
+    summary: "The additions-only check passes a property leaving `required`, and passes parameter changes"
+    location: "scripts/check_openapi_additive.py:86-110"
   - id: F002
-    severity: pass
-    category: correctness
-    summary: "Period cut agrees between the SQL statement and the Python rule"
-    location: "src/manta_trading/market/session_bars_sql.py:76"
+    severity: note
+    category: architectural-decay
+    summary: "`session_phases.assign` has no production caller"
+    location: "src/manta_trading/market/session_phases.py:84"
   - id: F003
-    severity: pass
-    category: correctness
-    summary: "Futures bar periods end at the real session close"
-    location: "src/manta_trading/api_server/models/futures.py:151-160"
+    severity: note
+    category: architectural-decay
+    summary: "The intraday/daily dispatch is written twice"
+    location: "src/manta_trading/api_server/routes/bars.py:270-281"
   - id: F004
     severity: note
     category: documentation-drift
-    summary: "The checker fails more than its docstring says, and labels every failure a type change"
-    location: "scripts/check_openapi_additive.py:97-102"
+    summary: "The early-close comment disagrees with its fixture"
+    location: "test/unit/api_server/test_futures_models.py:325"
   - id: F005
-    severity: note
-    category: error-handling-observability
-    summary: "Intraday utc reads now fail if any session in range lacks extended bounds"
-    location: "src/manta_trading/market/bar_periods.py:127-139"
+    severity: pass
+    category: correctness
+    summary: "Period arithmetic agrees across the SQL and Python layers"
+    location: "src/manta_trading/market/session_bars_sql.py:76"
   - id: F006
     severity: note
-    category: documentation-drift
-    summary: "The docstring's print-date rule is wrong for early closes"
-    location: "src/manta_trading/market/bar_periods.py:125-126"
+    category: consistency-rot
+    summary: "Renamed `_has_extended_hours` and removed `_records` may leave callers outside the diff"
+    location: "unverified"
   - id: F007
     severity: note
-    category: architectural-decay
-    summary: "Granularity routing is decided in two places"
-    location: "src/manta_trading/api_server/routes/bars.py:278-281"
-  - id: F008
-    severity: note
-    category: architectural-decay
-    summary: "`session_phases.assign` is kept only for tests"
-    location: "src/manta_trading/market/session_phases.py:84-89"
-  - id: F009
-    severity: note
-    category: documentation-drift
-    summary: "The statement's docstring says it only buckets"
-    location: "src/manta_trading/market/session_bars_sql.py:4"
-  - id: F010
-    severity: note
-    category: architectural-decay
-    summary: "The `_instrument` test helper is copied verbatim"
-    location: "test/integration/test_bar_periods.py#_instrument"
-  - id: F011
-    severity: note
-    category: architectural-decay
-    summary: "`assign` may now be an unused import in the session-bars oracle test"
-    location: "test/integration/test_session_bars.py"
+    category: other
+    summary: "`replace` is used in `test_futures_models.py` without an import visible in the diff"
+    location: "unverified"
 ---
 
 # Review: code — slice 193
@@ -136,89 +126,63 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 10 findings | $0.4701 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 4 findings | $0.0295 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 6 findings | $0.5175 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 2 findings | $0.0279 |
 | dedupe haiku | dedupe | haiku | — | ok | no call | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku | documentation-drift | CONCERN | test/unit/api_server/test_futures_models.py\#EARLY | Early-close comment says 13:00 New York, but the fixture value is 18:15 UTC, which is 13:15 Eastern |
-| haiku | other | CONCERN | src/manta_trading/api_server/models/kalshi_timeseries.py:14 | Import of `datetime` loses its `noqa` while the identical annotation-only import on `Decimal` keeps it |
-| haiku | test-debt | CONCERN | test/integration/test_bar_periods.py\#test_a_four_hour_bar_that_only_contains_the_print_is_not_it | Test name says the four-hour bar "only contains the print", but its first case is the print itself |
+| haiku-xhigh | documentation-drift | CONCERN | src/manta_trading/api_server/models/responses.py:58-61 | A symbol with no calendar gets `closing_print: null` only when `adjusted=false` |
 
 ## Findings
 
-### [CONCERN] The additions-only check cannot see removed enum members
+### [CONCERN] The additions-only check passes a property leaving `required`, and passes parameter changes
 
-`_compare_schemas` walks only `properties`. The component enums `Granularity`, `PrintMode`, `SessionMode` and `SessionPhase` (docs/api/openapi.json, for example `"Granularity"` at line 2641) have no `properties`. Dropping a member such as `"4h"` from `Granularity` therefore passes silently, and the script reports "additions only". That is the breaking change this gate exists to catch. No case in `test/unit/scripts/test_check_openapi_additive.py` covers an enum. Fix: compare each component schema's `enum` list, failing on removed members and passing added ones, and add a parametrized case.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Period cut agrees between the SQL statement and the Python rule
-
-The SQL `LEAST(bucket + width, p.phase_end)` matches `assign_span`'s `min(start + width, interval.end)` at src/manta_trading/market/session_phases.py:80. `phase_end` is added to the GROUP BY at line 82. The adjustment step copies the frame and changes only OHLC, so the new `period_end` and `closing_print` columns survive it.
+`_compare_schemas` reads only `enum` and `properties`. It never reads a schema's `required` list, so a response property that goes from required to optional passes silently. `_compare_paths` (lines 66-83) reads only `responses`, so a removed query parameter, or one that becomes required, also passes. The slice says the check "proves a new OpenAPI document only adds to the old one" (`project-documents/user/slices/193-slice.uniform-bar-time-contract.md:74`). D8 (lines 308-312) covers growth of `required` and says nothing about shrinkage. The script's docstring also says "when a property joins required" without D8's "response schema" limit. `docs/api/openapi.json` has no `requestBody`, so that difference is latent today. Either fail on a property leaving a response schema's `required` and on parameter removal or a newly required parameter, with a test for each, or narrow the claim in the docstring and the slice.
 
 Reviewer: haiku-xhigh
 
-### [PASS] Futures bar periods end at the real session close
+### [NOTE] `session_phases.assign` has no production caller
 
-`_bar_records` takes each bar's close from `plan.segments`. Time-bar windows arrive unclipped (the `time_bar_reads` module docstring says so, and `from`/`until` apply by bar start), and `served_plan` changes only `incomplete`. A bounded read therefore still ends each bar at its session close. A row with no planned window raises KeyError, which the unit test pins.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The checker fails more than its docstring says, and labels every failure a type change
-
-The module docstring (lines 3-6) lists removals and type or nullability changes as the failures. The code fails on any difference in a property's definition other than `title`, `description` and `examples`. That includes a new member of an inline enum or a changed `default` or constraint, and each is reported as "changed type or nullability". Either narrow the comparison to what the docstring promises, or update the docstring and the message.
+`assign` is now a wrapper over `assign_span`. Its only callers are `test/unit/market/test_session_phases.py` and `test/integration/test_session_bars.py:292`. Either delete it and point those tests at `assign_span`, or say in its docstring that it exists as a test oracle.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Intraday utc reads now fail if any session in range lacks extended bounds
+### [NOTE] The intraday/daily dispatch is written twice
 
-Before this slice a utc read never touched the calendar. `_extended_closes` now reads every session in `[min - 1 day, max]` on an extended-hours calendar and raises `MissingExtendedBoundsError` on the first session with a NULL extended close. That becomes a 500 for the whole read (`test_bars.py:877` pins the 500), so one broken session row makes every utc intraday read that covers it fail, where those reads succeeded before. The design accepts this as an explicit failure, and `test_bar_periods.py` pins it. The slice notes should record that the blast radius of a session-data fault has grown.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The docstring's print-date rule is wrong for early closes
-
-The docstring says a session's print "is stamped on the next UTC date". The integration test's early close (`EARLY_CLOSE`, 2025-11-28 22:00 UTC) is stamped on the same UTC date as its session. The read range `[min - 1 day, max]` already covers both cases, so the code is right and only the stated reason is wrong. Reword it to "on the same or the next UTC date".
+`_add_periods` chooses between `with_grid_periods` and `with_periods` on `GRANULARITY_BAR_MINUTES`, and `with_periods` repeats the same branch (`src/manta_trading/market/bar_periods.py:94-95`). The route's check is needed so daily reads skip the connection checkout. The duplicate inside `with_periods` only matters to direct callers. Pick one owner for the dispatch.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Granularity routing is decided in two places
+### [NOTE] The early-close comment disagrees with its fixture
 
-`_add_periods` sends daily-family grains to `with_grid_periods`, and `with_periods` (src/manta_trading/market/bar_periods.py:94-95) makes the same decision. The route-level branch exists to skip a connection checkout; the function-level one keeps `with_periods` correct when called directly. Letting `with_periods` take a connection factory would keep the decision in one place. Low priority.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] `session_phases.assign` is kept only for tests
-
-No production code calls `assign` now; `assign_span` does the work. The remaining callers are tests (`test/integration/test_session_bars.py:292`, `test/unit/market/test_session_phases.py:104-135`). The module docstring (lines 10-11) still names `assign` as the oracle the SQL is checked against. Either move the wrapper into the tests or repoint the docstring at `assign_span`.
+The comment says "(13:00 New York)". The `EARLY` fixture closes at 18:15 UTC on 2024-11-29, which is 13:15 EST. Correct the comment.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] The statement's docstring says it only buckets
+### [PASS] Period arithmetic agrees across the SQL and Python layers
 
-The module docstring says "The statement only buckets", but the statement now also computes `period_end` (line 76). Update the sentence.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The `_instrument` test helper is copied verbatim
-
-`test/integration/test_symbol_calendar.py` defines the same `_instrument` helper with the same INSERT. Move it into the shared test support so the instrument insert lives in one place.
+`LEAST({bucket} + width, p.phase_end)` and `assign_span`'s `min(start + width, interval.end)` both cut at the phase end, and the GROUP BY includes `p.phase_end`. The unevaluated flag still comes last, and `without_unevaluated_flag` drops the last column by position (`src/manta_trading/data/quality/off_tape.py:195-202`), so the column ordering the unit test pins is load-bearing. In `with_periods`, `closing_print` is `True` only on an exact match to an extended close (`src/manta_trading/market/bar_periods.py:57-64`), and `where(~is_print, stamps)` keeps the grid end for every other bar. `adjusted_fn` copies the frame, so the new columns survive. The callers of the changed signatures (`CandleRecord.from_row`, `BarRecord(...)`, `has_extended_hours`) all match their definitions, and no stale `_has_extended_hours` references remain. This is verified by reading only. The integration oracles in `test_session_bars.py` and `test_bar_periods.py` are the runtime check.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] `assign` may now be an unused import in the session-bars oracle test
+### [NOTE] Renamed `_has_extended_hours` and removed `_records` may leave callers outside the diff
 
-The import block now includes both `assign` and `assign_span`. The hunk for `_oracle` switches its call from `assign` to `assign_span`. If `assign` is not used elsewhere in this file, ruff will flag F401. I could not confirm this because the rest of the file is not in the diff.
+`calendar_days.py` renames `_has_extended_hours` to `has_extended_hours`, and `futures.py` removes the generic `_records` helper. The diff updates every caller it shows (`calendar_days.py`, `bar_periods.py`, `test_calendar_days.py`, `futures.py`). Any other module that imports or patches the old names would now fail at import or patch time. Confirm with a repo-wide search for both old names.
+
+Reviewer: haiku
+
+### [NOTE] `replace` is used in `test_futures_models.py` without an import visible in the diff
+
+The new `replace(_plan(), segments=...)` calls in `test_futures_models.py` need `dataclasses.replace`. The import hunk shown does not add it, and the file header was not included. If it is not already imported, the module fails with a `NameError`.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 6248 chars
+- Response length: 4720 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -228,10 +192,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 40
-- Tokens — prompt / cached / cache write / completion / reasoning: 3462529 / 3205777 / 256708 / 109747 / not computed
-- Duration: 457.1 s
-- Cost: $0.50
+- Turns: 52
+- Tokens — prompt / cached / cache write / completion / reasoning: 3905089 / 3646196 / 258845 / 126493 / not computed
+- Duration: 529.3 s
+- Cost: $0.55
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
