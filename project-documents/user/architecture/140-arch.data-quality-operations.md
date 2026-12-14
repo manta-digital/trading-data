@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261125
+dateUpdated: 20261214
 status: complete
 ---
 
