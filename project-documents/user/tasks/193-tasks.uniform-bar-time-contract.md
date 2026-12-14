@@ -253,37 +253,39 @@ Nothing calls this module yet. It is committed with Task 8.
 
 The models and the route change together: a non-empty frame without the new columns fails. This task is committed with Task 10.
 
-- [ ] **Models**
-  - [ ] `BarRecord` gains `period_start`, `period_end` (`datetime`) and `closing_print` (`bool | None`). The docstring tells a client what the period is and what `true`, `false` and `null` mean. `SessionBarRecord` inherits them.
-  - [ ] Both `from_dataframe` methods keep their signatures and copy the frame's `period_end` and `closing_print`; `period_start` is the stamp. A non-empty frame without those columns fails; it is never filled in.
-  - [ ] The module docstring of `session_responses.py` says default bars do not pay for extra keys. Rewrite it: only `session_date` and `phase` are session-only now.
-- [ ] **`routes/bars.py`**: after the read (for a `limit` read, after its windows are resolved) and before the build, a `session=utc` frame with at least one row gets its two columns in the executor.
-  - [ ] Intraday sizes check out one connection from the route's pool, for that call only. Daily-family sizes use `with_grid_periods` and check out none.
-  - [ ] Nothing is caught: a statement timeout reaches the `504` handler and any other error the logged `500`.
-- [ ] **Existing tests**
-  - [ ] `test_bars.py`: the frames given directly to `from_dataframe` gain the two columns; the empty-frame test stays as it is. `test_app`'s stub connection cannot answer the calendar read, so a fixture there replaces `with_periods` at the bars module with a function that returns `with_grid_periods`. Daily requests run the real code.
-  - [ ] Connection counts: `test_cagg_granularity_checks_out_exactly_one_connection` and `test_non_empty_response_checkout_count_is_unchanged_by_this_slice` pin how many connections a request takes. The design's Data Flow (step 2) adds one for each non-empty intraday read: `1m` goes from 0 to 1, and `5m`, `15m`, `1h`, `4h` from 1 to 2. The daily family does not change. Change the pinned counts, rename both tests to fit, and note them here.
-  - [ ] `test_query_canceled.py`: `test_cancelled_bars_probe_returns_200_and_is_stale` returns a bar on a stub connection and needs the same replacement.
-  - [ ] `test_default_response_unchanged_apart_from_applied_session` in `test_bars_session.py` is renamed and pins the nine keys (D9 reverses the slice 174 decision it held). Note it here.
-- [ ] Regenerate the artifact; the new additions are the three properties on `BarRecord` and the three on `SessionBarRecord`.
-- [ ] `test/unit/api_server/`, `test/integration/api_server/` and mypy A and B pass.
+- [x] **Models**
+  - [x] `BarRecord` gains `period_start`, `period_end` (`datetime`) and `closing_print` (`bool | None`). The docstring tells a client what the period is and what `true`, `false` and `null` mean. `SessionBarRecord` inherits them.
+  - [x] Both `from_dataframe` methods keep their signatures and copy the frame's `period_end` and `closing_print`; `period_start` is the stamp. A non-empty frame without those columns fails; it is never filled in.
+  - [x] The module docstring of `session_responses.py` says default bars do not pay for extra keys. Rewrite it: only `session_date` and `phase` are session-only now.
+- [x] **`routes/bars.py`**: after the read (for a `limit` read, after its windows are resolved) and before the build, a `session=utc` frame with at least one row gets its two columns in the executor.
+  - [x] Intraday sizes check out one connection from the route's pool, for that call only. Daily-family sizes use `with_grid_periods` and check out none.
+  - [x] Nothing is caught: a statement timeout reaches the `504` handler and any other error the logged `500`.
+- [x] **Existing tests**
+  - [x] `test_bars.py`: the frames given directly to `from_dataframe` gain the two columns; the empty-frame test stays as it is. `test_app`'s stub connection cannot answer the calendar read, so a fixture there replaces `with_periods` at the bars module with a function that returns `with_grid_periods`. Daily requests run the real code.
+  - [x] Connection counts: `test_cagg_granularity_checks_out_exactly_one_connection` and `test_non_empty_response_checkout_count_is_unchanged_by_this_slice` pin how many connections a request takes. The design's Data Flow (step 2) adds one for each non-empty intraday read: `1m` goes from 0 to 1, and `5m`, `15m`, `1h`, `4h` from 1 to 2. The daily family does not change. Change the pinned counts, rename both tests to fit, and note them here.
+  - [x] `test_query_canceled.py`: `test_cancelled_bars_probe_returns_200_and_is_stale` returns a bar on a stub connection and needs the same replacement.
+  - [x] `test_default_response_unchanged_apart_from_applied_session` in `test_bars_session.py` is renamed and pins the nine keys (D9 reverses the slice 174 decision it held). Note it here.
+- [x] Regenerate the artifact; the new additions are the three properties on `BarRecord` and the three on `SessionBarRecord`.
+- [x] `test/unit/api_server/`, `test/integration/api_server/` and mypy A and B pass.
+
+Note: renamed `test_cagg_granularity_checks_out_exactly_one_connection` to `test_cagg_granularity_checks_out_a_probe_and_a_calendar_connection`, `test_non_empty_response_checkout_count_is_unchanged_by_this_slice` to `test_non_empty_response_checkout_count_by_granularity`, and `test_default_response_unchanged_apart_from_applied_session` to `test_default_bars_carry_the_period_and_no_session_keys`. Both equity models build their rows through one `bar_values` helper in `models/responses.py`. The formatter was not run on `test_query_canceled.py` (format differences from before).
 
 ### Task 10: New tests for the equity responses (effort 2)
 
-- [ ] **Unit tests**, new, in `test_bars.py`
-  - [ ] `with_periods` raising `QueryCanceled` gives `504`; raising `OperationalError`, `MissingExtendedBoundsError` or the disagreeing-calendars `ValueError` gives the sanitized `500`.
-  - [ ] A `limit` read calls `with_periods` once, also when the window had to widen. Use an intraday size.
-  - [ ] An empty result and a `session=regular` read do not call it.
-  - [ ] `True`, `False` and `None` in the frame arrive as `true`, `false` and `null`, in JSON and in msgpack.
-- [ ] **Integration tests**
-  - [ ] In `test_bars_session.py`: `4h` `regular` gives 14:30 to 18:30 and 18:30 to 21:00 UTC; `1h` `extended`'s last pre-market bar ends at the open; every `closing_print` is `false`.
-  - [ ] New `test/integration/api_server/test_bar_periods_route.py` on its own `module_migrated_db`, with a few minutes of an NYSE symbol around the 2026-01-14 extended close (the stamp bar included), one 2019 minute, and a symbol with bars but no instrument row. Refresh the rollups and minute coverage as `test_bars_latest.py` does.
-    - [ ] `1m` with `start = end = 2026-01-15` marks the 01:00 UTC bar `true` with a zero-length period, and the others `false`.
-    - [ ] `1h` marks the bar stamped 01:00 UTC `true`.
-    - [ ] The 2019 minute is `null`.
-    - [ ] A `limit` read returns the same rows, all nine fields, as the range read that covers them.
-    - [ ] The symbol without an instrument row, with `adjusted=false`: `200` and `null`. (With `adjusted=true` it stays a `404`, as today.)
-- [ ] `test/unit/api_server/`, `test/integration/api_server/`, and mypy A and B pass.
+- [x] **Unit tests**, new, in `test_bars.py`
+  - [x] `with_periods` raising `QueryCanceled` gives `504`; raising `OperationalError`, `MissingExtendedBoundsError` or the disagreeing-calendars `ValueError` gives the sanitized `500`.
+  - [x] A `limit` read calls `with_periods` once, also when the window had to widen. Use an intraday size.
+  - [x] An empty result and a `session=regular` read do not call it.
+  - [x] `True`, `False` and `None` in the frame arrive as `true`, `false` and `null`, in JSON and in msgpack.
+- [x] **Integration tests**
+  - [x] In `test_bars_session.py`: `4h` `regular` gives 14:30 to 18:30 and 18:30 to 21:00 UTC; `1h` `extended`'s last pre-market bar ends at the open; every `closing_print` is `false`.
+  - [x] New `test/integration/api_server/test_bar_periods_route.py` on its own `module_migrated_db`, with a few minutes of an NYSE symbol around the 2026-01-14 extended close (the stamp bar included), one 2019 minute, and a symbol with bars but no instrument row. Refresh the rollups and minute coverage as `test_bars_latest.py` does.
+    - [x] `1m` with `start = end = 2026-01-15` marks the 01:00 UTC bar `true` with a zero-length period, and the others `false`.
+    - [x] `1h` marks the bar stamped 01:00 UTC `true`.
+    - [x] The 2019 minute is `null`.
+    - [x] A `limit` read returns the same rows, all nine fields, as the range read that covers them.
+    - [x] The symbol without an instrument row, with `adjusted=false`: `200` and `null`. (With `adjusted=true` it stays a `404`, as today.)
+- [x] `test/unit/api_server/`, `test/integration/api_server/`, and mypy A and B pass.
 
 **Commit**: `feat: add period_start, period_end and closing_print to equity bars`
 

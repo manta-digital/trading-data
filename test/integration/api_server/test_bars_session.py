@@ -51,7 +51,7 @@ def client(module_migrated_db: str) -> Iterator[TestClient]:
     yield from client_for(url, None)
 
 
-def test_default_response_unchanged_apart_from_applied_session(
+def test_default_bars_carry_the_period_and_no_session_keys(
     client: TestClient,
 ) -> None:
     body = client.get(BARS.format(g="1h")).json()
@@ -63,6 +63,9 @@ def test_default_response_unchanged_apart_from_applied_session(
         "low",
         "close",
         "volume",
+        "period_start",
+        "period_end",
+        "closing_print",
     }
 
 
@@ -80,6 +83,19 @@ def test_session_bars_carry_session_date_and_phase(client: TestClient) -> None:
         7,
         4,
     )
+
+
+def _hhmm(bar: dict[str, str]) -> tuple[str, str]:
+    return bar["period_start"][11:16], bar["period_end"][11:16]
+
+
+def test_session_bars_carry_the_cut_bucket(client: TestClient) -> None:
+    regular = client.get(BARS.format(g="4h") + "&session=regular").json()["bars"]
+    assert [_hhmm(b) for b in regular] == [("14:30", "18:30"), ("18:30", "21:00")]
+    extended = client.get(BARS.format(g="1h") + "&session=extended").json()["bars"]
+    last_pre = [b for b in extended if b["phase"] == "pre"][-1]
+    assert _hhmm(last_pre) == ("14:00", "14:30")
+    assert {b["closing_print"] for b in regular + extended} == {False}
 
 
 def test_session_with_daily_granularity_is_refused(client: TestClient) -> None:

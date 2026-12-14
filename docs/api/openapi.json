@@ -381,11 +381,22 @@
         "type": "object"
       },
       "BarRecord": {
-        "description": "A single OHLCV bar.",
+        "description": "A single OHLCV bar.\n\nThe bar covers ``[period_start, period_end)``; ``period_start`` is\n``timestamp``. When the two are equal the bar is a single instant.\n``closing_print`` is ``true`` for the bar stamped at a session's extended\nclose, which holds no minute of trading; ``false`` for every other bar the\ncalendar covers; ``null`` when the calendar cannot say (before or after the\nheld sessions, or a symbol with no calendar).",
         "properties": {
           "close": {
             "title": "Close",
             "type": "number"
+          },
+          "closing_print": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Print"
           },
           "high": {
             "title": "High",
@@ -398,6 +409,16 @@
           "open": {
             "title": "Open",
             "type": "number"
+          },
+          "period_end": {
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date-time",
+            "title": "Period Start",
+            "type": "string"
           },
           "timestamp": {
             "format": "date-time",
@@ -415,7 +436,10 @@
           "high",
           "low",
           "close",
-          "volume"
+          "volume",
+          "period_start",
+          "period_end",
+          "closing_print"
         ],
         "title": "BarRecord",
         "type": "object"
@@ -4216,11 +4240,22 @@
         "type": "object"
       },
       "SessionBarRecord": {
-        "description": "A session-aligned bar. ``timestamp`` is the bucket's start; the last bar\nof a phase can be shorter than the granularity.",
+        "description": "A session-aligned bar. ``timestamp`` is the bucket's start; the last bar\nof a phase can be shorter than the granularity, and ``period_end`` says where\nit ends. ``closing_print`` is always ``false``.",
         "properties": {
           "close": {
             "title": "Close",
             "type": "number"
+          },
+          "closing_print": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Print"
           },
           "high": {
             "title": "High",
@@ -4233,6 +4268,16 @@
           "open": {
             "title": "Open",
             "type": "number"
+          },
+          "period_end": {
+            "format": "date-time",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date-time",
+            "title": "Period Start",
+            "type": "string"
           },
           "phase": {
             "$ref": "#/components/schemas/SessionPhase"
@@ -4259,6 +4304,9 @@
           "low",
           "close",
           "volume",
+          "period_start",
+          "period_end",
+          "closing_print",
           "session_date",
           "phase"
         ],

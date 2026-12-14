@@ -35,10 +35,12 @@ from manta_trading.constants import (
     PrintMode,
     SessionMode,
 )
+from manta_trading.market.bar_periods import with_grid_periods
 from manta_trading.market.maintenance.cagg_freshness import (
     FreshnessVerdict,
     StalenessSignal,
 )
+from manta_trading.market.session_bars import MissingExtendedBoundsError
 from manta_trading.market.timescale_daily_db import TimescaleDailyDataDB
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
@@ -107,6 +109,20 @@ def _mocked_probe(*, is_fresh: bool) -> Iterator[MagicMock]:
         yield probe
 
 
+def _grid_periods(
+    _conn: object, _symbol: str, granularity: Granularity, frame: pd.DataFrame
+) -> pd.DataFrame:
+    return with_grid_periods(frame, granularity)
+
+
+@pytest.fixture(autouse=True)
+def periods() -> Iterator[MagicMock]:
+    """The stub connection cannot answer the calendar read, so intraday periods
+    come from the grid alone (slice 193)."""
+    with patch(f"{_BARS_MODULE}.with_periods", side_effect=_grid_periods) as mock:
+        yield mock
+
+
 @pytest.fixture
 def test_app() -> FastAPI:
     """Build a fresh app with DB state mocked; lifespan is not entered.
@@ -142,7 +158,7 @@ def _applied(**overrides: Any) -> AppliedEquityBarParams:
 
 
 def test_from_dataframe_count() -> None:
-    df = _make_ohlcv_df(3)
+    df = with_grid_periods(_make_ohlcv_df(3), Granularity.D1)
     result = BarsResponse.from_dataframe("SPY", df, applied=_applied(), is_stale=False)
     assert result.count == 3
     assert len(result.bars) == 3
@@ -152,7 +168,7 @@ def test_from_dataframe_count() -> None:
 
 
 def test_from_dataframe_field_types() -> None:
-    df = _make_ohlcv_df(2)
+    df = with_grid_periods(_make_ohlcv_df(2), Granularity.D1)
     result = BarsResponse.from_dataframe("SPY", df, applied=_applied(), is_stale=True)
     bar = result.bars[0]
     assert isinstance(bar.volume, int)
@@ -372,7 +388,7 @@ class TestBarsStaleness:
         assert response.status_code == 200
         assert not pool.connection.called
 
-    def test_cagg_granularity_checks_out_exactly_one_connection(
+    def test_cagg_granularity_checks_out_a_probe_and_a_calendar_connection(
         self, test_app: FastAPI
     ) -> None:
         test_app.state.minute_db.get_minute_data.return_value = _make_ohlcv_df(2)
@@ -383,7 +399,7 @@ class TestBarsStaleness:
                 "/api/v1/bars/SPY?granularity=5m&start=2024-01-01&end=2024-01-03"
             )
         assert response.status_code == 200
-        assert pool.connection.call_count == 1
+        assert pool.connection.call_count == 2
 
     def test_msgpack_carries_is_stale(self, test_app: FastAPI) -> None:
         test_app.state.minute_db.get_minute_data.return_value = _make_ohlcv_df(2)
@@ -589,25 +605,26 @@ class TestEmptyWindowContract:
     @pytest.mark.parametrize(
         ("granularity", "expected_checkouts"),
         [
-            (Granularity.M1, 0),
+            (Granularity.M1, 1),
             (Granularity.D1, 0),
-            (Granularity.M5, 1),
-            (Granularity.M15, 1),
-            (Granularity.H1, 1),
-            (Granularity.H4, 1),
+            (Granularity.M5, 2),
+            (Granularity.M15, 2),
+            (Granularity.H1, 2),
+            (Granularity.H4, 2),
             (Granularity.W1, 1),
             (Granularity.MO1, 1),
             (Granularity.Q1, 1),
         ],
     )
-    def test_non_empty_response_checkout_count_is_unchanged_by_this_slice(
+    def test_non_empty_response_checkout_count_by_granularity(
         self, test_app: FastAPI, granularity: Granularity, expected_checkouts: int
     ) -> None:
         """Review F012, over all nine granularities.
 
-        The two raw grains check out nothing; the seven cagg-served grains check
-        out exactly one — the 185 freshness probe, which is correct and must not
-        be asserted away. D5's lookup adds no connection to the hot path.
+        A cagg-served grain checks out one for the 185 freshness probe, which is
+        correct and must not be asserted away. An intraday grain checks out one
+        more for the calendar read of its periods (slice 193). The 186 D5 symbol
+        lookup adds none to the hot path.
         """
         for db_attr in ("minute_db", "daily_db"):
             mock_db = getattr(test_app.state, db_attr)
@@ -847,3 +864,106 @@ class TestLimit:
         assert response.status_code == 200
         assert response.json()["count"] == 0
         assert not test_app.state.daily_db.get_daily_data.called
+
+
+# --- period_start, period_end, closing_print (slice 193) ---
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [
+        (psycopg.errors.QueryCanceled("statement timeout"), 504),
+        (psycopg.OperationalError("server at 192.168.1.144"), 500),
+        (MissingExtendedBoundsError("SPY: no extended close"), 500),
+        (ValueError("SPY: expected one trading calendar, found []"), 500),
+    ],
+)
+def test_a_failed_calendar_read_is_never_a_null_mark(
+    test_app: FastAPI, periods: MagicMock, error: Exception, status: int
+) -> None:
+    test_app.state.minute_db.get_minute_data.return_value = _make_ohlcv_df(2)
+    periods.side_effect = error
+    client = TestClient(test_app, raise_server_exceptions=False)
+
+    response = client.get(
+        "/api/v1/bars/SPY?granularity=1m&start=2024-01-02&end=2024-01-02"
+    )
+
+    assert response.status_code == status
+    if status == 500:
+        assert response.json() == {"error": "internal server error"}
+
+
+def test_a_limit_read_that_widens_computes_periods_once(
+    test_app: FastAPI, periods: MagicMock
+) -> None:
+    sparse = _days(date(2020, 1, 2), date(2020, 1, 4))
+    test_app.state.minute_db.get_minute_data.side_effect = (
+        lambda _s, start, end, *_a, **_k: sparse[
+            (sparse.index >= start) & (sparse.index <= end)
+        ]
+    )
+    held = {CycleGranularity.MINUTE: (date(2020, 1, 2), date(2024, 6, 14))}
+    with (
+        _mocked_probe(is_fresh=True),
+        patch(f"{_BARS_MODULE}.available_ranges", return_value=held),
+    ):
+        response = TestClient(test_app).get("/api/v1/bars/SPY?granularity=1h&limit=10")
+
+    assert response.json()["count"] == 3
+    assert test_app.state.minute_db.get_minute_data.call_count > 1
+    assert periods.call_count == 1
+
+
+def test_an_empty_result_computes_no_periods(
+    test_app: FastAPI, periods: MagicMock
+) -> None:
+    test_app.state.minute_db.get_minute_data.return_value = pd.DataFrame()
+    test_app.dependency_overrides[get_db_pool] = lambda: _pool_where_symbol(True)
+
+    response = _request(test_app, "1m", date(2024, 1, 6), date(2024, 1, 7))
+
+    assert response.json()["count"] == 0
+    assert not periods.called
+
+
+def test_a_session_read_keeps_the_frames_periods(
+    test_app: FastAPI, periods: MagicMock
+) -> None:
+    frame = with_grid_periods(_make_ohlcv_df(2), Granularity.H1).assign(
+        session_date=date(2024, 1, 2), phase="regular"
+    )
+    test_app.state.minute_db.get_session_bars.return_value = frame
+    with patch(f"{_BARS_MODULE}.admit_session_request"):
+        response = TestClient(test_app).get(
+            "/api/v1/bars/SPY?granularity=1h&start=2024-01-02&end=2024-01-02"
+            "&session=regular"
+        )
+
+    assert response.status_code == 200
+    assert response.json()["bars"][0]["period_end"] == "2024-01-02T10:30:00Z"
+    assert not periods.called
+
+
+@pytest.mark.parametrize("fmt", ["json", "msgpack"])
+def test_the_three_marks_reach_the_client(
+    test_app: FastAPI, periods: MagicMock, fmt: str
+) -> None:
+    test_app.state.minute_db.get_minute_data.return_value = _make_ohlcv_df(3)
+    periods.side_effect = lambda _conn, _symbol, _size, frame: frame.assign(
+        period_end=frame.index,
+        closing_print=pd.Series([True, False, None], frame.index, dtype=object),
+    )
+
+    response = TestClient(test_app).get(
+        f"/api/v1/bars/SPY?granularity=1m&start=2024-01-02&end=2024-01-02&format={fmt}"
+    )
+
+    body = (
+        msgpack.unpackb(response.content, raw=False)
+        if fmt == "msgpack"
+        else response.json()
+    )
+    assert [b["closing_print"] for b in body["bars"]] == [True, False, None]
+    assert all(b["period_start"] == b["timestamp"] for b in body["bars"])
+    assert all(b["period_end"] == b["timestamp"] for b in body["bars"])
