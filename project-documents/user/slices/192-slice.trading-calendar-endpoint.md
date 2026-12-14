@@ -132,17 +132,18 @@ Status: decided
 ### D3 — Status is the stored status
 Status: decided
 
-`status` is derived from stored rows: it is `trading_holidays.market_status` where the date has a holiday row, `open` for a session row with no holiday row, and `closed` for a date with neither.
+`status` is derived from stored rows: it is `trading_holidays.market_status` where the date has a holiday row, `open` for a session row with no holiday row, and `closed` for a Saturday or Sunday with neither. A weekday with neither is damaged data: the session population writes a row for every weekday that is not a `closed` holiday.
 
 | `trading_sessions` row | `trading_holidays` row | `status` |
 |---|---|---|
 | present | none | `open` |
 | present | `early_close` or `late_open` | that value |
-| absent | none, or `closed` | `closed` |
+| absent | `closed`, or none on a weekend | `closed` |
+| absent | none on a weekday | `CalendarDataError` |
 | present | `closed` | `CalendarDataError` |
 | absent | `early_close` or `late_open` | `CalendarDataError` |
 
-- The two contradictory combinations do not occur today (production, all 623 holiday rows agree with the sessions). If one appears the calendar is damaged and the request fails as a logged `500`, as `MissingExtendedBoundsError` does for the session bars.
+- The three error combinations do not occur today (production: all 623 holiday rows agree with the sessions, and no weekday in a held span lacks both rows). If one appears the calendar is damaged and the request fails as a logged `500`, as `MissingExtendedBoundsError` does for the session bars.
 - The values are defined once: a `SessionStatus` enum in `calendar_days.py` whose three exception members take their values from `MarketStatus`, plus `OPEN`.
 - The instants are the authority. Three CME_EQUITY dates (2010-11-26, 2011-11-25, 2012-10-30) are stored as `late_open` and also close early; their status is `late_open` and their `close_time` is the real early close. The docs say a client computing bar availability reads the instants.
 
@@ -165,7 +166,7 @@ Status: decided
 | `end` past the seeded horizon | `422` | the existing `calendar_horizon` body with `holidays_seeded_through` |
 | Range outside the held sessions, or a calendar with none | `422` | `error` only |
 | Missing or unparseable `start` / `end` | `422` | FastAPI's own validation body |
-| Contradictory calendar rows | `500` | the app's sanitized body; the detail is logged |
+| Contradictory or missing calendar rows | `500` | the app's sanitized body; the detail is logged |
 
 ## Implementation Details
 
@@ -369,6 +370,7 @@ Caveat: `test/unit/test_cutover_267.py` fails two tests in a shell that has the 
 - Calendar with no session rows (inserted under its own id): listed; a sessions request inside its holiday bound is the `holds no sessions` `422`, and one past it the `calendar_horizon` `422`.
 - Session row present with a `closed` holiday row: `CalendarDataError`, `500`.
 - No session row with an `early_close` holiday row: `CalendarDataError`, `500`.
+- Weekday inside the held span with no session row and no holiday row: `CalendarDataError`, `500`.
 - `start > end`: `422` `range_reversed`, no database read.
 - Unknown calendar id: `404` with the D5 body.
 - Missing `start` or `end`, or an unparseable date: FastAPI's validation `422`.

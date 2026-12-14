@@ -342,7 +342,8 @@ NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     }
 }
 """Declared on every route that can answer ``404``, as
-``GATEWAY_TIMEOUT_RESPONSE`` is for ``504``."""
+``GATEWAY_TIMEOUT_RESPONSE`` is for ``504``. The calendar sessions route
+declares its own."""
 
 
 GATEWAY_TIMEOUT_RESPONSE: dict[int | str, dict[str, Any]] = {

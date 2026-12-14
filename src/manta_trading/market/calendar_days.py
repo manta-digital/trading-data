@@ -12,6 +12,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from manta_trading.constants import SessionMode
+from manta_trading.data.base.session_population import is_weekend
 from manta_trading.data.base.symbol_calendar import SymbolCalendar
 from manta_trading.data.base.trading_calendar import (
     CalendarNotFoundError,
@@ -71,8 +72,9 @@ class CalendarSpanError(ValueError):
 
 
 class CalendarDataError(RuntimeError):
-    """A date's session and holiday rows contradict each other. This is damaged
-    calendar data: the API answers it with a logged ``500``."""
+    """A date's session and holiday rows contradict each other, or a weekday has
+    neither. This is damaged calendar data: the API answers it with a logged
+    ``500``."""
 
 
 def _utc(instant: datetime | None) -> datetime | None:
@@ -85,12 +87,17 @@ def project_day(
     """``day``'s row from its session and holiday rows.
 
     Raises:
-        CalendarDataError: a session on a ``closed`` holiday, or an early close
-            or late open with no session.
+        CalendarDataError: a session on a ``closed`` holiday, an early close
+            or late open with no session, or a weekday with neither row.
     """
     name = None if holiday is None else holiday.name
     closure = holiday is not None and holiday.status is MarketStatus.CLOSED
     if session is None:
+        if holiday is None and not is_weekend(day):
+            raise CalendarDataError(
+                f"{day}: a weekday with no trading_sessions row and no "
+                "trading_holidays row"
+            )
         if holiday is not None and not closure:
             raise CalendarDataError(
                 f"{day}: no trading_sessions row, but trading_holidays says "
@@ -174,7 +181,7 @@ def calendar_days(
     Raises:
         SessionHorizonError: ``end`` is past the calendar's holiday bound.
         CalendarSpanError: the range leaves the held sessions.
-        CalendarDataError: a date's stored rows contradict each other.
+        CalendarDataError: a date's stored rows are contradictory or missing.
     """
     check_horizon(calendar, end)
     calendar_id = calendar.calendar_id

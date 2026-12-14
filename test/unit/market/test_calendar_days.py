@@ -78,6 +78,11 @@ def test_weekend() -> None:
     assert row.holiday_name is None
 
 
+def test_weekday_with_neither_row_is_damaged_data() -> None:
+    with pytest.raises(CalendarDataError, match=r"2025-07-03.*no trading_sessions"):
+        project_day(DAY, None, None)
+
+
 def test_closed_holiday() -> None:
     holiday = Holiday("Independence Day", MarketStatus.CLOSED)
     row = project_day(date(2025, 7, 4), None, holiday)
@@ -155,9 +160,11 @@ def _reads(
     span: tuple[date, date] | None = (FIRST, LAST),
 ) -> Iterator[tuple[MagicMock, MagicMock]]:
     """Patch the module's reads; yields the session and holiday read mocks."""
+    # The weekdays from FIRST to LAST; the 4th and 5th are a weekend.
+    held = [_session(date(2025, 1, d)) for d in (2, 3, 6)]
     with (
         patch.object(module, "session_span", return_value=span),
-        patch.object(module, "session_bounds", return_value=[]) as bounds,
+        patch.object(module, "session_bounds", return_value=held) as bounds,
         patch.object(module, "_holiday_rows", return_value=[]) as holidays,
     ):
         yield bounds, holidays
