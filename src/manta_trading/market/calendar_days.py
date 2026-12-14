@@ -72,9 +72,9 @@ class CalendarSpanError(ValueError):
 
 
 class CalendarDataError(RuntimeError):
-    """A date's session and holiday rows contradict each other, or a weekday has
-    neither. This is damaged calendar data: the API answers it with a logged
-    ``500``."""
+    """A date's session and holiday rows contradict each other, a weekday has
+    neither, or a session lacks an extended bound its calendar holds. This is
+    damaged calendar data: the API answers it with a logged ``500``."""
 
 
 def _utc(instant: datetime | None) -> datetime | None:
@@ -170,6 +170,16 @@ def _holiday_rows(
     ).fetchall()
 
 
+def _has_extended_hours(conn: psycopg.Connection[Any], calendar_id: str) -> bool:
+    row = conn.execute(
+        "SELECT has_extended_hours FROM trading_calendars WHERE calendar_id = %s",
+        (calendar_id,),
+    ).fetchone()
+    if row is None:
+        raise CalendarNotFoundError(calendar_id)
+    return row[0]
+
+
 def calendar_days(
     conn: psycopg.Connection[Any],
     calendar: SymbolCalendar,
@@ -198,6 +208,13 @@ def calendar_days(
         s.session_date: s
         for s in session_bounds(conn, calendar_id, start, end, SessionMode.EXTENDED)
     }
+    if _has_extended_hours(conn, calendar_id):
+        for session in sessions.values():
+            if session.extended_open is None or session.extended_close is None:
+                raise CalendarDataError(
+                    f"{session.session_date}: {calendar_id} holds extended hours, "
+                    "but its trading_sessions row lacks an extended bound"
+                )
     holidays = {
         day: Holiday(name, MarketStatus(status))
         for day, name, status in _holiday_rows(conn, calendar_id, start, end)

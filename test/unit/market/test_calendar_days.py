@@ -166,6 +166,7 @@ def _reads(
         patch.object(module, "session_span", return_value=span),
         patch.object(module, "session_bounds", return_value=held) as bounds,
         patch.object(module, "_holiday_rows", return_value=[]) as holidays,
+        patch.object(module, "_has_extended_hours", return_value=True),
     ):
         yield bounds, holidays
 
@@ -215,3 +216,25 @@ def test_calendar_with_no_sessions() -> None:
     assert str(raised.value) == "NYSE holds no sessions"
     bounds.assert_not_called()
     holidays.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("opens", "closes"), [(None, _at(FIRST, 21)), (_at(FIRST, 8), None)]
+)
+def test_extended_calendar_without_a_bound_is_damaged_data(
+    opens: datetime | None, closes: datetime | None
+) -> None:
+    held = _session(FIRST)
+    broken = SessionBounds(FIRST, held.open, held.close, opens, closes)
+    with _reads() as (bounds, _), pytest.raises(CalendarDataError, match="2025-01-02"):
+        bounds.return_value = [broken]
+        _days(FIRST, FIRST)
+
+
+def test_calendar_without_extended_hours_is_served_with_nulls() -> None:
+    with _reads() as (bounds, _):
+        bounds.return_value = [_session(FIRST, extended=False)]
+        with patch.object(module, "_has_extended_hours", return_value=False):
+            (row,) = _days(FIRST, FIRST)
+    assert row.extended_open_time is None
+    assert row.extended_close_time is None

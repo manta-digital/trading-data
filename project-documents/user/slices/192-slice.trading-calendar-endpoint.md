@@ -361,6 +361,7 @@ Caveat: `test/unit/test_cutover_267.py` fails two tests in a shell that has the 
 - Late open: `late_open`, `open_time` equals the session row's open.
 - Late open that also closes early (CME_EQUITY 2012-10-30 shape): `late_open`, `close_time` is the early instant.
 - Calendar without extended hours: both extended instants null on trading dates.
+- Calendar with extended hours whose session row lacks an extended bound: `CalendarDataError`, `500`.
 - Session dated by close (CME_EQUITY Monday): `open_time` falls on the previous calendar day; the Sunday row is `closed`.
 - `start == end`: one row.
 - `start` equal to the first session date and `end` equal to the last: served.
