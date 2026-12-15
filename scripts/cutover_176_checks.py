@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -86,6 +87,21 @@ def check_ran(report: UpdateReport) -> None:
         raise CheckFailed(f"the update did not run: {report.failure}")
     if report.exit_code not in (0, 1):
         raise CheckFailed(f"the update exited {report.exit_code}")
+
+
+_MAY_HAVE_WRITTEN = frozenset(
+    o.value
+    for o in (PassRunOutcome.COMPLETE, PassRunOutcome.INCOMPLETE, PassRunOutcome.FAILED)
+)
+
+
+def apply_may_have_written(outcomes: Iterable[str]) -> bool:
+    """Whether an earlier apply, given its ``symbols`` run outcomes, may have
+    written. ``FAILED`` counts: each move commits on its own, so a run that fails
+    after moving has written. A guard refusal is ``FAILED`` too and wrote nothing;
+    treating it as written only skips the separated-set checks, and step 6 still
+    checks ANT and ANT_old on the live API."""
+    return any(outcome in _MAY_HAVE_WRITTEN for outcome in outcomes)
 
 
 def check_dry_run(report: UpdateReport, *, apply_started_before: bool) -> None:

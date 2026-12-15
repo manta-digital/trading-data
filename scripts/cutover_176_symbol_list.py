@@ -78,8 +78,6 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers, release_timers  # noqa: E402
 
-from manta_trading.data.acquisition.pass_runs import PassRunOutcome  # noqa: E402
-
 MIGRATION_TRACK = "minute"
 LAST_MIGRATION = "072_pass_kind_symbols"
 DAILY_UNIT = "mt-daily-pass.service"
@@ -116,15 +114,13 @@ def _update(*, dry_run: bool) -> tuple[int, str]:
 
 
 def _apply_wrote_changes() -> bool:
-    """An earlier apply wrote: its run ended COMPLETE or INCOMPLETE. A run the
-    guard refused or the provider cut short wrote nothing and relaxes nothing."""
+    """Whether an earlier apply may have written (``checks.apply_may_have_written``)."""
     with _connect() as conn:
-        row = conn.execute(
-            "SELECT count(*) AS n FROM pass_runs WHERE pass = 'symbols' "
-            "AND outcome IN (%s, %s)",
-            (PassRunOutcome.COMPLETE.value, PassRunOutcome.INCOMPLETE.value),
-        ).fetchone()
-    return bool(row and row["n"])
+        rows = conn.execute(
+            "SELECT DISTINCT outcome FROM pass_runs WHERE pass = 'symbols' "
+            "AND outcome IS NOT NULL"
+        ).fetchall()
+    return checks.apply_may_have_written(r["outcome"] for r in rows)
 
 
 def _pending_rows() -> list[str]:

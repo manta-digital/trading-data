@@ -380,6 +380,24 @@ def test_the_timers_are_released_when_a_step_raises(
     assert "FAIL" in harness.report(tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("outcomes", "expected"),
+    [
+        ([], False),
+        (["PROVIDER_UNAVAILABLE"], False),
+        (["COMPLETE"], True),
+        (["INCOMPLETE"], True),
+        # Moves commit one transaction each, so an apply that fails after them
+        # has written: a re-run must not expect ANT -> ANT_old again.
+        (["FAILED"], True),
+    ],
+)
+def test_which_earlier_apply_runs_may_have_written(
+    checks: Any, outcomes: list[str], expected: bool
+) -> None:
+    assert checks.apply_may_have_written(outcomes) is expected
+
+
 def test_parse_update_report_reads_the_real_report_layout(checks: Any) -> None:
     from datetime import date
 
