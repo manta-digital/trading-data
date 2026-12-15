@@ -568,6 +568,9 @@ class Runner:
         try:
             self._run_symbol_list_update()
         except Exception:
+            # Isolation boundary (slice 176 D1): the update has already closed its
+            # own run FAILED and logged the cause; whatever it raised, the daily
+            # cycle must still run, and the health check reports the list.
             _logger.exception("runner: the symbol-list update raised — continuing")
 
     def _open_daily_run(self, now: datetime) -> "UUID | None":
