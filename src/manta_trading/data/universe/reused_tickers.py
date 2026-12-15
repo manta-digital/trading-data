@@ -277,14 +277,19 @@ def find_moves(
     with no stored daily bars, makes no EODHD call and is not moved.
     """
     result = MoveSearch()
-    tickers = sorted(new_twins)
-    for index, ticker in enumerate(tickers):
+    # Only a ticker with a row and stored bars is checked; the rest make no call
+    # and are never pending, whatever ends the checks.
+    checked: list[tuple[str, list[dict[str, Any]], Mapping[str, Any], dict]] = []
+    for ticker in sorted(new_twins):
         twins = sorted(new_twins[ticker], key=lambda row: row["Code"])
         row = existing_by_symbol.get(ticker)
         stored = _stored_closes(conn, ticker) if row is not None else {}
         if row is None or not stored:
             result.twins_not_holder += len(twins)
-            continue
+        else:
+            checked.append((ticker, twins, row, stored))
+    tickers = [ticker for ticker, *_ in checked]
+    for index, (ticker, twins, row, stored) in enumerate(checked):
         try:
             holders = _qualifying_twins(http, api_key, ticker, twins, stored, deadline)
         except (

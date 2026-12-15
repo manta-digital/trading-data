@@ -337,6 +337,27 @@ def test_deadline_passed_leaves_the_remaining_tickers_pending(
     assert eodhd.calls == []
 
 
+def test_an_unchecked_ticker_is_never_pending(
+    eodhd: FakeEodhd, twins: dict[str, list[dict]]
+) -> None:
+    """Only ANT is held; CTX and NINE have twins but no row or bars, so they are
+    never checked and must not be reported pending when the budget runs out."""
+    stored = _ant(eodhd)
+    assert {"CTX", "NINE"} <= set(twins)
+    result = find_moves(
+        FakeConn(stored),  # type: ignore[arg-type]
+        eodhd.client(),
+        "KEY",
+        twins,
+        {"ANT": _row()},
+        deadline=time.monotonic() - 1,
+    )
+    assert result.pending == [PendingTicker("ANT", DEADLINE_ERROR_TYPE)]
+    assert result.twins_not_holder == sum(
+        len(rows) for ticker, rows in twins.items() if ticker != "ANT"
+    )
+
+
 def test_ticker_with_a_row_and_no_stored_bars_makes_no_call(
     eodhd: FakeEodhd, twins: dict[str, list[dict]]
 ) -> None:
