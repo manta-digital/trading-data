@@ -12,7 +12,7 @@ I pulled US equity minute bars from EODHD's intraday API for seven months and bu
 
 ## Summary
 
-- **Sessions up to early December 2026:** the same block of shares appears again and again after the close, at the closing price. For NYSE-listed stocks the minute bars add up to 1.6 to 1.9 times the daily volume.
+- **Sessions from mid-2023 to early December 2026:** the same block of shares appears again and again after the close, at the closing price. For NYSE-listed stocks the minute bars add up to 1.6 to 1.9 times the daily volume.
 - **Sessions from 2026-12-07:** the minute bars now run from midnight to midnight Eastern, and regular-session volume is about half of what it was relative to the daily bar. Minute volume for NYSE stocks and ETFs adds up to 0.41 to 0.56 of the daily volume.
 - I found no announcement of a change, and EODHD's documentation does not say which venues its intraday volume covers.
 
@@ -55,6 +55,28 @@ For JPM those three minutes alone hold 3.99 million shares, 70% of the day's rep
 
 The pattern is not one day. For JPM the minute sum was roughly 1.7 to 2.3 times the daily volume on every one of 18 sessions from 2026-11-10 to 2026-12-04. For SPY it was 1.07 to 1.30 on 17 of those 18 sessions. These two ranges use the daily volumes EODHD served when I fetched them; EODHD has since revised some daily figures by a few percent, so a fresh pull will differ slightly.
 
+### How long it has been there
+
+JPM, one session per date, pulled 2026-12-15. The three equal blocks at 16:10, 18:30 and 19:00 ET first appear between 2023-06-01 and 2023-07-05 and are in every later session I sampled.
+
+| Session | Minute sum / daily | 16:10 | 18:30 | 19:00 |
+|---|---|---|---|---|
+| 2010-06-01 | 0.93 | no repeat | | |
+| 2015-06-01 | 0.92 | no repeat | | |
+| 2020-06-01 | 0.96 | no repeat | | |
+| 2023-06-01 | 0.78 | no repeat | | |
+| 2023-07-05 | 1.52 | 1,175,067 | 1,152,107 | 1,152,044 |
+| 2023-08-01 | 1.83 | 1,415,132 | 1,415,132 | 1,415,132 |
+| 2023-11-01 | 1.75 | 1,767,292 | 1,767,295 | 1,767,291 |
+| 2024-03-01 | 1.87 | 1,374,939 | 1,374,939 | 1,374,939 |
+| 2024-09-03 | 1.70 | 1,559,244 | 1,559,144 | 1,559,164 |
+| 2025-03-03 | 1.73 | 1,655,893 | 1,655,853 | 1,655,853 |
+| 2025-06-03 | 1.66 | 1,162,549 | 1,162,549 | 1,162,547 |
+| 2026-06-02 | 1.69 | 1,425,442 | 1,425,462 | 1,425,366 |
+| 2026-12-01 | 1.93 | 1,329,015 | 1,329,038 | 1,328,997 |
+
+XOM shows the same on 2025-06-03 (3,070,666 three times) and 2026-06-02, and not on 2010, 2015, 2020 or 2023-06-01. Before mid-2023 the minute bars add up to less than the daily volume (0.78 to 0.96 for JPM and XOM); on 2023-06-01 JPM's closing minute holds 171,522 shares, so the closing auction looks absent from the minute bars that day.
+
 **What I think it is, and have not confirmed:** the closing auction, reported again. Exchanges publish closing-price reports after the auction, and a consolidated feed marks them with sale conditions that mean "do not add to volume". Bars built without applying those conditions count the auction several times. EODHD's API does not expose trades or conditions, so I cannot check this directly.
 
 **What it distorts:** any volume figure built from minute bars at or after 16:00 ET, which includes after-hours volume, hourly and 4-hour bars that span the close, post-market VWAP and any relative-volume measure. The opening price of each repeated bar is the closing price, not a trade at that time.
@@ -90,7 +112,7 @@ For SPY the ratio was 0.55 to 0.57 on each session from 2026-12-07 to 2026-12-11
 
 - The cause of either pattern. Both explanations above are inferences from the numbers.
 - Which figure is right when the minute bars and the daily bar disagree. I compared EODHD with EODHD; I did not compare either against the consolidated tape.
-- How far back the repeated post-close volume goes. I measured November and December 2026 and one early-close session (2025-11-28), which shows the same repeats three hours earlier.
+- The exact date the repeated post-close volume began. It is between 2023-06-01 and 2023-07-05 for JPM; I sampled one session per date, not every session.
 - Whether prices in regular-session minutes are affected. Nothing here shows that they are.
 - Whether the change on 2026-12-07 is intended or a fault that will be corrected.
 
