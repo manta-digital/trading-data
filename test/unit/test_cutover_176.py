@@ -127,6 +127,8 @@ class Harness:
             if symbol == "ANT":
                 return {"name": self.ant_name, "active": True}
             return {"name": "Anteon International Corp", "active": False}
+        # The live route answers 422 unless start and end are both given.
+        assert "&start=" in path and "&end=" in path, path
         granularity = path.split("granularity=")[1].split("&")[0]
         if symbol == "ANT":
             return {

@@ -23,9 +23,10 @@ Steps (the slice design's Verification Walkthrough, 1-9)
                 is empty
   5. parity     ``caggs verify`` (``repair`` on failure); ``rebuild-coverage
                 --verify`` for daily and minute (``repair-coverage`` on exit 1)
-  6. api        ANT is "Anthropic, PBC Class A Common Stock" and active; ANT_old is Anteon International
-                Corp and inactive, with 1d bars 2002-03-12..2006-06-08 and 1w,
-                1mo and 1q rollups equal to its 1d bars grouped
+  6. api        ANT is "Anthropic, PBC Class A Common Stock" and active;
+                ANT_old is Anteon International Corp and inactive, with 1d
+                bars 2002-03-12..2006-06-08 and 1w, 1mo and 1q rollups equal
+                to its 1d bars grouped
   7. again      a second update moves, inserts and marks nothing
   8. daily      fire the daily pass; ANT's 1d bars start on 2026-11-19
   9. health     ``mt data health``: the ``symbol list`` line is OK
@@ -42,7 +43,7 @@ import traceback
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -227,10 +228,15 @@ def step_parity(ctx: SymbolListContext, step: Step) -> None:
         step.note(f"{family} coverage at parity")
 
 
+def _bars_end() -> str:
+    """Tomorrow: the route requires an end, and it must cover today's bars."""
+    return (date.today() + timedelta(days=1)).isoformat()
+
+
 def _bars(symbol: str, granularity: str) -> list[dict[str, Any]]:
     path = (
         f"/api/v1/bars/{symbol}?granularity={granularity}"
-        f"&start={BARS_START}&adjusted=false"
+        f"&start={BARS_START}&end={_bars_end()}&adjusted=false"
     )
     return list(_http_json(path)["bars"])
 
