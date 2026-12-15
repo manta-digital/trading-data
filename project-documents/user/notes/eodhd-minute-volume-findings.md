@@ -111,7 +111,7 @@ For SPY the ratio was 0.55 to 0.57 on each session from 2026-12-07 to 2026-12-11
 ## What I have not established
 
 - The cause of either pattern. Both explanations above are inferences from the numbers.
-- Which figure is right when the minute bars and the daily bar disagree. I compared EODHD with EODHD; I did not compare either against the consolidated tape.
+- The consolidated tape itself. I did check the daily side against a second source: EODHD's daily volume matches Yahoo Finance's for all eight symbols on both dates (for example JPM 2026-12-01: EODHD 5,735,172, Yahoo 5,733,900), and over 1,494 sessions from 2021 the two agree to within 5% on all but a handful of days per symbol. So the daily bar is the one that agrees with an outside reference, and the minute bars are the ones that do not.
 - The exact date the repeated post-close volume began. It is between 2023-06-01 and 2023-07-05 for JPM; I sampled one session per date, not every session.
 - Whether prices in regular-session minutes are affected. Nothing here shows that they are.
 - Whether the change on 2026-12-07 is intended or a fault that will be corrected.
