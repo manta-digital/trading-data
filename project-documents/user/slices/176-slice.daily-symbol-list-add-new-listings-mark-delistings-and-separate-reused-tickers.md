@@ -77,7 +77,7 @@ Included:
 Excluded:
 
 - New API routes or fields. Listing and delisting dates in the API are [issue #41](https://github.com/manta-digital/trading-data/issues/41).
-- Finnhub enrichment of new rows. New rows get venue `US` and canonical id `{symbol}.US`, as 90% of existing rows have today.
+- Finnhub enrichment of new rows. New rows get venue `US` and canonical id `{symbol}.US`, like 30,251 of the 31,168 equity rows on production (97%, measured 2026-12-15). Only 26 of those have a first listing date; see [issue #91](https://github.com/manta-digital/trading-data/issues/91).
 - A change to which rows the minute pass selects (D8).
 - A command to force a move the rule did not make. A twin the rule does not match is reported and then handled as an ordinary new delisted symbol.
 - The S&P 500 membership refresh. Its rows move with the ticker; its source is not touched.
