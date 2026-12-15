@@ -16,6 +16,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The symbol list follows EODHD every day** (#87). The first step of the daily pass adds new listings, marks delistings and relistings, and refreshes names, types and exchanges in `instruments`. `mt data instruments update [--dry-run]` runs the same update by hand and prints what it did. Nothing is ever deleted from `instruments`.
+- **A reused ticker names the company trading under it now.** When EODHD has given a ticker to a new company, the old company's row and stored bars move to the symbol `X_old` (`_old1`, … for more), delisted, with its full history; the ticker gets a new row. `/api/v1/symbols/ANT` is Anthropic and `/api/v1/symbols/ANT_old` is Anteon International Corp. A ticker whose data cannot be separated safely is refused and reported, not changed.
+- **`symbols` pass kind** in the operations and overview responses (migrations 070-072), and a `symbol list` line in `mt data health` (the newest complete run, pending tickers, and rollup buckets waiting for a refresh).
+- **`mt data caggs refresh --pending`** refreshes the rollup buckets a split left waiting.
+- Deploy with `scripts/cutover_176_symbol_list.py <tag>`.
+
+### Changed
+- **`mt data instruments rebuild` is gone** except `--only-finnhub` (the Finnhub IPO-date enrichment). Without that flag it exits non-zero and changes nothing. `--only-names` and `--skip-finnhub` are removed.
+- The Finnhub enrichment no longer deletes a row Finnhub places on a non-US exchange; it leaves the row and counts it as `non_us_left`.
+- The daily pass's final fetch of a delisted symbol that EODHD returns nothing for now sets `delisted_date` from the last stored bar.
+
+### Removed
+- `scripts/cutover_0244_symbol_names.py` and the orphan delete of the old rebuild.
+
 ## [0.30.0] - 2026-12-14
 
 ### Added
