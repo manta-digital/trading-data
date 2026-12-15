@@ -5,7 +5,7 @@ reviewType: code
 slice: daily-symbol-list-add-new-listings-mark-delistings-and-separate-reused-tickers
 projectRules: [general.md, python.md, sql.md, testing.md]
 project: trading-data
-verdict: CONCERNS
+verdict: FAIL
 verdictSource: derived
 sourceDocument: project-documents/user/slices/176-slice.daily-symbol-list-add-new-listings-mark-delistings-and-separate-reused-tickers.md
 aiModel: haiku-line-pass
@@ -14,158 +14,159 @@ recipeComplete: true
 status: complete
 dateCreated: 20261215
 dateUpdated: 20261215
-reviewedSha: 4a98510bc45176c348507d6873be6e65771f255b
-reviewedBlob: 8b3c01a455b61544d9c682d2fefc10465acc6a48
+reviewedSha: c153ec2f758d7f05a6899a2da5107ccab6cad3cf
+reviewedBlob: e0feba0192f614c5fdfc53eb9b95ac47994ceb4f
 reviewedBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
+  - "src/manta_trading/data/locking.py"
   - "src/manta_trading/data/acquisition/daemon/runner.py"
-  - "src/manta_trading/api/eodhd_sync.py"
-  - "src/manta_trading/data/universe/reused_tickers.py"
-  - "src/manta_trading/data/universe/rebuild.py"
-  - "src/manta_trading/data/acquisition/daemon/daily.py"
+  - "src/manta_trading/data/universe/symbol_list_daily.py"
+  - "src/manta_trading/cli/commands/data.py"
+  - "src/manta_trading/cli/commands/_pass_run.py"
   - "scripts/provision_roles.sql"
-  - "scripts/cutover_172_eligible_rollups.py"
+  - "src/manta_trading/data/acquisition/daemon/pass_run_recorder.py"
+  - "src/manta_trading/data/acquisition/daemon/daily.py"
+  - "src/manta_trading/data/acquisition/outcomes.py"
+  - "src/manta_trading/market/schema/migrations/minute.py"
+  - "scripts/cutover_common.py"
+  - "src/manta_trading/data/universe/eodhd_symbol_list_client.py"
 searches:
-  - "grep def try_advisory_lock|def advisory_lock|pg_try_advisory|pg_advisory in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/locking.py"
-  - "grep timescale_db_url|eodhd_api_key|finnhub_api_key in /home/manta/source/repos/manta/trading-data/src/manta_trading/config.py"
+  - "grep upsert_eodhd_universe|update_names|load_existing_by_symbol|refresh_names|universe\\.names|only-names|only_names|skip-finnhub|skip_finnhub|orphans_deleted|cutover_0244|non_us_dropped|_count_and_sample_orphans|_delete_orphans in /home/manta/source/repos/manta/trading-data"
+  - "grep instruments rebuild|instruments_rebuild in /home/manta/source/repos/manta/trading-data"
   - "grep QUOTA_BUCKET_VAR in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep timescale_db_url|eodhd_api_key in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep timescale_db_url:|eodhd_api_key:|finnhub_api_key:|class Settings in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep QuotaBucketMisconfiguredError|QuotaBucketUnsetError in /home/manta/source/repos/manta/trading-data/src"
-  - "grep cutover_172_eligible_rollups|cutover_0244|upsert_eodhd_universe|update_names|refresh_names|load_existing_by_symbol|_delete_orphans|only-names|only_names|skip-finnhub|skip_finnhub|orphans_deleted|non_us_dropped|data\\.universe\\.names in /home/manta/source/repos/manta/trading-data"
-  - "grep cutover_0244|upsert_eodhd_universe|update_names|refresh_names|load_existing_by_symbol|_delete_orphans|_count_and_sample_orphans|only_names|skip_finnhub|orphans_deleted|non_us_dropped|universe\\.names|universe import names in /home/manta/source/repos/manta/trading-data"
-  - "grep EodhdSymbolListClient|US_EQUITY_CALENDAR_ID|AssetClass|EODHD_INDEX_EXCHANGE|EODHD_US_EXCHANGE|with_exchange|EodhdType|filter_v1_universe|is_non_us_exchange|map_finnhub_exchange|FinnhubAccessError|RetryPolicy|FinnhubIpoClient|ConnectionPool|Any\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/rebuild.py"
-  - "grep \\bSettings\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep def iter_active_instruments|delisted_date|delisted_at_eodhd in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/symbols.py"
-  - "grep def start_log|def say|def start_log\\(|NOTES_DIR|mode=|open\\( in /home/manta/source/repos/manta/trading-data/scripts/cutover_common.py"
-  - "grep pass_run_pool|is_explicit_scope|def _validate_credentials in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep def from_pool|class EodhdSymbolListClient|def __init__|def pass_run_recorder|yield in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep APP_ROLE|GRANT EXECUTE|GRANT .* TO \\{|DO \\$\\$ in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/kalshi.py"
-  - "grep GRANULARITY_SOURCE|MINUTE_COVERAGE_VIEW|DAILY_COVERAGE_VIEW|^MINUTE_OHLCV_TABLE|^DAILY_OHLCV_TABLE|COVERAGE_BUCKET_INTERVAL in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
-  - "grep ^class Context|^class Step\\b|^class StepFailed|^def _connect|^def _installed_commit|^def _mt\\b|^def run_steps|^ENV_FILE|^SERVE_URL|^def fire_unit|^def verify_same_database|^def wait_for_serve|^def install|^def migrate|^def preflight|^def restart_serve_if_active|^def hold_timers|^def release_timers in /home/manta/source/repos/manta/trading-data/scripts"
-  - "grep DAILY_PASS_FIRING_TIMES_UTC|MINUTE_PASS_FIRING_TIMES_UTC in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
-  - "grep def _update_symbol_list|symbol-list update raised|_symbol_list_noop|run_symbol_list_update: Callable in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/daemon/runner.py"
-  - "grep def _take_locks|def move_history|except \\(MoveLockUnavailableError|def _describe|def _make_moves|except \\(QuotaBucket|def run_symbol_list_update|except Exception as exc|def _execute|if not dry_run:\\s*$|clear_refreshed_pending\\(conn\\) in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe"
-  - "grep def refresh_pending_buckets|except psycopg.Error|def run_caggs_refresh_pending|from manta_trading.cli.commands.symbol_list|def symbol_list_hook in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/symbol_list.py"
-  - "grep instruments rebuild|--only-names|--skip-finnhub in /home/manta/source/repos/manta/trading-data"
-  - "grep instruments rebuild|--only-names|--skip-finnhub in /home/manta/source/repos/manta/trading-data"
-  - "grep instruments|symbol list|symbol-list|populate in /home/manta/source/repos/manta/trading-data/README.md"
-  - "grep _LOCK_KEY\\b.*=|_000_00[0-9]\\b in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep iter_active_instruments\\(|symbol_list=|symbol_list =  in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep ^def parse_ohlc_prices|^UNUSABLE_BAR_ERRORS|^def redact_token|^def ago\\b|^def eodhd_ticker|^def with_exchange|^class HealthCheck|^class QuotaWaitAborted|^class PassRunRecorder|def latest_ended|def open\\(|def close\\(|^class CycleGranularity|^class QuotaBucket\\b|^def eodhd_get in /home/manta/source/repos/manta/trading-data/src"
-  - "grep COMPLETE_QUOTA|PROVIDER_UNAVAILABLE =|INCOMPLETE =|FAILED =|COMPLETE = in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/pass_runs.py"
-  - "grep ^from |^import |^    from manta|_pass_kind_check_sql in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/kalshi.py"
-  - "grep def _pass_kind_check_sql in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
-  - "grep def _symbols_run_exists|apply_started_before = _symbols_run_exists|from cutover_172_eligible_rollups|report.write_text|ok = run_steps|def check_dry_run|if apply_started_before: in /home/manta/source/repos/manta/trading-data/scripts"
-  - "grep WHERE \\(i.delisted_at_eodhd = false|WHERE \\(i.delisted_at_eodhd = true|OR \\(i.delisted_at_eodhd = true in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/symbols.py"
-  - "grep registry.apply_symbol_list_changes|def _write|if last_bar is None|last_bar = _last_stored_daily_bar in /home/manta/source/repos/manta/trading-data/src"
-  - "grep non-US|non_us|cross-listing|ADR in /home/manta/source/repos/manta/trading-data/CHANGELOG.md"
-turns: 50
-promptTokens: 8400362
-cachedTokens: 7889532
-cacheWriteTokens: 510766
-completionTokens: 161363
-durationSeconds: 708.3
-costUsd: 1.457617
+  - "grep pass_run_pool|config_obj\\b|def is_explicit_scope|pass_run_recorder = |pass_run_recorder\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def from_pool|def open\\(|def close\\(|def latest_ended|def __init__ in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition"
+  - "grep def classify_outcome|def _last_completed_session|status_code|json\\(\\) in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/daemon/daily.py"
+  - "grep def classify_outcome in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def classify_outcome in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/outcomes.py"
+  - "grep UNUSABLE_BAR_ERRORS|def parse_ohlc_prices in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/daemon/bar_prices.py"
+  - "grep 402|PAYMENT_REQUIRED|def eodhd_get|raise_for_status in /home/manta/source/repos/manta/trading-data/src/manta_trading/api/eodhd_sync.py"
+  - "grep ^GRANULARITY_SOURCE|^MINUTE_COVERAGE_VIEW|^DAILY_COVERAGE_VIEW|^COVERAGE_BUCKET_INTERVAL|^from datetime import|^MINUTE_OHLCV_TABLE|^DAILY_OHLCV_TABLE|^OHLCV_CAGG_VIEWS in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
+  - "grep instruments rebuild|only-names|skip-finnhub|--skip-finnhub in /home/manta/source/repos/manta/trading-data"
+  - "grep instruments|universe rebuild|symbol list|symbol-list in /home/manta/source/repos/manta/trading-data/README.md"
+  - "list_files scripts/cutover_*.py in /home/manta/source/repos/manta/trading-data"
+  - "grep ^def (run_steps|_connect|_installed_commit|_mt)\\b|^class (Context|Step|StepFailed)\\b|^(def|class)  in /home/manta/source/repos/manta/trading-data/scripts/cutover_172_eligible_rollups.py"
+  - "grep ^def (fire_unit|install|migrate|out|preflight|restart_serve_if_active|run|say|start_log|verify_same_database|wait_for_serve)\\(|^(ENV_FILE|NOTES_DIR|SERVE_URL)\\b in /home/manta/source/repos/manta/trading-data/scripts/cutover_common.py"
+  - "grep class EodhdSymbolListClient|def __init__|async def fetch_(active_us|delisted_us|indx)|class EodhdAccessError|class EodhdSchemaError in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/eodhd_symbol_list_client.py"
+  - "list_files test/**/eodhd_symbol_lists_*.json in /home/manta/source/repos/manta/trading-data"
+  - "grep async def fetch_v1_universe|def build_upsert_rows in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/rebuild.py"
+  - "grep except \\(MoveLockUnavailableError|line = _describe|fetch_v1_universe\\(source\\)|def _make_moves|asyncio.run\\(|class SymbolListSource|def _execute in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/symbol_list_update.py"
+  - "grep raise ValueError|raise RuntimeError|def _instrument_of|def _move_instrument|def move_history in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/move_history.py"
+  - "grep except \\(|except psycopg|_logger.exception|def refresh_pending_buckets|_COMPARISON_CALL_TIMEOUT_SECONDS = in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/symbol_list.py"
+  - "grep except \\(|except psycopg|except Exception|_COMPARISON_CALL_TIMEOUT_SECONDS =|UNUSABLE|Skipping unusable|EodhdCallFailedError\\(|def _fetch_closes|def find_moves in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/reused_tickers.py"
+  - "grep start_log\\(|report = NOTES_DIR|started\\[:10\\]|def _update_symbol_list|except Exception|continuing in /home/manta/source/repos/manta/trading-data/scripts/cutover_176_symbol_list.py"
+  - "grep def _update_symbol_list|except Exception|continuing in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/daemon/runner.py"
+  - "grep def _update_delisted_date_if_needed|def _last_stored_daily_bar|elif bars:|if dates:|bulk_parsed|elif outcome == LastAttemptOutcome.EMPTY in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/acquisition/daemon/daily.py"
+  - "grep APP_ROLE|GRANT .* TO \\{|GRANT .*TO %I|CREATE ROLE in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep GRANT|REVOKE in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "list_files test/load/**/*.py in /home/manta/source/repos/manta/trading-data"
+  - "grep load test|tests/load|test/load|load-test|load tier in /home/manta/source/repos/manta/trading-data/project-documents/user/slices/176-slice.daily-symbol-list-add-new-listings-mark-delistings-and-separate-reused-tickers.md"
+  - "grep NFR|nfr|[Ll]oad|budget|latency|throughput in /home/manta/source/repos/manta/trading-data/project-documents/user/slices/176-slice.daily-symbol-list-add-new-listings-mark-delistings-and-separate-reused-tickers.md"
+  - "grep raise_for_status|HTTPStatusError|async def request_with_retry|redact in /home/manta/source/repos/manta/trading-data/src/manta_trading/api/http_retry.py"
+  - "grep ^def ago\\b|^def _pass_kind_check_sql|^class CycleGranularity|^def redact_token|^_DAILY_GRANULARITY|^_DAILY_GRANULARITY = in /home/manta/source/repos/manta/trading-data/src"
+  - "grep report.message = f|detail=report.detail|lines.insert\\(0, self.message\\)|symbol-list update ended in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe"
+turns: 56
+promptTokens: 8785158
+cachedTokens: 8307628
+cacheWriteTokens: 477460
+completionTokens: 142318
+durationSeconds: 632.5
+costUsd: 1.398577
 runId: run-20261215-p6-bc8a4791
 squadronVersion: 0.25.14
 findings:
   - id: F001
-    severity: concern
-    category: error-handling-observability
-    summary: "Handlers that record an exception and continue lack the required justification"
-    location: "src/manta_trading/data/universe/symbol_list_update.py:237"
+    severity: fail
+    category: security-hygiene
+    summary: "EODHD token is persisted to pass_runs, logs and cutover notes on a provider error"
+    location: "src/manta_trading/data/universe/symbol_list_update.py:173"
   - id: F002
     severity: concern
     category: correctness
-    summary: "Quota or deadline aborts mark tickers pending that were never checked"
-    location: "src/manta_trading/data/universe/reused_tickers.py:283"
+    summary: "A present but unusable comparison bar is read as \"EODHD serves no bar\""
+    location: "src/manta_trading/data/universe/reused_tickers.py:204-206"
   - id: F003
     severity: concern
     category: correctness
-    summary: "Cutover dry-run sanity checks relax after any earlier `symbols` run, not only a partial apply"
-    location: "scripts/cutover_176_symbol_list.py:115"
+    summary: "After a 402 (allowance spent), the reused-ticker check keeps calling EODHD for each remaining candidate"
+    location: "src/manta_trading/data/universe/reused_tickers.py:292"
   - id: F004
     severity: concern
-    category: correctness
-    summary: "Delisted rows with no bars stay in the daily selection indefinitely"
-    location: "src/manta_trading/data/acquisition/daemon/daily.py:1069"
+    category: error-handling-observability
+    summary: "Cutover narration and report are named by date only, so a same-day re-run overwrites the failure it was run to diagnose"
+    location: "scripts/cutover_176_symbol_list.py:327"
   - id: F005
-    severity: note
+    severity: concern
     category: error-handling-observability
-    summary: "Runner's symbol-list hook swallows every exception"
-    location: "src/manta_trading/data/acquisition/daemon/runner.py:566"
+    summary: "`caggs refresh --pending` swallows `psycopg.Error` with no justification comment"
+    location: "src/manta_trading/cli/commands/symbol_list.py:176"
   - id: F006
-    severity: note
-    category: error-handling-observability
-    summary: "Same-day cutover re-run overwrites the earlier report"
-    location: "scripts/cutover_176_symbol_list.py:339"
+    severity: concern
+    category: correctness
+    summary: "Split clears the current holder's `first_listing_date`, which is valid enrichment data"
+    location: "src/manta_trading/data/universe/move_history.py#_move_instrument"
   - id: F007
     severity: note
-    category: error-handling-observability
-    summary: "Exceptions outside `run_steps`' fixed list leave the failing step \"not run\""
-    location: "scripts/cutover_172_eligible_rollups.py:293"
+    category: correctness
+    summary: "Errors from `move_history` and `_describe` escape the per-ticker handler and fail the whole run"
+    location: "src/manta_trading/data/universe/move_history.py:283"
   - id: F008
     severity: note
-    category: architectural-decay
-    summary: "Return value discarded, and an always-empty placeholder constant"
-    location: "src/manta_trading/data/universe/symbol_list_update.py:292"
+    category: type-contract-debt
+    summary: "A type-check suppression hides a Protocol mismatch"
+    location: "src/manta_trading/data/universe/symbol_list_update.py:167"
   - id: F009
     severity: note
-    category: architectural-decay
-    summary: "Lazy import works around a `health` ↔ `health_symbol_list` cycle"
-    location: "src/manta_trading/cli/commands/health_symbol_list.py"
+    category: error-handling-observability
+    summary: "Runner swallows every exception from the symbol-list update and continues"
+    location: "src/manta_trading/data/acquisition/daemon/runner.py:570"
   - id: F010
-    severity: pass
-    category: correctness
-    summary: "Move locks are transaction-scoped, as `move_history` requires"
-    location: "src/manta_trading/data/universe/move_history.py:128"
-  - id: F011
-    severity: pass
-    category: security-hygiene
-    summary: "Rollup rename binds symbols as parameters"
-    location: "src/manta_trading/market/schema/rename_symbol_rollups_sql.py"
-  - id: F012
-    severity: pass
-    category: correctness
-    summary: "Derived `OHLCV_CAGG_VIEWS` matches the removed literal"
-    location: "src/manta_trading/constants.py:1683"
-  - id: F013
-    severity: note
-    category: documentation-drift
-    summary: "Stale-threshold docstring does not match its value"
-    location: "src/manta_trading/constants.py#HEALTH_SYMBOL_LIST_STALE_AFTER"
-  - id: F014
     severity: note
     category: error-handling-observability
-    summary: "Error-path narration bypasses the logger the rule names"
-    location: "scripts/cutover_176_symbol_list.py#main"
+    summary: "The bulk EOD parse guard relies on a blanket catch that predates this slice"
+    location: "src/manta_trading/data/acquisition/daemon/daily.py:653"
+  - id: F011
+    severity: note
+    category: documentation-drift
+    summary: "Documentation still describes the removed EODHD universe rebuild"
+    location: "README.md:115"
+  - id: F012
+    severity: note
+    category: architectural-decay
+    summary: "Duplicated constants and cross-script coupling"
+    location: "scripts/cutover_176_symbol_list.py"
+  - id: F013
+    severity: note
+    category: other
+    summary: "Checked and correct; no defect found"
+    location: "src/manta_trading/data/acquisition/daemon/runner.py:506"
+  - id: F014
+    severity: note
+    category: documentation-drift
+    summary: "Stray reference to another fixture in a test comment"
+    location: "test/unit/universe/test_reused_tickers.py#test_ticker_still_serving_the_stored_bar_is_not_moved"
   - id: F015
     severity: note
-    category: consistency-rot
-    summary: "Variable named as a repair result holds an exit code"
-    location: "scripts/cutover_176_symbol_list.py#step_parity"
+    category: test-debt
+    summary: "Duplicate `NEWONE` row in the fixture"
+    location: "test/integration/data/test_symbol_list_outcomes.py#test_a_quarter_of_active_rows_missing_refuses_the_whole_run"
   - id: F016
     severity: note
-    category: test-debt
-    summary: "Loose disjunction in an assertion"
-    location: "test/unit/test_cutover_176.py#test_a_rollup_whose_volume_differs_from_the_grouped_daily_bars_stops"
+    category: architectural-decay
+    summary: "Unused test helper"
+    location: "test/integration/symbol_list_support.py#connect"
   - id: F017
     severity: note
-    category: test-debt
-    summary: "Date arithmetic with `replace(day=...)` is fragile"
-    location: "test/integration/data/test_rollup_pending.py#test_pending_rows_are_deleted_only_once_the_bucket_is_refreshed"
-  - id: F018
-    severity: note
-    category: dependency-config-debt
-    summary: "Possible leftover import after `run_rebuild` lost its EODHD path"
-    location: "src/manta_trading/data/universe/rebuild.py"
+    category: error-handling-observability
+    summary: "Possible `None` printed for stdout"
+    location: "scripts/cutover_176_symbol_list.py#_update"
 ---
 
 # Review: code — slice 176
 
-**Verdict:** CONCERNS
+**Verdict:** FAIL
 **Model:** haiku-line-pass
 
 ## Recipe
@@ -174,140 +175,131 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 14 findings | $1.1045 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 8 findings | $0.3519 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 5 → 4 findings | $0.0013 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 13 findings | $1.0698 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 5 findings | $0.3282 |
+| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 6 → 6 findings | $0.0006 |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | performance-resource | CONCERN | src/manta_trading/data/universe/rebuild.py:81 | Non-US Finnhub rows are re-queried on every `--only-finnhub` run |
-| haiku-xhigh | architectural-decay | CONCERN | scripts/cutover_176_symbol_list.py:53 | Cutover imports private helpers from another cutover script |
-| haiku | documentation-drift | CONCERN | test/unit/universe/test_reused_tickers.py\#test_ticker_still_serving_the_stored_bar_is_not_moved | Test comment names the wrong ticker in the "still serving" case |
+| haiku-xhigh | test-debt | CONCERN | src/manta_trading/data/universe/symbol_list_update.py | No load test for the network and concurrency path this slice adds |
 
 ## Findings
 
-### [CONCERN] Handlers that record an exception and continue lack the required justification
+### [FAIL] EODHD token is persisted to pass_runs, logs and cutover notes on a provider error
 
-Three handlers log with `logger.exception` and continue without re-raising, and none has the justification comment that rule (b) requires:
-- `_make_moves` catches `MoveLockUnavailableError, psycopg.Error` (symbol_list_update.py:237).
-- `refresh_pending_buckets` catches `psycopg.Error` (cli/commands/symbol_list.py:176).
-- `find_moves` catches `httpx.HTTPError, EodhdCallFailedError, ValueError` (reused_tickers.py:288).
+When the list fetch raises an httpx error, `_execute` stores `f"{type(exc).__name__}: {exc}"` as `report.message`. `request_with_retry` raises `httpx.HTTPStatusError` after retries on retryable statuses (`src/manta_trading/api/http_retry.py:90`). httpx's message includes the request URL, and the token travels in that URL's query string (`eodhd_symbol_list_client.py:88`). The message then flows through `SymbolListReport.detail` (`symbol_list_report.py:74`) into `pass_runs.detail` (`symbol_list_update.py:151`), into the WARNING log in `symbol_list_daily.py:79`, and into the cutover's parsed failure text and notes. The traceback logged at line 171 carries the same message.
 
-Recording the ticker as pending is reasonable, but `psycopg.Error` is the base of every database error, including permission and schema errors. A missing grant would turn every move into "pending: InsufficientPrivilege" and close the run INCOMPLETE instead of FAILED. Narrow the catch to `psycopg.OperationalError`, or add the justification comment at each site.
+The project already has `redact_token` (`api/eodhd_sync.py:40`, used in `reused_tickers.py`). Record only the exception type and HTTP status, or pass the message through `redact_token`, at both the message and the logger call. I did not execute this path. The chain comes from reading the code and from httpx's documented `HTTPStatusError` message format.
 
 Reviewer: haiku-xhigh
 
-Also raised by haiku: "Per-ticker exception swallow has no justifying comment" (src/manta_trading/data/universe/reused_tickers.py#find_moves)
+### [CONCERN] A present but unusable comparison bar is read as "EODHD serves no bar"
 
-`find_moves` catches `(httpx.HTTPError, EodhdCallFailedError, ValueError)`, logs with `_logger.exception`, records a `PendingTicker`, and continues. The project rule for swallowing a specific exception requires an inline comment explaining why swallowing is correct, and none is given. The same pattern appears in `symbol_list_update._make_moves` for `(MoveLockUnavailableError, psycopg.Error)`. Recording the ticker as pending is a defensible design, but the rule still applies. `ValueError` is also broad for a network-and-parse boundary.
-
-### [CONCERN] Quota or deadline aborts mark tickers pending that were never checked
-
-On a quota or deadline abort, `find_moves` calls `_mark_pending(result, tickers[index:], …)` (lines 283 and 286). `tickers` is every base ticker that has a new `_old` twin, including tickers with no `instruments` row or no stored daily bars. Lines 274–276 skip those without any EODHD call, so they were never undecided, but the tail marking still turns them into `PendingTicker`s. The effects: the run closes INCOMPLETE, their twins drop out of the diff via `symbol_list_diff._left_alone_symbols`, and `health_symbol_list` names them as pending. A deadline- or quota-cut daily run would therefore fail the health check over tickers this database does not hold. The tests `test_quota_error_leaves_every_undecided_ticker_pending` and `test_deadline_passed_leaves_the_remaining_tickers_pending` only use tickers with rows and stored bars, so this path is not exercised. Mark only the remaining tickers that would have made a call, and add a case with an untracked ticker after the abort point.
+`_fetch_closes` drops a bar with a null or non-positive close and logs a warning, so the bar is indistinguishable from a missing one. In `_qualifying_twins`, `served.get(day)` then returns `None` for the ticker's own bar. `is_previous_holder` treats `None` as "the ticker no longer serves the stored bar", so a null-close bar on the matched day, with the twin matching our stored close exactly, moves the live company's history to `_old`. The same skip can also shorten the twin's last bar `L` and change the cutoff. The docstring defines `None` as "no bar for that date". A bar that exists but cannot be judged should make the ticker pending, not count as absent.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Cutover dry-run sanity checks relax after any earlier `symbols` run, not only a partial apply
+### [CONCERN] After a 402 (allowance spent), the reused-ticker check keeps calling EODHD for each remaining candidate
 
-`_symbols_run_exists()` counts any `pass_runs` row with `pass = 'symbols'`, whatever its outcome. `step_dry_run` (line 172) sets `apply_started_before` from it, and `check_dry_run` (scripts/cutover_176_checks.py:98) then returns after only the guard and pending checks. `check_apply` (line 118) also skips the counts comparison. An earlier apply that closed FAILED or PROVIDER_UNAVAILABLE without writing anything therefore disables the ANT→ANT_old presence check and the 135±15 band. Those are the only checks on the actual set of reuses. The docstring intent is "after a partial apply", but the predicate is "any row". Relax only when a prior `symbols` run recorded `moved>0`, so the band check still applies after a run that moved nothing.
-
-Reviewer: haiku-xhigh
-
-### [CONCERN] Delisted rows with no bars stay in the daily selection indefinitely
-
-D5 leaves `delisted_date` NULL when a delisted row has no stored bar. `_update_delisted_date_if_needed` falls through to `_last_stored_daily_bar` (line 1069), which returns None, and then returns at line 1070. `iter_active_instruments` keeps every row with `delisted_at_eodhd = true AND delisted_date IS NULL` (symbols.py:75–76, 89–90), and `pending_daily_symbols` offers it again at every daily boundary (daily.py:398). The selector docstring says "subsequent cycles exclude the symbol naturally", which is true only once a date is set. A delisted row EODHD has no history for is therefore attempted twice a day for good. In the bulk path that costs a DB round trip and a `data_gaps` write each time; in the per-symbol path it costs an EODHD call. `test_apply_symbol_list_changes.py` asserts the NULL date (NEIB) but never runs a second cycle. Give the no-bars case a terminal state, and add a test that runs two cycles and checks the row leaves the selection.
+`_fetch_closes` turns any status other than 200 or 404 into `EodhdCallFailedError` (`reused_tickers.py:197`). `find_moves` records that as a per-ticker "HTTP 402" pending and continues. `eodhd_get` does not special-case 402 (checked `eodhd_sync.py`). The daily path treats 402 as account-wide: `classify_outcome` raises `ProviderQuotaExhausted` (`data/acquisition/outcomes.py:98`), and the message says the allowance resets at 00:00 UTC. Here an exhausted account costs one wasted call per remaining candidate and reports a per-ticker fault. Handle 402 like `QuotaWaitAborted`: mark the rest pending and return.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Runner's symbol-list hook swallows every exception
+### [CONCERN] Cutover narration and report are named by date only, so a same-day re-run overwrites the failure it was run to diagnose
 
-`_update_symbol_list` catches `Exception`, logs it, and lets the daily cycle run. That is the intended D1 behavior, and it matches the runner's existing catch around the daily cycle (about line 842). I am noting it rather than flagging it. It neither re-raises nor names a specific exception, so it is the first site to revisit if rule (c) is tightened for daemon-loop helpers.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Same-day cutover re-run overwrites the earlier report
-
-The report name uses only the date (`{started[:10]}-176-cutover.md`) and is written with `write_text`, so a re-run replaces the earlier attempt's FAIL report. The narration log is opened in append mode (`cutover_common.start_log`), so the failed attempt's lines survive there. Include the full start time in the report name, or append.
+`started[:10]` names both the log (line 327) and the report (line 344). `start_log` and `write_text` both overwrite (`cutover_common.py:81`). The docstring says re-running from the start is safe, so a re-run after a failure is the expected path, and it replaces the first run's narration and FAIL report. The deleted `cutover_0244_symbol_names.py` used a full UTC timestamp (`%Y%m%dT%H%M%SZ`). Use the same for both names.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Exceptions outside `run_steps`' fixed list leave the failing step "not run"
+### [CONCERN] `caggs refresh --pending` swallows `psycopg.Error` with no justification comment
 
-`run_steps` records FAIL only for `StepFailed`, `CutoverError`, `BuildRefused`, `SubprocessError`, `psycopg.Error` and `OSError`. A `KeyError`, `ValueError` or `httpx` error in a 176 step, such as a missing key in `/api/v1/symbols` or `health`, propagates past it. `main` then writes a report whose step reads "not run", and the traceback goes only to the log. Record the failure at the step boundary before re-raising.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Return value discarded, and an always-empty placeholder constant
-
-`_write` ignores the `SymbolListWriteCounts` that `apply_symbol_list_changes` returns, so the report's counts are the diff's projection rather than what the database did. That is fine while the two agree, but the return contract has no caller. Either use the returned counts in the report and in `check_apply`, or drop the return. Separately, `SYMBOL_TABLES_NOT_MOVED` in `src/manta_trading/constants.py` is an always-empty dict that exists only for a test; it is a placeholder abstraction.
+The handler logs with `logger.exception`, records the bucket as failed, and continues. That is a deliberate choice, since one bucket's failure should not stop the others, and the CLI exits 1. The general rule for exception handling (b) requires an inline comment stating why swallowing is correct, and none is present. The sibling handlers in `reused_tickers.py` and `symbol_list_update.py` each carry one.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Lazy import works around a `health` ↔ `health_symbol_list` cycle
+### [CONCERN] Split clears the current holder's `first_listing_date`, which is valid enrichment data
 
-`health_symbol_list` imports `HealthCheck` and `ago` from `health` at module level, and `health.gather` imports `gather_symbol_list` inside the function to avoid the cycle. The same pattern already exists for `health_coverage`, so this is consistent with the codebase. Moving `HealthCheck` and `ago` into a small shared module would remove the cycle.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Move locks are transaction-scoped, as `move_history` requires
-
-`try_advisory_lock` takes `pg_try_advisory_xact_lock` (data/locking.py:168), so the four sorted `(symbol, granularity)` locks taken in `_take_locks` are held until `move_history`'s transaction ends, not until each context manager exits.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Rollup rename binds symbols as parameters
-
-`old_symbol` and `new_symbol` go through `USING`, catalog names go through `%I`, the SECURITY DEFINER function pins `search_path`, and EXECUTE is revoked from PUBLIC and granted only to the application role. The only interpolated values are module constants.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Derived `OHLCV_CAGG_VIEWS` matches the removed literal
-
-`GRANULARITY_SOURCE` values minus the two raw tables yield the same seven views, in the same order, as the explicit tuple removed from `health.py`. No duplicates.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Stale-threshold docstring does not match its value
-
-The docstring says a run older than 36 hours fails "three missed daily firings". Thirty-six hours is about one and a half days. Three missed firings matches 36 hours only if the daily pass fires roughly every 12 hours. Confirm the firing cadence in `DAILY_PASS_FIRING_TIMES_UTC` and correct either the number or the docstring.
+In the split branch, `_move_instrument` runs `UPDATE instruments SET first_listing_date = NULL ... WHERE instrument_id = %(id)s` on the current holder's row (the symbol that keeps `X`). That row describes the current company, so its listing date is not invalidated by the move. The adjacent comment justifies only the `first_data_date` change ("X's remaining history starts where the current holder's does"). Nothing in the diff explains why `first_listing_date` must be cleared. Finnhub enrichment selects rows with `first_listing_date IS NULL`, so this write may also cause a re-enrichment pass. Either remove the NULL assignment or add a comment that states the reason.
 
 Reviewer: haiku
 
-### [NOTE] Error-path narration bypasses the logger the rule names
+### [NOTE] Errors from `move_history` and `_describe` escape the per-ticker handler and fail the whole run
 
-The top-level handler narrates the traceback with `say(...)` and then re-raises. The project rule for a re-raise calls for `logger.exception` at ERROR level. The handler is at a process boundary and does re-raise, so this is a minor deviation rather than a defect.
+`_make_moves` catches only `MoveLockUnavailableError` and `psycopg.Error` (`symbol_list_update.py:239`). `move_history` raises `ValueError` for a missing or duplicate instruments row, a missing calendar zone, and a twin that is not in the delisted list (`move_history.py:165`, `181`, `283`). `_describe` (`symbol_list_update.py:235`) runs outside the `try`. Any of these aborts the run as FAILED with no list write, which contradicts the docstring: "a move that cannot be made leaves its ticker pending and the others still move." Most of these are guards that `find_moves`' inputs should make unreachable, so the impact is limited. Either catch them alongside the lock error or correct the docstring.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] A type-check suppression hides a Protocol mismatch
+
+`SymbolListSource` (line 74) is the interface the update depends on, but `fetch_v1_universe` is annotated with the concrete `EodhdSymbolListClient` (`rebuild.py:133`), which forces `# type: ignore[arg-type]`. Annotate `fetch_v1_universe` with the protocol and drop the suppression. This is a "program to interfaces" issue, not a pyright error.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Runner swallows every exception from the symbol-list update and continues
+
+`_update_symbol_list` catches `Exception`, logs with `logger.exception`, and does not re-raise. That matches the runner's existing handling of the daily cycle (`runner.py:842`), and the docstring gives the reason. The rule asks for a re-raise or a narrow exception with an inline justification, so put the reason in a comment at the `except`.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The bulk EOD parse guard relies on a blanket catch that predates this slice
+
+The `try` around `response.json()` catches `Exception`, logs a warning, and sets `all_bars = []`. The new `bulk_parsed` flag (line 652) now decides whether an empty bulk answer may end a delisted row, so this catch guards a data write. Narrow it to `ValueError` (which covers `json.JSONDecodeError`) and log with `logger.exception`, or keep it and say why in a comment.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Documentation still describes the removed EODHD universe rebuild
+
+The README environment table says `MT_EODHD_API_KEY` is for "equity acquisition + universe rebuild". The `EodhdSymbolListClient` docstring (`eodhd_symbol_list_client.py:32`) says "for the universe rebuild". The rebuild no longer exists. `.env_sample` was updated in this diff; these two were not.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Duplicated constants and cross-script coupling
+
+`_COMPARISON_CALL_TIMEOUT_SECONDS = 30.0` is defined in both `cli/commands/symbol_list.py:74` and `data/universe/symbol_list_daily.py`. `SYMBOL_MOVED_TABLES` (`constants.py:1692-1693`) repeats the literals `"daily_ohlcv"` and `"minute_ohlcv"`, which `DAILY_OHLCV_TABLE` and `MINUTE_OHLCV_TABLE` already define. The 176 cutover also imports private helpers (`_mt`, `_connect`, `_installed_commit`) from `cutover_172_eligible_rollups.py`, so a change to the 172 script breaks 176.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Checked and correct; no defect found
+
+Verified against the source, not the diff text:
+- `try_advisory_lock` takes `pg_try_advisory_xact_lock` and never unlocks, so `move_history`'s locks hold for the whole move (`data/locking.py:168`).
+- `Runner.start()` sets `QUOTA_BUCKET_VAR` once for the whole loop (`runner.py:506`), so the daily-pass comparison calls have a bucket.
+- `classify_outcome` maps unparseable 200 bodies to TRANSIENT_FAILURE (`outcomes.py:115-118`), so the new EMPTY branch in `_do_daily_symbol` (`daily.py:871`) sees only real empty answers.
+- The daemon's pool outlives the runner and closes after `start()` (`cli/commands/data.py:1624-1631`).
+- `provision_roles.sql:257` grants INSERT, UPDATE and DELETE on `rollup_refresh_pending`.
+- `symbol_list_hook`'s argument names and types match the daemon's locals.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Stray reference to another fixture in a test comment
+
+The comment `# INHD: the ticker still serves it` appears in a test about `ANT`. The symbol `INHD` belongs to a different fixture. The comment should name `ANT`.
 
 Reviewer: haiku
 
-### [NOTE] Variable named as a repair result holds an exit code
+### [NOTE] Duplicate `NEWONE` row in the fixture
 
-`repaired, _ = _mt("repair-coverage", "--family", family)` binds an exit code to a name that reads as a boolean or a result. The following `if repaired != 0` is correct, but the name invites misreading. Rename it to something like `repair_code`.
-
-Reviewer: haiku
-
-### [NOTE] Loose disjunction in an assertion
-
-The final assertion is `assert "1w" in report or "differ" in report`. Either substring passes it, so it does not pin which rollup failed or why. Assert on the specific failing granularity.
+`FakeSource([listed("NEWONE")])` already holds `NEWONE`, and the line `source.active = source.active[:-4] + [listed("NEWONE")]` appends a second copy. The assertion about "4 of 12" still holds, but the fixture does not describe what the test intends. Build the list without the extra copy.
 
 Reviewer: haiku
 
-### [NOTE] Date arithmetic with `replace(day=...)` is fragile
+### [NOTE] Unused test helper
 
-`bucket.replace(day=bucket.day + 7)` raises `ValueError` when the bucket starts on day 25 or later of a month. It works for the current fixture dates but will break if the seed dates change. Use `timedelta(days=7)`.
+`connect(db)` is a generator with no `@contextmanager` decorator and no caller in the diff. If nothing else uses it, delete it. I could not confirm this without searching the repo.
 
 Reviewer: haiku
 
-### [NOTE] Possible leftover import after `run_rebuild` lost its EODHD path
+### [NOTE] Possible `None` printed for stdout
 
-The removed `run_rebuild` body was the only place visible in the diff that constructed `EodhdSymbolListClient`. The import line is unchanged context. If nothing else in the module uses it, ruff F401 will flag it. I could not confirm this without opening the file.
+`_update` calls `print(result.stdout, end="")`. If `stdout` is `None`, Python prints the literal `None`. The same function already uses `(result.stdout or "")` for the return value, so the two uses are inconsistent. Use `print(result.stdout or "", end="")`.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 11086 chars
+- Response length: 10463 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -317,10 +309,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 50
-- Tokens — prompt / cached / cache write / completion / reasoning: 8400362 / 7889532 / 510766 / 161363 / not computed
-- Duration: 708.3 s
-- Cost: $1.46
+- Turns: 56
+- Tokens — prompt / cached / cache write / completion / reasoning: 8785158 / 8307628 / 477460 / 142318 / not computed
+- Duration: 632.5 s
+- Cost: $1.40
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
