@@ -246,7 +246,8 @@ class TestMigrationsListIntegrity:
         # 70 -> 71 with slice 174's 068 (NYSE session bounds, issue #26).
         # 71 -> 72 with 069 (daily_coverage history refresh policy).
         # 72 -> 73 with slice 176's 070 (rename_symbol_in_rollups).
-        assert len(MIGRATIONS) == 73
+        # 73 -> 74 with slice 176's 071 (rollup_refresh_pending).
+        assert len(MIGRATIONS) == 74
 
 
 # ---------------------------------------------------------------------------
@@ -1325,13 +1326,13 @@ class TestMigration052CoverageRefreshPolicies:
         assert _interval_literal(COVERAGE_BUCKET_INTERVAL) in self._get()["sql"]
 
 
-def test_chain_ends_at_070() -> None:
+def test_chain_ends_at_071() -> None:
     """The newest migration must be last (slice 922 retargeted this from 054;
     slice 221 from 056; slice 232 from 058; slice 234 from 059; the weekly
     refresh-window fix from 060; slice 171 from 061; slice 172 from 062;
     slice 173 from 063; issue #60 from 064; slice 301 from 065; issue #46 from
     066; slice 174 from 067; the daily coverage history policy from 068;
-    slice 176 from 069).
+    slice 176 from 069 and 070).
 
     Carries the check ``TestMigration050DailyChunkInterval`` used to make about
     050. Retarget this when a later slice adds a migration — that is the point:
@@ -1342,7 +1343,7 @@ def test_chain_ends_at_070() -> None:
     (see ``POSITION_CRITICAL_IDS``), which is why the tip check names a later
     migration.
     """
-    assert MINUTE_MIGRATIONS[-1]["id"] == "070_rename_symbol_in_rollups"
+    assert MINUTE_MIGRATIONS[-1]["id"] == "071_rollup_refresh_pending"
 
 
 class TestMigration061WeeklyRefreshWindow:

@@ -8,6 +8,7 @@ the assertions.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -23,6 +24,15 @@ DAILY_END = date(2015, 3, 27)
 #: middle of February, with E the New York midnight that ends it.
 CUTOFF_DAY = date(2015, 2, 13)
 CUTOFF_INSTANT = datetime(2015, 2, 14, 5, 0, tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class MovedTicker:
+    """A seeded ticker ``old`` (and the free symbol ``new``) on the session DB."""
+
+    db_url: str
+    old: str
+    new: str
 
 
 def weekdays(start: date, end: date) -> list[date]:
@@ -124,3 +134,63 @@ def bar_rows(
         (symbol,),
     )
     return [tuple(row) for row in cur.fetchall()]
+
+
+def seed_instrument(
+    conn: psycopg.Connection[Any], symbol: str, *, delisted: bool = False
+) -> None:
+    """An NYSE-calendar common stock row; ``canonical_id`` is ``{symbol}.US``."""
+    conn.execute(
+        "INSERT INTO instruments (canonical_id, symbol, asset_class, venue, "
+        "trading_calendar_id, eodhd_type, eodhd_exchange, delisted_at_eodhd, "
+        "name, first_listing_date, first_data_date) "
+        "VALUES (%s, %s, 'equity', 'US', 'NYSE', 'Common Stock', 'NYSE', %s, "
+        "%s, %s, %s)",
+        (
+            f"{symbol}.US",
+            symbol,
+            delisted,
+            f"{symbol} Inc",
+            DAILY_START,
+            DAILY_START,
+        ),
+    )
+
+
+def seed_state_and_gaps(conn: psycopg.Connection[Any], symbol: str) -> None:
+    """Fetch state at both granularities and four gap rows around the cutoff.
+
+    ``before`` ends before the cutoff, ``between`` lies after it and before the
+    new company's first bar (March), ``spanning`` crosses the cutoff and that
+    first bar, and ``minute`` is a minute gap before the cutoff instant.
+    """
+    for granularity in ("daily", "minute"):
+        conn.execute(
+            "INSERT INTO acquisition_state (symbol, granularity, provider, "
+            "last_attempt_outcome) VALUES (%s, %s, 'eodhd', 'success')",
+            (symbol, granularity),
+        )
+    gaps = [
+        ("daily", date(2015, 1, 12), date(2015, 1, 14)),  # before
+        ("daily", date(2015, 2, 16), date(2015, 2, 20)),  # after the cutoff
+        ("daily", date(2015, 2, 9), date(2015, 3, 4)),  # spanning
+        ("minute", date(2015, 2, 10), date(2015, 2, 11)),  # minute, before
+    ]
+    for granularity, start, end in gaps:
+        conn.execute(
+            "INSERT INTO data_gaps (symbol, granularity, gap_start, gap_end, "
+            "fetch_status) VALUES (%s, %s, %s, %s, 'FAILED_RETRYABLE')",
+            (symbol, granularity, daily_time(start), daily_time(end)),
+        )
+
+
+def twin_row(symbol: str) -> dict[str, Any]:
+    """The twin's filtered EODHD list row, as ``fetch_v1_universe`` yields it."""
+    return {
+        "Code": symbol,
+        "Name": f"{symbol} Old Co",
+        "Type": "Common Stock",
+        "Exchange": "NYSE",
+        "Currency": "USD",
+        "delisted_at_eodhd": True,
+    }

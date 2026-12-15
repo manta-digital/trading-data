@@ -2893,4 +2893,25 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
         ),
         "sql": rename_symbol_in_rollups_sql(APP_ROLE),
     },
+    {
+        "id": "071_rollup_refresh_pending",
+        "description": (
+            "Create rollup_refresh_pending (slice 176 D4): the rollup buckets "
+            "that held both a moved ticker's old and new company when "
+            "rename_symbol_in_rollups ran. Only a refresh of the bucket "
+            "separates them; a row is deleted once the view has a row for "
+            "new_symbol at bucket_start."
+        ),
+        "sql": """
+            CREATE TABLE IF NOT EXISTS rollup_refresh_pending (
+                view_name    TEXT        NOT NULL,
+                bucket_start TIMESTAMPTZ NOT NULL,
+                bucket_end   TIMESTAMPTZ NOT NULL,
+                old_symbol   TEXT        NOT NULL,
+                new_symbol   TEXT        NOT NULL,
+                recorded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (view_name, bucket_start, new_symbol)
+            );
+        """,
+    },
 ]

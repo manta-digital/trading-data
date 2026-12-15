@@ -10,12 +10,37 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from psycopg import Cursor
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
+
+_INSERT_INSTRUMENT_SQL = """
+    INSERT INTO instruments (
+        canonical_id, symbol, asset_class, venue, currency,
+        trading_calendar_id, eodhd_type, eodhd_exchange, delisted_at_eodhd,
+        name
+    ) VALUES (
+        %(canonical_id)s, %(symbol)s, %(asset_class)s, %(venue)s,
+        %(currency)s, %(trading_calendar_id)s, %(eodhd_type)s,
+        %(eodhd_exchange)s, %(delisted_at_eodhd)s, %(name)s
+    )
+"""
+
+
+def insert_instrument_rows(cur: Cursor, rows: list[dict]) -> int:
+    """INSERT new instruments (the dicts ``build_upsert_rows`` returns).
+
+    A plain insert: a code that already has a row raises a unique violation
+    instead of being overwritten (slice 176 D5). Runs in the caller's
+    transaction, so a move and the symbol-list update share one writer.
+    """
+    for row in rows:
+        cur.execute(_INSERT_INSTRUMENT_SQL, row)
+    return len(rows)
 
 
 @dataclass

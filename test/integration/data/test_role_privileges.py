@@ -41,6 +41,7 @@ WRITE_TABLES = (
     "universe_members",
     "splits",
     "dividends",
+    "rollup_refresh_pending",
 )
 
 LEDGER = "schema_migrations"

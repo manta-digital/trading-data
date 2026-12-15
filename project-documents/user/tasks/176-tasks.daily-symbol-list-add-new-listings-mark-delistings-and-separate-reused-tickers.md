@@ -96,35 +96,37 @@ revision_number: 2
 
 ### 4. Pending rollup buckets
 
-- [ ] **4.1 Migration `071_rollup_refresh_pending`** (effort 2)
-  - [ ] Table `rollup_refresh_pending` (`view_name`, `bucket_start`, `bucket_end`, `old_symbol`, `new_symbol`, `recorded_at`) per D4
-  - [ ] Add it to the enumerated write list in `scripts/provision_roles.sql` and to `WRITE_TABLES` in `test/integration/data/test_role_privileges.py`
-  - [ ] Mechanical: migration count 73 → 74 and the last-id pin
-- [ ] **4.2 The delete rule** (effort 2)
-  - [ ] One function (in `data/universe/move_history.py`, created here) deletes a pending row when its view has a row for `new_symbol` at `bucket_start`, and returns the rows that remain. The update run (10.1) and `caggs refresh --pending` (12.2) call it; nothing else re-implements the rule
-- [ ] **4.3 Test: pending rows** (effort 1)
-  - [ ] A pending row whose bucket has a `new_symbol` row is deleted; one without is kept
-  - [ ] The app role can insert and delete rows (privilege test covers it)
+- [x] **4.1 Migration `071_rollup_refresh_pending`** (effort 2)
+  - [x] Table `rollup_refresh_pending` (`view_name`, `bucket_start`, `bucket_end`, `old_symbol`, `new_symbol`, `recorded_at`) per D4
+  - [x] Add it to the enumerated write list in `scripts/provision_roles.sql` and to `WRITE_TABLES` in `test/integration/data/test_role_privileges.py`
+  - [x] Mechanical: migration count 73 → 74 and the last-id pin
+- [x] **4.2 The delete rule** (effort 2)
+  - [x] One function (in `data/universe/move_history.py`, created here) deletes a pending row when its view has a row for `new_symbol` at `bucket_start`, and returns the rows that remain. The update run (10.1) and `caggs refresh --pending` (12.2) call it; nothing else re-implements the rule
+  - Decided: the delete rule lives in `data/universe/rollup_pending.py` with the record and list helpers; `move_history.py` (task 5) imports it. This keeps both files near 300 lines.
+- [x] **4.3 Test: pending rows** (effort 1)
+  - [x] A pending row whose bucket has a `new_symbol` row is deleted; one without is kept
+  - [x] The app role can insert and delete rows (privilege test covers it)
 
 ### 5. Moving one ticker's stored data
 
-- [ ] **5.1 `data/universe/move_history.py`: the move transaction and the bar and link tables** (effort 4)
-  - [ ] `TickerMove` record: `old_symbol`, `new_symbol`, `cutoff_day` (None for a rename), kind rename/split, and the twin's EODHD list row (a split inserts `T`'s row from it)
-  - [ ] One transaction per D3: try-lock `X` and `T` at the daemon's lock granularities, `str(CycleGranularity.DAILY)` (`"daily"`) and `"minute"` as the minute pass uses, never the `Granularity` values (`"1d"`…), in sorted `(symbol, granularity)` order with `try_advisory_lock` (never `advisory_lock`); any lock unavailable → roll back and raise a typed "lock unavailable" error the caller maps to pending
-  - [ ] `SET LOCAL statement_timeout` from a `statement_timeout` parameter that defaults to `SYMBOL_MOVE_STATEMENT_TIMEOUT`, and `timescaledb.max_tuples_decompressed_per_dml_transaction = 0`
-  - [ ] Rename `symbol` from `X` to `T` in each table of `SYMBOL_MOVED_TABLES` except `instruments` (5.3 writes it), iterating the constant. Rename (no cutoff): every row of `X` in each table. Split (cutoff `C`): `daily_ohlcv` by UTC date ≤ `C`; `minute_ohlcv` before `E` (midnight ending day `C` in the time zone of the instrument's `trading_calendars.timezone`); `splits`, `dividends` (`ex_date`), `universe_members` (`added_date`) ≤ `C`; `data_gaps` rows ending ≤ `C`; `acquisition_state` not touched
-- [ ] **5.2 Test: bar and link tables, as the application role** (effort 3)
-  - [ ] Compressed chunks of both bar tables: after a rename, each bar table returns for `T` exactly the rows it returned for `X` before, and none for `X`; after a split, the rows through the cutoff are under `T` and the later rows stay under `X`
-  - [ ] Design test cases: daily bar at 00:00 UTC on the cutoff date with session time zone America/Denver moves and the next day's stays; minute bar at 16:00 UTC on the cutoff day moves and a winter post-market bar at 00:30 UTC the next day moves; rename → `T` has `X`'s `acquisition_state` and `data_gaps`, `X` has none
-  - [ ] Failure cases: one of the four locks held by another connection through the daemon's own `advisory_lock` → rolls back, typed lock error, a later call moves it; `move_history` with the single-lock assertion enabled (`MT_DAEMON_DEBUG` default) → no `AssertionError`; a unique violation in a bar table → whole move rolls back; a statement reaching the timeout (the test passes a tiny `statement_timeout`) → rolls back
-- [ ] **5.3 `move_history`: rollups, pending buckets, `instruments` and gap clamp** (effort 3)
-  - [ ] Calls `rename_symbol_in_rollups(X, T, C, E)` and writes a `rollup_refresh_pending` row for each returned cutoff bucket into which rows moved to `T` fall
-  - [ ] `instruments` by `instrument_id`: rename → `symbol = T`, `canonical_id = '{T}.{venue}'`, `delisted_at_eodhd = true`, other columns kept; split → insert `T`'s row with the values `build_upsert_rows` gives a new delisted row, set `X`'s `first_data_date` to its earliest remaining daily bar, clear `X`'s `first_listing_date`, then delete `X`'s `data_gaps` rows that end before the new start and raise the start of a row spanning it
-  - [ ] Returns per-table and per-view counts for the report
-- [ ] **5.4 Test: rollups, `instruments` and gaps, as the application role** (effort 3)
-  - [ ] With a compressed minute rollup: after a rename, each of the nine views returns for `T` exactly the rows it returned for `X` before, and none for `X`; after a split, rows through the cutoff are under `T`, and the bucket containing the cutoff stays under `X` until refreshed
-  - [ ] Design test cases: active row renamed → `delisted_at_eodhd` true, `delisted_date` NULL, `X`'s `acquisition_state`; split → a gap row ending before the cutoff moves, a row between the cutoff and `X`'s new `first_data_date` is deleted, a row spanning that date starts at it; split → `T`'s row is inserted in the move's transaction; `rename_symbol_in_rollups` raising → whole move rolls back
-  - [ ] Split with cutoff and new first bar in one quarter: the pending row is written; after refreshing that bucket and running the 4.2 rule, each symbol's row holds only its own bars and the pending row is gone
+- [x] **5.1 `data/universe/move_history.py`: the move transaction and the bar and link tables** (effort 4)
+  - [x] `TickerMove` record: `old_symbol`, `new_symbol`, `cutoff_day` (None for a rename), kind rename/split, and the twin's EODHD list row (a split inserts `T`'s row from it)
+  - [x] One transaction per D3: try-lock `X` and `T` at the daemon's lock granularities, `str(CycleGranularity.DAILY)` (`"daily"`) and `"minute"` as the minute pass uses, never the `Granularity` values (`"1d"`…), in sorted `(symbol, granularity)` order with `try_advisory_lock` (never `advisory_lock`); any lock unavailable → roll back and raise a typed "lock unavailable" error the caller maps to pending
+  - [x] `SET LOCAL statement_timeout` from a `statement_timeout` parameter that defaults to `SYMBOL_MOVE_STATEMENT_TIMEOUT`, and `timescaledb.max_tuples_decompressed_per_dml_transaction = 0`
+  - [x] Rename `symbol` from `X` to `T` in each table of `SYMBOL_MOVED_TABLES` except `instruments` (5.3 writes it), iterating the constant. Rename (no cutoff): every row of `X` in each table. Split (cutoff `C`): `daily_ohlcv` by UTC date ≤ `C`; `minute_ohlcv` before `E` (midnight ending day `C` in the time zone of the instrument's `trading_calendars.timezone`); `splits`, `dividends` (`ex_date`), `universe_members` (`added_date`) ≤ `C`; `data_gaps` rows ending ≤ `C`; `acquisition_state` not touched
+  - Decided: a split takes a `data_gaps` row when it is daily-granularity and its `gap_end` UTC date is on or before the cutoff day, or minute-granularity and `gap_end` is on or before the cutoff instant. `rollup_pending.record_pending_bucket` returns the stored row, so the move report carries the real `recorded_at`. The shared `insert_instrument_rows` in `instrument_registry.py` is the one insert path for a split's twin row and for task 8's writer.
+- [x] **5.2 Test: bar and link tables, as the application role** (effort 3)
+  - [x] Compressed chunks of both bar tables: after a rename, each bar table returns for `T` exactly the rows it returned for `X` before, and none for `X`; after a split, the rows through the cutoff are under `T` and the later rows stay under `X`
+  - [x] Design test cases: daily bar at 00:00 UTC on the cutoff date with session time zone America/Denver moves and the next day's stays; minute bar at 16:00 UTC on the cutoff day moves and a winter post-market bar at 00:30 UTC the next day moves; rename → `T` has `X`'s `acquisition_state` and `data_gaps`, `X` has none
+  - [x] Failure cases: one of the four locks held by another connection through the daemon's own `advisory_lock` → rolls back, typed lock error, a later call moves it; `move_history` with the single-lock assertion enabled (`MT_DAEMON_DEBUG` default) → no `AssertionError`; a unique violation in a bar table → whole move rolls back; a statement reaching the timeout (the test passes a tiny `statement_timeout`) → rolls back
+- [x] **5.3 `move_history`: rollups, pending buckets, `instruments` and gap clamp** (effort 3)
+  - [x] Calls `rename_symbol_in_rollups(X, T, C, E)` and writes a `rollup_refresh_pending` row for each returned cutoff bucket into which rows moved to `T` fall
+  - [x] `instruments` by `instrument_id`: rename → `symbol = T`, `canonical_id = '{T}.{venue}'`, `delisted_at_eodhd = true`, other columns kept; split → insert `T`'s row with the values `build_upsert_rows` gives a new delisted row, set `X`'s `first_data_date` to its earliest remaining daily bar, clear `X`'s `first_listing_date`, then delete `X`'s `data_gaps` rows that end before the new start and raise the start of a row spanning it
+  - [x] Returns per-table and per-view counts for the report
+- [x] **5.4 Test: rollups, `instruments` and gaps, as the application role** (effort 3)
+  - [x] With a compressed minute rollup: after a rename, each of the nine views returns for `T` exactly the rows it returned for `X` before, and none for `X`; after a split, rows through the cutoff are under `T`, and the bucket containing the cutoff stays under `X` until refreshed
+  - [x] Design test cases: active row renamed → `delisted_at_eodhd` true, `delisted_date` NULL, `X`'s `acquisition_state`; split → a gap row ending before the cutoff moves, a row between the cutoff and `X`'s new `first_data_date` is deleted, a row spanning that date starts at it; split → `T`'s row is inserted in the move's transaction; `rename_symbol_in_rollups` raising → whole move rolls back
+  - [x] Split with cutoff and new first bar in one quarter: the pending row is written; after refreshing that bucket and running the 4.2 rule, each symbol's row holds only its own bars and the pending row is gone
 
 **Commit**: `feat: move a reused ticker's stored data to its _old symbol`
 

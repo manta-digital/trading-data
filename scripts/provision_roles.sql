@@ -253,7 +253,8 @@ WHERE schemaname = 'public'
       'dividends',
       'backfill_state',
       'trading_calendars',
-      'trading_holidays'
+      'trading_holidays',
+      'rollup_refresh_pending'
   )
 \gexec
 
