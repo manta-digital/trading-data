@@ -9,8 +9,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import httpx
 import pytest
+from eodhd_support import FakeEodhd
 
 from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
 from manta_trading.data.acquisition.quota import CallType, QuotaBucket, QuotaWaitAborted
@@ -29,7 +29,6 @@ from manta_trading.data.universe.symbol_list_diff import diff_symbol_list
 
 D = date.fromisoformat
 LAST = D("2006-06-08")
-_OHLC = ("open", "high", "low", "close")
 
 
 # --- the pure rule -------------------------------------------------------------------
@@ -150,34 +149,6 @@ class FakeConn:
 
     def fetchall(self) -> list[tuple[date, Decimal]]:
         return self._rows
-
-
-class FakeEodhd:
-    """EODHD at the HTTP boundary: ``/eod/{ticker}`` by path, optionally by date."""
-
-    def __init__(self) -> None:
-        self.history: dict[str, dict[date, Decimal]] = {}
-        self.status: dict[str, int] = {}
-        self.network_error: set[str] = set()
-        self.calls: list[tuple[str, str | None]] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        ticker = request.url.path.rsplit("/", 1)[1]
-        day = request.url.params.get("from")
-        self.calls.append((ticker, day))
-        if ticker in self.network_error:
-            raise httpx.ConnectError("boom", request=request)
-        if ticker in self.status:
-            return httpx.Response(self.status[ticker])
-        bars = [
-            {"date": d.isoformat(), **dict.fromkeys(_OHLC, float(c)), "volume": 1}
-            for d, c in sorted(self.history.get(ticker, {}).items())
-            if day is None or d.isoformat() == day
-        ]
-        return httpx.Response(200, json=bars)
-
-    def client(self) -> httpx.Client:
-        return httpx.Client(transport=httpx.MockTransport(self))
 
 
 @pytest.fixture()

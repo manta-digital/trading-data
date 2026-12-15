@@ -14,6 +14,7 @@ from psycopg import Cursor
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from manta_trading.constants import DAILY_OHLCV_TABLE
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -29,6 +30,52 @@ _INSERT_INSTRUMENT_SQL = """
         %(eodhd_exchange)s, %(delisted_at_eodhd)s, %(name)s
     )
 """
+
+# Mark delisted (D5): the flag always; ``delisted_date`` only for a symbol in
+# neither EODHD list, as its last stored daily bar (NULL when it has none).
+_MARK_DELISTED_SQL = """
+    UPDATE instruments
+    SET delisted_at_eodhd = true, updated_at = NOW()
+    WHERE instrument_id = ANY(%s) AND NOT delisted_at_eodhd
+"""
+_MARK_DELISTED_IN_NEITHER_SQL = f"""
+    UPDATE instruments AS i
+    SET delisted_at_eodhd = true,
+        delisted_date = (
+            SELECT (d.time AT TIME ZONE 'UTC')::date
+            FROM {DAILY_OHLCV_TABLE} AS d
+            WHERE d.symbol = i.symbol
+            ORDER BY d.time DESC
+            LIMIT 1
+        ),
+        updated_at = NOW()
+    WHERE i.instrument_id = ANY(%s) AND NOT i.delisted_at_eodhd
+"""
+_MARK_ACTIVE_SQL = """
+    UPDATE instruments
+    SET delisted_at_eodhd = false, delisted_date = NULL, updated_at = NOW()
+    WHERE instrument_id = ANY(%s) AND delisted_at_eodhd
+"""
+_REFRESH_SQL = """
+    UPDATE instruments AS i
+    SET name = v.name, eodhd_type = v.eodhd_type, eodhd_exchange = v.eodhd_exchange,
+        updated_at = NOW()
+    FROM unnest(%s::bigint[], %s::text[], %s::text[], %s::text[])
+        AS v(instrument_id, name, eodhd_type, eodhd_exchange)
+    WHERE i.instrument_id = v.instrument_id
+      AND (i.name, i.eodhd_type, i.eodhd_exchange)
+          IS DISTINCT FROM (v.name, v.eodhd_type, v.eodhd_exchange)
+"""
+
+
+@dataclass(frozen=True)
+class SymbolListWriteCounts:
+    """Rows ``apply_symbol_list_changes`` changed."""
+
+    inserted: int
+    delisted: int
+    relisted: int
+    refreshed: int
 
 
 def insert_instrument_rows(cur: Cursor, rows: list[dict]) -> int:
@@ -417,6 +464,72 @@ class InstrumentRegistry:
 
         self._invalidate_cache()
         return (inserted, updated, unchanged)
+
+    def apply_symbol_list_changes(
+        self,
+        inserts: list[dict],
+        delisted: list[dict],
+        relisted: list[dict],
+        refreshed: list[dict],
+    ) -> SymbolListWriteCounts:
+        """Write one symbol-list diff in one transaction (slice 176 D5).
+
+        Takes the plain row lists of the diff, so ``data/base`` imports nothing
+        from ``data/universe``. Inserts are for codes with no row; every
+        ``UPDATE`` is keyed by ``instrument_id`` and touches only a row it
+        changes, so ``updated_at`` moves only on changed rows. ``venue``,
+        ``canonical_id`` and ``trading_calendar_id`` are never written here.
+
+        Args:
+            inserts: ``build_upsert_rows`` dicts.
+            delisted: ``instrument_id`` and ``in_eodhd_delisted`` per row.
+            relisted: ``instrument_id`` per row.
+            refreshed: ``instrument_id``, ``name``, ``eodhd_type``,
+                ``eodhd_exchange`` per row.
+        """
+        in_delisted = [r["instrument_id"] for r in delisted if r["in_eodhd_delisted"]]
+        in_neither = [
+            r["instrument_id"] for r in delisted if not r["in_eodhd_delisted"]
+        ]
+        with self._pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+            inserted = insert_instrument_rows(cur, inserts)
+            counts = [
+                self._update_count(
+                    cur, _MARK_DELISTED_SQL, (in_delisted,), bool(in_delisted)
+                ),
+                self._update_count(
+                    cur, _MARK_DELISTED_IN_NEITHER_SQL, (in_neither,), bool(in_neither)
+                ),
+                self._update_count(
+                    cur,
+                    _MARK_ACTIVE_SQL,
+                    ([r["instrument_id"] for r in relisted],),
+                    bool(relisted),
+                ),
+                self._update_count(
+                    cur,
+                    _REFRESH_SQL,
+                    (
+                        [r["instrument_id"] for r in refreshed],
+                        [r["name"] for r in refreshed],
+                        [r["eodhd_type"] for r in refreshed],
+                        [r["eodhd_exchange"] for r in refreshed],
+                    ),
+                    bool(refreshed),
+                ),
+            ]
+        self._invalidate_cache()
+        return SymbolListWriteCounts(
+            inserted, counts[0] + counts[1], counts[2], counts[3]
+        )
+
+    @staticmethod
+    def _update_count(cur: Cursor, sql: str, params: tuple, has_rows: bool) -> int:
+        """Run one UPDATE and return its row count; no rows issue no statement."""
+        if not has_rows:
+            return 0
+        cur.execute(sql, params)
+        return cur.rowcount
 
     def update_names(self, names: dict[str, str | None]) -> int:
         """Set ``name`` per canonical_id; return how many rows changed.

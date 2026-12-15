@@ -167,86 +167,90 @@ revision_number: 2
 
 ### 8. The step-2 writer and the final daily fetch
 
-- [ ] **8.1 `InstrumentRegistry.apply_symbol_list_changes(inserts, delisted, relisted, refreshed)`** (effort 3)
-  - [ ] In `data/base/instrument_registry.py`; takes plain row lists so `data/base` imports nothing from `data/universe`
-  - [ ] Insert only codes with no row; every `UPDATE` keyed by `instrument_id`; mark delisted sets `delisted_at_eodhd = true`, and for "in neither list" sets `delisted_date` to the last stored daily bar (NULL when none); mark active sets `delisted_at_eodhd = false`, `delisted_date = NULL`; refresh changes only `name`, `eodhd_type`, `eodhd_exchange`; `venue`, `canonical_id`, `trading_calendar_id` never change
-  - [ ] Empty lists issue no statement; `updated_at` changes only on changed rows; one transaction; returns counts; invalidates the cache
-  - [ ] Switch `test/integration/api_server/test_symbols_search.py` to seed through this writer (`upsert_eodhd_universe` is deleted in task 14)
-- [ ] **8.2 Test: the writer** (effort 2)
-  - [ ] Design test cases: active here in neither list with bars → `delisted_date` = last stored bar, API `active` false and a named list excludes it; in neither list with no bars → `delisted_date` NULL; in EODHD's delisted list → `delisted_date` NULL; relisted → flag false and date cleared; a call with no difference → no row's `updated_at` changes; existing `X.NYSE` row refreshed in place, no second row
-- [ ] **8.3 Final daily fetch sets `delisted_date` when EODHD returns nothing (D5)** (effort 2)
-  - [ ] `data/acquisition/daemon/daily.py`: both call sites (`if sym_bars:` and `if bars:`) also call `_update_delisted_date_if_needed` when no bars came back, before `update_data_gaps`, but only when EODHD answered: at the per-symbol site only when the outcome is `EMPTY`, never on `TRANSIENT_FAILURE` or a body that fails to parse; at the bulk site never when the bulk response failed to parse. With no bars, the function uses the last stored daily bar. The bulk path swallows a parse failure into `all_bars = []` (the `response.json()` `except` in the steady-state branch), so carry a parse-succeeded flag from there to the `if sym_bars:` call site
-- [ ] **8.4 Test: final fetch** (effort 2)
-  - [ ] Design test case, at each call site: delisted row, EODHD returns no bars, row has stored bars → `delisted_date` is the last stored bar and no gap row after it is stored
-  - [ ] Per-symbol fetch of a delisted row returns 500 (`TRANSIENT_FAILURE`) → `delisted_date` stays NULL; bulk response fails to parse → no row's `delisted_date` changes
+- [x] **8.1 `InstrumentRegistry.apply_symbol_list_changes(inserts, delisted, relisted, refreshed)`** (effort 3)
+  - [x] In `data/base/instrument_registry.py`; takes plain row lists so `data/base` imports nothing from `data/universe`
+  - [x] Insert only codes with no row; every `UPDATE` keyed by `instrument_id`; mark delisted sets `delisted_at_eodhd = true`, and for "in neither list" sets `delisted_date` to the last stored daily bar (NULL when none); mark active sets `delisted_at_eodhd = false`, `delisted_date = NULL`; refresh changes only `name`, `eodhd_type`, `eodhd_exchange`; `venue`, `canonical_id`, `trading_calendar_id` never change
+  - [x] Empty lists issue no statement; `updated_at` changes only on changed rows; one transaction; returns counts; invalidates the cache
+  - [x] Switch `test/integration/api_server/test_symbols_search.py` to seed through this writer (`upsert_eodhd_universe` is deleted in task 14)
+- [x] **8.2 Test: the writer** (effort 2)
+  - [x] Design test cases: active here in neither list with bars → `delisted_date` = last stored bar, API `active` false and a named list excludes it; in neither list with no bars → `delisted_date` NULL; in EODHD's delisted list → `delisted_date` NULL; relisted → flag false and date cleared; a call with no difference → no row's `updated_at` changes; existing `X.NYSE` row refreshed in place, no second row
+- [x] **8.3 Final daily fetch sets `delisted_date` when EODHD returns nothing (D5)** (effort 2)
+  - [x] `data/acquisition/daemon/daily.py`: both call sites (`if sym_bars:` and `if bars:`) also call `_update_delisted_date_if_needed` when no bars came back, before `update_data_gaps`, but only when EODHD answered: at the per-symbol site only when the outcome is `EMPTY`, never on `TRANSIENT_FAILURE` or a body that fails to parse; at the bulk site never when the bulk response failed to parse. With no bars, the function uses the last stored daily bar. The bulk path swallows a parse failure into `all_bars = []` (the `response.json()` `except` in the steady-state branch), so carry a parse-succeeded flag from there to the `if sym_bars:` call site
+- [x] **8.4 Test: final fetch** (effort 2)
+  - [x] Design test case, at each call site: delisted row, EODHD returns no bars, row has stored bars → `delisted_date` is the last stored bar and no gap row after it is stored
+  - [x] Per-symbol fetch of a delisted row returns 500 (`TRANSIENT_FAILURE`) → `delisted_date` stays NULL; bulk response fails to parse → no row's `delisted_date` changes
+
+- Decided (8): the writer returns `SymbolListWriteCounts` (`inserted`, `delisted`, `relisted`, `refreshed`; `delisted` sums both marking kinds); the writer test sits in `test/integration/api_server/` beside the symbols tests so it can read `active` through the API. The bulk path's parse flag also requires HTTP 200, so an error body is not "EODHD answered with nothing".
 
 ### 9. The `symbols` pass kind
 
-- [ ] **9.1 `PassKind.SYMBOLS` and migration `072_pass_kind_symbols`** (effort 2)
-  - [ ] Add `SYMBOLS = "symbols"` to `PassKind`; migration re-renders `pass_runs_pass_check` exactly like `060_pass_kind_tick`
-  - [ ] `schedule_for(PassKind.SYMBOLS)` returns the daily pass's firing times (`DAILY_PASS_FIRING_TIMES_UTC`)
-  - [ ] `PassRunRepository.latest_with_outcome(kind, outcome)`
-  - [ ] Mechanical updates: migration count 74 → 75 and last-id pin; `test_pass_tokens_equal_pass_kind`; the pass-kind lists in `docs/api/reference.md` and `docs/api/agents.md`; `docs/api/openapi.json` regenerated with `scripts/dump_openapi.py`; `test/load/test_922_overview_nfr.py` seeds a `symbols` run; overview and firing-schedule tests that enumerate kinds; `_rewind_to_059` in `test/integration/test_migration_060_pass_kind_tick.py` renders its pre-tick CHECK from an explicit tuple of the kinds that existed then, so it does not admit `symbols`
-- [ ] **9.2 Test: pass kind** (effort 1)
-  - [ ] Migration admits `symbols`, tested from a rewind whose pre-072 CHECK is rendered from an explicit tuple of kinds (not `PassKind` minus one member); `latest_with_outcome` returns the newest run with that outcome and ignores newer runs with other outcomes; the overview lists `symbols` with its last run and next firing
-  - [ ] Design test case: both daily firings precede the minute firing within the UTC day (`test/unit/test_firing_schedule.py`)
+- [x] **9.1 `PassKind.SYMBOLS` and migration `072_pass_kind_symbols`** (effort 2)
+  - [x] Add `SYMBOLS = "symbols"` to `PassKind`; migration re-renders `pass_runs_pass_check` exactly like `060_pass_kind_tick`
+  - [x] `schedule_for(PassKind.SYMBOLS)` returns the daily pass's firing times (`DAILY_PASS_FIRING_TIMES_UTC`)
+  - [x] `PassRunRepository.latest_with_outcome(kind, outcome)`
+  - [x] Mechanical updates: migration count 74 → 75 and last-id pin; `test_pass_tokens_equal_pass_kind`; the pass-kind lists in `docs/api/reference.md` and `docs/api/agents.md`; `docs/api/openapi.json` regenerated with `scripts/dump_openapi.py`; `test/load/test_922_overview_nfr.py` seeds a `symbols` run; overview and firing-schedule tests that enumerate kinds; `_rewind_to_059` in `test/integration/test_migration_060_pass_kind_tick.py` renders its pre-tick CHECK from an explicit tuple of the kinds that existed then, so it does not admit `symbols`
+- [x] **9.2 Test: pass kind** (effort 1)
+  - [x] Migration admits `symbols`, tested from a rewind whose pre-072 CHECK is rendered from an explicit tuple of kinds (not `PassKind` minus one member); `latest_with_outcome` returns the newest run with that outcome and ignores newer runs with other outcomes; the overview lists `symbols` with its last run and next firing
+  - [x] Design test case: both daily firings precede the minute firing within the UTC day (`test/unit/test_firing_schedule.py`)
 
 ### 10. The update run
 
-- [ ] **10.1 `data/universe/symbol_list_update.py`: the run path and its outcomes** (effort 4). The guard and the outcome mapping are pure functions in `data/universe/symbol_list_outcome.py`
-  - [ ] One run per the Data Flow: run lock → fetch the three lists (`fetch_v1_universe`) → diff → guard (D6) → `find_moves` → each move via `move_history` → clear pending buckets (4.2) → recompute the diff with refused and pending tickers untouched → `apply_symbol_list_changes` → close the run
-  - [ ] One recompute path for both modes: apply each `TickerMove` to the in-memory `instruments` rows (rename: `X`'s row becomes `T` with `delisted_at_eodhd` true; split: add `T`'s row as delisted), then recompute the diff from those rows. Apply mode projects only the moves that committed; `--dry-run` projects every move found and runs none, so its counts line is the one apply produces
-  - [ ] Guard (D6): marks-delisted over active rows above `SYMBOL_LIST_MAX_DELIST_FRACTION` → write nothing, close `FAILED` with both numbers; skipped when there are no active rows
-  - [ ] Outcomes per D1/D2: provider error on the list fetch (`EodhdAccessError`, `EodhdSchemaError`, `httpx.HTTPError`) → `PROVIDER_UNAVAILABLE`; guard or any other exception → `FAILED`; any pending ticker → `INCOMPLETE` with the tickers and error types in `detail`; else `COMPLETE`. Refused tickers do not change the outcome
-  - [ ] A move that raises the lock-unavailable error or a `psycopg.Error` (statement timeout included) leaves its ticker pending, logged with `logger.exception`; the other tickers still move
-  - [ ] Run record through a `PassRunRecorder` passed in by the caller (it closes rows left open by a killed run); dry run writes no `pass_runs` row
-  - [ ] Returns a `SymbolListReport`
-- [ ] **10.2 Run lock, dry run, deadline and the daily-pass entry** (effort 3). The run lock and `run_for_daily_pass` live in `data/universe/symbol_list_daily.py`; dry run and deadline stay in the run path
-  - [ ] Run lock per D1: `pg_try_advisory_lock(SYMBOL_LIST_UPDATE_LOCK_KEY)` on its own connection held for the run and closed in a `finally`; moves and all other statements on a second connection. Lock held → typed error (CLI exits 2, daemon skips). `--dry-run` takes no lock
-  - [ ] Optional deadline (daemon budget) passed to `find_moves` and checked again before each move; once it has passed, the remaining moves are not made and their tickers are pending; step 2 runs after it
-  - [ ] `run_for_daily_pass(...)`: does nothing and opens no run while there is no `COMPLETE` `symbols` run (D1 first-run condition); maps the lock-held error to a log line; lets other exceptions reach the runner
-- [ ] **10.3 `data/universe/symbol_list_report.py`: render the report** (effort 2)
-  - [ ] Exactly the layout under Implementation Details → Report in the design; the last line (`added=… delisted=… relisted=… moved=… refused=… pending=…`) is what goes to `pass_runs.detail`, followed by the refused and pending tickers when there are any
-  - [ ] Every ticker with a new twin is counted as moved, refused, pending or not-the-holder twins; none is dropped
-- [ ] **10.4 Test: moves and step 2, against the test cluster with EODHD mocked at the HTTP boundary** (effort 3)
-  - [ ] Design test cases: delisted here, active at EODHD, one matching twin, no later bars → renamed and a new active row inserted; active here, matching twin, no later bars → renamed and a new active row; active here, in neither list, matching twin, `/eod/X` empty → renamed and no new row for the ticker; company renamed at EODHD → new code inserted, old row marked delisted and keeps its bars, nothing moves; active here and at EODHD, twin ends before our newest bars → split, twin row inserted; empty `instruments` → whole universe inserted, guard silent; second run with no upstream change → no `instruments` insert or update, no move; `instruments` row count never decreases across a run; after a run, the daily selector (`iter_active_instruments`, `data/acquisition/symbols.py`) selects the inserted active and delisted rows and an in-neither row with no bars, and not an in-neither row with bars
-- [ ] **10.5 Test: refusals, pending and outcomes** (effort 3)
-  - [ ] Design test cases: DCM → refused, nothing moves, not marked active, the dry run counts it; CTX → refused, twins not inserted, next run reports it again; EODHD error on a comparison call → ticker and twins untouched, run `INCOMPLETE`, twin still new on the next run; quota error → undecided tickers pending and step 2 runs for the rest; lock held on one ticker → pending, next run moves it; unique violation on one ticker → pending, other tickers still move; a quarter of active rows missing from EODHD's active list → refuses, writes nothing, `FAILED`; list call returns 403 → `PROVIDER_UNAVAILABLE`; an unexpected exception inside the run → run closes `FAILED` and the exception propagates
-- [ ] **10.6 Test: run lock, deadline, restart, dry run, and the renderer** (effort 3)
-  - [ ] Design test cases: the move connection holds no advisory lock before its first lock (`pg_locks` for its backend pid); second run with the run lock held → lock error; `run_for_daily_pass` with the run lock held → logs and returns without raising; no `COMPLETE` run → `run_for_daily_pass` writes nothing and opens no run; deadline passed during the checks → remaining tickers pending, step 2 runs, run `INCOMPLETE`; deadline passes between two moves → the second is not made and its ticker is pending; process killed right after a split commits (simulate by raising after the move) → next run does not examine `T` and moves nothing more; `--dry-run` → no row changes anywhere and no `pass_runs` row; `--dry-run` then apply on the same fixture → identical counts lines
-  - [ ] Unit test of the renderer against a fixed report: the layout and the `detail` line
+- [x] **10.1 `data/universe/symbol_list_update.py`: the run path and its outcomes** (effort 4). The guard and the outcome mapping are pure functions in `data/universe/symbol_list_outcome.py`
+  - [x] One run per the Data Flow: run lock → fetch the three lists (`fetch_v1_universe`) → diff → guard (D6) → `find_moves` → each move via `move_history` → clear pending buckets (4.2) → recompute the diff with refused and pending tickers untouched → `apply_symbol_list_changes` → close the run
+  - [x] One recompute path for both modes: apply each `TickerMove` to the in-memory `instruments` rows (rename: `X`'s row becomes `T` with `delisted_at_eodhd` true; split: add `T`'s row as delisted), then recompute the diff from those rows. Apply mode projects only the moves that committed; `--dry-run` projects every move found and runs none, so its counts line is the one apply produces
+  - [x] Guard (D6): marks-delisted over active rows above `SYMBOL_LIST_MAX_DELIST_FRACTION` → write nothing, close `FAILED` with both numbers; skipped when there are no active rows
+  - [x] Outcomes per D1/D2: provider error on the list fetch (`EodhdAccessError`, `EodhdSchemaError`, `httpx.HTTPError`) → `PROVIDER_UNAVAILABLE`; guard or any other exception → `FAILED`; any pending ticker → `INCOMPLETE` with the tickers and error types in `detail`; else `COMPLETE`. Refused tickers do not change the outcome
+  - [x] A move that raises the lock-unavailable error or a `psycopg.Error` (statement timeout included) leaves its ticker pending, logged with `logger.exception`; the other tickers still move
+  - [x] Run record through a `PassRunRecorder` passed in by the caller (it closes rows left open by a killed run); dry run writes no `pass_runs` row
+  - [x] Returns a `SymbolListReport`
+- [x] **10.2 Run lock, dry run, deadline and the daily-pass entry** (effort 3). The run lock and `run_for_daily_pass` live in `data/universe/symbol_list_daily.py`; dry run and deadline stay in the run path
+  - [x] Run lock per D1: `pg_try_advisory_lock(SYMBOL_LIST_UPDATE_LOCK_KEY)` on its own connection held for the run and closed in a `finally`; moves and all other statements on a second connection. Lock held → typed error (CLI exits 2, daemon skips). `--dry-run` takes no lock
+  - [x] Optional deadline (daemon budget) passed to `find_moves` and checked again before each move; once it has passed, the remaining moves are not made and their tickers are pending; step 2 runs after it
+  - [x] `run_for_daily_pass(...)`: does nothing and opens no run while there is no `COMPLETE` `symbols` run (D1 first-run condition); maps the lock-held error to a log line; lets other exceptions reach the runner
+- [x] **10.3 `data/universe/symbol_list_report.py`: render the report** (effort 2)
+  - [x] Exactly the layout under Implementation Details → Report in the design; the last line (`added=… delisted=… relisted=… moved=… refused=… pending=…`) is what goes to `pass_runs.detail`, followed by the refused and pending tickers when there are any
+  - [x] Every ticker with a new twin is counted as moved, refused, pending or not-the-holder twins; none is dropped
+- [x] **10.4 Test: moves and step 2, against the test cluster with EODHD mocked at the HTTP boundary** (effort 3)
+  - [x] Design test cases: delisted here, active at EODHD, one matching twin, no later bars → renamed and a new active row inserted; active here, matching twin, no later bars → renamed and a new active row; active here, in neither list, matching twin, `/eod/X` empty → renamed and no new row for the ticker; company renamed at EODHD → new code inserted, old row marked delisted and keeps its bars, nothing moves; active here and at EODHD, twin ends before our newest bars → split, twin row inserted; empty `instruments` → whole universe inserted, guard silent; second run with no upstream change → no `instruments` insert or update, no move; `instruments` row count never decreases across a run; after a run, the daily selector (`iter_active_instruments`, `data/acquisition/symbols.py`) selects the inserted active and delisted rows and an in-neither row with no bars, and not an in-neither row with bars
+- [x] **10.5 Test: refusals, pending and outcomes** (effort 3)
+  - [x] Design test cases: DCM → refused, nothing moves, not marked active, the dry run counts it; CTX → refused, twins not inserted, next run reports it again; EODHD error on a comparison call → ticker and twins untouched, run `INCOMPLETE`, twin still new on the next run; quota error → undecided tickers pending and step 2 runs for the rest; lock held on one ticker → pending, next run moves it; unique violation on one ticker → pending, other tickers still move; a quarter of active rows missing from EODHD's active list → refuses, writes nothing, `FAILED`; list call returns 403 → `PROVIDER_UNAVAILABLE`; an unexpected exception inside the run → run closes `FAILED` and the exception propagates
+- [x] **10.6 Test: run lock, deadline, restart, dry run, and the renderer** (effort 3)
+  - [x] Design test cases: the move connection holds no advisory lock before its first lock (`pg_locks` for its backend pid); second run with the run lock held → lock error; `run_for_daily_pass` with the run lock held → logs and returns without raising; no `COMPLETE` run → `run_for_daily_pass` writes nothing and opens no run; deadline passed during the checks → remaining tickers pending, step 2 runs, run `INCOMPLETE`; deadline passes between two moves → the second is not made and its ticker is pending; process killed right after a split commits (simulate by raising after the move) → next run does not examine `T` and moves nothing more; `--dry-run` → no row changes anywhere and no `pass_runs` row; `--dry-run` then apply on the same fixture → identical counts lines
+  - [x] Unit test of the renderer against a fixed report: the layout and the `detail` line
+
+- Decided (10): the run lock (`symbol_list_run_lock`) lives in `symbol_list_update.py`, because the CLI and the daily pass both go through `run_symbol_list_update`; `symbol_list_daily.py` holds the first-run gate and `run_for_daily_pass`, which takes the `PassRunRepository` for that gate. The guard counts the first diff, before moves. A list-fetch provider error returns a `PROVIDER_UNAVAILABLE` report (no raise); a guard refusal returns `FAILED`; anything else closes `FAILED` and propagates. The report's move lines count bars before each move (the minute count of a split stops at UTC midnight, the move at the calendar-zone midnight), and "awaiting refresh" lists the whole `rollup_refresh_pending` table. Shared test helpers: `test/eodhd_support.py` (`FakeEodhd`) and `test/integration/symbol_list_support.py`; the update tests seed 20 bystander rows so the delisting guard sees a realistic share.
 
 **Commit**: `feat: add the symbol-list writer, the symbols pass kind and the update run`
 
 ### 11. Daily pass hook
 
-- [ ] **11.1 Runner calls the update before each daily cycle (D1)** (effort 2)
-  - [ ] `Runner` takes `run_symbol_list_update: Callable[[], None] | None`, default no-op; called immediately before `_open_daily_run` when the daily granularity is in the run; an exception is logged with `logger.exception` and the daily cycle still runs
-  - [ ] The daemon entry point in `cli/commands/data.py` passes `run_for_daily_pass` with `SYMBOL_LIST_UPDATE_DAEMON_BUDGET` and the recorder only for an all-active run (the same condition as `pass_run_recorder`); `--symbols` and `--list` runs pass nothing
-- [ ] **11.2 Test: runner** (effort 2)
-  - [ ] Existing runner tests pass unchanged (without the argument the runner calls nothing)
-  - [ ] Design test cases: runner scoped by `--symbols` → update not called; update raises → the daily cycle still runs; the update returns (as it does when its budget ran out or the run lock was held) → the daily cycle starts; the hook runs before the daily run opens and only when daily is in the run
+- [x] **11.1 Runner calls the update before each daily cycle (D1)** (effort 2)
+  - [x] `Runner` takes `run_symbol_list_update: Callable[[], None] | None`, default no-op; called immediately before `_open_daily_run` when the daily granularity is in the run; an exception is logged with `logger.exception` and the daily cycle still runs
+  - [x] The daemon entry point in `cli/commands/data.py` passes `run_for_daily_pass` with `SYMBOL_LIST_UPDATE_DAEMON_BUDGET` and the recorder only for an all-active run (the same condition as `pass_run_recorder`); `--symbols` and `--list` runs pass nothing
+- [x] **11.2 Test: runner** (effort 2)
+  - [x] Existing runner tests pass unchanged (without the argument the runner calls nothing)
+  - [x] Design test cases: runner scoped by `--symbols` → update not called; update raises → the daily cycle still runs; the update returns (as it does when its budget ran out or the run lock was held) → the daily cycle starts; the hook runs before the daily run opens and only when daily is in the run
 
 ### 12. CLI commands
 
-- [ ] **12.1 `mt data instruments update [--dry-run]` (D7)** (effort 2)
-  - [ ] Runs the same function as the daily pass without the first-run condition and without a budget; application-role URL; sets a `QuotaBucket` in `QUOTA_BUCKET_VAR` for both modes (as `populate-delisted-dates` does); prints the report; exit 0 on `COMPLETE`, 1 on any other outcome (a dry run exits by the outcome the run would have had), 2 when the run lock is held. Decided here: the design names only exit 2
-  - [ ] Apply passes the recorder from `pass_run_recorder(settings)` (`cli/commands/_pass_run.py`), so the first run writes the `symbols` row that opens the daily pass's gate; `--dry-run` passes none
-- [ ] **12.2 `mt data caggs refresh --pending` (D4)** (effort 2)
-  - [ ] Maintenance URL like the rest of `caggs refresh`; refreshes each `rollup_refresh_pending` row's view over `bucket_start`..`bucket_end`, then applies the 4.2 rule; skips a row whose bucket has not closed (`bucket_end` in the future), since no refresh materializes an open bucket (`COVERAGE_BUCKET_INTERVAL` docstring), and lists it as waiting; prints what was refreshed and what remains; refuses to combine with `--granularity`, `--start`, `--end`
-- [ ] **12.3 Test: CLI** (effort 2)
-  - [ ] Design test case: `instruments update --dry-run` with no quota bucket set by the caller → the comparison calls succeed
-  - [ ] Apply writes a `symbols` `pass_runs` row (`COMPLETE` on a clean fixture); `--dry-run` writes none; lock held → exit 2; `--pending` with an empty table → nothing refreshed, exit 0; `--pending` with a row → the row is refreshed and removed; `--pending` with an open-bucket row → skipped, listed as waiting, exit 0
+- [x] **12.1 `mt data instruments update [--dry-run]` (D7)** (effort 2)
+  - [x] Runs the same function as the daily pass without the first-run condition and without a budget; application-role URL; sets a `QuotaBucket` in `QUOTA_BUCKET_VAR` for both modes (as `populate-delisted-dates` does); prints the report; exit 0 on `COMPLETE`, 1 on any other outcome (a dry run exits by the outcome the run would have had), 2 when the run lock is held. Decided here: the design names only exit 2
+  - [x] Apply passes the recorder from `pass_run_recorder(settings)` (`cli/commands/_pass_run.py`), so the first run writes the `symbols` row that opens the daily pass's gate; `--dry-run` passes none
+- [x] **12.2 `mt data caggs refresh --pending` (D4)** (effort 2)
+  - [x] Maintenance URL like the rest of `caggs refresh`; refreshes each `rollup_refresh_pending` row's view over `bucket_start`..`bucket_end`, then applies the 4.2 rule; skips a row whose bucket has not closed (`bucket_end` in the future), since no refresh materializes an open bucket (`COVERAGE_BUCKET_INTERVAL` docstring), and lists it as waiting; prints what was refreshed and what remains; refuses to combine with `--granularity`, `--start`, `--end`
+- [x] **12.3 Test: CLI** (effort 2)
+  - [x] Design test case: `instruments update --dry-run` with no quota bucket set by the caller → the comparison calls succeed
+  - [x] Apply writes a `symbols` `pass_runs` row (`COMPLETE` on a clean fixture); `--dry-run` writes none; lock held → exit 2; `--pending` with an empty table → nothing refreshed, exit 0; `--pending` with a row → the row is refreshed and removed; `--pending` with an open-bucket row → skipped, listed as waiting, exit 0
 
 ### 13. Health check (D9)
 
-- [ ] **13.1 `cli/commands/health_symbol_list.py`** (effort 2)
-  - [ ] Pure rule plus one read: FAIL when no `COMPLETE` `symbols` run (`latest_with_outcome`) or it ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` ago ("no complete run" when none); FAIL when the newest ended run (`latest_ended`) is `INCOMPLETE`, naming the tickers; FAIL when a `rollup_refresh_pending` row's age, counted from the later of `recorded_at` and `bucket_end` (an open bucket cannot be refreshed until it closes), exceeds `HEALTH_ROLLUP_REFRESH_PENDING_AFTER`, naming `mt data caggs refresh --pending`; else OK with the time and counts of the last complete run; when the newest ended run refused tickers, the line (OK or FAIL) also names them. A refused ticker has no end state in this slice (D2; the design excludes a force command): deferred to [issue #89](https://github.com/manta-digital/trading-data/issues/89)
-  - [ ] Wired into `gather` in `cli/commands/health.py` as check `symbol list`
-- [ ] **13.2 Test: health** (effort 2)
-  - [ ] Each FAIL case and OK; design test cases: newest run `PROVIDER_UNAVAILABLE` and last `COMPLETE` two days old → FAIL; pending row two days old → FAIL naming the command; pending row recorded two days ago whose bucket is still open → OK; newest `symbols` run two days old → FAIL (the walkthrough's test-cluster stale case)
-  - [ ] Newest run `COMPLETE` with two refused tickers → OK, and the line names both
-  - [ ] The check reads through the `conn` `gather` is given. Mechanical updates: `test_gather_produces_a_session_mass_check_and_no_quota_check` (`test/unit/cli/commands/test_data_health.py`) patches the new check's read, since its connection is a `MagicMock`; `_readers` in `test/integration/test_cagg_repair_target_next.py` runs `gather` on a database migrated only through 062, which has no `rollup_refresh_pending`, so it patches the `symbol list` check out (that test compares cagg readers, not health)
+- [x] **13.1 `cli/commands/health_symbol_list.py`** (effort 2)
+  - [x] Pure rule plus one read: FAIL when no `COMPLETE` `symbols` run (`latest_with_outcome`) or it ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` ago ("no complete run" when none); FAIL when the newest ended run (`latest_ended`) is `INCOMPLETE`, naming the tickers; FAIL when a `rollup_refresh_pending` row's age, counted from the later of `recorded_at` and `bucket_end` (an open bucket cannot be refreshed until it closes), exceeds `HEALTH_ROLLUP_REFRESH_PENDING_AFTER`, naming `mt data caggs refresh --pending`; else OK with the time and counts of the last complete run; when the newest ended run refused tickers, the line (OK or FAIL) also names them. A refused ticker has no end state in this slice (D2; the design excludes a force command): deferred to [issue #89](https://github.com/manta-digital/trading-data/issues/89)
+  - [x] Wired into `gather` in `cli/commands/health.py` as check `symbol list`
+- [x] **13.2 Test: health** (effort 2)
+  - [x] Each FAIL case and OK; design test cases: newest run `PROVIDER_UNAVAILABLE` and last `COMPLETE` two days old → FAIL; pending row two days old → FAIL naming the command; pending row recorded two days ago whose bucket is still open → OK; newest `symbols` run two days old → FAIL (the walkthrough's test-cluster stale case)
+  - [x] Newest run `COMPLETE` with two refused tickers → OK, and the line names both
+  - [x] The check reads through the `conn` `gather` is given. Mechanical updates: `test_gather_produces_a_session_mass_check_and_no_quota_check` (`test/unit/cli/commands/test_data_health.py`) patches the new check's read, since its connection is a `MagicMock`; `_readers` in `test/integration/test_cagg_repair_target_next.py` runs `gather` on a database migrated only through 062, which has no `rollup_refresh_pending`, so it patches the `symbol list` check out (that test compares cagg readers, not health)
 
 **Commit**: `feat: run the symbol-list update daily, with its CLI and health check`
 

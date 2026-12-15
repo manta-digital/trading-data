@@ -2914,4 +2914,20 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             );
         """,
     },
+    {
+        "id": "072_pass_kind_symbols",
+        "description": (
+            "Re-render pass_runs_pass_check from PassKind so it admits the "
+            "symbols pass (slice 176): the daily symbol-list update."
+        ),
+        # Same shape as 060: a fresh apply already renders the current enum;
+        # production's was rendered before PassKind.SYMBOLS existed.
+        "sql": f"""
+            ALTER TABLE pass_runs
+                DROP CONSTRAINT IF EXISTS pass_runs_pass_check;
+            ALTER TABLE pass_runs
+                ADD CONSTRAINT pass_runs_pass_check
+                CHECK ({_pass_kind_check_sql()});
+        """,
+    },
 ]

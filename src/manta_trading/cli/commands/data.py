@@ -18,6 +18,7 @@ import typer
 # enums, ``--track`` from ``TRACK_REGISTRY``) to build the choice list and
 # reject anything else.
 from manta_trading.cli.commands._pass_run import make_pass_run_recorder
+from manta_trading.cli.commands.symbol_list import symbol_list_hook
 from manta_trading.cli.help_layout import DataHelpGroup
 from manta_trading.cli.output import make_table, print_error, print_result
 from manta_trading.constants import (
@@ -569,6 +570,33 @@ def _get_maintenance_url(ctx: typer.Context, *, exit_code: int = 1) -> str:
     return _resolve_url_or_exit(
         ctx, Database.PRIMARY, Credential.MAINTENANCE, exit_code=exit_code
     )
+
+
+@instruments_app.command("update")
+def instruments_update(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Decide everything, print the report, write nothing (no pass_runs row).",
+    ),
+) -> None:
+    """Update instruments from EODHD's symbol lists (slice 176).
+
+    Separates tickers EODHD has handed to a new company, adds new listings,
+    marks delistings and relistings, and refreshes names. The daily pass runs
+    the same update first, once a run has completed. Exit 0 when the run is
+    COMPLETE, 1 for any other outcome, 2 when another update holds the run lock.
+    """
+    from manta_trading.cli.commands.symbol_list import run_instruments_update
+
+    settings = ctx.obj["settings"]
+    if not settings.timescale_db_url:
+        print_error("MT_TIMESCALE_DB_URL not configured", json_mode=False)
+        raise typer.Exit(1)
+    api_key = _validate_credentials(ctx, False)
+    assert api_key is not None
+    raise typer.Exit(run_instruments_update(settings, api_key, dry_run=dry_run))
 
 
 @instruments_app.command("rebuild")
@@ -1645,6 +1673,12 @@ def daemon_run(
         run_minute_cycle=_minute_cycle if verbose else None,
         pass_run_recorder=pass_run_recorder,
         minute_firing_days=settings.minute_firing_days,
+        run_symbol_list_update=symbol_list_hook(
+            settings,
+            pass_run_recorder,
+            pass_run_pool,
+            all_active=not config_obj.is_explicit_scope(),
+        ),
     )
 
     from manta_trading.data.maintenance.auto_extend import maybe_extend_trading_sessions
@@ -3167,6 +3201,11 @@ def caggs_refresh(
     end: str | None = typer.Option(None, "--end", help="Refresh window end (YYYY-MM-DD)."),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Print one line per cagg as it completes."),
+    pending: bool = typer.Option(
+        False,
+        "--pending",
+        help="Refresh the rollup buckets a reused-ticker move left pending (slice 176).",
+    ),
 ) -> None:
     """Manually refresh continuous aggregates.
 
@@ -3180,6 +3219,17 @@ def caggs_refresh(
     # Materializing a cagg requires rights on the aggregate itself, so this
     # runs as the migration role (913 D4).
     maintenance_url = _get_maintenance_url(ctx)
+
+    if pending:
+        if granularity_opt is not None or start is not None or end is not None:
+            print_error(
+                "--pending cannot be combined with --granularity, --start or --end.",
+                json_mode=json_output,
+            )
+            raise typer.Exit(1)
+        from manta_trading.cli.commands.symbol_list import run_caggs_refresh_pending
+
+        raise typer.Exit(run_caggs_refresh_pending(maintenance_url, json_output))
 
     # Resolve cagg subset.
     if granularity_opt is not None:

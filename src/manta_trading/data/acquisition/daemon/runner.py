@@ -387,6 +387,7 @@ class Runner:
         sleep: Callable[[float], None] = time.sleep,
         pass_run_recorder: "PassRunRecorder | None" = None,
         minute_firing_days: tuple[int, ...] | None = None,
+        run_symbol_list_update: Callable[[], None] | None = None,
     ) -> None:
         self._config = config
         self._bucket = bucket
@@ -418,6 +419,10 @@ class Runner:
         self._run_daily_cycle = run_daily_cycle
         self._run_minute_cycle = run_minute_cycle
         self._run_ca_update = run_ca_update or _ca_update_noop
+        # Slice 176 D1: the symbol-list update runs ahead of each daily cycle,
+        # so a reused ticker is separated before its new bars are fetched. The
+        # caller passes it only for an all-active run; None calls nothing.
+        self._run_symbol_list_update = run_symbol_list_update or _symbol_list_noop
         self._clock = clock or (lambda: datetime.now(_UTC))
         self._sleep = sleep
         self._state = RunnerState()
@@ -557,6 +562,13 @@ class Runner:
         return self._pass_runs.open(
             PassKind.MINUTE, walk_anchor_at=now if trailing_required else None
         )
+
+    def _update_symbol_list(self) -> None:
+        """Run the symbol-list update; whatever it does, the daily cycle goes on."""
+        try:
+            self._run_symbol_list_update()
+        except Exception:
+            _logger.exception("runner: the symbol-list update raised — continuing")
 
     def _open_daily_run(self, now: datetime) -> "UUID | None":
         """Open the daily row, anchored on the pass boundary it is walking.
@@ -812,6 +824,7 @@ class Runner:
                 self._state, now, retry_interval=self._config.daily_retry_interval
             ):
                 _logger.info("runner: starting daily cycle")
+                self._update_symbol_list()
                 daily_run_id = self._open_daily_run(now)
                 try:
                     daily_report = self._run_daily_cycle(
@@ -908,6 +921,11 @@ class Runner:
 def _ca_update_noop(_bucket: QuotaBucket) -> None:
     """Injected default when no real CA-update function is provided (tests)."""
     _logger.debug("runner: ca_update noop (no real function wired)")
+
+
+def _symbol_list_noop() -> None:
+    """Default when the caller wires no symbol-list update (a scoped run, tests)."""
+    _logger.debug("runner: symbol-list update noop (not wired)")
 
 
 def make_ca_update_fn(

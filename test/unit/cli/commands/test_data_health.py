@@ -656,6 +656,11 @@ class TestSessionMassQueries:
                 "manta_trading.cli.commands.health_value_parity.fetch_value_parity",
                 return_value=ValueParitySample("2026-09-08", "SPY", 7, ()),
             ) as value_parity,
+            # Its connection is a MagicMock: stub the symbol-list read (slice 176).
+            patch(
+                "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
+                return_value=HealthCheck("symbol list", True, "stubbed"),
+            ),
             # The source module: gather imports it lazily (slice 175).
             patch(
                 "manta_trading.cli.commands.health_coverage.check_coverage_parity",

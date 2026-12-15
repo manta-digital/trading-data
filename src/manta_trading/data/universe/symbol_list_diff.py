@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from manta_trading.data.universe.move_history import MoveKind, TickerMove
 from manta_trading.data.universe.rebuild import build_upsert_rows
 
 # The only place an ``_old`` symbol is told from any other (detection only):
@@ -75,7 +76,7 @@ def diff_symbol_list(
             continue
         current = existing.get(symbol)
         if current is None:
-            diff.inserts.append(row)
+            diff.inserts.append(_insert_row(row))
             base = twin_base(symbol) if row["delisted_at_eodhd"] else None
             if base is not None:
                 diff.new_twins.setdefault(base, []).append(row["_eodhd_row"])
@@ -103,6 +104,11 @@ def _listed_by_symbol(eodhd_rows: list[dict]) -> dict[str, dict[str, Any]]:
         ):
             listed[upsert["symbol"]] = upsert
     return listed
+
+
+def _insert_row(row: dict[str, Any]) -> dict[str, Any]:
+    """The upsert dict without the bookkeeping key that carries the EODHD row."""
+    return {key: value for key, value in row.items() if key != "_eodhd_row"}
 
 
 def _left_alone_symbols(
@@ -155,3 +161,38 @@ def _sort_by_symbol(diff: SymbolListDiff) -> None:
         rows.sort(key=lambda r: r["symbol"])
     for rows in diff.new_twins.values():
         rows.sort(key=lambda r: r["Code"])
+
+
+def project_moves(
+    existing_rows: list[dict[str, Any]], moves: list[TickerMove]
+) -> list[dict[str, Any]]:
+    """``existing_rows`` as they stand once ``moves`` have been made.
+
+    The one recompute path of the update run: apply mode passes the moves that
+    committed, a dry run passes every move found, and both then diff the same
+    way. A rename turns ``X``'s row into ``T``'s (delisted, the other columns
+    kept, as ``move_history`` writes it); a split adds ``T``'s row as delisted
+    with a negative placeholder id, which no write ever reads because the row
+    already carries EODHD's values.
+    """
+    rows = [dict(row) for row in existing_rows]
+    by_symbol = {row["symbol"]: row for row in rows}
+    for placeholder, move in enumerate(moves, start=1):
+        if move.kind is MoveKind.RENAME:
+            row = by_symbol.pop(move.old_symbol)
+            row["symbol"] = move.new_symbol
+            row["delisted_at_eodhd"] = True
+            by_symbol[move.new_symbol] = row
+            continue
+        [upsert] = build_upsert_rows([move.twin_row], {})
+        twin = {
+            "instrument_id": -placeholder,
+            "symbol": move.new_symbol,
+            "name": upsert["name"],
+            "eodhd_type": upsert["eodhd_type"],
+            "eodhd_exchange": upsert["eodhd_exchange"],
+            "delisted_at_eodhd": True,
+        }
+        rows.append(twin)
+        by_symbol[move.new_symbol] = twin
+    return rows

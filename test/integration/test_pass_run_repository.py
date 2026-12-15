@@ -137,6 +137,30 @@ class TestLifecycle:
         latest = repo.latest_ended(PassKind.MINUTE)
         assert latest is not None and latest.pid == 2
 
+    def test_latest_with_outcome_skips_newer_runs_with_other_outcomes(
+        self, repo: PassRunRepository
+    ) -> None:
+        for pid, offset, outcome in (
+            (1, 0, PassRunOutcome.COMPLETE),
+            (2, 5, PassRunOutcome.COMPLETE),
+            (3, 10, PassRunOutcome.FAILED),
+        ):
+            start = _T0 + timedelta(minutes=offset)
+            run = _run(kind=PassKind.SYMBOLS, pid=pid, started_at=start)
+            repo.insert(run)
+            repo.close(
+                run.run_id,
+                ended_at=start + timedelta(minutes=1),
+                outcome=outcome,
+                exit_code=0,
+                detail=None,
+            )
+        latest = repo.latest_with_outcome(PassKind.SYMBOLS, PassRunOutcome.COMPLETE)
+        assert latest is not None and latest.pid == 2
+        assert repo.latest_with_outcome(PassKind.DAILY, PassRunOutcome.COMPLETE) is None
+        incomplete = PassRunOutcome.INCOMPLETE
+        assert repo.latest_with_outcome(PassKind.SYMBOLS, incomplete) is None
+
     def test_close_does_not_reopen_or_rewrite_an_ended_run(
         self, repo: PassRunRepository
     ) -> None:

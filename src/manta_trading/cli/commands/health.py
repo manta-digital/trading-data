@@ -186,6 +186,11 @@ def gather(
     for family in COVERAGE_PARITY_CHECKS:
         checks.append(check_coverage_parity(conn, family, now=now))
 
+    # Slice 176 D9: the symbol list's age, pending tickers and unrefreshed buckets.
+    from manta_trading.cli.commands.health_symbol_list import gather_symbol_list
+
+    checks.append(gather_symbol_list(conn, at))
+
     # Slice 921 Decision 6: the EODHD quota floor is gone. Normal operation is
     # DESIGNED to consume the whole daily allowance on backfill, so no floor is
     # right — a threshold that fires nightly is noise. What mattered about a

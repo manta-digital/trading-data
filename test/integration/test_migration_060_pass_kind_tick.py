@@ -23,6 +23,10 @@ from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 _MIGRATION_ID = "060_pass_kind_tick"
 
+# An explicit tuple: the kinds that existed at 059. Deriving it from PassKind
+# would admit every kind added since (symbols, slice 176).
+_KINDS_BEFORE_TICK = ("accounting", "daily", "health", "kalshi", "minute")
+
 
 def _apply(url: str) -> list[str]:
     db = TimescaleMinuteDataDB(conninfo=url)
@@ -34,9 +38,7 @@ def _apply(url: str) -> list[str]:
 
 def _rewind_to_059(url: str) -> None:
     """Render the CHECK as production had it before tick, and unrecord 060."""
-    before_tick = ", ".join(
-        f"'{kind.value}'" for kind in sorted(PassKind) if kind is not PassKind.TICK
-    )
+    before_tick = ", ".join(f"'{kind}'" for kind in _KINDS_BEFORE_TICK)
     with psycopg.connect(url) as conn:
         conn.execute("ALTER TABLE pass_runs DROP CONSTRAINT pass_runs_pass_check")
         conn.execute(

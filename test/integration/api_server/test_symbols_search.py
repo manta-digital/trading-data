@@ -1,7 +1,7 @@
 """``GET /api/v1/symbols?search=`` by ticker or name on a real database (#60).
 
-The rows go in through ``upsert_eodhd_universe``, the path the universe
-rebuild uses, with names as EODHD's symbol list spells them (2026-11-01).
+The rows go in through ``apply_symbol_list_changes``, the symbol-list
+update's writer, with names as EODHD's symbol list spells them (2026-11-01).
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _row(symbol: str, name: str | None) -> dict[str, object]:
 def client(migrated_db: str) -> Iterator[TestClient]:
     registry = InstrumentRegistry(conninfo=migrated_db)
     try:
-        registry.upsert_eodhd_universe([_row(*pair) for pair in _ROWS])
+        registry.apply_symbol_list_changes([_row(*pair) for pair in _ROWS], [], [], [])
     finally:
         registry.close()
     yield from client_for(migrated_db, None)

@@ -23,7 +23,7 @@ from psycopg_pool import ConnectionPool
 from typer.testing import CliRunner
 
 from manta_trading.cli.app import app
-from manta_trading.cli.commands.health import gather
+from manta_trading.cli.commands.health import HealthCheck, gather
 from manta_trading.config import Settings
 from manta_trading.constants import (
     GRANULARITY_SOURCE,
@@ -277,10 +277,17 @@ def _readers(url: str) -> dict[str, Any]:
         assert index is not None
         missing = compute_missing_minute_sessions(conn, _SYMBOL, index, *window)
         at = datetime(2025, 9, 1, tzinfo=UTC)
-        health = [
-            (c.name, c.ok, c.detail)
-            for c in gather(conn, Settings(_env_file=None), now=lambda: at)
-        ]
+        # This database is migrated only through 062 and has no
+        # rollup_refresh_pending; the test compares cagg readers, not the symbol
+        # list, so that check's read is stubbed out (slice 176).
+        with patch(
+            "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
+            return_value=HealthCheck("symbol list", True, "stubbed"),
+        ):
+            health = [
+                (c.name, c.ok, c.detail)
+                for c in gather(conn, Settings(_env_file=None), now=lambda: at)
+            ]
     return {
         "bars": bars,
         "data_status": status,
