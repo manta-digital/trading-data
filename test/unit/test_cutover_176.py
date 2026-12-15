@@ -101,7 +101,9 @@ class Harness:
         ]
         self.ant_name = "Anthropic, PBC Class A Common Stock"
         self.twin_volume_shift = 0
-        self.ant_first_bar = "2026-11-19"
+        # As EODHD serves ANT: the IPO pricing day as a flat zero-volume bar,
+        # then the first traded day.
+        self.ant_bars = [("2026-11-18", 0), ("2026-11-19", 857_312_300)]
         self.health = {
             "healthy": True,
             "checks": [{"name": "symbol list", "ok": True, "detail": "ran 1 h ago"}],
@@ -133,10 +135,8 @@ class Harness:
         if symbol == "ANT":
             return {
                 "bars": [
-                    {
-                        "timestamp": _day(*map(int, self.ant_first_bar.split("-"))),
-                        "volume": 1,
-                    }
+                    {"timestamp": _day(*map(int, day.split("-"))), "volume": volume}
+                    for day, volume in self.ant_bars
                 ]
             }
         if granularity == "1d":
@@ -344,10 +344,19 @@ def test_a_second_update_that_still_changes_things_stops(
     _stops_at(harness, tmp_path, "update apply")
 
 
-def test_ant_first_daily_bar_off_the_expected_day_stops(
-    harness: Harness, tmp_path: Path
+@pytest.mark.parametrize(
+    "ant_bars",
+    [
+        [("2006-06-08", 100), ("2026-11-18", 0), ("2026-11-19", 1)],  # Anteon left
+        [("2026-11-18", 0), ("2026-11-20", 1)],  # first trade off the day
+        [("2026-11-19", 0), ("2026-11-20", 1)],
+        [],
+    ],
+)
+def test_ant_daily_bars_off_the_expected_start_stop(
+    harness: Harness, tmp_path: Path, ant_bars: list[tuple[str, int]]
 ) -> None:
-    harness.ant_first_bar = "2026-11-20"
+    harness.ant_bars = ant_bars
     _stops_at(harness, tmp_path, "api /api/v1/bars/ANT")
 
 

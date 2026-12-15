@@ -367,7 +367,7 @@ Three migrations, next ids in the minute track:
 
 ### Functional Requirements
 
-- After the first production run, `/api/v1/symbols/ANT` returns Anthropic, active. After the following daily pass, `/api/v1/bars` for ANT starts on 2026-11-19 and has no bar before it.
+- After the first production run, `/api/v1/symbols/ANT` returns Anthropic, active. After the following daily pass, `/api/v1/bars` for ANT has no bar before 2026-11-18 (EODHD's IPO pricing bar, flat with zero volume) and first trades on 2026-11-19.
 - `/api/v1/symbols/ANT_old` returns Anteon International, inactive, and its daily bars run 2002-03-12 to 2006-06-08 with the same values stored under ANT before the run.
 - A code added to EODHD's active list has a row after the next daily firing and daily bars after that firing's pass, with no manual step.
 - A row whose code leaves EODHD's active list is marked delisted by the next run, reads `active: false` in the API, and is never deleted.
@@ -408,7 +408,7 @@ It prints one `step:` line per step and ends `report written to project-document
 5. **parity** — `mt data caggs verify` (on exit 2 `caggs repair`, then `verify` again), then `mt data caggs rebuild-coverage --family F --verify` for `daily` and `minute` (on exit 1 `repair-coverage --family F`, then `--verify` again). Expect exit 0 from each.
 6. **api** — `/api/v1/symbols/ANT` is `Anthropic`, `active: true`; `/api/v1/symbols/ANT_old` is `Anteon International Corp`, `active: false`; `/api/v1/bars/ANT_old?granularity=1d&start=2002-01-01&adjusted=false` runs 2002-03-12 to 2006-06-08; at `1w`, `1mo` and `1q` the bar count and each bucket's volume equal the `1d` bars grouped into the same buckets.
 7. **again** — a second `sudo mt-run data instruments update` prints a counts line `added=0 delisted=0 relisted=0 moved=0 refused=N pending=0`.
-8. **daily** — fires `mt-daily-pass.service`, then `/api/v1/bars/ANT?granularity=1d&start=2002-01-01&adjusted=false` starts on 2026-11-19 (the first bar of Anthropic).
+8. **daily** — fires `mt-daily-pass.service`, then `/api/v1/bars/ANT?granularity=1d&start=2002-01-01&adjusted=false` has no bar before 2026-11-18 (EODHD's zero-volume IPO pricing bar) and first trades on 2026-11-19.
 9. **health** — `sudo mt-run data health --json` has a check named `symbol list` with `ok: true`.
 
 Checks outside the script:

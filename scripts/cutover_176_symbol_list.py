@@ -28,7 +28,8 @@ Steps (the slice design's Verification Walkthrough, 1-9)
                 bars 2002-03-12..2006-06-08 and 1w, 1mo and 1q rollups equal
                 to its 1d bars grouped
   7. again      a second update moves, inserts and marks nothing
-  8. daily      fire the daily pass; ANT's 1d bars start on 2026-11-19
+  8. daily      fire the daily pass; ANT has no 1d bar before 2026-11-18 (the
+                IPO pricing bar, zero volume) and first trades on 2026-11-19
   9. health     ``mt data health``: the ``symbol list`` line is OK
 
 The report goes to ``project-documents/user/notes/``. Exit 0 only when every

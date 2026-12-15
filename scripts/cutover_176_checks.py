@@ -22,7 +22,9 @@ TICKER_NAME = "Anthropic, PBC Class A Common Stock"  # EODHD name, as served
 TWIN_NAME = "Anteon International Corp"
 TWIN_FIRST_DAY = "2002-03-12"
 TWIN_LAST_DAY = "2006-06-08"
-TICKER_FIRST_DAILY_BAR = "2026-11-19"
+TICKER_PRICING_DAY = "2026-11-18"
+"""EODHD serves the IPO pricing day as a flat, zero-volume bar."""
+TICKER_FIRST_TRADED_DAY = "2026-11-19"
 EXPECTED_SEPARATED = 135
 SEPARATED_TOLERANCE = 15
 """EODHD records new reuses and the count was measured on 2026-12-14."""
@@ -217,10 +219,18 @@ def check_rollup(
 
 
 def check_ticker_first_bar(bars: list[dict[str, Any]]) -> None:
+    """No bar before the IPO pricing day, and the first traded day is the IPO's."""
     first = bars[0]["timestamp"][:10] if bars else "no bars"
-    if first != TICKER_FIRST_DAILY_BAR:
+    if not bars or first < TICKER_PRICING_DAY:
         raise CheckFailed(
-            f"/bars/{TICKER} at 1d starts {first}; expected {TICKER_FIRST_DAILY_BAR}"
+            f"/bars/{TICKER} at 1d starts {first}; expected nothing before "
+            f"{TICKER_PRICING_DAY}"
+        )
+    traded = next((b["timestamp"][:10] for b in bars if b["volume"] > 0), "none")
+    if traded != TICKER_FIRST_TRADED_DAY:
+        raise CheckFailed(
+            f"/bars/{TICKER} at 1d first trades {traded}; expected "
+            f"{TICKER_FIRST_TRADED_DAY}"
         )
 
 
