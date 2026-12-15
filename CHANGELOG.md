@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-15
+
 ### Added
 - **The symbol list follows EODHD every day** (#87). The first step of the daily pass adds new listings, marks delistings and relistings, and refreshes names, types and exchanges in `instruments`. `mt data instruments update [--dry-run]` runs the same update by hand and prints what it did. Nothing is ever deleted from `instruments`.
 - **A reused ticker names the company trading under it now.** When EODHD has given a ticker to a new company, the old company's row and stored bars move to the symbol `X_old` (`_old1`, … for more), delisted, with its full history; the ticker gets a new row. `/api/v1/symbols/ANT` is Anthropic and `/api/v1/symbols/ANT_old` is Anteon International Corp. A ticker whose data cannot be separated safely is refused and reported, not changed.
