@@ -24,16 +24,8 @@ production depends on.
 
 from __future__ import annotations
 
-import subprocess
-import uuid
-from collections.abc import Iterator
-from pathlib import Path
-from urllib.parse import urlparse, urlunparse
-
 import psycopg
 import pytest
-
-PROVISION_SQL = Path(__file__).resolve().parents[3] / "scripts" / "provision_roles.sql"
 
 #: Tables the application role must be able to write. Mirrors the enumerated
 #: grant list in the provisioning artifact (D3).
@@ -52,100 +44,6 @@ WRITE_TABLES = (
 )
 
 LEDGER = "schema_migrations"
-
-
-@pytest.fixture(scope="session")
-def provisioned_roles(session_migrated_db: str) -> Iterator[tuple[str, str]]:
-    """Apply the real provisioning artifact to an ephemeral migrated database.
-
-    Yields ``(db_url, app_role)``. The artifact under test is
-    ``scripts/provision_roles.sql`` itself — not a re-implementation — so a
-    defect in the file the production run applies is a test failure here.
-
-    Session-scoped: every test here is read-only apart from transactions it
-    rolls back, so re-running 52 migrations per test bought nothing and cost
-    ~5 minutes. One database is built for the whole module instead.
-
-    Skips only when the database is *not configured* (via
-    ``session_migrated_db``). Provisioning failures deliberately propagate: a
-    broad except-to-skip would turn this entire suite green while asserting
-    nothing, which is the one outcome this slice cannot tolerate.
-    """
-    suffix = uuid.uuid4().hex[:10]
-    app_role = f"t913_app_{suffix}"
-    migrate_role = f"t913_mig_{suffix}"
-
-    result = subprocess.run(
-        [
-            "psql",
-            session_migrated_db,
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-q",
-            "-v",
-            f"app_role={app_role}",
-            "-v",
-            f"migrate_role={migrate_role}",
-            "-f",
-            str(PROVISION_SQL),
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        pytest.fail(
-            f"provision_roles.sql failed (exit {result.returncode}):\n"
-            f"{result.stdout}\n{result.stderr}"
-        )
-
-    # PostgreSQL 16 changed CREATEROLE: creating a role no longer confers
-    # USAGE on it, only ADMIN. Without USAGE the runner cannot `SET ROLE` into
-    # the role it just made, nor `DROP OWNED BY` it at teardown — both fail
-    # with "permission denied". `WITH SET TRUE` restores exactly that, and
-    # only for these per-run throwaway roles.
-    with psycopg.connect(session_migrated_db, autocommit=True) as grantor:
-        for role in (app_role, migrate_role):
-            grantor.execute(f'GRANT "{role}" TO CURRENT_USER WITH SET TRUE')
-
-    try:
-        yield session_migrated_db, app_role
-    finally:
-        # DROP ROLE fails while the role holds grants or owns objects.
-        admin_url = urlunparse(urlparse(session_migrated_db)._replace(path="/postgres"))
-        with psycopg.connect(session_migrated_db, autocommit=True) as conn:
-            for role in (app_role, migrate_role):
-                conn.execute(f'DROP OWNED BY "{role}" CASCADE')
-        with psycopg.connect(admin_url, autocommit=True) as admin:
-            for role in (app_role, migrate_role):
-                # Revoke first: the membership granted above is itself a
-                # dependency that would otherwise block the drop, and leaving
-                # it behind trips the membership assertion in
-                # test_test_admin_role.py.
-                admin.execute(f'REVOKE "{role}" FROM CURRENT_USER')
-                admin.execute(f'DROP ROLE IF EXISTS "{role}"')
-
-
-@pytest.fixture
-def app_conn(
-    provisioned_roles: tuple[str, str],
-) -> Iterator[psycopg.Connection]:
-    """Connection to the ephemeral database with the session role set to the app role.
-
-    ``SET ROLE`` is authorized against ``session_user``, so it succeeds only
-    while the connecting credential is a superuser or a member of the target
-    role. A failure here must propagate rather than skip — see the module
-    docstring.
-
-    ``lock_timeout`` is set so that a future change reintroducing lock
-    contention fails fast instead of hanging the suite, which is how the
-    production-targeting revision of these tests was discovered.
-    """
-    db_url, app_role = provisioned_roles
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute("SET statement_timeout = '30s'")
-        conn.execute("SET lock_timeout = '5s'")
-        conn.execute(f'SET ROLE "{app_role}"')
-        yield conn
 
 
 def _assert_denied(conn: psycopg.Connection, statement: str) -> None:

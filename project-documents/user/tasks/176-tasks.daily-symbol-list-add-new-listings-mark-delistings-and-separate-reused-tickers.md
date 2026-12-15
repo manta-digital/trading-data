@@ -51,10 +51,10 @@ revision_number: 2
 
 ### 1. Test infrastructure
 
-- [ ] **1.1 Share the application-role fixtures** (effort 1)
-  - [ ] Move `provisioned_roles` and `app_conn` from `test/integration/data/test_role_privileges.py` to `test/integration/conftest.py`, unchanged, so later modules get a connection that has `SET ROLE` to a throwaway app role on a migrated database
-  - [ ] Add a helper or fixture there that gives a unique symbol prefix per test (tests in this slice share the session database, so they must not collide)
-  - [ ] `test/integration/data/test_role_privileges.py` passes unchanged in what it asserts
+- [x] **1.1 Share the application-role fixtures** (effort 1)
+  - [x] Move `provisioned_roles` and `app_conn` from `test/integration/data/test_role_privileges.py` to `test/integration/conftest.py`, unchanged, so later modules get a connection that has `SET ROLE` to a throwaway app role on a migrated database
+  - [x] Add a helper or fixture there that gives a unique symbol prefix per test (tests in this slice share the session database, so they must not collide)
+  - [x] `test/integration/data/test_role_privileges.py` passes unchanged in what it asserts
 
 **Commit**: `test: share the application-role fixtures across integration tests`
 
