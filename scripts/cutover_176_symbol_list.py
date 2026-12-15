@@ -23,7 +23,7 @@ Steps (the slice design's Verification Walkthrough, 1-9)
                 is empty
   5. parity     ``caggs verify`` (``repair`` on failure); ``rebuild-coverage
                 --verify`` for daily and minute (``repair-coverage`` on exit 1)
-  6. api        ANT is Anthropic and active; ANT_old is Anteon International
+  6. api        ANT is "Anthropic, PBC Class A Common Stock" and active; ANT_old is Anteon International
                 Corp and inactive, with 1d bars 2002-03-12..2006-06-08 and 1w,
                 1mo and 1q rollups equal to its 1d bars grouped
   7. again      a second update moves, inserts and marks nothing

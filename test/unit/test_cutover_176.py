@@ -99,7 +99,7 @@ class Harness:
             update_output(),
             update_output(separated=0, ant=False, added=0, delisted=0),
         ]
-        self.ant_name = "Anthropic"
+        self.ant_name = "Anthropic, PBC Class A Common Stock"
         self.twin_volume_shift = 0
         self.ant_first_bar = "2026-11-19"
         self.health = {

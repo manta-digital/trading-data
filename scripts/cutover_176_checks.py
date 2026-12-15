@@ -18,7 +18,7 @@ from manta_trading.data.acquisition.pass_runs import PassRunOutcome
 
 TICKER = "ANT"
 TWIN = "ANT_old"
-TICKER_NAME = "Anthropic"
+TICKER_NAME = "Anthropic, PBC Class A Common Stock"  # EODHD name, as served
 TWIN_NAME = "Anteon International Corp"
 TWIN_FIRST_DAY = "2002-03-12"
 TWIN_LAST_DAY = "2006-06-08"
