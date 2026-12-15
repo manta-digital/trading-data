@@ -132,33 +132,36 @@ revision_number: 2
 
 ### 6. The pure diff
 
-- [ ] **6.1 Real EODHD fixture** (effort 2)
-  - [ ] Capture real rows from `/exchange-symbol-list/US` (active and delisted) and `/exchange-symbol-list/INDX` with the existing list client (three list calls; `scripts/capture_eodhd_fixture.py` may serve). Keep only the rows the tests need: ANT and ANT_old, CTX with both twins, NINE with its three twins, MRIN (no twin), INHD, one INDX row, and a handful of ordinary active and delisted codes. Store under the unit test fixtures with the capture date in the file name
-- [ ] **6.2 `data/universe/symbol_list_diff.py`** (effort 3)
-  - [ ] Pure function: filtered EODHD rows + current `instruments` rows (matched by `symbol`) → `SymbolListDiff` of plain row lists: codes to insert, rows to mark delisted (with whether the code is in EODHD's delisted list), rows to mark active, rows whose name/type/exchange changed, new `_old` twins grouped by base ticker
-  - [ ] The `_old` pattern (`X_old` plus optional digits) is one compiled expression here, used for detection only
-  - [ ] A twin is new when it is in EODHD's delisted list and has no row; a twin that already has a row is not a candidate
-  - [ ] Takes the set of tickers to leave untouched (refused and pending) and excludes them and their new twins from every list
-  - [ ] Index codes come out as `{code}.INDX`, by `build_upsert_rows`
-- [ ] **6.3 Test: diff** (effort 3)
-  - [ ] Driven by the 6.1 fixture. Design test cases: company renamed at EODHD (old code leaves the active list, new code appears, no twin) → new code inserted, old row marked delisted; delisted here and active at EODHD with no twin (MRIN) → marked active; active here and in EODHD's delisted list → mark delisted; active here and in neither list → mark delisted with "in neither"; twin already with a row → not a candidate; existing row with canonical id `X.NYSE` and code `X` → refreshed, not inserted; index code → `{code}.INDX`; empty `instruments` → every code inserted; untouched tickers and their twins appear in no list
+- [x] **6.1 Real EODHD fixture** (effort 2)
+  - [x] Capture real rows from `/exchange-symbol-list/US` (active and delisted) and `/exchange-symbol-list/INDX` with the existing list client (three list calls; `scripts/capture_eodhd_fixture.py` may serve). Keep only the rows the tests need: ANT and ANT_old, CTX with both twins, NINE with its three twins, MRIN (no twin), INHD, one INDX row, and a handful of ordinary active and delisted codes. Store under the unit test fixtures with the capture date in the file name
+- [x] **6.2 `data/universe/symbol_list_diff.py`** (effort 3)
+  - [x] Pure function: filtered EODHD rows + current `instruments` rows (matched by `symbol`) → `SymbolListDiff` of plain row lists: codes to insert, rows to mark delisted (with whether the code is in EODHD's delisted list), rows to mark active, rows whose name/type/exchange changed, new `_old` twins grouped by base ticker
+  - [x] The `_old` pattern (`X_old` plus optional digits) is one compiled expression here, used for detection only
+  - [x] A twin is new when it is in EODHD's delisted list and has no row; a twin that already has a row is not a candidate
+  - [x] Takes the set of tickers to leave untouched (refused and pending) and excludes them and their new twins from every list
+  - [x] Index codes come out as `{code}.INDX`, by `build_upsert_rows`
+- [x] **6.3 Test: diff** (effort 3)
+  - [x] Driven by the 6.1 fixture. Design test cases: company renamed at EODHD (old code leaves the active list, new code appears, no twin) → new code inserted, old row marked delisted; delisted here and active at EODHD with no twin (MRIN) → marked active; active here and in EODHD's delisted list → mark delisted; active here and in neither list → mark delisted with "in neither"; twin already with a row → not a candidate; existing row with canonical id `X.NYSE` and code `X` → refreshed, not inserted; index code → `{code}.INDX`; empty `instruments` → every code inserted; untouched tickers and their twins appear in no list
 
 ### 7. Reused-ticker detection
 
-- [ ] **7.1 `data/universe/reused_tickers.py`: `is_previous_holder`** (effort 2)
-  - [ ] Pure function of D2 steps 2–5 over bars already in hand: stored daily bars of `X`, `T`'s history, and the result of the `/eod/X` call for date `p`. Closes compared at four decimal places
-  - [ ] A twin whose own history is empty has no `L` and is not the holder; it is inserted later as an ordinary delisted symbol
-  - [ ] Classifies a ticker: rename (no stored bars after `L`), split (later bars, row active), refused (more than one qualifying twin, or later bars and row delisted)
-- [ ] **7.2 Test: `is_previous_holder`** (effort 2)
-  - [ ] Design test cases: 12.3400 against 12.34 equal; twin with an empty history → not the holder; nothing stored on or before `L` → not the holder; `/eod/X` returns the stored bar on `p` → no move; EODHD still serves the same close under the ticker (INHD) → no move; three twins, only the newest matches (NINE) → only that one; two twins match (CTX) → refused; delisted here with bars after `L` (DCM) → refused; active here with bars after `L` → split
-- [ ] **7.3 `find_moves`** (effort 3)
-  - [ ] For each base ticker with new twins: skip with no EODHD call unless `X` has a row in `instruments` and stored daily bars; fetch `T`'s history (1 credit) and `/eod/X` for date `p` (1 credit) through `eodhd_get` with `CallType.EOD` and URLs built by `eodhd_ticker`
-  - [ ] Status classification per D2: 200 with rows = bars; 200 empty or 404 = no bar; anything else = failed call → ticker pending. Network errors → pending, logged with `logger.exception`. No bar for `T`'s history → `T` is not the holder and no `/eod/X` call is made for it
-  - [ ] `QuotaBucketMisconfiguredError` or `QuotaWaitAborted` → stop checking; every undecided ticker is pending
-  - [ ] Takes a deadline (None for the CLI); once passed, every unchecked ticker is pending
-  - [ ] Returns `TickerMove` records, refused tickers with candidates, pending tickers with error type, and the count of twins that are not the holder
-- [ ] **7.4 Test: `find_moves` with EODHD mocked at the HTTP boundary** (effort 3)
-  - [ ] Design test cases: ticker active here, in neither list, matching twin, `/eod/X` returns 200 empty or 404 → rename move; `/eod/T` returns 500 → pending; network error on a comparison call → pending; quota error → every undecided ticker pending; deadline passed → remaining pending; ticker with a row and no stored bars → no call made; ticker with stored bars and no `instruments` row → no call made, not moved; `/eod/T` returns 200 empty → twin counted as not the holder, ticker not pending
+- [x] **7.1 `data/universe/reused_tickers.py`: `is_previous_holder`** (effort 2)
+  - [x] Pure function of D2 steps 2–5 over bars already in hand: stored daily bars of `X`, `T`'s history, and the result of the `/eod/X` call for date `p`. Closes compared at four decimal places
+  - [x] A twin whose own history is empty has no `L` and is not the holder; it is inserted later as an ordinary delisted symbol
+  - [x] Classifies a ticker: rename (no stored bars after `L`), split (later bars, row active), refused (more than one qualifying twin, or later bars and row delisted)
+- [x] **7.2 Test: `is_previous_holder`** (effort 2)
+  - [x] Design test cases: 12.3400 against 12.34 equal; twin with an empty history → not the holder; nothing stored on or before `L` → not the holder; `/eod/X` returns the stored bar on `p` → no move; EODHD still serves the same close under the ticker (INHD) → no move; three twins, only the newest matches (NINE) → only that one; two twins match (CTX) → refused; delisted here with bars after `L` (DCM) → refused; active here with bars after `L` → split
+- [x] **7.3 `find_moves`** (effort 3)
+  - [x] For each base ticker with new twins: skip with no EODHD call unless `X` has a row in `instruments` and stored daily bars; fetch `T`'s history (1 credit) and `/eod/X` for date `p` (1 credit) through `eodhd_get` with `CallType.EOD` and URLs built by `eodhd_ticker`
+  - [x] Status classification per D2: 200 with rows = bars; 200 empty or 404 = no bar; anything else = failed call → ticker pending. Network errors → pending, logged with `logger.exception`. No bar for `T`'s history → `T` is not the holder and no `/eod/X` call is made for it
+  - [x] `QuotaBucketMisconfiguredError` or `QuotaWaitAborted` → stop checking; every undecided ticker is pending
+  - [x] Takes a deadline (None for the CLI); once passed, every unchecked ticker is pending
+  - [x] Returns `TickerMove` records, refused tickers with candidates, pending tickers with error type, and the count of twins that are not the holder
+- [x] **7.4 Test: `find_moves` with EODHD mocked at the HTTP boundary** (effort 3)
+  - [x] Design test cases: ticker active here, in neither list, matching twin, `/eod/X` returns 200 empty or 404 → rename move; `/eod/T` returns 500 → pending; network error on a comparison call → pending; quota error → every undecided ticker pending; deadline passed → remaining pending; ticker with a row and no stored bars → no call made; ticker with stored bars and no `instruments` row → no call made, not moved; `/eod/T` returns 200 empty → twin counted as not the holder, ticker not pending
+
+- Decided (6): an empty EODHD name never blanks a stored name (no information); a code in both lists counts as active; `diff_symbol_list` returns `inserts` (upsert dicts), `delisted` (`in_eodhd_delisted` flag), `relisted`, `refreshed` (the three values to write) and `new_twins` (filtered EODHD rows by base ticker). The fixture is `test/unit/fixtures/eodhd_symbol_lists_20261214.json`, served through the real `fetch_v1_universe` by the `symbol_lists` fixture in `test/unit/universe/conftest.py`.
+- Decided (7): `match_date` is steps 1-3 and `is_previous_holder` adds step 4, so `find_moves` skips `/eod/X` when step 3 fails. `find_moves` also takes `existing_by_symbol` (for `delisted_at_eodhd`) and the API key; pending error types are the exception class name, `HTTP {status}`, or `DeadlineExceeded`. Refusal reasons are a `RefusalReason` enum; the report text is task 10's.
 
 **Commit**: `feat: add the symbol-list diff and reused-ticker detection`
 
