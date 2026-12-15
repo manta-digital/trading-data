@@ -99,7 +99,7 @@ _NON_US_EXCHANGE_FRAGMENTS: tuple[str, ...] = (
 def is_non_us_exchange(exchange: str) -> bool:
     """Return True when the Finnhub exchange string indicates a non-US venue.
 
-    Used by the Finnhub enrichment loop to drop ADRs / cross-listings whose
+    Used by the Finnhub enrichment loop to skip ADRs / cross-listings whose
     underlying instrument trades on a foreign exchange. Match is
     case-insensitive substring against ``_NON_US_EXCHANGE_FRAGMENTS``.
     """

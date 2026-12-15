@@ -239,17 +239,22 @@ mt data caggs status     # every cagg present, each with a refresh policy
 ### First-time universe build
 
 ```sh
-# Rebuild the instrument registry from EODHD (~33k symbols after OTC filter).
-# Finnhub enrichment populates first_listing_date and promotes venue from
-# transient 'US' to authoritative exchange. Takes ~9 hours at 60 req/min.
-mt data instruments rebuild
+# Clean start: install, migrate, fill the instrument registry from the EODHD
+# symbol lists, then let the daily pass fetch the bars.
+mt data migrate apply
+mt data instruments update            # add --dry-run first to preview
+sudo mt-run daily                     # or wait for mt-daily-pass.timer
 
-# Skip Finnhub if you want registry populated quickly without IPO dates.
-mt data instruments rebuild --skip-finnhub
+# Optional Finnhub IPO-date enrichment (first_listing_date, venue). Takes ~9
+# hours at 60 req/min; it never deletes a row.
+mt data instruments rebuild --only-finnhub
 
 # Populate delisted_date for delisted symbols.
 mt data instruments populate-delisted-dates
 ```
+
+After the first run the daily pass repeats the update itself, so new listings
+and delistings follow EODHD without a command.
 
 ### Ongoing data acquisition
 

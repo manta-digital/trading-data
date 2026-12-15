@@ -180,6 +180,11 @@ id (`null` when it has none), for the sessions route.
 This is the **existence check**: an unknown symbol is a `404` here. An empty
 `available` means "known symbol, no bars".
 
+A ticker names the company trading under it now. When a ticker was reused, an
+earlier holder is the symbol with an `_old`, `_old1`, … suffix:
+delisted, with its full history. `ANT` is Anthropic; `ANT_old` is Anteon
+International Corp.
+
 `end` is exact. `start` is as of the last coverage materialization and can be
 later than the true first bar, never earlier — do not treat it as a hard floor
 when deciding what to request.

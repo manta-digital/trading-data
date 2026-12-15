@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock
 
+from manta_trading.constants import CycleGranularity
 from manta_trading.data.acquisition.daemon.daily import CycleReport
 from manta_trading.data.acquisition.daemon.runner import (
     SCOPE_ALL_ACTIVE,
@@ -23,7 +24,7 @@ from .test_runner_pass_runs import (
 
 def _runner(
     *,
-    granularities: frozenset[str],
+    granularities: frozenset[CycleGranularity],
     update: Any,
     calls: list[str],
     recorder: FakeRecorder | None = None,
@@ -59,7 +60,7 @@ def test_the_update_runs_before_the_daily_run_opens() -> None:
 
     recorder.open = open_  # type: ignore[method-assign]
     runner = _runner(
-        granularities=frozenset({"daily"}),
+        granularities=frozenset({CycleGranularity.DAILY}),
         update=lambda: calls.append("update"),
         calls=calls,
         recorder=recorder,
@@ -76,7 +77,9 @@ def test_a_failing_update_does_not_stop_the_daily_cycle() -> None:
     def boom() -> None:
         raise RuntimeError("update failed")
 
-    runner = _runner(granularities=frozenset({"daily"}), update=boom, calls=calls)
+    runner = _runner(
+        granularities=frozenset({CycleGranularity.DAILY}), update=boom, calls=calls
+    )
     runner.start()
     assert calls == ["daily"]
 
@@ -85,7 +88,9 @@ def test_an_update_that_returns_early_lets_the_cycle_start() -> None:
     """A spent budget or a held run lock makes the update return; the cycle runs."""
     calls: list[str] = []
     runner = _runner(
-        granularities=frozenset({"daily"}), update=lambda: None, calls=calls
+        granularities=frozenset({CycleGranularity.DAILY}),
+        update=lambda: None,
+        calls=calls,
     )
     runner.start()
     assert calls == ["daily"]
@@ -94,7 +99,7 @@ def test_an_update_that_returns_early_lets_the_cycle_start() -> None:
 def test_a_minute_only_run_does_not_call_the_update() -> None:
     calls: list[str] = []
     runner = _runner(
-        granularities=frozenset({"minute"}),
+        granularities=frozenset({CycleGranularity.MINUTE}),
         update=lambda: calls.append("update"),
         calls=calls,
     )
@@ -104,6 +109,8 @@ def test_a_minute_only_run_does_not_call_the_update() -> None:
 
 def test_without_the_argument_nothing_is_called() -> None:
     calls: list[str] = []
-    runner = _runner(granularities=frozenset({"daily"}), update=None, calls=calls)
+    runner = _runner(
+        granularities=frozenset({CycleGranularity.DAILY}), update=None, calls=calls
+    )
     runner.start()
     assert calls == ["daily"]

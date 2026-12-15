@@ -402,69 +402,6 @@ class InstrumentRegistry:
         self._invalidate_cache()
         return inserted
 
-    def upsert_eodhd_universe(self, symbols: list[dict]) -> tuple[int, int, int]:
-        """Idempotently upsert EODHD bulk-list rows into instruments.
-
-        For existing rows (matched by canonical_id), only EODHD-sourced fields
-        are updated: eodhd_type, eodhd_exchange, delisted_at_eodhd, currency,
-        name. venue, trading_calendar_id, and canonical_id are NEVER overwritten.
-
-        Args:
-            symbols: List of dicts with keys: canonical_id, symbol, asset_class,
-                venue, currency, trading_calendar_id, eodhd_type, eodhd_exchange,
-                delisted_at_eodhd, name.
-
-        Returns:
-            Tuple of (inserted, updated, unchanged).
-        """
-        if not symbols:
-            return (0, 0, 0)
-
-        # RETURNING (xmax = 0) distinguishes insert from update.
-        # When the DO UPDATE WHERE clause is false (row unchanged), no row is
-        # returned — counted as unchanged.
-        sql = """
-            INSERT INTO instruments (
-                canonical_id, symbol, asset_class, venue, currency,
-                trading_calendar_id, eodhd_type, eodhd_exchange, delisted_at_eodhd,
-                name
-            ) VALUES (
-                %(canonical_id)s, %(symbol)s, %(asset_class)s, %(venue)s,
-                %(currency)s, %(trading_calendar_id)s, %(eodhd_type)s,
-                %(eodhd_exchange)s, %(delisted_at_eodhd)s, %(name)s
-            )
-            ON CONFLICT (canonical_id) DO UPDATE SET
-                eodhd_type        = EXCLUDED.eodhd_type,
-                eodhd_exchange    = EXCLUDED.eodhd_exchange,
-                delisted_at_eodhd = EXCLUDED.delisted_at_eodhd,
-                currency          = EXCLUDED.currency,
-                name              = EXCLUDED.name,
-                updated_at        = NOW()
-            WHERE (
-                instruments.eodhd_type        IS DISTINCT FROM EXCLUDED.eodhd_type
-                OR instruments.eodhd_exchange  IS DISTINCT FROM EXCLUDED.eodhd_exchange
-                OR instruments.delisted_at_eodhd IS DISTINCT FROM EXCLUDED.delisted_at_eodhd
-                OR instruments.currency        IS DISTINCT FROM EXCLUDED.currency
-                OR instruments.name            IS DISTINCT FROM EXCLUDED.name
-            )
-            RETURNING (xmax = 0) AS was_inserted
-        """
-        inserted = updated = unchanged = 0
-        with self._pool.connection() as conn:
-            for row in symbols:
-                with conn.cursor() as cur:
-                    cur.execute(sql, row)
-                    result = cur.fetchone()
-                    if result is None:
-                        unchanged += 1
-                    elif result[0]:
-                        inserted += 1
-                    else:
-                        updated += 1
-
-        self._invalidate_cache()
-        return (inserted, updated, unchanged)
-
     def apply_symbol_list_changes(
         self,
         inserts: list[dict],
@@ -530,28 +467,6 @@ class InstrumentRegistry:
             return 0
         cur.execute(sql, params)
         return cur.rowcount
-
-    def update_names(self, names: dict[str, str | None]) -> int:
-        """Set ``name`` per canonical_id; return how many rows changed.
-
-        Touches nothing but ``name`` and ``updated_at``. A canonical_id not in
-        the registry is ignored; an unchanged name is not rewritten.
-        """
-        if not names:
-            return 0
-        sql = """
-            UPDATE instruments AS i
-            SET name = v.name, updated_at = NOW()
-            FROM unnest(%s::text[], %s::text[]) AS v(canonical_id, name)
-            WHERE i.canonical_id = v.canonical_id
-              AND i.name IS DISTINCT FROM v.name
-        """
-        with self._pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, (list(names), list(names.values())))
-                changed: int = cur.rowcount
-        self._invalidate_cache()
-        return changed
 
     def list_instruments(
         self,

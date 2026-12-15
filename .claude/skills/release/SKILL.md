@@ -53,7 +53,7 @@ The release is not done until production runs it.
 
 1. List the migrations the release adds: compare the migration ids in `src/manta_trading/market/schema/migrations/` between the previous tag and this one (`git diff vPREV vX.Y.Z -- src/manta_trading/market/schema/migrations`).
 2. **No new migration:** `uv run python scripts/upgrade_production.py vX.Y.Z`.
-3. **New migrations:** run the cutover script for each, named in the CHANGELOG (`scripts/cutover_<issue-or-slice>_*.py vX.Y.Z`). A release that needs a migration and has no cutover script is missing work: write one on the pattern of `scripts/cutover_0244_symbol_names.py` (check-then-act, holds and releases the timers, verifies against the live API), commit it, and cut a patch release that includes it. Run cutovers in migration order; each is safe to re-run.
+3. **New migrations:** run the cutover script for each, named in the CHANGELOG (`scripts/cutover_<issue-or-slice>_*.py vX.Y.Z`). A release that needs a migration and has no cutover script is missing work: write one on the pattern of `scripts/cutover_176_symbol_list.py` (check-then-act, holds and releases the timers, verifies against the live API), commit it, and cut a patch release that includes it. Run cutovers in migration order; each is safe to re-run.
 4. Run the scripts from the checkout of the release (or later, for script-only fixes). A script that fails on its own verify after the migration applied is a script bug: read the real error, fix the script, commit it, re-run. Do not re-apply by hand.
 5. Confirm: `/opt/manta-trading/.venv/bin/mt --version` reports X.Y.Z, `systemctl is-active mt-serve.service` is `active`, and `curl -s http://127.0.0.1:8100/api/v1/health` returns `ok`.
 
