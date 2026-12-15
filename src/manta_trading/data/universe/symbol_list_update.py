@@ -166,6 +166,8 @@ def _execute(
         try:
             eodhd_rows = asyncio.run(fetch_v1_universe(source))  # type: ignore[arg-type]
         except PROVIDER_ERRORS as exc:
+            # Swallowed on purpose: an unreachable provider is a named run
+            # outcome (PROVIDER_UNAVAILABLE), not a failure of this run.
             _logger.exception("symbol-list update: the list fetch failed")
             report.outcome = PassRunOutcome.PROVIDER_UNAVAILABLE
             report.message = f"{type(exc).__name__}: {exc}"
@@ -235,6 +237,9 @@ def _make_moves(
             try:
                 move_history(conn, move)
             except (MoveLockUnavailableError, psycopg.Error) as exc:
+                # Swallowed on purpose (D2): move_history rolled the move back,
+                # so the ticker is pending and retried by the next run, and the
+                # other tickers still move.
                 _logger.exception(
                     "symbol-list update: move of %s to %s failed",
                     move.old_symbol,

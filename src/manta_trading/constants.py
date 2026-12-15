@@ -1732,8 +1732,8 @@ SYMBOL_LIST_MAX_DELIST_FRACTION: Final[float] = 0.20
 refuses to write (176 D6)."""
 
 HEALTH_SYMBOL_LIST_STALE_AFTER: Final[timedelta] = timedelta(hours=36)
-"""A ``symbols`` run older than this fails the ``symbol list`` check: three
-missed daily firings (176 D9)."""
+"""A ``symbols`` run older than this fails the ``symbol list`` check: a day and a
+half, so one missed daily firing fails it (176 D9)."""
 
 HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``

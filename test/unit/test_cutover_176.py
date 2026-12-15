@@ -167,7 +167,7 @@ class Harness:
             patch.object(cut, "_installed_commit", return_value="abc123def456"),
             patch.object(cut, "migrate", lambda *a: self.events.append("migrate")),
             patch.object(cut, "_update", self.update),
-            patch.object(cut, "_symbols_run_exists", lambda: self.symbols_run_exists),
+            patch.object(cut, "_apply_wrote_changes", lambda: self.symbols_run_exists),
             patch.object(cut, "_pending_rows", lambda: self.pending_rows),
             patch.object(cut, "_mt", self.mt),
             patch.object(cut, "_http_json", self.http),

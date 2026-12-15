@@ -288,7 +288,7 @@ Status: decided
 
 `mt data health` gains a `symbol list` check. It fails when any of these holds:
 
-- the newest `symbols` run with outcome `COMPLETE` (`latest_with_outcome`) ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours, three missed firings) ago, or there is none;
+- the newest `symbols` run with outcome `COMPLETE` (`latest_with_outcome`) ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours: a day and a half, so one missed daily firing) ago, or there is none;
 - the newest ended `symbols` run (`latest_ended`) is `INCOMPLETE`, which means it left a ticker pending; the detail line names the tickers;
 - `rollup_refresh_pending` has a row older than `HEALTH_ROLLUP_REFRESH_PENDING_AFTER` (24 hours); the detail line names `mt data caggs refresh --pending`.
 
@@ -402,7 +402,7 @@ uv run python scripts/cutover_176_symbol_list.py vX.Y.Z
 It prints one `step:` line per step and ends `report written to project-documents/user/notes/<date>-176-cutover.md — PASS`; exit 0 only when every step passed. It stops at the first step that fails, naming it. It is safe to re-run from the start.
 
 1. **install** — installs the release and applies migrations 070-072 (`070_rename_symbol_in_rollups`, `071_rollup_refresh_pending`, `072_pass_kind_symbols`). Expect `minute track at 072_pass_kind_symbols`. The daily pass does not update the list yet (D1).
-2. **dry run** — `sudo mt-run data instruments update --dry-run`. Expect the guard not to refuse (no `FAILED:` line), `Reused tickers pending: 0`, a line `ANT  -> ANT_old  2002-03-12..2006-06-08 ...`, and `Reused tickers separated:` between 120 and 150 (135 measured on 2026-12-14). When `pass_runs` already holds a `symbols` run, an earlier apply started, so only the guard and pending checks apply.
+2. **dry run** — `sudo mt-run data instruments update --dry-run`. Expect the guard not to refuse (no `FAILED:` line), `Reused tickers pending: 0`, a line `ANT  -> ANT_old  2002-03-12..2006-06-08 ...`, and `Reused tickers separated:` between 120 and 150 (135 measured on 2026-12-14). When `pass_runs` already holds a `symbols` run that ended `COMPLETE` or `INCOMPLETE`, an earlier apply wrote changes, so only the guard and pending checks apply.
 3. **apply** — `sudo mt-run data instruments update`. Expect its closing counts line (`added=… delisted=… relisted=… moved=… refused=… pending=0`) to equal the dry run's.
 4. **pending** — `mt data caggs refresh --pending`, then `rollup_refresh_pending` is empty.
 5. **parity** — `mt data caggs verify` (on exit 2 `caggs repair`, then `verify` again), then `mt data caggs rebuild-coverage --family F --verify` for `daily` and `minute` (on exit 1 `repair-coverage --family F`, then `--verify` again). Expect exit 0 from each.

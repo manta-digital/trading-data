@@ -8,7 +8,8 @@ Every step is check-then-act and the run stops at the first failure, naming the
 step. The acquisition timers are held for the whole run and released in a
 ``finally``, so a kill at any step leaves them to ``release_timers`` or to a
 re-run. Re-running from the start is safe: install and migrate are idempotent,
-the dry-run checks relax once an earlier apply has recorded a ``symbols`` run,
+the dry-run checks relax once an earlier apply has written changes (a
+``symbols`` run that ended COMPLETE or INCOMPLETE),
 and a second update continues where the first stopped.
 
 Steps (the slice design's Verification Walkthrough, 1-9)
@@ -77,6 +78,8 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers, release_timers  # noqa: E402
 
+from manta_trading.data.acquisition.pass_runs import PassRunOutcome  # noqa: E402
+
 MIGRATION_TRACK = "minute"
 LAST_MIGRATION = "072_pass_kind_symbols"
 DAILY_UNIT = "mt-daily-pass.service"
@@ -112,10 +115,14 @@ def _update(*, dry_run: bool) -> tuple[int, str]:
     return result.returncode, (result.stdout or "") + (result.stderr or "")
 
 
-def _symbols_run_exists() -> bool:
+def _apply_wrote_changes() -> bool:
+    """An earlier apply wrote: its run ended COMPLETE or INCOMPLETE. A run the
+    guard refused or the provider cut short wrote nothing and relaxes nothing."""
     with _connect() as conn:
         row = conn.execute(
-            "SELECT count(*) AS n FROM pass_runs WHERE pass = 'symbols'"
+            "SELECT count(*) AS n FROM pass_runs WHERE pass = 'symbols' "
+            "AND outcome IN (%s, %s)",
+            (PassRunOutcome.COMPLETE.value, PassRunOutcome.INCOMPLETE.value),
         ).fetchone()
     return bool(row and row["n"])
 
@@ -169,13 +176,13 @@ def step_install(ctx: SymbolListContext, step: Step) -> None:
 
 
 def step_dry_run(ctx: SymbolListContext, step: Step) -> None:
-    ctx.apply_started_before = _symbols_run_exists()
+    ctx.apply_started_before = _apply_wrote_changes()
     code, output = _update(dry_run=True)
     ctx.dry = checks.parse_update_report(output, code, dry_run=True)
     _judge(checks.check_dry_run, ctx.dry, apply_started_before=ctx.apply_started_before)
     step.note(f"{ctx.dry.counts_line}; {ctx.dry.separated} separated")
     if ctx.apply_started_before:
-        step.note("an earlier apply recorded a symbols run: only guard and pending")
+        step.note("an earlier apply wrote changes: only guard and pending")
 
 
 def step_apply(ctx: SymbolListContext, step: Step) -> None:

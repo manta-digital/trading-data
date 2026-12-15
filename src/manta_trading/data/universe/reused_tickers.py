@@ -277,15 +277,21 @@ def find_moves(
         try:
             holders = _qualifying_twins(http, api_key, ticker, twins, stored, deadline)
         except (QuotaBucketMisconfiguredError, QuotaWaitAborted) as exc:
+            # Swallowed on purpose (D2): nothing was written; the undecided
+            # tickers are pending and the next run checks them again.
             _logger.exception(
                 "symbol-list update: quota ended the reused-ticker checks"
             )
             _mark_pending(result, tickers[index:], type(exc).__name__)
             return result
         except _BudgetExhaustedError:
+            # The run's budget is spent, not an error: the undecided tickers
+            # are pending (D1, D2) and the next run checks them again.
             _mark_pending(result, tickers[index:], DEADLINE_ERROR_TYPE)
             return result
         except (httpx.HTTPError, EodhdCallFailedError, ValueError) as exc:
+            # Swallowed on purpose (D2): one ticker's failed comparison leaves
+            # only that ticker pending; the others are still checked.
             _logger.exception(
                 "symbol-list update: reused-ticker check of %s failed", ticker
             )
