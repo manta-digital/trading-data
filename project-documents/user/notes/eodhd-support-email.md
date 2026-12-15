@@ -56,7 +56,7 @@ On 2026-12-01 the two agree to within 0.02%. On 2026-12-08 yours hold 41% to 71%
 3. What changed on 2026-12-07, and is the lower volume intended?
 4. Will you correct the history from mid-2023, and the sessions from 2026-12-07, and when?
 
-**Refund.** Your intraday product is described as 1-minute OHLCV for US stocks including pre-market and after-hours trading. Minute volume overstated by 60% to 90% in every NYSE stock I sampled, for two and a half years, and then understated by about 40%, is not that. I am requesting a refund of my subscription fees for the period I have been subscribed.
+**Refund.** Your intraday product is described as 1-minute OHLCV for US stocks including pre-market and after-hours trading. Minute volume overstated by 58% to 93% in every NYSE stock I sampled, for two and a half years, and then understated by about 40%, is not that. I am requesting a refund of my subscription fees for the period I have been subscribed.
 
 I intend to publish these findings. I would like to include your response.
 
