@@ -55,6 +55,10 @@ from manta_trading.market.schema.eligible_swap_sql import (
     swap_rename_statements,
 )
 from manta_trading.market.schema.migrations.index_symbols import INDEX_SYMBOLS_SQL
+from manta_trading.market.schema.migrations.kalshi import APP_ROLE
+from manta_trading.market.schema.rename_symbol_rollups_sql import (
+    rename_symbol_in_rollups_sql,
+)
 from manta_trading.market.schema.seed_calendar import (
     NASDAQ_CALENDAR,
     NYSE_CALENDAR,
@@ -2876,5 +2880,17 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
                 END IF;
             END $$;
         """,
+    },
+    {
+        "id": "070_rename_symbol_in_rollups",
+        "description": (
+            "Create rename_symbol_in_rollups (slice 176 D4): a SECURITY DEFINER "
+            "function that renames a symbol in the stored tables of the nine "
+            "symbol-keyed rollup and coverage views, so a reused ticker's data "
+            "can move to its _old symbol without a refresh and without the "
+            "application role writing those tables. EXECUTE goes to the "
+            "application role only."
+        ),
+        "sql": rename_symbol_in_rollups_sql(APP_ROLE),
     },
 ]

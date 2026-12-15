@@ -1672,3 +1672,69 @@ PRINTS_ALL_1M_ONLY_MESSAGE: Final[str] = (
 )
 """Rejection for prints=all above 1m: the rollups hold eligible values only
 (slice 173)."""
+
+
+# ---------------------------------------------------------------------------
+# Daily symbol-list update (slice 176)
+# ---------------------------------------------------------------------------
+
+OHLCV_CAGG_VIEWS: Final[tuple[str, ...]] = tuple(
+    view
+    for view in GRANULARITY_SOURCE.values()
+    if view not in (MINUTE_OHLCV_TABLE, DAILY_OHLCV_TABLE)
+)
+"""The seven OHLCV continuous aggregates, in ``mt data caggs`` order: every
+``GRANULARITY_SOURCE`` entry except its two raw tables. Coverage caggs are
+judged through ``check_coverage_freshness`` (their source is not in
+``GRANULARITY_SOURCE``)."""
+
+SYMBOL_MOVED_TABLES: Final[tuple[str, ...]] = (
+    "daily_ohlcv",
+    "minute_ohlcv",
+    "splits",
+    "dividends",
+    "universe_members",
+    "data_gaps",
+    "acquisition_state",
+    "instruments",
+)
+"""Tables whose ``symbol`` column ``move_history`` renames when a ticker's
+previous holder moves to its ``_old`` symbol (176 D3)."""
+
+SYMBOL_KEYED_ROLLUP_VIEWS: Final[tuple[str, ...]] = (
+    *OHLCV_CAGG_VIEWS,
+    MINUTE_COVERAGE_VIEW,
+    DAILY_COVERAGE_VIEW,
+)
+"""Continuous aggregates keyed by symbol; their stored tables are renamed by
+``rename_symbol_in_rollups`` (176 D3, D4)."""
+
+SYMBOL_TABLES_NOT_MOVED: Final[dict[str, str]] = {}
+"""Tables with a ``symbol`` column that a move leaves alone, each with its
+reason (176 D3). Empty: the table-inventory test confirms every symbol-keyed
+table is moved or a rollup."""
+
+SYMBOL_LIST_UPDATE_DAEMON_BUDGET: Final[timedelta] = timedelta(minutes=20)
+"""How long the daily pass lets the symbol-list update run before the rest of
+its checks and moves become pending (176 D1)."""
+
+SYMBOL_LIST_UPDATE_LOCK_KEY: Final[int] = 176_000_001
+"""Session advisory lock held for a whole symbol-list update (176 D1). Clear of
+``SYNC_ADVISORY_LOCK_KEY`` (262_000_001), ``TICK_ACQUISITION_LOCK_KEY``
+(220_000_001), ``TICK_INGEST_LOCK_KEY`` (220_000_002) and the coverage repair
+keys (175_000_001, 175_000_002)."""
+
+SYMBOL_MOVE_STATEMENT_TIMEOUT: Final[timedelta] = timedelta(minutes=10)
+"""``statement_timeout`` for one ticker's move transaction (176 D3)."""
+
+SYMBOL_LIST_MAX_DELIST_FRACTION: Final[float] = 0.20
+"""Largest share of active rows one run may mark delisted; above it the run
+refuses to write (176 D6)."""
+
+HEALTH_SYMBOL_LIST_STALE_AFTER: Final[timedelta] = timedelta(hours=36)
+"""A ``symbols`` run older than this fails the ``symbol list`` check: three
+missed daily firings (176 D9)."""
+
+HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
+"""A ``rollup_refresh_pending`` row older than this fails the ``symbol list``
+check (176 D9)."""

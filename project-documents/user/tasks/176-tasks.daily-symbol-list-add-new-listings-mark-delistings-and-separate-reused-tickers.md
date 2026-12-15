@@ -60,36 +60,37 @@ revision_number: 2
 
 ### 2. Shared constants and the table inventory
 
-- [ ] **2.1 Add the slice's constants to `src/manta_trading/constants.py`** (effort 2)
-  - [ ] Move `OHLCV_CAGG_VIEWS` from `cli/commands/health.py` to `constants.py`; update every importer (grep `OHLCV_CAGG_VIEWS` in `src`, `test`, `scripts`). Derive it from `GRANULARITY_SOURCE` without its two raw-table entries (`M1` → `minute_ohlcv`, `D1` → `daily_ohlcv`), which leaves the seven views in order, instead of re-spelling the names
-  - [ ] `SYMBOL_MOVED_TABLES`: `daily_ohlcv`, `minute_ohlcv`, `splits`, `dividends`, `universe_members`, `data_gaps`, `acquisition_state`, `instruments` (D3)
-  - [ ] `SYMBOL_KEYED_ROLLUP_VIEWS`: `OHLCV_CAGG_VIEWS` plus `MINUTE_COVERAGE_VIEW` and `DAILY_COVERAGE_VIEW` (D3)
-  - [ ] `SYMBOL_TABLES_NOT_MOVED`: each entry with its reason. The migrations create no other public table with a `symbol` column, so expect it empty; 2.2's test confirms
-  - [ ] `SYMBOL_LIST_UPDATE_DAEMON_BUDGET` (20 minutes), `SYMBOL_LIST_UPDATE_LOCK_KEY` (clear of `SYNC_ADVISORY_LOCK_KEY` 262_000_001, `TICK_ACQUISITION_LOCK_KEY` 220_000_001, `TICK_INGEST_LOCK_KEY` 220_000_002 and any key in `market/maintenance/coverage_jobs.py`), `SYMBOL_MOVE_STATEMENT_TIMEOUT` (10 minutes), `SYMBOL_LIST_MAX_DELIST_FRACTION` (0.20), `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours), `HEALTH_ROLLUP_REFRESH_PENDING_AFTER` (24 hours), each with a one-line docstring naming its decision
-- [ ] **2.2 Test: the table inventory** (effort 2)
-  - [ ] New integration test on a migrated database: every base table in `public` with a `symbol` column, plus every continuous aggregate with a `symbol` column, is in exactly one of `SYMBOL_MOVED_TABLES`, `SYMBOL_KEYED_ROLLUP_VIEWS`, `SYMBOL_TABLES_NOT_MOVED`, and every name in the three lists exists. Plain views (e.g. `data_status`) are not compared
-  - [ ] If the query finds a table that stores per-symbol history and is not in the design's lists, it moves: add it to `SYMBOL_MOVED_TABLES` with a cutoff rule, update D3 in the design to match, and note it under this task. Any other table goes in `SYMBOL_TABLES_NOT_MOVED` with its reason
-  - [ ] Existing health tests pass after the `OHLCV_CAGG_VIEWS` move
+- [x] **2.1 Add the slice's constants to `src/manta_trading/constants.py`** (effort 2)
+  - [x] Move `OHLCV_CAGG_VIEWS` from `cli/commands/health.py` to `constants.py`; update every importer (grep `OHLCV_CAGG_VIEWS` in `src`, `test`, `scripts`). Derive it from `GRANULARITY_SOURCE` without its two raw-table entries (`M1` → `minute_ohlcv`, `D1` → `daily_ohlcv`), which leaves the seven views in order, instead of re-spelling the names
+  - [x] `SYMBOL_MOVED_TABLES`: `daily_ohlcv`, `minute_ohlcv`, `splits`, `dividends`, `universe_members`, `data_gaps`, `acquisition_state`, `instruments` (D3)
+  - [x] `SYMBOL_KEYED_ROLLUP_VIEWS`: `OHLCV_CAGG_VIEWS` plus `MINUTE_COVERAGE_VIEW` and `DAILY_COVERAGE_VIEW` (D3)
+  - [x] `SYMBOL_TABLES_NOT_MOVED`: each entry with its reason. The migrations create no other public table with a `symbol` column, so expect it empty; 2.2's test confirms
+  - [x] `SYMBOL_LIST_UPDATE_DAEMON_BUDGET` (20 minutes), `SYMBOL_LIST_UPDATE_LOCK_KEY` (clear of `SYNC_ADVISORY_LOCK_KEY` 262_000_001, `TICK_ACQUISITION_LOCK_KEY` 220_000_001, `TICK_INGEST_LOCK_KEY` 220_000_002 and any key in `market/maintenance/coverage_jobs.py`), `SYMBOL_MOVE_STATEMENT_TIMEOUT` (10 minutes), `SYMBOL_LIST_MAX_DELIST_FRACTION` (0.20), `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours), `HEALTH_ROLLUP_REFRESH_PENDING_AFTER` (24 hours), each with a one-line docstring naming its decision
+- [x] **2.2 Test: the table inventory** (effort 2)
+  - [x] New integration test on a migrated database: every base table in `public` with a `symbol` column, plus every continuous aggregate with a `symbol` column, is in exactly one of `SYMBOL_MOVED_TABLES`, `SYMBOL_KEYED_ROLLUP_VIEWS`, `SYMBOL_TABLES_NOT_MOVED`, and every name in the three lists exists. Plain views (e.g. `data_status`) are not compared
+  - [x] If the query finds a table that stores per-symbol history and is not in the design's lists, it moves: add it to `SYMBOL_MOVED_TABLES` with a cutoff rule, update D3 in the design to match, and note it under this task. Any other table goes in `SYMBOL_TABLES_NOT_MOVED` with its reason
+  - [x] Existing health tests pass after the `OHLCV_CAGG_VIEWS` move
 
 ### 3. Rollup rename function (risk first)
 
-- [ ] **3.1 Migration `070_rename_symbol_in_rollups`** (effort 4)
-  - [ ] Append to `MINUTE_MIGRATIONS` in `market/schema/migrations/minute.py` (ids follow build order: 070 function, 071 pending table, 072 pass kind; the design lists the three without ids)
-  - [ ] Creates `rename_symbol_in_rollups(old_symbol, new_symbol, cutoff_day, cutoff_instant)` per D4: `SECURITY DEFINER`, fixed `search_path`, `REVOKE EXECUTE … FROM PUBLIC`, `GRANT EXECUTE` to the application role using the existing `APP_ROLE` constant (`migrations/kalshi.py`), not a new spelling of `trading_app`
-  - [ ] View list rendered from `SYMBOL_KEYED_ROLLUP_VIEWS`; each view's stored table looked up by view name in `timescaledb_information.continuous_aggregates` at call time
-  - [ ] No cutoff: renames every row of `old_symbol`. With a cutoff: minute rollups rename rows whose bucket starts before `cutoff_instant`; the three daily rollups and both coverage views rename rows whose bucket ends on or before `cutoff_day`
-  - [ ] Raises if `new_symbol` already has a row in any of the views, or a listed view does not exist
-  - [ ] Returns one row per view: rows renamed, and, for the three daily rollups and both coverage views only, the bucket containing the cutoff when `old_symbol` has a row in it (that bucket is not renamed). A minute rollup bucket that spans the cutoff starts before `cutoff_instant`, so it moves whole and is never returned
-  - [ ] Sets `timescaledb.max_tuples_decompressed_per_dml_transaction = 0` for the call if the stored tables are compressed
-  - [ ] Mechanical: bump `assert len(MIGRATIONS) == 72` to 73 with a comment line in `test/unit/test_schema_migrations.py`, and move `test_chain_ends_at_069` to the new last id
-- [ ] **3.2 Test: the function on compressed rollups as the application role** (effort 4)
-  - [ ] New integration module; its fixture grants `EXECUTE` on the function to the throwaway app role from task 1 (the migration grants it to `trading_app`; say so in a comment)
-  - [ ] Seeds bars for `X`, refreshes every view, compresses the minute rollup chunks and the bar chunks, then calls the function through `app_conn`
-  - [ ] After a rename with no cutoff, each of the nine views returns for `T` exactly the rows it returned for `X`, and none for `X`
-  - [ ] The application role cannot `UPDATE` a rollup's stored table directly: assert the permission error
-  - [ ] The installed function's view list (read from `pg_get_functiondef`) equals `SYMBOL_KEYED_ROLLUP_VIEWS`, so a later edit of the constant fails this test until a new migration re-creates the function
-  - [ ] Design test cases: `new_symbol` already has rollup rows → raises; a view dropped and recreated (same name) before the call → the function finds the new stored table; a 4-hour bucket on the cutoff day moves whole; a split whose cutoff and the new company's first bar share a quarter → that quarterly row stays under `X` and is returned as the cutoff bucket
-  - [ ] If TimescaleDB refuses any write here, stop building on D4: revise D4 in the slice design, note the change under 3.1, and adjust 3.1 before continuing
+- [x] **3.1 Migration `070_rename_symbol_in_rollups`** (effort 4)
+  - [x] Append to `MINUTE_MIGRATIONS` in `market/schema/migrations/minute.py` (ids follow build order: 070 function, 071 pending table, 072 pass kind; the design lists the three without ids)
+  - [x] Creates `rename_symbol_in_rollups(old_symbol, new_symbol, cutoff_day, cutoff_instant)` per D4: `SECURITY DEFINER`, fixed `search_path`, `REVOKE EXECUTE … FROM PUBLIC`, `GRANT EXECUTE` to the application role using the existing `APP_ROLE` constant (`migrations/kalshi.py`), not a new spelling of `trading_app`
+  - [x] View list rendered from `SYMBOL_KEYED_ROLLUP_VIEWS`; each view's stored table looked up by view name in `timescaledb_information.continuous_aggregates` at call time
+  - [x] No cutoff: renames every row of `old_symbol`. With a cutoff: minute rollups rename rows whose bucket starts before `cutoff_instant`; the three daily rollups and both coverage views rename rows whose bucket ends on or before `cutoff_day`
+  - [x] Raises if `new_symbol` already has a row in any of the views, or a listed view does not exist
+  - [x] Returns one row per view: rows renamed, and, for the three daily rollups and both coverage views only, the bucket containing the cutoff when `old_symbol` has a row in it (that bucket is not renamed). A minute rollup bucket that spans the cutoff starts before `cutoff_instant`, so it moves whole and is never returned
+  - [x] Sets `timescaledb.max_tuples_decompressed_per_dml_transaction = 0` for the call if the stored tables are compressed
+  - [x] Mechanical: bump `assert len(MIGRATIONS) == 72` to 73 with a comment line in `test/unit/test_schema_migrations.py`, and move `test_chain_ends_at_069` to the new last id
+  - Decided: TimescaleDB accepts every write (D4 stands unrevised). A daily-kind bucket is renamed when all its days are on or before the cutoff day (bucket end ≤ midnight ending that day); the bucket holding the cutoff day and later days is the one returned. Bucket widths are rendered per view in `market/schema/rename_symbol_rollups_sql.py`, which takes `APP_ROLE` as an argument (importing it there is circular).
+- [x] **3.2 Test: the function on compressed rollups as the application role** (effort 4)
+  - [x] New integration module; its fixture grants `EXECUTE` on the function to the throwaway app role from task 1 (the migration grants it to `trading_app`; say so in a comment)
+  - [x] Seeds bars for `X`, refreshes every view, compresses the minute rollup chunks and the bar chunks, then calls the function through `app_conn`
+  - [x] After a rename with no cutoff, each of the nine views returns for `T` exactly the rows it returned for `X`, and none for `X`
+  - [x] The application role cannot `UPDATE` a rollup's stored table directly: assert the permission error
+  - [x] The installed function's view list (read from `pg_get_functiondef`) equals `SYMBOL_KEYED_ROLLUP_VIEWS`, so a later edit of the constant fails this test until a new migration re-creates the function
+  - [x] Design test cases: `new_symbol` already has rollup rows → raises; a view dropped and recreated (same name) before the call → the function finds the new stored table; a 4-hour bucket on the cutoff day moves whole; a split whose cutoff and the new company's first bar share a quarter → that quarterly row stays under `X` and is returned as the cutoff bucket
+  - [x] If TimescaleDB refuses any write here, stop building on D4: revise D4 in the slice design, note the change under 3.1, and adjust 3.1 before continuing
 
 **Commit**: `feat: add symbol-keyed table lists and rename_symbol_in_rollups`
 
