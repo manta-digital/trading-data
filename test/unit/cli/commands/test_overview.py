@@ -131,6 +131,19 @@ class TestNeverRun:
             assert kind.value in text
 
 
+class TestSymbolsPass:
+    def test_symbols_has_a_line_with_the_daily_firing(self) -> None:
+        line = _line(build_overview(_facts()), PassKind.SYMBOLS)
+        assert line.manual is False
+        assert line.next_firing is not None
+        assert line.cadence == _line(build_overview(_facts()), PassKind.DAILY).cadence
+
+    def test_its_last_run_is_shown(self) -> None:
+        facts = _facts()
+        facts.latest_ended[PassKind.SYMBOLS] = _ended_run(PassKind.SYMBOLS)
+        assert _line(build_overview(facts), PassKind.SYMBOLS).last is not None
+
+
 class TestIdleAndRunning:
     def test_no_open_row_is_idle(self) -> None:
         overview = build_overview(_facts())

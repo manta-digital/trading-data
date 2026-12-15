@@ -18,6 +18,7 @@ import typer
 # enums, ``--track`` from ``TRACK_REGISTRY``) to build the choice list and
 # reject anything else.
 from manta_trading.cli.commands._pass_run import make_pass_run_recorder
+from manta_trading.cli.commands.symbol_list import symbol_list_hook
 from manta_trading.cli.help_layout import DataHelpGroup
 from manta_trading.cli.output import make_table, print_error, print_result
 from manta_trading.constants import (
@@ -48,7 +49,6 @@ from manta_trading.providers.auth import resolve_auth
 from manta_trading.providers.profiles import get_profile
 
 if TYPE_CHECKING:
-    from manta_trading.config import Settings
     from manta_trading.constants import Granularity
     from manta_trading.market.maintenance.coverage_parity import CoverageParity
     from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
@@ -571,126 +571,89 @@ def _get_maintenance_url(ctx: typer.Context, *, exit_code: int = 1) -> str:
     )
 
 
+@instruments_app.command("update")
+def instruments_update(
+    ctx: typer.Context,
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Decide everything, print the report, write nothing (no pass_runs row).",
+    ),
+) -> None:
+    """Update instruments from EODHD's symbol lists (slice 176).
+
+    Separates tickers EODHD has handed to a new company, adds new listings,
+    marks delistings and relistings, and refreshes names. The daily pass runs
+    the same update first, once a run has completed. Exit 0 when the run is
+    COMPLETE, 1 for any other outcome, 2 when another update holds the run lock.
+    """
+    from manta_trading.cli.commands.symbol_list import run_instruments_update
+
+    settings = ctx.obj["settings"]
+    if not settings.timescale_db_url:
+        print_error("MT_TIMESCALE_DB_URL not configured", json_mode=False)
+        raise typer.Exit(1)
+    api_key = _validate_credentials(ctx, False)
+    assert api_key is not None
+    raise typer.Exit(run_instruments_update(settings, api_key, dry_run=dry_run))
+
+
 @instruments_app.command("rebuild")
 def instruments_rebuild(
     ctx: typer.Context,
     dry_run: bool = typer.Option(
-        False, "--dry-run", help="Preview counts without DB mutation"
-    ),
-    skip_finnhub: bool = typer.Option(
-        False, "--skip-finnhub", help="Skip Finnhub IPO-date enrichment loop"
+        False, "--dry-run", help="Fetch and count without DB mutation"
     ),
     only_finnhub: bool = typer.Option(
-        False, "--only-finnhub", help="Run only the Finnhub enrichment step; skip all EODHD steps"
-    ),
-    only_names: bool = typer.Option(
-        False,
-        "--only-names",
-        help="Only refresh instrument names from EODHD; no insert, delete or migration",
+        False, "--only-finnhub", help="Run the Finnhub IPO-date enrichment"
     ),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON summary"),
 ) -> None:
-    """Rebuild instruments registry from EODHD bulk symbol-list (slice 141)."""
-    from manta_trading.data.universe.eodhd_symbol_list_client import EodhdAccessError
+    """Enrich instruments from Finnhub (the EODHD rebuild is gone, slice 176).
+
+    Only ``--only-finnhub`` does anything. Inserts, delistings and names come
+    from ``mt data instruments update``. No row is ever deleted.
+    """
     from manta_trading.data.universe.rebuild import run_rebuild
 
-    settings = ctx.obj["settings"]
-
-    if not settings.timescale_db_url:
-        print_error(
-            "MT_TIMESCALE_DB_URL not configured", json_mode=json_output
-        )
-        raise typer.Exit(1)
-
-    if only_names:
-        _refresh_instrument_names(
-            settings.timescale_db_url, settings, dry_run or only_finnhub, json_output
-        )
-        return
-
-    finnhub_key = settings.finnhub_api_key or ""
     if not only_finnhub:
-        if not settings.eodhd_api_key:
-            print_error(
-                "MT_EODHD_API_KEY not configured", json_mode=json_output
-            )
-            raise typer.Exit(1)
-        if not skip_finnhub and not finnhub_key:
-            print_error(
-                "MT_FINNHUB_API_KEY not configured; pass --skip-finnhub to proceed without enrichment",
-                json_mode=json_output,
-            )
-            raise typer.Exit(1)
-    else:
-        if not finnhub_key:
-            print_error(
-                "MT_FINNHUB_API_KEY not configured", json_mode=json_output
-            )
-            raise typer.Exit(1)
-
-    try:
-        summary = asyncio.run(
-            run_rebuild(
-                db_url=settings.timescale_db_url,
-                dry_run=dry_run,
-                skip_finnhub=skip_finnhub,
-                only_finnhub=only_finnhub,
-                eodhd_api_key=settings.eodhd_api_key or "",
-                finnhub_api_key=finnhub_key,
-            )
+        print_error(
+            "`instruments rebuild` no longer rebuilds from EODHD and changed "
+            "nothing; run `mt data instruments update`. For the Finnhub "
+            "enrichment pass --only-finnhub.",
+            json_mode=json_output,
         )
-    except EodhdAccessError as exc:
-        print_error(f"EODHD access error: {exc}", json_mode=json_output)
+        raise typer.Exit(2)
+
+    settings = ctx.obj["settings"]
+    if not settings.timescale_db_url:
+        print_error("MT_TIMESCALE_DB_URL not configured", json_mode=json_output)
         raise typer.Exit(1)
+    finnhub_key = settings.finnhub_api_key or ""
+    if not finnhub_key:
+        print_error("MT_FINNHUB_API_KEY not configured", json_mode=json_output)
+        raise typer.Exit(1)
+
+    summary = asyncio.run(
+        run_rebuild(
+            db_url=settings.timescale_db_url,
+            dry_run=dry_run,
+            finnhub_api_key=finnhub_key,
+        )
+    )
 
     if json_output:
         print_result(summary, json_mode=True)
         return
 
     table = make_table(
-        "Universe Rebuild Summary",
+        "Finnhub Enrichment Summary",
         [("Metric", ""), ("Count", "")],
     )
     for key in (
-        "inserted", "updated", "unchanged", "orphans_deleted",
-        "finnhub_populated", "finnhub_not_found", "finnhub_errors",
-        "non_us_dropped",
+        "finnhub_populated", "finnhub_not_found", "finnhub_errors", "non_us_left",
     ):
         table.add_row(key, str(summary.get(key, 0)))
-    print_result(table, json_mode=False)
-    if dry_run:
-        print_result(f"\n[dry-run] would_process: {summary.get('would_process', 0)}", json_mode=False)
-
-
-def _refresh_instrument_names(
-    db_url: str, settings: Settings, conflicting: bool, json_output: bool
-) -> None:
-    """``instruments rebuild --only-names`` (issue #60)."""
-    from manta_trading.data.universe.eodhd_symbol_list_client import EodhdAccessError
-    from manta_trading.data.universe.names import refresh_names
-
-    if conflicting:
-        print_error(
-            "--only-names cannot be combined with --dry-run or --only-finnhub",
-            json_mode=json_output,
-        )
-        raise typer.Exit(1)
-    if not settings.eodhd_api_key:
-        print_error("MT_EODHD_API_KEY not configured", json_mode=json_output)
-        raise typer.Exit(1)
-    try:
-        summary = asyncio.run(
-            refresh_names(db_url, settings.eodhd_api_key)
-        )
-    except EodhdAccessError as exc:
-        print_error(f"EODHD access error: {exc}", json_mode=json_output)
-        raise typer.Exit(1) from exc
-    if json_output:
-        print_result(summary, json_mode=True)
-        return
-    table = make_table("Instrument Names", [("Metric", ""), ("Count", "")])
-    for key, value in summary.items():
-        table.add_row(key, str(value))
     print_result(table, json_mode=False)
 
 
@@ -762,7 +725,7 @@ def restore_run(
 
     Data steps that follow this one are ordinary commands, run in this order:
 
-      1. ``mt data instruments rebuild``   (repopulates instruments)
+      1. ``mt data instruments update``    (repopulates instruments)
       2. ``mt data ca update``             (splits + dividends)
       3. ``mt data universes refresh``     (index membership)
 
@@ -799,7 +762,7 @@ def restore_run(
     print_result(f"\n--- after ---\n{summary['after']}", json_mode=False)
     print_result(
         "\nNext, in order:\n"
-        "  mt data instruments rebuild\n"
+        "  mt data instruments update\n"
         "  mt data ca update\n"
         "  mt data universes refresh",
         json_mode=False,
@@ -1189,7 +1152,7 @@ def data_status(
     # for (922 review F002).
     if sum(health_counts.values()) == 0 and symbol is None:
         _emit_empty(
-            "No instruments found. Run `mt data instruments rebuild` to populate the registry."
+            "No instruments found. Run `mt data instruments update` to populate the registry."
         )
         raise typer.Exit(0)
 
@@ -1645,6 +1608,12 @@ def daemon_run(
         run_minute_cycle=_minute_cycle if verbose else None,
         pass_run_recorder=pass_run_recorder,
         minute_firing_days=settings.minute_firing_days,
+        run_symbol_list_update=symbol_list_hook(
+            settings,
+            pass_run_recorder,
+            pass_run_pool,
+            all_active=not config_obj.is_explicit_scope(),
+        ),
     )
 
     from manta_trading.data.maintenance.auto_extend import maybe_extend_trading_sessions
@@ -3167,6 +3136,11 @@ def caggs_refresh(
     end: str | None = typer.Option(None, "--end", help="Refresh window end (YYYY-MM-DD)."),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Print one line per cagg as it completes."),
+    pending: bool = typer.Option(
+        False,
+        "--pending",
+        help="Refresh the rollup buckets a reused-ticker move left pending (slice 176).",
+    ),
 ) -> None:
     """Manually refresh continuous aggregates.
 
@@ -3180,6 +3154,17 @@ def caggs_refresh(
     # Materializing a cagg requires rights on the aggregate itself, so this
     # runs as the migration role (913 D4).
     maintenance_url = _get_maintenance_url(ctx)
+
+    if pending:
+        if granularity_opt is not None or start is not None or end is not None:
+            print_error(
+                "--pending cannot be combined with --granularity, --start or --end.",
+                json_mode=json_output,
+            )
+            raise typer.Exit(1)
+        from manta_trading.cli.commands.symbol_list import run_caggs_refresh_pending
+
+        raise typer.Exit(run_caggs_refresh_pending(maintenance_url, json_output))
 
     # Resolve cagg subset.
     if granularity_opt is not None:

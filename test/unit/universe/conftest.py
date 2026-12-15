@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+from pathlib import Path
+
 import pytest
+
+from manta_trading.data.universe.rebuild import fetch_v1_universe
 
 
 def _make_row(
@@ -84,3 +90,26 @@ def finnhub_profile_unknown() -> dict:
         "name": "",
         "ticker": "",
     }
+
+
+_SYMBOL_LISTS_FIXTURE = (
+    Path(__file__).parents[1] / "fixtures" / "eodhd_symbol_lists_20261214.json"
+)
+
+
+@pytest.fixture()
+def symbol_lists() -> list[dict]:
+    """The EODHD lists captured 2026-12-14, filtered by ``fetch_v1_universe``."""
+    raw = json.loads(_SYMBOL_LISTS_FIXTURE.read_text())
+
+    class _Client:
+        async def fetch_active_us(self) -> list[dict]:
+            return raw["active_us"]
+
+        async def fetch_delisted_us(self) -> list[dict]:
+            return raw["delisted_us"]
+
+        async def fetch_indx(self) -> list[dict]:
+            return raw["indx"]
+
+    return asyncio.run(fetch_v1_universe(_Client()))  # type: ignore[arg-type]

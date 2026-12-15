@@ -1852,7 +1852,7 @@ Operational state: what each acquisition pass is doing, the newest row in each
 source table, the health verdict, and the universe accounting line. No
 parameters. **This is a pure database read and safe to poll.**
 
-Pass kinds are `accounting` `daily` `health` `kalshi` `minute` `tick`.
+Pass kinds are `accounting` `daily` `health` `kalshi` `minute` `symbols` `tick`.
 <!-- from: manta_trading.data.acquisition.pass_runs.PassKind -->
 
 Run outcomes are `COMPLETE` `COMPLETE_QUOTA` `FAILED` `INCOMPLETE`

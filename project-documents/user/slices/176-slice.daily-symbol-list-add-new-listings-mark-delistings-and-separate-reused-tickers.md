@@ -10,7 +10,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261214
 dateUpdated: 20261215
-status: not_started
+status: complete
 turns: 55
 promptTokens: 5639798
 cachedTokens: 5291399
@@ -288,7 +288,7 @@ Status: decided
 
 `mt data health` gains a `symbol list` check. It fails when any of these holds:
 
-- the newest `symbols` run with outcome `COMPLETE` (`latest_with_outcome`) ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours, three missed firings) ago, or there is none;
+- the newest `symbols` run with outcome `COMPLETE` (`latest_with_outcome`) ended more than `HEALTH_SYMBOL_LIST_STALE_AFTER` (36 hours: a day and a half, so one missed daily firing) ago, or there is none;
 - the newest ended `symbols` run (`latest_ended`) is `INCOMPLETE`, which means it left a ticker pending; the detail line names the tickers;
 - `rollup_refresh_pending` has a row older than `HEALTH_ROLLUP_REFRESH_PENDING_AFTER` (24 hours); the detail line names `mt data caggs refresh --pending`.
 
@@ -393,38 +393,38 @@ Three migrations, next ids in the minute track:
 
 ### Verification Walkthrough
 
-The first production run is `scripts/cutover_176_symbol_list.py`, on the pattern of the other cutover scripts (check-then-act, holds and releases the timers, writes a report). The agent runs it as the release's deploy step:
+The first production run is `scripts/cutover_176_symbol_list.py`, on the pattern of the other cutover scripts (check-then-act, holds the acquisition timers and releases them in a `finally`, writes a report). The agent runs it as the release's deploy step, from the operator checkout at the release tag:
 
 ```
 uv run python scripts/cutover_176_symbol_list.py vX.Y.Z
 ```
 
-It does the following and stops at the first step that fails:
+It prints one `step:` line per step and ends `report written to project-documents/user/notes/<date>-<time>-176-cutover.md — PASS`; exit 0 only when every step passed. It stops at the first step that fails, naming it. It is safe to re-run from the start.
 
-1. Installs the release and applies the three migrations. The daily pass does not update the list yet (D1).
-2. Runs `sudo mt-run data instruments update --dry-run` and checks the report: the guard did not refuse, no ticker is pending, `ANT -> ANT_old` is among the separated tickers, and the separated count is 135, give or take the reuses EODHD has recorded since the measurement.
-3. Runs `sudo mt-run data instruments update` and checks that its counts line equals the dry run's.
-4. Runs `mt data caggs refresh --pending` from the operator checkout and checks that `rollup_refresh_pending` is empty.
-5. Applies the architecture's two standing rules, because the moves rewrite compressed raw chunks: `mt data caggs verify` and, on failure, `mt data caggs repair`; then `mt data caggs rebuild-coverage --family F --verify` for `daily` and `minute` and, on exit 1, `mt data caggs repair-coverage --family F`.
-6. Checks the live API: `/api/v1/symbols/ANT` is Anthropic and active; `/api/v1/symbols/ANT_old` is Anteon International Corp and inactive; `/api/v1/bars/ANT_old` at `granularity=1d` runs 2002-03-12 to 2006-06-08, and at `granularity=1w` returns bars for the same range, which shows the rollups moved.
-7. Runs the update again and checks it made no moves, no inserts and no marks.
+1. **install** — installs the release and applies migrations 070-072 (`070_rename_symbol_in_rollups`, `071_rollup_refresh_pending`, `072_pass_kind_symbols`). Expect `minute track at 072_pass_kind_symbols`. The daily pass does not update the list yet (D1).
+2. **dry run** — `sudo mt-run data instruments update --dry-run`. Expect the guard not to refuse (no `FAILED:` line), `Reused tickers pending: 0`, a line `ANT  -> ANT_old  2002-03-12..2006-06-08 ...`, and `Reused tickers separated:` between 120 and 150 (135 measured on 2026-12-14). When `pass_runs` already holds a `symbols` run that ended `COMPLETE` or `INCOMPLETE`, an earlier apply wrote changes, so only the guard and pending checks apply.
+3. **apply** — `sudo mt-run data instruments update`. Expect its closing counts line (`added=… delisted=… relisted=… moved=… refused=… pending=0`) to equal the dry run's.
+4. **pending** — `mt data caggs refresh --pending`, then `rollup_refresh_pending` is empty.
+5. **parity** — `mt data caggs verify` (on exit 2 `caggs repair`, then `verify` again), then `mt data caggs rebuild-coverage --family F --verify` for `daily` and `minute` (on exit 1 `repair-coverage --family F`, then `--verify` again). Expect exit 0 from each.
+6. **api** — `/api/v1/symbols/ANT` is `Anthropic`, `active: true`; `/api/v1/symbols/ANT_old` is `Anteon International Corp`, `active: false`; `/api/v1/bars/ANT_old?granularity=1d&start=2002-01-01&adjusted=false` runs 2002-03-12 to 2006-06-08; at `1w`, `1mo` and `1q` the bar count and each bucket's volume equal the `1d` bars grouped into the same buckets.
+7. **again** — a second `sudo mt-run data instruments update` prints a counts line `added=0 delisted=0 relisted=0 moved=0 refused=N pending=0`.
+8. **daily** — fires `mt-daily-pass.service`, then `/api/v1/bars/ANT?granularity=1d&start=2002-01-01&adjusted=false` starts on 2026-11-19 (the first bar of Anthropic).
+9. **health** — `sudo mt-run data health --json` has a check named `symbol list` with `ok: true`.
 
-After the script, by hand:
+Checks outside the script:
 
-8. Fetch the new symbols' daily history and confirm Anthropic's bars. Expect the first bar on 2026-11-19.
-   ```
-   sudo mt-run daily
-   curl -s 'http://127.0.0.1:8100/api/v1/bars/ANT?granularity=1d&start=2002-01-01'
-   ```
-9. Health. Expect a `symbol list` line reading OK with the time of the run in step 7.
-   ```
-   sudo mt-run data health
-   ```
-10. The old command is gone. Expect a non-zero exit and a message naming `instruments update`.
-    ```
-    sudo mt-run data instruments rebuild
-    ```
-11. On the test cluster, the stale case: with the newest `symbols` run dated two days ago, `mt data health` shows `symbol list` FAIL.
+```
+sudo mt-run data instruments rebuild
+```
+
+10. The old command is gone. Expect exit 2 and `` `instruments rebuild` no longer rebuilds from EODHD and changed nothing; run `mt data instruments update`. `` (run on the dev checkout during implementation: exit 2, that message).
+11. On the test cluster, the stale case: with the newest `symbols` run dated two days ago, `mt data health` shows `symbol list` FAIL. Covered by `test/unit/cli/commands/test_health_symbol_list.py` and `test/integration/data/test_symbol_list_cli.py`.
+
+Caveats found during implementation:
+
+- Steps 1-9 run against production only in the release's deploy step, which Phase 6 does not run. Their logic is pinned by `test/unit/test_cutover_176.py` (every pass and fail, with the host calls mocked, and the report layout taken from `render_report`) and the update's behaviour by the integration tests of tasks 3-13 on throwaway databases.
+- The cutover reads the guard, pending and counts from the printed report, so a change to `render_report`'s layout must change `scripts/cutover_176_checks.py` with it (`test_parse_update_report_reads_the_real_report_layout` fails first).
+- The separated count is a window (120-150), not an exact number: EODHD records new reuses.
 
 ### Test Cases
 

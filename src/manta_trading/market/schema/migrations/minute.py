@@ -55,6 +55,10 @@ from manta_trading.market.schema.eligible_swap_sql import (
     swap_rename_statements,
 )
 from manta_trading.market.schema.migrations.index_symbols import INDEX_SYMBOLS_SQL
+from manta_trading.market.schema.migrations.kalshi import APP_ROLE
+from manta_trading.market.schema.rename_symbol_rollups_sql import (
+    rename_symbol_in_rollups_sql,
+)
 from manta_trading.market.schema.seed_calendar import (
     NASDAQ_CALENDAR,
     NYSE_CALENDAR,
@@ -2875,6 +2879,55 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
                             )});
                 END IF;
             END $$;
+        """,
+    },
+    {
+        "id": "070_rename_symbol_in_rollups",
+        "description": (
+            "Create rename_symbol_in_rollups (slice 176 D4): a SECURITY DEFINER "
+            "function that renames a symbol in the stored tables of the nine "
+            "symbol-keyed rollup and coverage views, so a reused ticker's data "
+            "can move to its _old symbol without a refresh and without the "
+            "application role writing those tables. EXECUTE goes to the "
+            "application role only."
+        ),
+        "sql": rename_symbol_in_rollups_sql(APP_ROLE),
+    },
+    {
+        "id": "071_rollup_refresh_pending",
+        "description": (
+            "Create rollup_refresh_pending (slice 176 D4): the rollup buckets "
+            "that held both a moved ticker's old and new company when "
+            "rename_symbol_in_rollups ran. Only a refresh of the bucket "
+            "separates them; a row is deleted once the view has a row for "
+            "new_symbol at bucket_start."
+        ),
+        "sql": """
+            CREATE TABLE IF NOT EXISTS rollup_refresh_pending (
+                view_name    TEXT        NOT NULL,
+                bucket_start TIMESTAMPTZ NOT NULL,
+                bucket_end   TIMESTAMPTZ NOT NULL,
+                old_symbol   TEXT        NOT NULL,
+                new_symbol   TEXT        NOT NULL,
+                recorded_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (view_name, bucket_start, new_symbol)
+            );
+        """,
+    },
+    {
+        "id": "072_pass_kind_symbols",
+        "description": (
+            "Re-render pass_runs_pass_check from PassKind so it admits the "
+            "symbols pass (slice 176): the daily symbol-list update."
+        ),
+        # Same shape as 060: a fresh apply already renders the current enum;
+        # production's was rendered before PassKind.SYMBOLS existed.
+        "sql": f"""
+            ALTER TABLE pass_runs
+                DROP CONSTRAINT IF EXISTS pass_runs_pass_check;
+            ALTER TABLE pass_runs
+                ADD CONSTRAINT pass_runs_pass_check
+                CHECK ({_pass_kind_check_sql()});
         """,
     },
 ]

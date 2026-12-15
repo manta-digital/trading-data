@@ -9,8 +9,8 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261214
-status: complete
+dateUpdated: 20261215
+status: in_progress
 ---
 
 # Data Quality & Operations Architecture
@@ -1916,6 +1916,36 @@ advisory keys in the primary database (220_000_001, 220_000_002,
 262_000_001). Health reads it from `pg_locks` in the same statement as the
 job states, so a repair starting or ending between two reads cannot give a
 false failure.
+
+## Daily symbol list (slice 176)
+
+*(Architecture amendment, 2026-12-14 — slice 176, issue #87.)*
+
+The daily update of the EODHD symbol list replaces `mt data instruments
+rebuild` as what adds rows to `instruments` and marks delistings. It is the
+first step of the daily pass (`Runner` calls it before opening the daily run),
+and `mt data instruments update [--dry-run]` runs the same code by hand.
+`instruments rebuild` survives only as `--only-finnhub`, the Finnhub IPO-date
+enrichment; without that flag it exits non-zero and changes nothing.
+
+- **Nothing deletes from `instruments`.** A ticker EODHD no longer lists is
+  marked delisted (`delisted_at_eodhd`), with `delisted_date` set from the last
+  stored daily bar; a relisted ticker is marked active again. A source test
+  fails on any `DELETE` on `instruments` outside the applied migrations.
+- **A reused ticker is separated, not overwritten.** When EODHD serves the
+  stored bars under a `_old` twin and no longer under the ticker, the old
+  company's row and stored data move to the twin (`X` becomes `X_old`, `_old1`,
+  …) and the ticker gets a new row. Where the old and new company's bars
+  overlap in time the data is split at the old company's last bar.
+- **Guard.** A run that would mark more than 20% of the active rows delisted
+  writes nothing and closes `FAILED`.
+- **Records.** Each run writes a `symbols` `pass_runs` row. `mt data health`
+  has a `symbol list` check on it, and on any `rollup_refresh_pending` row that
+  has waited too long (`mt data caggs refresh --pending` clears them).
+- **Locks.** The run lock is session advisory key 176_000_001. A move takes
+  its tables' locks in sorted order, as "several locks in sorted order"
+  callers do; it is not daemon scheduled work, so the Concurrency section is
+  unchanged.
 
 ## References
 

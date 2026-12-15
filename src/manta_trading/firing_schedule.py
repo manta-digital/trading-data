@@ -196,7 +196,8 @@ def schedule_for(
     """
     if kind is PassKind.MINUTE:
         return FiringSchedule(MINUTE_PASS_FIRING_TIMES_UTC, minute_firing_days)
-    if kind is PassKind.DAILY:
+    if kind in (PassKind.DAILY, PassKind.SYMBOLS):
+        # The symbol-list update is the first step of the daily pass (slice 176).
         return FiringSchedule(DAILY_PASS_FIRING_TIMES_UTC)
     if kind is PassKind.KALSHI:
         return FiringSchedule.hourly(KALSHI_PASS_FIRING_MINUTE)

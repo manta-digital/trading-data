@@ -43,7 +43,7 @@ class FinnhubIpoClient:
         Returns:
             Dict with keys ``first_listing_date`` (date | None), ``venue`` (str),
             ``trading_calendar_id`` (str), ``raw_exchange`` (str — original
-            Finnhub exchange string, used by the orchestrator to drop non-US
+            Finnhub exchange string, used by the orchestrator to count non-US
             issues), or None if Finnhub has no data.
         """
         profile = await self._client.fetch_profile(symbol)
@@ -60,11 +60,11 @@ class FinnhubIpoClient:
 
         exchange_raw: str = profile.get("exchange", "") or ""
         # Skip venue-mapper warning for known non-US exchanges — the
-        # orchestrator will DELETE these rows, so the warn-and-fallback
+        # orchestrator leaves these rows alone, so the warn-and-fallback
         # log line would be noise. The mapper still gets called for
         # unknown US exchanges (so genuinely-novel strings still surface).
         if is_non_us_exchange(exchange_raw):
-            venue, trading_calendar_id = "US", "NYSE"  # placeholder; row will be deleted
+            venue, trading_calendar_id = "US", "NYSE"  # placeholder; the row is not updated
         else:
             venue, trading_calendar_id = self._venue_mapper(exchange_raw)
 

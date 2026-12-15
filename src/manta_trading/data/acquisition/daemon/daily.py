@@ -15,6 +15,7 @@ from manta_trading.config import Settings
 from manta_trading.constants import (
     DAEMON_LOCK_TIMEOUT,
     DAILY_HISTORY_FLOOR,
+    DAILY_OHLCV_TABLE,
     DB_BULK_SESSION,
     CycleGranularity,
     DailyMode,
@@ -643,8 +644,12 @@ def _run_steady_state_cycle(
             report.transient_failure_count += 1
         return report
 
+    # True only when EODHD answered with a body we read: an empty list for a
+    # symbol then means "no bars", not "we could not read the response" (D5).
+    bulk_parsed = False
     try:
         all_bars: list[dict] = response.json()
+        bulk_parsed = response.status_code == httpx.codes.OK
     except Exception:
         _logger.warning(
             "run_daily_cycle[STEADY_STATE]: failed to parse bulk EOD response"
@@ -699,6 +704,9 @@ def _run_steady_state_cycle(
                             _insert_daily_bars(conn, sym, sym_bars)
                             _update_first_data_date(conn, sym, sym_bars)
                             _update_delisted_date_if_needed(conn, sym, sym_bars)
+                        elif bulk_parsed:
+                            # EODHD answered with nothing for this symbol (D5).
+                            _update_delisted_date_if_needed(conn, sym, [])
                         update_data_gaps(
                             conn,
                             sym,
@@ -860,6 +868,10 @@ def _do_daily_symbol(
                     _insert_daily_bars(conn, symbol, bars)
                     _update_first_data_date(conn, symbol, bars)
                     _update_delisted_date_if_needed(conn, symbol, bars)
+                elif outcome == LastAttemptOutcome.EMPTY:
+                    # EODHD answered with nothing (a failed call or an unreadable
+                    # body is not EMPTY), so a delisted row ends at its last bar (D5).
+                    _update_delisted_date_if_needed(conn, symbol, [])
 
                 update_data_gaps(
                     conn,
@@ -1035,6 +1047,12 @@ def _update_first_data_date(
 def _update_delisted_date_if_needed(
     conn: psycopg.Connection, symbol: str, bars: list[dict]
 ) -> None:
+    """Set ``delisted_date`` on a delisted row that has none.
+
+    The date is the last bar EODHD returned; with no bars (EODHD returned
+    nothing) it is the last stored daily bar, the column's definition (D5). A
+    row with no bar at all keeps a NULL date.
+    """
     with conn.cursor() as cur:
         cur.execute(
             "SELECT delisted_at_eodhd FROM instruments WHERE symbol = %s", (symbol,)
@@ -1043,13 +1061,30 @@ def _update_delisted_date_if_needed(
     if row is None or not row[0]:
         return
     dates = [bar["date"] for bar in bars if "date" in bar]
-    if not dates:
+    if dates:
+        last_bar: date | None = date.fromisoformat(max(dates))
+    elif bars:
+        return
+    else:
+        last_bar = _last_stored_daily_bar(conn, symbol)
+    if last_bar is None:
         return
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE instruments SET delisted_date = %s WHERE symbol = %s AND delisted_date IS NULL",
-            (date.fromisoformat(max(dates)), symbol),
+            (last_bar, symbol),
         )
+
+
+def _last_stored_daily_bar(conn: psycopg.Connection, symbol: str) -> date | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT (time AT TIME ZONE 'UTC')::date FROM {DAILY_OHLCV_TABLE} "
+            "WHERE symbol = %s ORDER BY time DESC LIMIT 1",
+            (symbol,),
+        )
+        row = cur.fetchone()
+    return None if row is None else row[0]
 
 
 def _first_data_date(conn: psycopg.Connection, symbol: str) -> date:

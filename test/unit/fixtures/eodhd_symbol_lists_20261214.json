@@ -1,0 +1,262 @@
+{
+ "captured": "2026-12-14",
+ "source": "EODHD /exchange-symbol-list/US, US?delisted=1, INDX",
+ "active_us": [
+  {
+   "Code": "AAPL",
+   "Name": "Apple Inc.",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US0378331005"
+  },
+  {
+   "Code": "ANT",
+   "Name": "Anthropic, PBC Class A Common Stock",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US03703U1079"
+  },
+  {
+   "Code": "DCM",
+   "Name": "DeFi Capital Markets, Inc.",
+   "Country": "USA",
+   "Exchange": "NYSE MKT",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US9138213023"
+  },
+  {
+   "Code": "EMIS",
+   "Name": "Emmis Acquisition Corp.",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "KYG3037D1051"
+  },
+  {
+   "Code": "INHD",
+   "Name": "Inno Holdings Inc.",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US4576JP4067"
+  },
+  {
+   "Code": "MRIN",
+   "Name": "Marin Software Inc",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US56804T2050"
+  },
+  {
+   "Code": "MSFT",
+   "Name": "Microsoft Corporation",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US5949181045"
+  },
+  {
+   "Code": "NINE",
+   "Name": "Nine Energy Service, Inc.",
+   "Country": "USA",
+   "Exchange": "AMEX",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US65441V2007"
+  },
+  {
+   "Code": "SPY",
+   "Name": "State Street\u00ae SPDR\u00ae S&P 500\u00ae ETF Trust",
+   "Country": "USA",
+   "Exchange": "NYSE ARCA",
+   "Currency": "USD",
+   "Type": "ETF",
+   "Isin": "US78462F1030"
+  }
+ ],
+ "delisted_us": [
+  {
+   "Code": "ANT_old",
+   "Name": "Anteon International Corp",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "CMM",
+   "Name": "Criimi Mae Inc",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "CMM_old",
+   "Name": "CMM",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "CTX",
+   "Name": "Qwest Corp. 7.00% Senior Notes due 2052",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "CTX_old1",
+   "Name": "Centex Corp",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "CTX_old2",
+   "Name": "Centex Corp",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US74913G4029"
+  },
+  {
+   "Code": "DCM_old",
+   "Name": "NTT DOCOMO INC",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US62942M2017"
+  },
+  {
+   "Code": "EMIS_old",
+   "Name": "Emisphere Technologies Inc",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US2913451066"
+  },
+  {
+   "Code": "INHD_old",
+   "Name": "Inno Holdings Inc. Common Stock",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US4576JP1097"
+  },
+  {
+   "Code": "NINE_old1",
+   "Name": "International Precious Minerals Group Inc",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "NINE_old2",
+   "Name": "Ninetowns Internet Technology Group Co Ltd",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "NINE_old3",
+   "Name": "Nine Energy Service, Inc.",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "AAAGY",
+   "Name": "Altana Aktiengesellschaft",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "AAB",
+   "Name": "Astrazeneca Ab",
+   "Country": "USA",
+   "Exchange": "NYSE",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  },
+  {
+   "Code": "AABA",
+   "Name": "Altaba Inc",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": "US0213461017"
+  },
+  {
+   "Code": "AABC",
+   "Name": "Access Anytime Bancorp Inc",
+   "Country": "USA",
+   "Exchange": "NASDAQ",
+   "Currency": "USD",
+   "Type": "Common Stock",
+   "Isin": null
+  }
+ ],
+ "indx": [
+  {
+   "Code": "GSPC",
+   "Name": "S&P 500 Index",
+   "Country": "USA",
+   "Exchange": "INDX",
+   "Currency": "USD",
+   "Type": "INDEX",
+   "Isin": "US78378X1072"
+  },
+  {
+   "Code": "VIX",
+   "Name": "CBOE Volatility Index",
+   "Country": "USA",
+   "Exchange": "INDX",
+   "Currency": "USD",
+   "Type": "INDEX",
+   "Isin": "US12497K1007"
+  },
+  {
+   "Code": "000906",
+   "Name": "China Securities 800",
+   "Country": "China",
+   "Exchange": "INDX",
+   "Currency": "CNY",
+   "Type": "INDEX",
+   "Isin": null
+  }
+ ]
+}

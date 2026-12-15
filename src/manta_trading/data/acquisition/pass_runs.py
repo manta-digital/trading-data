@@ -54,6 +54,9 @@ class PassKind(StrEnum):
     TICK = "tick"
     """The tick pass: acquisition then ingest, started by hand (no timer)."""
 
+    SYMBOLS = "symbols"
+    """The symbol-list update: the first step of each daily pass (slice 176)."""
+
 
 class PassRunOutcome(StrEnum):
     """How a pass ended (Design 922, Decision 2).
@@ -296,6 +299,21 @@ class PassRunRepository:
         with self._connect() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(sql, (str(kind),))
+                row = cur.fetchone()
+        return _row_to_pass_run(row) if row is not None else None
+
+    def latest_with_outcome(
+        self, kind: PassKind, outcome: PassRunOutcome
+    ) -> PassRun | None:
+        """The most recently started run of this kind that ended with ``outcome``."""
+        sql = (
+            f"SELECT {_COLS} FROM pass_runs "
+            "WHERE pass = %s AND outcome = %s "
+            "ORDER BY started_at DESC LIMIT 1"
+        )
+        with self._connect() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(sql, (str(kind), str(outcome)))
                 row = cur.fetchone()
         return _row_to_pass_run(row) if row is not None else None
 

@@ -51,6 +51,7 @@ from manta_trading.constants import (
     HEALTH_KALSHI_PHASE_STALE_AFTER,
     HEALTH_MINUTE_RAW_STALE_AFTER,
     MINUTE_OHLCV_TABLE,
+    OHLCV_CAGG_VIEWS,
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.kalshi.constants import DB_CONNECT_TIMEOUT_SECONDS
@@ -63,19 +64,6 @@ from manta_trading.market.maintenance.cagg_freshness import assert_cagg_fresh
 EXIT_HEALTHY = 0
 EXIT_UNHEALTHY = 1
 EXIT_UNAVAILABLE = 2
-
-#: The seven OHLCV continuous aggregates, in ``mt data caggs`` order. Coverage
-#: caggs are judged through ``check_coverage_freshness`` (their source is not
-#: in ``GRANULARITY_SOURCE``).
-OHLCV_CAGG_VIEWS: tuple[str, ...] = (
-    "minute_5min_ohlcv",
-    "minute_15min_ohlcv",
-    "minute_hourly_ohlcv",
-    "minute_4hour_ohlcv",
-    "daily_weekly_ohlcv",
-    "daily_monthly_ohlcv",
-    "daily_quarterly_ohlcv",
-)
 
 
 class CheckSeverity(StrEnum):
@@ -197,6 +185,11 @@ def gather(
 
     for family in COVERAGE_PARITY_CHECKS:
         checks.append(check_coverage_parity(conn, family, now=now))
+
+    # Slice 176 D9: the symbol list's age, pending tickers and unrefreshed buckets.
+    from manta_trading.cli.commands.health_symbol_list import gather_symbol_list
+
+    checks.append(gather_symbol_list(conn, at))
 
     # Slice 921 Decision 6: the EODHD quota floor is gone. Normal operation is
     # DESIGNED to consume the whole daily allowance on backfill, so no floor is

@@ -248,6 +248,12 @@ class TestScheduleFor:
             f"hourly :{HEALTH_FIRING_MINUTE:02d}"
         )
 
+    def test_symbols_fires_with_the_daily_pass_before_the_minute_pass(self) -> None:
+        """The symbol-list update is the daily pass's first step, so it takes the
+        daily firings; both precede the minute firing within the UTC day (176)."""
+        assert schedule_for(PassKind.SYMBOLS).times_utc == DAILY_PASS_FIRING_TIMES_UTC
+        assert max(DAILY_PASS_FIRING_TIMES_UTC) < min(MINUTE_PASS_FIRING_TIMES_UTC)
+
     def test_next_firing_resolves_for_every_kind(self) -> None:
         now = datetime(2026, 9, 12, 13, 10, tzinfo=UTC)
         for kind in PassKind:
