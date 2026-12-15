@@ -17,6 +17,7 @@ class FakeEodhd:
         self.history: dict[str, dict[date, Decimal]] = {}
         self.status: dict[str, int] = {}
         self.network_error: set[str] = set()
+        self.unusable: set[str] = set()  # tickers whose bars come back with no close
         self.calls: list[tuple[str, str | None]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -32,6 +33,8 @@ class FakeEodhd:
             for d, c in sorted(self.history.get(ticker, {}).items())
             if day is None or d.isoformat() == day
         ]
+        if ticker in self.unusable:
+            bars = [{**bar, "close": None} for bar in bars]
         return httpx.Response(200, json=bars)
 
     def client(self) -> httpx.Client:

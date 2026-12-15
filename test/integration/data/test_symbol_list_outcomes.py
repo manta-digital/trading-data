@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 from eodhd_support import FakeEodhd
@@ -221,6 +222,21 @@ def test_a_forbidden_list_call_is_provider_unavailable(
 
     assert report.outcome is PassRunOutcome.PROVIDER_UNAVAILABLE
     assert rows(conn, "SELECT outcome FROM pass_runs") == [("PROVIDER_UNAVAILABLE",)]
+
+
+def test_a_provider_error_naming_the_url_does_not_store_the_token(
+    migrated_db: str, conn: psycopg.Connection[Any], eodhd: FakeEodhd
+) -> None:
+    url = "https://eodhd.com/api/exchange-symbol-list/US?api_token=SECRET123&fmt=json"
+    source = FakeSource([], error=httpx.HTTPError(f"Server error for url '{url}'"))
+    recorder, _ = recorder_for(migrated_db)
+
+    report = run(migrated_db, source, eodhd, recorder=recorder)
+
+    assert report.outcome is PassRunOutcome.PROVIDER_UNAVAILABLE
+    assert report.message is not None and "SECRET123" not in report.message
+    [(_, _, detail)] = pass_run_rows(conn)
+    assert "SECRET123" not in detail and "api_token=REDACTED" in detail
 
 
 def test_an_unexpected_exception_closes_the_run_failed_and_propagates(

@@ -174,6 +174,8 @@ def refresh_pending_buckets(maintenance_url: str, now: datetime) -> PendingRefre
                     (bucket.view_name, bucket.bucket_start, bucket.bucket_end),
                 )
             except psycopg.Error:
+                # Swallowed on purpose: the bucket stays in rollup_refresh_pending
+                # and is listed as failed (exit 1), and the others still refresh.
                 _logger.exception(
                     "caggs refresh --pending: %s %s failed",
                     bucket.view_name,

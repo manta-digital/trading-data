@@ -224,7 +224,7 @@ def test_ticker_still_serving_the_stored_bar_is_not_moved(
     eodhd: FakeEodhd, twins: dict[str, list[dict]]
 ) -> None:
     stored = _ant(eodhd)
-    eodhd.history["ANT.US"] = dict(stored["ANT"])  # INHD: the ticker still serves it
+    eodhd.history["ANT.US"] = dict(stored["ANT"])  # the ticker still serves it
     result = _run(FakeConn(stored), eodhd, twins, {"ANT": _row()})
     assert not (result.moves or result.refused or result.pending)
     assert result.twins_not_holder == 1
@@ -247,6 +247,31 @@ def test_network_error_on_a_comparison_call_makes_the_ticker_pending(
     eodhd.network_error.add("ANT.US")
     result = _run(conn, eodhd, twins, {"ANT": _row()})
     assert result.pending == [PendingTicker("ANT", "ConnectError")]
+
+
+def test_a_bar_with_no_usable_close_is_pending_not_a_missing_bar(
+    eodhd: FakeEodhd, twins: dict[str, list[dict]]
+) -> None:
+    conn = FakeConn(_ant(eodhd))
+    eodhd.history["ANT.US"] = {LAST: Decimal("12.34")}
+    eodhd.unusable.add("ANT.US")  # a bar comes back, unreadable: not "no bar"
+    result = _run(conn, eodhd, twins, {"ANT": _row()})
+    assert result.pending == [PendingTicker("ANT", "ValueError")]
+    assert not result.moves
+
+
+def test_http_402_ends_the_checks_for_every_undecided_ticker(
+    eodhd: FakeEodhd, twins: dict[str, list[dict]]
+) -> None:
+    stored = _ant(eodhd)
+    stored["NINE"] = {LAST: Decimal("3")}
+    eodhd.status["ANT_old.US"] = 402
+    result = _run(FakeConn(stored), eodhd, twins, {k: _row() for k in stored})
+    assert result.pending == [
+        PendingTicker("ANT", "EodhdAllowanceSpentError"),
+        PendingTicker("NINE", "EodhdAllowanceSpentError"),
+    ]
+    assert eodhd.calls == [("ANT_old.US", None)]  # NINE's twins were not called
 
 
 def test_twin_with_empty_history_is_counted_not_pending(

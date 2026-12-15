@@ -323,8 +323,12 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0 if len(argv) == 2 else 2
-    started = datetime.now().astimezone().isoformat(timespec="seconds")
-    start_log(NOTES_DIR / f"{started[:10]}-176-cutover.log")
+    now = datetime.now().astimezone()
+    started = now.isoformat(timespec="seconds")
+    # The time is in the name: a same-day re-run must not overwrite the failure
+    # it was run to diagnose.
+    stamp = now.strftime("%Y-%m-%d-%H%M%S")
+    start_log(NOTES_DIR / f"{stamp}-176-cutover.log")
     ctx = SymbolListContext(ref=argv[1])
     steps: list[Step] = []
     held: list[str] = []
@@ -341,7 +345,7 @@ def main(argv: list[str]) -> int:
     finally:
         say("release the timers")
         release_timers(held)
-        report = NOTES_DIR / f"{started[:10]}-176-cutover.md"
+        report = NOTES_DIR / f"{stamp}-176-cutover.md"
         report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(_report(started, steps, ctx, ok))
         say(f"report written to {report} — {'PASS' if ok else 'FAIL'}")

@@ -399,7 +399,7 @@ The first production run is `scripts/cutover_176_symbol_list.py`, on the pattern
 uv run python scripts/cutover_176_symbol_list.py vX.Y.Z
 ```
 
-It prints one `step:` line per step and ends `report written to project-documents/user/notes/<date>-176-cutover.md — PASS`; exit 0 only when every step passed. It stops at the first step that fails, naming it. It is safe to re-run from the start.
+It prints one `step:` line per step and ends `report written to project-documents/user/notes/<date>-<time>-176-cutover.md — PASS`; exit 0 only when every step passed. It stops at the first step that fails, naming it. It is safe to re-run from the start.
 
 1. **install** — installs the release and applies migrations 070-072 (`070_rename_symbol_in_rollups`, `071_rollup_refresh_pending`, `072_pass_kind_symbols`). Expect `minute track at 072_pass_kind_symbols`. The daily pass does not update the list yet (D1).
 2. **dry run** — `sudo mt-run data instruments update --dry-run`. Expect the guard not to refuse (no `FAILED:` line), `Reused tickers pending: 0`, a line `ANT  -> ANT_old  2002-03-12..2006-06-08 ...`, and `Reused tickers separated:` between 120 and 150 (135 measured on 2026-12-14). When `pass_runs` already holds a `symbols` run that ended `COMPLETE` or `INCOMPLETE`, an earlier apply wrote changes, so only the guard and pending checks apply.

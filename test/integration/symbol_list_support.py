@@ -187,8 +187,3 @@ def snapshot(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
     return rows(
         conn, "SELECT instrument_id, symbol, updated_at FROM instruments ORDER BY 1"
     )
-
-
-def connect(db: str) -> Iterator[psycopg.Connection[Any]]:
-    with psycopg.connect(db, autocommit=True) as conn:
-        yield conn

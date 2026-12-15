@@ -56,6 +56,11 @@ class EodhdCallFailedError(Exception):
         self.status = status
 
 
+class EodhdAllowanceSpentError(EodhdCallFailedError):
+    """HTTP 402: the account's allowance is spent, so every further call fails
+    too; the checks end rather than call once per remaining ticker."""
+
+
 class Verdict(StrEnum):
     """What the rule decided for one ticker."""
 
@@ -193,6 +198,8 @@ def _fetch_closes(http: httpx.Client, url: str) -> dict[date, Decimal]:
     response = eodhd_get(http, url, CallType.EOD)
     if response.status_code == httpx.codes.NOT_FOUND:
         return {}
+    if response.status_code == httpx.codes.PAYMENT_REQUIRED:
+        raise EodhdAllowanceSpentError(url, response.status_code)
     if response.status_code != httpx.codes.OK:
         raise EodhdCallFailedError(url, response.status_code)
     body = response.json()
@@ -204,6 +211,10 @@ def _fetch_closes(http: httpx.Client, url: str) -> dict[date, Decimal]:
             closes[date.fromisoformat(bar["date"])] = parse_ohlc_prices(bar)["close"]
         except UNUSABLE_BAR_ERRORS:
             _logger.warning("Skipping unusable EODHD bar in a comparison call: %r", bar)
+    if body and not closes:
+        # Bars came back and none is usable: that is not "no bar", which would
+        # read as the ticker no longer serving our stored bar.
+        raise ValueError(f"{len(body)} /eod bar(s) came back and none is usable")
     return closes
 
 
@@ -276,7 +287,11 @@ def find_moves(
             continue
         try:
             holders = _qualifying_twins(http, api_key, ticker, twins, stored, deadline)
-        except (QuotaBucketMisconfiguredError, QuotaWaitAborted) as exc:
+        except (
+            QuotaBucketMisconfiguredError,
+            QuotaWaitAborted,
+            EodhdAllowanceSpentError,
+        ) as exc:
             # Swallowed on purpose (D2): nothing was written; the undecided
             # tickers are pending and the next run checks them again.
             _logger.exception(

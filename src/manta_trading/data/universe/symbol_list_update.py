@@ -23,6 +23,7 @@ import httpx
 import psycopg
 from psycopg.rows import dict_row
 
+from manta_trading.api.eodhd_sync import redact_token
 from manta_trading.constants import (
     DAILY_OHLCV_TABLE,
     MINUTE_OHLCV_TABLE,
@@ -140,7 +141,7 @@ def run_symbol_list_update(
                     run_id,
                     outcome=PassRunOutcome.FAILED,
                     exit_code=1,
-                    detail=f"{type(exc).__name__}: {exc}",
+                    detail=redact_token(f"{type(exc).__name__}: {exc}"),
                 )
             raise
         if recorder:
@@ -168,9 +169,12 @@ def _execute(
         except PROVIDER_ERRORS as exc:
             # Swallowed on purpose: an unreachable provider is a named run
             # outcome (PROVIDER_UNAVAILABLE), not a failure of this run.
-            _logger.exception("symbol-list update: the list fetch failed")
+            # An httpx error's text can carry the request URL, and with it the
+            # api_token: redact before it reaches the log, pass_runs or a report.
+            reason = redact_token(f"{type(exc).__name__}: {exc}")
+            _logger.error("symbol-list update: the list fetch failed: %s", reason)
             report.outcome = PassRunOutcome.PROVIDER_UNAVAILABLE
-            report.message = f"{type(exc).__name__}: {exc}"
+            report.message = reason
             return report
         report.eodhd_delisted = sum(1 for r in eodhd_rows if r["delisted_at_eodhd"])
         report.eodhd_active = len(eodhd_rows) - report.eodhd_delisted
