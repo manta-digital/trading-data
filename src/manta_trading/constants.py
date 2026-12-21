@@ -1138,6 +1138,17 @@ requested ticker is charged (e.g. 10 symbols = 110 credits). The
 flat 100 credits.
 """
 
+DAILY_REFRESH_TRAILING_SESSIONS: int = 5
+"""Completed sessions the steady-state daily pass re-reads on every run.
+
+EODHD's volume for a session is not final when the pass first stores it, a
+few hours after the close: of the bars stored one day after their session,
+16% to 52% of the large names were more than 0.5% short of the final figure
+(five sessions, 2026-09 to 2026-12), while bars stored three or more days
+after were right. Each re-read session is one dated bulk call
+(``EODHD_BULK_EOD_BASE_COST`` credits).
+"""
+
 
 class DailyMode(StrEnum):
     """Operating mode for the daemon's daily acquisition cycle."""

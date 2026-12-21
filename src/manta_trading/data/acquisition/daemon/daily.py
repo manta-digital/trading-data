@@ -16,6 +16,7 @@ from manta_trading.constants import (
     DAEMON_LOCK_TIMEOUT,
     DAILY_HISTORY_FLOOR,
     DAILY_OHLCV_TABLE,
+    DAILY_REFRESH_TRAILING_SESSIONS,
     DB_BULK_SESSION,
     CycleGranularity,
     DailyMode,
@@ -620,10 +621,7 @@ def _run_steady_state_cycle(
     if should_continue is not None and not should_continue():
         return report
 
-    url = (
-        f"{_EODHD_BASE}/eod-bulk-last-day/US"
-        f"?api_token={settings.eodhd_api_key}&fmt=json"
-    )
+    url = _bulk_eod_url(settings)
     try:
         response = eodhd_get(http, url, CallType.BULK_EOD)
     except (httpx.HTTPError, httpx.TimeoutException) as exc:
@@ -656,12 +654,17 @@ def _run_steady_state_cycle(
         )
         all_bars = []
 
-    # Build a symbol → bars mapping (EODHD uses "code" field, e.g. "AAPL.US").
-    bars_by_symbol: dict[str, list[dict]] = {}
-    for bar in all_bars:
-        code: str = bar.get("code", "")
-        sym = code.split(".")[0] if "." in code else code
-        bars_by_symbol.setdefault(sym, []).append(bar)
+    bars_by_symbol = _bars_by_symbol(all_bars)
+    # Earlier sessions, re-read so a volume stored before EODHD finalized it
+    # is corrected. Never decides a symbol's outcome: that is the latest bar's.
+    refresh_by_symbol = _fetch_trailing_sessions(
+        pool=pool,
+        http=http,
+        settings=settings,
+        symbol_list=symbol_list,
+        before=t0,
+        already_read={str(bar.get("date")) for bar in all_bars},
+    )
 
     for sym in symbol_list:
         if should_continue is not None and not should_continue():
@@ -700,8 +703,10 @@ def _run_steady_state_cycle(
                         _DAILY_GRANULARITY,
                         timeout=DAEMON_LOCK_TIMEOUT,
                     ):
+                        refresh_bars = refresh_by_symbol.get(sym, [])
+                        if sym_bars or refresh_bars:
+                            _insert_daily_bars(conn, sym, sym_bars + refresh_bars)
                         if sym_bars:
-                            _insert_daily_bars(conn, sym, sym_bars)
                             _update_first_data_date(conn, sym, sym_bars)
                             _update_delisted_date_if_needed(conn, sym, sym_bars)
                         elif bulk_parsed:
@@ -745,6 +750,90 @@ def _run_steady_state_cycle(
         report.daily_pass_completed = True
 
     return report
+
+
+def _bulk_eod_url(settings: Settings) -> str:
+    """The full-exchange bulk call; undated, it answers with the latest session."""
+    return (
+        f"{_EODHD_BASE}/eod-bulk-last-day/US"
+        f"?api_token={settings.eodhd_api_key}&fmt=json"
+    )
+
+
+def _bars_by_symbol(bars: list[dict]) -> dict[str, list[dict]]:
+    """Group a bulk response by stored symbol (EODHD's ``code``, e.g. ``AAPL.US``)."""
+    grouped: dict[str, list[dict]] = {}
+    for bar in bars:
+        code: str = bar.get("code", "")
+        sym = code.split(".")[0] if "." in code else code
+        grouped.setdefault(sym, []).append(bar)
+    return grouped
+
+
+def _trailing_session_dates(
+    conn: psycopg.Connection, symbol_list: list[str], before: datetime, count: int
+) -> list[date]:
+    """The last ``count`` sessions closed by ``before`` on the symbols' calendars."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ts.session_date
+              FROM trading_sessions ts
+             WHERE ts.calendar_id IN (
+                       SELECT DISTINCT i.trading_calendar_id
+                         FROM instruments i
+                        WHERE i.symbol = ANY(%s)
+                   )
+               AND ts.session_close_utc <= %s
+             ORDER BY ts.session_date DESC
+             LIMIT %s
+            """,
+            (symbol_list, before, count),
+        )
+        return [row[0] for row in cur.fetchall()]
+
+
+def _fetch_trailing_sessions(
+    *,
+    pool: ConnectionPool,
+    http: httpx.Client,
+    settings: Settings,
+    symbol_list: list[str],
+    before: datetime,
+    already_read: set[str],
+) -> dict[str, list[dict]]:
+    """Re-read the trailing sessions' bars, one dated bulk call per session.
+
+    A session's volume is short of final when the pass first stores it (see
+    ``DAILY_REFRESH_TRAILING_SESSIONS``). ``already_read`` holds the dates the
+    undated call just answered with, which are not asked for twice.
+    """
+    with pool.connection() as conn:
+        days = _trailing_session_dates(
+            conn, symbol_list, before, DAILY_REFRESH_TRAILING_SESSIONS
+        )
+    refreshed: dict[str, list[dict]] = {}
+    for day in days:
+        if day.isoformat() in already_read:
+            continue
+        url = f"{_bulk_eod_url(settings)}&date={day.isoformat()}"
+        try:
+            response = eodhd_get(http, url, CallType.BULK_EOD)
+            response.raise_for_status()
+            day_bars: list[dict] = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            # Not fatal and not silent: the day stays in the window, so the
+            # following passes ask for it again; the stored bar is unchanged.
+            _logger.warning(
+                "run_daily_cycle[STEADY_STATE]: re-read of %s failed, "
+                "its stored bars are unchanged this pass: %s",
+                day,
+                exc,
+            )
+            continue
+        for sym, bars in _bars_by_symbol(day_bars).items():
+            refreshed.setdefault(sym, []).extend(bars)
+    return refreshed
 
 
 def _process_daily_symbol(
@@ -983,27 +1072,32 @@ def _last_completed_session(conn: psycopg.Connection, symbol: str) -> datetime |
 
 
 def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) -> None:
-    """Bulk-insert daily bars via COPY."""
-    rows: list[tuple] = []
+    """Store daily bars via COPY; a bar already stored takes the provider's new values.
+
+    The provider's later answer wins: a session's volume is short of final
+    when first fetched, and EODHD restates a symbol's whole volume history in
+    current shares after a split. Only rows whose values differ are rewritten.
+    """
+    by_time: dict[datetime, tuple] = {}
     for bar in bars:
         try:
             bar_date = date.fromisoformat(bar["date"])
             bar_ts = datetime(bar_date.year, bar_date.month, bar_date.day, tzinfo=_UTC)
             prices = parse_ohlc_prices(bar)
-            rows.append(
-                (
-                    bar_ts,
-                    symbol,
-                    prices["open"],
-                    prices["high"],
-                    prices["low"],
-                    prices["close"],
-                    int(bar.get("volume") or 0),
-                )
+            # Keyed by session: one statement may not write a row twice.
+            by_time[bar_ts] = (
+                bar_ts,
+                symbol,
+                prices["open"],
+                prices["high"],
+                prices["low"],
+                prices["close"],
+                int(bar.get("volume") or 0),
             )
         except UNUSABLE_BAR_ERRORS:
             _logger.warning("Skipping malformed daily bar for %s: %r", symbol, bar)
 
+    rows = list(by_time.values())
     if not rows:
         return
 
@@ -1027,7 +1121,17 @@ def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) 
         cur.execute("""
             INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)
             SELECT time, symbol, open, high, low, close, volume FROM _daily_stage
-            ON CONFLICT (symbol, time) DO NOTHING
+            ON CONFLICT (symbol, time) DO UPDATE
+               SET open = EXCLUDED.open,
+                   high = EXCLUDED.high,
+                   low = EXCLUDED.low,
+                   close = EXCLUDED.close,
+                   volume = EXCLUDED.volume
+             WHERE (daily_ohlcv.open, daily_ohlcv.high, daily_ohlcv.low,
+                    daily_ohlcv.close, daily_ohlcv.volume)
+                   IS DISTINCT FROM
+                   (EXCLUDED.open, EXCLUDED.high, EXCLUDED.low,
+                    EXCLUDED.close, EXCLUDED.volume)
         """)
 
 
