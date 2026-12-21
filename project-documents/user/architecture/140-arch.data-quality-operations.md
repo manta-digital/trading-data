@@ -1804,31 +1804,6 @@ rendered once, in `market/schema/eligible_sql.py`, from `OffTape`.
 `NULL` mark, or when its marked share lies outside
 `[OFF_TAPE_SHARE_FLOOR, OFF_TAPE_SHARE_CEILING]` (measured 2026-10-16).
 
-### The closing print (slice 177)
-
-*(Architecture amendment, 2026-12-15 — slice 177, issue #88.)* The bar stamped
-at a session's extended close (slice 193's closing print) is a repeat of the
-closing auction and is never tape-eligible. This amends two statements above:
-
-- **Mask.** The detector's mask is still a function of the symbol's ET day and
-  nothing else. After it, a bar whose stamp is an extended close in
-  `trading_sessions` for the symbol's calendar, on a session not past
-  `holidays_seeded_through`, is marked `OffTape.ALL`. Both insert paths and the
-  sweep apply this through one function. The definition of the print lives
-  once, in `market/closing_print.py`, and 193's `closing_print` flag reads the
-  same one, so no eligible read returns a bar flagged `true`.
-- **Health.** The marked share leaves out bars stamped at the judged day's
-  extended closes. `off-tape closing print` fails when a print on that day is
-  not marked `OffTape.ALL`. `rollup jobs` fails when a minute rollup's policy
-  job is unscheduled while no `refresh-closing-prints` run holds its lock.
-
-Stored history from 2020-01-02 (the first held session) is re-marked by
-`mt data off-tape mark-closing-prints`, and the rollup buckets that hold a
-print are refreshed by `mt data caggs refresh-closing-prints`, which joins the
-`caggs` group. The auction's other copies, in the close minute and the minutes
-10 minutes and 2.5 hours after it, stay as the provider gave them and are
-documented in the API reference.
-
 ## Session-aligned equity bars and the calendar (slice 174)
 
 ### Equity rollups and session reads
