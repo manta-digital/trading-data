@@ -27,6 +27,7 @@ from manta_trading.data.acquisition.quota import QuotaBucket
 
 SESSIONS = [date(2024, 1, day) for day in (8, 9, 10, 11, 12)]
 LATEST = SESSIONS[-1]
+LONG_AGO = date(2023, 6, 1)
 PASS_TIME = datetime(2024, 1, 13, 0, 35, tzinfo=UTC)
 EARLY_VOLUME = 100
 FINAL_VOLUME = 500
@@ -89,6 +90,15 @@ def stored_early(migrated_db: str, symbol_prefix: str) -> Iterator[str]:
                     EARLY_VOLUME,
                 ),
             )
+        conn.execute(
+            "INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume) "
+            "VALUES (%s, %s, 10, 11, 9, 10, %s)",
+            (
+                datetime(LONG_AGO.year, LONG_AGO.month, LONG_AGO.day, tzinfo=UTC),
+                symbol,
+                EARLY_VOLUME,
+            ),
+        )
     yield symbol
 
 
@@ -126,6 +136,24 @@ def test_a_later_answer_overwrites_the_stored_bar(
     assert volumes[SESSIONS[0]] == EARLY_VOLUME
 
 
+def test_an_old_bar_keeps_its_stored_values(
+    pool: ConnectionPool, migrated_db: str, stored_early: str
+) -> None:
+    """A full-history fetch restates old bars; only the recent ones are taken."""
+    with pool.connection() as conn, conn.transaction():
+        daily._insert_daily_bars(
+            conn,
+            stored_early,
+            [
+                _bar(stored_early, LONG_AGO, FINAL_VOLUME),
+                _bar(stored_early, LATEST, FINAL_VOLUME),
+            ],
+        )
+    volumes = _volumes(migrated_db, stored_early)
+    assert volumes[LONG_AGO] == EARLY_VOLUME
+    assert volumes[LATEST] == FINAL_VOLUME
+
+
 def test_the_nightly_pass_rereads_the_trailing_sessions(
     pool: ConnectionPool, migrated_db: str, stored_early: str
 ) -> None:
@@ -152,6 +180,7 @@ def test_the_nightly_pass_rereads_the_trailing_sessions(
     assert sorted(day for day in requested if day is not None) == [
         day.isoformat() for day in SESSIONS[:-1]
     ]
-    assert _volumes(migrated_db, stored_early) == {
+    volumes = _volumes(migrated_db, stored_early)
+    assert {day: volumes[day] for day in SESSIONS} == {
         day: FINAL_VOLUME for day in SESSIONS
     }

@@ -1149,6 +1149,17 @@ after were right. Each re-read session is one dated bulk call
 (``EODHD_BULK_EOD_BASE_COST`` credits).
 """
 
+DAILY_BAR_REVISION_DAYS: int = 14
+"""How far back from the newest fetched bar a stored daily bar may be rewritten.
+
+A bar stored the evening of its session is preliminary: on 2026-10-19 and
+2026-12-01 about one stock in ten had an open, high or low that EODHD later
+changed, and the later value agreed with a second provider 97% of the time.
+Bars older than this keep their stored values: the weekly, monthly and
+quarterly rollups are refreshed by policy only over recent windows, so a
+rewrite of older history would leave them stale with nothing to say so.
+"""
+
 
 class DailyMode(StrEnum):
     """Operating mode for the daemon's daily acquisition cycle."""

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 import psycopg
@@ -15,6 +15,7 @@ from manta_trading.config import Settings
 from manta_trading.constants import (
     DAEMON_LOCK_TIMEOUT,
     DAILY_HISTORY_FLOOR,
+    DAILY_BAR_REVISION_DAYS,
     DAILY_OHLCV_TABLE,
     DAILY_REFRESH_TRAILING_SESSIONS,
     DB_BULK_SESSION,
@@ -1072,11 +1073,12 @@ def _last_completed_session(conn: psycopg.Connection, symbol: str) -> datetime |
 
 
 def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) -> None:
-    """Store daily bars via COPY; a bar already stored takes the provider's new values.
+    """Store daily bars via COPY; a recent stored bar takes the provider's new values.
 
-    The provider's later answer wins: a session's volume is short of final
-    when first fetched, and EODHD restates a symbol's whole volume history in
-    current shares after a split. Only rows whose values differ are rewritten.
+    A session's bar is preliminary when first fetched, so within
+    ``DAILY_BAR_REVISION_DAYS`` of the newest bar in ``bars`` the provider's
+    later answer wins. Older stored bars are never rewritten, and only rows
+    whose values differ are.
     """
     by_time: dict[datetime, tuple] = {}
     for bar in bars:
@@ -1100,6 +1102,7 @@ def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) 
     rows = list(by_time.values())
     if not rows:
         return
+    revise_from = max(by_time) - timedelta(days=DAILY_BAR_REVISION_DAYS)
 
     with conn.cursor() as cur:
         cur.execute("""
@@ -1118,7 +1121,8 @@ def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) 
         ) as copy:
             for row in rows:
                 copy.write_row(row)
-        cur.execute("""
+        cur.execute(
+            """
             INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)
             SELECT time, symbol, open, high, low, close, volume FROM _daily_stage
             ON CONFLICT (symbol, time) DO UPDATE
@@ -1127,12 +1131,15 @@ def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) 
                    low = EXCLUDED.low,
                    close = EXCLUDED.close,
                    volume = EXCLUDED.volume
-             WHERE (daily_ohlcv.open, daily_ohlcv.high, daily_ohlcv.low,
+             WHERE daily_ohlcv.time >= %s
+               AND (daily_ohlcv.open, daily_ohlcv.high, daily_ohlcv.low,
                     daily_ohlcv.close, daily_ohlcv.volume)
                    IS DISTINCT FROM
                    (EXCLUDED.open, EXCLUDED.high, EXCLUDED.low,
                     EXCLUDED.close, EXCLUDED.volume)
-        """)
+            """,
+            (revise_from,),
+        )
 
 
 def _update_first_data_date(
