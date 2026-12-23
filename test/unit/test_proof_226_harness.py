@@ -278,9 +278,25 @@ def test_layout_rule() -> None:
     ).startswith("A: B is smaller but misses")
 
 
-def test_final_refuses_to_compress_a_database_the_tick_url_does_not_name() -> None:
+def _any_free_space(monkeypatch: pytest.MonkeyPatch, volume: Path) -> None:
+    """Check ``volume`` with no floor, so the test does not need a /data disk."""
+    from functools import partial
+
     from proof_226 import final
 
+    monkeypatch.setattr(
+        final,
+        "require_free_space",
+        partial(common.require_free_space, volume, floor_bytes=0),
+    )
+
+
+def test_final_refuses_to_compress_a_database_the_tick_url_does_not_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from proof_226 import final
+
+    _any_free_space(monkeypatch, tmp_path)
     conn = FakeConn("trading_tick_proof")
     with pytest.raises(final.NotProductionTickDatabaseError, match="'trading_tick'"):
         final.compress_eligible(conn, "trading_tick")
@@ -305,9 +321,12 @@ def test_final_refuses_below_the_free_space_floor(
     assert conn.sent == []
 
 
-def test_final_compresses_the_named_database() -> None:
+def test_final_compresses_the_named_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     from proof_226 import final
 
+    _any_free_space(monkeypatch, tmp_path)
     conn = FakeConn("trading_tick")
     final.compress_eligible(conn, "trading_tick")
     assert "compress_chunk" in conn.sent[0]

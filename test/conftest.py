@@ -64,6 +64,27 @@ def pytest_configure(config: pytest.Config) -> None:
 _prod_urls_scrubbed = pytest.StashKey[list[str]]()
 
 
+# Fixtures that create a throwaway database. A test that uses one, directly or
+# through another fixture, gets the `database` marker.
+DATABASE_FIXTURES = frozenset(
+    {
+        "ephemeral_db",
+        "session_ephemeral_db",
+        "module_migrated_db",
+        "module_pre_swap_db",
+        "ephemeral_tick_db",
+        "second_migrated_tick_db",
+    }
+)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark tests that need a database, so CI can leave them out by name."""
+    for item in items:
+        if DATABASE_FIXTURES.intersection(getattr(item, "fixturenames", ())):
+            item.add_marker(pytest.mark.database)
+
+
 def pytest_report_header(config: pytest.Config) -> list[str]:
     """Make the scrub visible, so a wall of skips is never mysterious."""
     scrubbed = config.stash.get(_prod_urls_scrubbed, [])

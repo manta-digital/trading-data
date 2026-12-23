@@ -5,7 +5,23 @@ on:
     tags: ["v*"]
 
 jobs:
+  # Unit tests only. Tests marked `database` need the test cluster, which GitHub
+  # cannot reach; the /release skill runs them locally before tagging.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+      - run: uv python install 3.12
+      - run: uv sync --extra dev
+      # test_offsite_sync.py runs the real rclone against local folders.
+      - run: sudo apt-get update && sudo apt-get install -y rclone
+      - run: uv run --no-sync pytest test/unit -m "not database"
+
   publish:
+    needs: test
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

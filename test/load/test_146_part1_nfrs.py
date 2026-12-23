@@ -9,7 +9,7 @@ Three checks:
      time.
 
 All three gate on MT_RUN_LOAD_TESTS=1 so they don't run in default
-unit-test loops; CI must enable for slices touching these paths.
+unit-test loops; CI does not run them.
 """
 
 from __future__ import annotations

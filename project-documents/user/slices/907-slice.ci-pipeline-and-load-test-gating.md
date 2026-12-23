@@ -6,8 +6,8 @@ parent: user/architecture/900-slices.foundation-cleanup.md
 dependencies: [905]
 interfaces: [146, 167, 917]
 dateCreated: 20260726
-dateUpdated: 20260819
-status: not_started
+dateUpdated: 20261223
+status: deprecated
 review: none
 ---
 

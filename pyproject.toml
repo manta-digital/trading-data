@@ -59,6 +59,9 @@ asyncio_mode = "auto"
 testpaths = ["test"]
 python_files = ["test_*.py", "*_test.py", "test*.py"]
 timeout = 30
+markers = [
+    "database: needs MT_TIMESCALE_TEST_URL (added by test/conftest.py)",
+]
 
 [tool.ruff]
 line-length = 88

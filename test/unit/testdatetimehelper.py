@@ -1,5 +1,8 @@
+import os
+import time
 import unittest
 from datetime import datetime, timedelta, timezone, date
+from unittest import mock
 
 import pytz
 
@@ -74,6 +77,13 @@ class TestDateTimeHelper(unittest.TestCase):
             DateTimeHelper.asDateTime(12345, DateTimeHelper.DATE_FORMAT)
 
     def test_convertDateToAPIFormat(self):
+        # The helper reads a string without an offset as the machine's local time.
+        self.addCleanup(time.tzset)
+        zone = mock.patch.dict(os.environ, {"TZ": "America/Denver"})
+        zone.start()
+        self.addCleanup(zone.stop)
+        time.tzset()
+
         test_cases = [
             ('2024-04-30', '20240430T0000'),
             ('20240430T000000', '20240430T0000'),
