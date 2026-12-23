@@ -112,7 +112,7 @@ Excluded:
 | File (under `src/manta_trading/`) | Holds |
 |---|---|
 | `data/quality/minute_volume.py` | `SessionWindow` and its reader; the market-wide query, returning one `SymbolVolume` (symbol, minute sum or none, as-traded daily volume) per symbol; the pure `judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict` (status, counts, median); the read-only connection both commands use |
-| `cli/commands/health_minute_volume.py` | `gather_minute_volume(conn, session)` returning one `HealthCheck` |
+| `cli/commands/health_minute_volume.py` | `gather_minute_volume(conn, session, *, now)` returning one `HealthCheck` |
 | `cli/commands/minute_volume.py` | the `minute-volume` and `minute-scorecard` commands: arguments and rendering |
 | `data/quality/minute_scorecard.py` | `ScorecardRow`, the pure metrics, the stored-bars reader, the source `StrEnum` and the choice of source |
 | `data/historical_minute/data_structures.py` | `MinuteVolumeBar` (minute, volume, first price), added |
@@ -282,6 +282,8 @@ database; the default is the configured one.
 - A range with no session in `trading_sessions` is exit 2. The calendar starts on
   2020-01-02, so older sessions cannot be judged; the repeated auction volume starts in
   2023.
+- A range holding a session whose span has not ended is exit 2 naming that session, before
+  any is judged. The calendar runs two years ahead, and such a session has no volume yet.
 - Both commands open their connection with `DB_CONNECT_TIMEOUT_SECONDS` and the options
   `default_transaction_read_only=on` and `statement_timeout` (the health row's value), so
   both hold in any transaction mode. A timeout or database error is exit 2; the lines
@@ -308,9 +310,12 @@ For each symbol and session:
 
 A repeated block is two or more minutes at or after the close with the same first price,
 each at least 0.5% of daily volume (`SCORECARD_REPEAT_MIN_DAILY_SHARE`), whose volumes
-are within 2% of the largest among them (`SCORECARD_REPEAT_VOLUME_TOLERANCE`). When
-several groups qualify, the one with the most minutes is reported. Measured copies
-differ by up to 1.96%; the shared price separates a copy from two large real prints.
+are within 2% of the largest in the block (`SCORECARD_REPEAT_VOLUME_TOLERANCE`). A larger
+minute at the same price that is outside the 2% is not part of the block and does not hide
+it: compared with the largest minute at that price instead, `IWM`'s copies on 2026-12-01
+and 2026-11-27 are missed. When several blocks qualify, the one with the most minutes is
+reported, then the one with the larger volume. Measured copies differ by up to 1.96%; the
+shared price separates a copy from two large real prints.
 
 The scorecard reports and does not judge: exit 0 when it ran, 2 when it could not. A
 symbol and session with no minutes from the source is exit 2 naming both. Blocks are
@@ -398,7 +403,7 @@ Scorecard block:
 ```
 JPM  2026-12-01  stored
   minute sum 11,051,922   daily 5,735,172   ratio 1.927
-  764 minutes, 04:00 to 19:55 ET, 0 outside extended hours
+  735 minutes, 04:00 to 19:55 ET, 0 outside extended hours
   after close: 16:00 2,950,522 @324.30 | 18:30 1,329,038 @324.11 | 16:10 1,329,015 @324.11
   repeated block: 3 of about 1,329,038 @324.11 at 16:10, 18:30, 19:00
 ```
@@ -485,7 +490,8 @@ Expected for 3: `JPM`, `XOM` and `IBM` on 2026-12-01 show a block at 16:10, 18:3
 19:00, and `IWM` at 16:10, 18:30 and 20:00. On 2026-11-27 the blocks come three hours
 earlier, and `IWM` shows two (15:30 and 17:00). `AAPL` shows none: its copies are inside
 the 16:00 minute. On 2026-12-08 there are no blocks, and bars start at 21:00 ET the evening
-before (94 outside extended hours for `JPM`).
+before (79 outside extended hours for `JPM`). The backup's daily volumes predate the
+correction, so its ratios differ from the example above: `JPM` on 2026-12-01 reads 2.088.
 
 ```bash
 # 4. The same symbols from Alpaca trades, against production's daily volume.
@@ -530,8 +536,10 @@ slice 180 loads the judged session.
 - Health query times out: the row is `FAIL` and the later checks still run.
 - `minute-volume` times out on the third session of a range: two lines printed, exit 2.
 - `--from` and `--to` on a weekend: exit 2, naming the range.
+- `--to` on a session whose span has not ended: exit 2 naming it, nothing judged.
 - Two after-close minutes with equal volume and different first prices: no block.
 - Three equal after-close minutes each under 0.5% of daily volume: no block.
+- Copies and one larger after-close minute at the same price: the copies are the block.
 - Early close: a minute at 13:10 ET is after the close; one at 17:30 ET is outside
   extended hours.
 - Trade with conditions `["@", "M"]`: not counted. Trade marked `canceled`: not counted.

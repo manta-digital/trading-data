@@ -1,0 +1,322 @@
+---
+docType: tasks
+slice: minute-volume-reconciliation-a-daily-check-of-minute-volume-against-daily-volume-and-a-provider-scorecard
+project: trading-data
+lld: user/slices/178-slice.minute-volume-reconciliation-a-daily-check-of-minute-volume-against-daily-volume-and-a-provider-scorecard.md
+parent: user/architecture/140-slices.data-quality-operations.md
+dependencies: []
+interfaces:
+- 179
+- 180
+projectState: Release 0.31.0 is in production. Production holds no equity minute bars
+  since 2026-12-15 and the minute timers are off. The backup of 2026-12-13, from before
+  that deletion, runs read-only on port 5499 of this host. Nothing compares minute
+  volume with daily volume yet.
+dateCreated: 20261223
+dateUpdated: 20261223
+status: not_started
+turns: 38
+promptTokens: 2251084
+cachedTokens: 2006472
+cacheWriteTokens: 244586
+completionTokens: 46122
+durationSeconds: 518.7
+costUsd: 3.281055
+usageRounds: 1
+pricedRounds: 1
+usageByModel:
+  claude-opus-5-6:
+    rounds: 1
+    costUsd: 3.2810553999999996
+    completionTokens: 46122
+---
+
+# Tasks: Minute Volume Reconciliation
+
+## Context Summary
+
+- Working on slice 178 ([issue #93](https://github.com/manta-digital/trading-data/issues/93)). It delivers:
+  - a `minute volume vs daily` row in `mt data health`;
+  - `mt data minute-volume --from D [--to D]`, the same rule on any session or range;
+  - `mt data minute-scorecard --source stored|alpaca`, a close look at five symbols on three sessions;
+  - a read-only Alpaca trades client, two settings, fixtures and the script that cuts them.
+- The design (`lld` above) is the contract: decisions D1 to D8, the Component Structure table, the example output under API Contracts, and the Test Cases. Implement them; this file does not repeat them in full.
+- No migration, no database write, no new package, no HTTP route. Effort: 2/5. One slice branch, `178-slice.minute-volume-reconciliation-a-daily-check-of-minute-volume-against-daily-volume-and-a-provider-scorecard`, created from the target before Task 0 under the Git Rules (not a task).
+- After implementation (Phase 7, not tasks here): code review, release, and walkthrough step 5 through `mt-run`.
+- Next planned slice: 179, the restore of the deleted minute history.
+
+**Conventions**
+
+- Run pytest with `MT_TIMESCALE_TEST_URL` exported from `.env`, quotes stripped, and no other `MT_TIMESCALE_*` variable exported. No test reads a provider, the restored backup or the production URL.
+- `RESTORE` below is `postgresql://postgres@/trading?host=/data/restore-20261213/conf/sock&port=5499`. If it does not answer, start it with `pg_ctl` and `/data/restore-20261213/conf/postgresql.conf`, as the design's Prerequisites say.
+- Volumes are integers and the split factor is a `Decimal`. Keep ratios and thresholds in `Decimal`, so a ratio of exactly 0.95 or 1.05 is judged exactly.
+- Every threshold, symbol list and session list lives in `constants.py` with a docstring saying where the number comes from, and is pinned in `test/unit/test_constants.py` like its neighbours. Add each in the task that first uses it.
+- Print command output with `typer.echo`, not `print_result`: Rich wraps long lines at the terminal width, and these commands print line by line as they go.
+- Run `uv run --extra dev mypy` on touched source files; no new errors. `cli/commands/data.py` has 14 on `main`.
+- New files are fully formatted. `cli/commands/data.py` and `data/historical_minute/data_structures.py` are not `ruff format` clean on `main`: edit them by hand and do not run the formatter on them. Check `git diff` for unrelated changes before each commit.
+- Existing tests: a mechanical update (a changed signature, a moved name, a pinned set, count or text, a new read that needs a stub) is made in the task that causes it. A test changes what it asserts only where a named design decision reverses it; note each such test under the task. Tests named below are the known ones, not a complete list.
+
+## Tasks
+
+### Task 0: Baseline (effort 1)
+
+- [ ] **Record the state of the touched area before any change**
+  - [ ] Run `test/unit/` and the integration files `test_health_coverage_parity.py`, `test_health_value_parity.py` and `test_cagg_repair_target_next.py`.
+  - [ ] Run `uv run mt data health` from this checkout (it reads production and records nothing). Save the output outside the repo for Task 15.
+  - [ ] Write the counts, failing test names and the health verdict line as a note under this task. A failure here is pre-existing.
+
+### Task 1: Alpaca settings (effort 1)
+
+- [ ] **Add `alpaca_api_key` and `alpaca_api_secret` to `Settings`** (`config/__init__.py`), both `str | None = None`, beside the other provider credentials
+  - [ ] `.env_sample` gains `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`, commented out, under Optional, saying that the free plan is enough and what reads them.
+  - [ ] The README's environment table gains both variables.
+  - [ ] Do not add Alpaca to the provider registry (`providers/profiles.py`): design D7 rejects it.
+- [ ] **Tests** in `test/unit/test_settings.py`: both default to `None`, and both are read from their environment variables.
+
+**Commit**: `feat: add Alpaca credentials to the settings`
+
+### Task 2: Fixture script and fixtures (effort 2)
+
+- [ ] **Write `scripts/cut_minute_volume_fixtures.py`**, following `scripts/cut_off_tape_fixtures.py`, with required arguments `--db-url` and `--eodhd-dir`
+  - [ ] It opens the database read-only and uses its own SQL, so the fixtures do not depend on the code they test. It may call `compute_k_factor`.
+  - [ ] It checks that both Alpaca settings and the EODHD directory are present before it writes anything, and exits non-zero naming what is missing.
+  - [ ] It raises when a symbol, session or page set comes back empty.
+  - [ ] A rerun overwrites every file. It removes its own earlier Alpaca page files first, so a rerun with fewer pages leaves no old page behind. This also repairs a run killed partway.
+- [ ] **Market files**: `market_<session>.csv` with columns `symbol, minute_volume, daily_volume, splits`, ordered by symbol
+  - [ ] Faulty sessions 2020-06-01, 2026-12-01 and 2026-12-08, from the backup, over the span in D1. The script computes the span itself from the NYSE rows of `trading_sessions`: the ET calendar day before 2026-12-07, otherwise the previous session's `extended_close_utc` to the session's own. `minute_volume` is empty when the symbol has no minute bars.
+  - [ ] Rows: every symbol that has a row in `instruments` with an `eodhd_type` other than `EodhdType.INDEX`, and an as-traded daily volume of at least 1,000,000 shares. A daily bar whose symbol has no `instruments` row is left out; the design's counts leave out 30 such symbols on 2020-06-01.
+  - [ ] `splits` holds the splits with `ex_date` after the session, as `ex_date:ratio_to/ratio_from` joined by `;`, empty when there are none.
+  - [ ] Revisions-only session 2026-12-04: `daily_volume` is the backup's stored volume. `minute_volume` is the volume for that date in `<eodhd-dir>/<symbol>.json.gz`, and is empty when the backup has no minute bars for the symbol or the file has no such date. A missing or unreadable file raises; every symbol in this fixture has one. `splits` is always empty and the liquidity test uses the stored volume, because both numbers are daily volumes and neither is converted.
+- [ ] **Scorecard files, stored**: `bars_<symbol>_<session>.csv` with columns `time, open, volume` (UTC), for `JPM` and `IWM` on 2026-12-01, 2026-11-27 and 2026-12-08, over the span in D1.
+- [ ] **Scorecard files, Alpaca**: `alpaca_TC_2026-12-08_page<n>.json`, the unmodified response bodies for `TC` over the span of 2026-12-08, with `limit=100` and `feed=sip`
+  - [ ] The script fetches them itself with plain `httpx`, not with the client of Task 13, which these files test: `GET` on the trades endpoint in D7 with the headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`, `raise_for_status()` on every response, one request at a time, passing `next_page_token` back as `page_token` until it is null.
+  - `TC` was checked on 2026-12-23: 166 trades, 45 of them overnight, two with condition `M` and two with `Q`, so a limit of 100 gives two pages.
+- [ ] **Run the script** with `--db-url "$RESTORE" --eodhd-dir /data/eodhd-final-pull/eod` and write `test/fixtures/minute_volume/README.md` (with front matter, like the one in `off_tape/`): the command, each file's source and columns, and that 2026-12-04 is constructed.
+- [ ] **Write `test/minute_volume_support.py`**, a loader both test tiers import: it reads a market file into plain rows with parsed splits, and a bars file into rows
+- [ ] **Success criteria**
+  - [ ] A second run leaves `git status` unchanged.
+  - [ ] Counting ratios outside 0.95 to 1.05 in the files by hand (a one-off script, not committed) gives:
+
+| Session | With bars | Above | Below | No bars |
+|---|---|---|---|---|
+| 2020-06-01 | 1,169 | 21 | 636 | 611 |
+| 2026-12-01 | 2,505 | 1,842 | 56 | 40 |
+| 2026-12-04 | 2,247 | 152 | 29 | 36 |
+| 2026-12-08 | 2,277 | 49 | 2,122 | 41 |
+
+  - [ ] No credential appears in any fixture file.
+
+These counts were reproduced from the backup and the EODHD copy on 2026-12-23 with the rules above. A different count means the script is wrong.
+
+**Commit**: `test: add minute volume fixtures and the script that cuts them`
+
+### Task 3: `SessionWindow` and its reader (effort 2)
+
+- [ ] **Create `src/manta_trading/data/quality/minute_volume.py`** with `SessionWindow`
+  - [ ] Frozen dataclass: the session date, the span's start and end, the session close, and the extended open and close. The span is half-open: a bar at the end belongs to the next session.
+  - [ ] A pure constructor function applies the D1 span rule from the session's own bounds and the previous session's extended close: the ET calendar day (`et_day_start`) before `OVERNIGHT_VOLUME_FIRST_SESSION`, otherwise previous extended close to own extended close.
+  - [ ] It raises `SessionWindowError` naming the session when a bound it needs is missing.
+  - [ ] Add `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-07) to `constants.py`.
+- [ ] **Reader** `read_session_windows(conn, first, last)`: the windows of every session of `HEALTH_MINUTE_SESSION_CALENDAR` dated `first` through `last`, oldest first
+  - [ ] The previous session is the one before it in `trading_sessions`, also when that one lies before `first`.
+  - [ ] An empty list when the range holds no session.
+- [ ] Nothing in this module imports from `cli/`.
+
+### Task 4: `SessionWindow` tests (effort 1)
+
+- [ ] **Unit tests** in `test/unit/data/quality/test_minute_volume.py`
+  - [ ] 2026-12-04: the ET calendar day; a 20:00 ET bar is inside it.
+  - [ ] 2026-12-07: the span starts at Friday's extended close.
+  - [ ] Monday 2026-12-14: Sunday evening is inside the span.
+  - [ ] The session after an early close: the span of Monday 2027-11-29 starts at 17:00 ET on Friday 2027-11-26, the early-close session's extended close.
+  - [ ] A bar at the span's end is outside; a missing bound raises `SessionWindowError`.
+- [ ] **Integration tests** in `test/integration/test_minute_volume_query.py`, on `session_migrated_db` (its NYSE calendar runs from 2020-01-02 to 2028-12-29)
+  - [ ] One session read alone gives the same window as the same session inside a range.
+  - [ ] A weekend range gives an empty list, and 2020-01-02 (no previous session) gives its calendar day.
+
+**Commit**: `feat: add the session window minute volume is summed over`
+
+### Task 5: The rule (effort 2)
+
+- [ ] **`SymbolVolume`** in `minute_volume.py`: symbol, minute sum or `None`, as-traded daily volume as `Decimal`
+- [ ] **`judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict`**, pure, per D2 and D3
+  - [ ] `SessionVerdict` holds a status and the counts the detail line prints: liquid symbols with bars, above, below, without bars, and the median ratio (`None` when nothing has bars). The out-of-band share is derived from the counts, in one place.
+  - [ ] The status is a `StrEnum`: no daily bars, no minute bars, too few symbols, out of band, in band. The first that applies decides, in the order of the D4 table.
+  - [ ] No daily bars means `volumes` is empty. No minute bars means every minute sum is `None`, judged over all symbols before the liquidity test.
+  - [ ] The liquidity test uses the as-traded volume. A daily volume of 0 is never divided by.
+  - [ ] Add the constants: `MINUTE_VOLUME_LIQUID_MIN_SHARES`, `MINUTE_VOLUME_MIN_SYMBOLS`, the band and the 25% limit.
+- [ ] **Tests** in `test/unit/data/quality/test_minute_volume.py`
+  - [ ] The four market fixtures, through `compute_k_factor`, give the counts in Task 2. 2026-12-04 is in band; the other three are out of band.
+  - [ ] Ratio exactly 0.95 and exactly 1.05: in band. Exactly 25% out of band: passes; one symbol more fails.
+  - [ ] A liquid symbol without minute bars is counted as without bars and not judged.
+  - [ ] Daily volume 0: not liquid, no error.
+  - [ ] 499 liquid symbols with bars: too few symbols; 500: judged.
+  - [ ] No daily bars; no minute bars; neither (no daily bars wins).
+
+**Commit**: `feat: judge a session's minute volume against its daily volume`
+
+### Task 6: The market query (effort 2)
+
+- [ ] **`read_symbol_volumes(conn, window, *, today) -> list[SymbolVolume]`** in `minute_volume.py`
+  - [ ] One statement: the daily bars matched by equality on 00:00 UTC of the session date, left-joined to the minute sums over the window's span. The daily symbols are those with an `instruments` row whose type is not `EodhdType.INDEX`; use `EXISTS`, because `instruments.symbol` is not unique.
+  - [ ] All minute bars are summed, with no `off_tape` filter.
+  - [ ] A second statement reads the splits with `ex_date` after the session and up to `today`.
+  - [ ] The as-traded volume is the stored volume times `compute_k_factor(symbol, session, splits, [], {})`. No second split calculation.
+  - [ ] A one-symbol form for the scorecard, `read_daily_volume(conn, symbol, session, *, today) -> Decimal | None`, shares the split reading and the multiplication.
+- [ ] **`open_read_only(db_url)`** in the same module: `DB_CONNECT_TIMEOUT_SECONDS`, autocommit, and the options `default_transaction_read_only=on` and `statement_timeout` set to `HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT`
+
+### Task 7: Market query tests (effort 2)
+
+- [ ] **Extend `test/integration/test_minute_volume_query.py`** with a throwaway database (`module_migrated_db`) loaded from the 2020-06-01 and 2026-12-08 market fixtures
+  - [ ] The loader goes in `test/minute_volume_support.py`, because Tasks 8 and 10 use it too. For one market file it writes, with `COPY`, the `instruments` rows, the daily bars, the splits, and one minute bar per symbol at the session open holding its minute sum. Loading a second file into the same database skips instruments and splits already there.
+  - [ ] The fixtures hold no type or price, so the loader writes fixed values for the other `NOT NULL` columns: `canonical_id` `<symbol>.US`, `asset_class` `equity`, `venue` `US`, `eodhd_type` `EodhdType.COMMON_STOCK`, `eodhd_exchange` `NYSE`, and 1 for every open, high, low and close.
+  - [ ] Both sessions give their fixture's counts through the reader and the rule.
+  - [ ] 4-for-1 split after the session: the as-traded volume is a quarter of the stored one (`AAPL` on 2020-06-01). A symbol seeded by hand with 2,000,000 stored shares and such a split has 500,000 as traded, and the rule does not count it as liquid.
+  - [ ] Seeded by hand: an index with daily and minute bars, and a daily bar with no `instruments` row. Neither is returned.
+  - [ ] Seeded by hand: a 1-for-10 reverse split after the session multiplies by 10; a split with `ex_date` on the session date and one after `today` change nothing.
+  - [ ] An `off_tape` mark on a bar does not remove its volume.
+  - [ ] `read_daily_volume` returns the same figure as the market query for one symbol, and `None` for a symbol without a daily bar.
+  - [ ] `open_read_only` refuses an `INSERT`, and `SHOW statement_timeout` gives the constant's value.
+- [ ] Rows seeded by hand use their own symbols and a session no other test counts.
+
+**Commit**: `feat: read each symbol's minute and as-traded daily volume`
+
+### Task 8: The health row (effort 2)
+
+- [ ] **Create `cli/commands/health_minute_volume.py`** with `gather_minute_volume(conn, session: TradingSessionBounds | None, *, now: datetime) -> HealthCheck`, per D4
+  - [ ] `today` for `read_symbol_volumes` is `now.date()`. `gather` passes its own `at`.
+  - [ ] It converts the session to its ET date and reads the window for that date.
+  - [ ] The reads run in a savepoint with `SET LOCAL statement_timeout`; `QueryCanceled` becomes a failing row. Put the `try` outside the savepoint, as `health_coverage.py` does and explains.
+  - [ ] A `None` session is `FAIL` with the sibling rows' text. A `SessionWindowError` is `FAIL` with its message, so one bad calendar row does not end the health run.
+  - [ ] No minute bars is `CheckSeverity.INFORMATIONAL`, with `ok=False` so it prints `INFO`.
+  - [ ] One function renders a verdict as text starting with the session date, in the form shown under API Contracts. Task 9 prints the same text, except for the no-minute-bars case, whose "parked" wording belongs to the health row only.
+- [ ] **Call it from `gather`** in `cli/commands/health.py`, directly after the `minute session mass` row, with a function-level import like its siblings. Add the row to the module docstring's list.
+- [ ] **Existing tests that call `gather`**
+  - [ ] `test_data_health.py::test_gather_produces_a_session_mass_check_and_no_quota_check` passes a mocked connection: stub the new row there, and assert it received the judged session.
+  - [ ] `test/integration/test_cagg_repair_target_next.py` runs `gather` on a database migrated only through 062, which has no `extended_open_utc` or `extended_close_utc` column (migration 068 adds them). Stub the new row there, beside the `symbol list` stub, for the same reason.
+- [ ] **Unit tests** in `test/unit/cli/commands/test_health_minute_volume.py`
+  - [ ] Every state of the D4 table gives its status word (`OK`, `FAIL`, `INFO`) and detail, and only `OK` and `FAIL` are counted by `verdict_line`.
+  - [ ] The two example lines in the design are reproduced from the 2026-12-04 and 2026-12-08 fixtures.
+- [ ] **Integration tests** in `test/integration/test_health_minute_volume.py`, on a full-chain database with the Kalshi schema applied (as `test_health_coverage_parity.py` does) and `gather(..., now=lambda: datetime(2026, 12, 9, 17, tzinfo=UTC))`, when 2026-12-08 is the judged session
+  - [ ] Daily bars and no minute bars: the row is `INFO`, and the count of failing checks is the same as without it.
+  - [ ] The 2026-12-08 fixture loaded with the Task 7 loader: `FAIL` with the fixture's counts. Call `gather_minute_volume` directly here, with `now` on 2026-12-14: the fixture holds 21 splits dated 2026-12-09 to 2026-12-11, which a run on 2026-12-09 would rightly leave out.
+  - [ ] A read that exceeds a patched 100 ms timeout: the row is `FAIL` naming the timeout, and the off-tape and Kalshi rows are still there.
+
+**Commit**: `feat: add the minute volume vs daily row to mt data health`
+
+### Task 9: `mt data minute-volume` (effort 2)
+
+- [ ] **Create `cli/commands/minute_volume.py`** with the `minute-volume` command, per D5
+  - [ ] `--from` (required) and `--to` (default `--from`) are typer dates in the form `calendar_sessions.py` uses; `--db-url` defaults to the configured application URL. The connection comes from `open_read_only`, and `today` is the run's UTC date.
+  - [ ] One line per session, oldest first, printed as each is judged: `OK` or `FAIL`, then the text from Task 8. No minute bars is `FAIL` here.
+  - [ ] Exit codes are `EXIT_HEALTHY`, `EXIT_UNHEALTHY` and `EXIT_UNAVAILABLE` from `health.py`.
+  - [ ] Exit 2 with a message on stderr for: no database URL, `--to` before `--from`, a range with no session (naming the range), a range holding a session whose span has not ended (naming the first one, before any is judged), a `SessionWindowError`, and any `psycopg.Error`, timeouts included. Lines already printed stay.
+  - [ ] A `--db-url` that cannot be parsed prints a fixed message, not the driver's: libpq's parse error can repeat the string, password included.
+- [ ] **Register it** in `cli/commands/data.py` beside `health`, and add `minute-volume` to the `Everyday` panel in `cli/help_layout.py`. `test_data_help_layout.py` fails when either is missing.
+
+### Task 10: `minute-volume` tests (effort 1)
+
+- [ ] **Unit tests** in `test/unit/cli/commands/test_minute_volume_command.py`, with the readers patched
+  - [ ] All sessions pass: exit 0. One fails: exit 1, and the later sessions are still judged.
+  - [ ] No minute bars: `FAIL`, exit 1.
+  - [ ] Timeout on the third session: two lines printed, exit 2.
+  - [ ] The command opens its connection through `open_read_only`.
+  - [ ] A range from an ended session to one whose span has not ended: exit 2 naming the second, nothing judged.
+  - [ ] Weekend range: exit 2 naming the range. Reversed range and missing URL: exit 2.
+  - [ ] A malformed `--db-url` holding a password: exit 2, and the password is not in the output.
+- [ ] **Integration test** in `test/integration/test_health_minute_volume.py`: on a database loaded with the 2026-12-08 fixture the command's line holds the health row's detail, word for word
+- [ ] **On the backup**: walkthrough step 1 gives the design's table for 2020-06-01, 2026-12-01, 2026-12-07 and 2026-12-08, exit 1. Write the output as a note under this task.
+
+**Commit**: `feat: add mt data minute-volume`
+
+### Task 11: Scorecard metrics (effort 2)
+
+- [ ] **`MinuteVolumeBar`** (minute, volume, first price) in `data/historical_minute/data_structures.py`, added to its `__all__`
+- [ ] **Create `data/quality/minute_scorecard.py`**, per D6
+  - [ ] `ScorecardRow` and one pure function that builds it from a `SessionWindow`, the as-traded daily volume and the list of bars.
+  - [ ] Hours: only minutes with volume count; a stored bar with volume 0 does not (`JPM` has 29 of them on 2026-12-01). Outside extended hours means before the extended open, or at or after the extended close.
+  - [ ] After close: the three largest minutes at or after the session close, largest first, the earlier one first on a tie.
+  - [ ] Repeated block, as D6 defines it: group the after-close minutes of at least `SCORECARD_REPEAT_MIN_DAILY_SHARE` of daily volume by first price. In each group, take each minute in turn as the largest and collect those no larger and within `SCORECARD_REPEAT_VOLUME_TOLERANCE` of it; two or more make a block. A larger real print at the same price does not hide the copies. The block with the most minutes is reported, then the one with the larger volume.
+  - [ ] Add the constants `SCORECARD_REPEAT_MIN_DAILY_SHARE` and `SCORECARD_REPEAT_VOLUME_TOLERANCE`.
+- [ ] **Unit tests** in `test/unit/data/quality/test_minute_scorecard.py`
+  - [ ] The six stored fixtures: `JPM` on 2026-12-01 gives the design's example block (ratio 1.927 when the test passes a daily volume of 5,735,172; 735 minutes; block of 3 at 16:10, 18:30 and 19:00). `IWM` that day has a block at 16:10, 18:30 and 20:00, and at 15:30 and 17:00 on 2026-11-27. On 2026-12-08 neither has a block, and `JPM` has 79 minutes outside extended hours.
+  - [ ] Equal volumes with different first prices: no block. Three equal minutes each under 0.5% of daily volume: no block. A larger print at the copies' price: the copies are still found.
+  - [ ] Early close: a minute at 13:10 ET is after the close; one at 17:30 ET is outside extended hours.
+
+**Commit**: `feat: add the minute volume scorecard metrics`
+
+### Task 12: `mt data minute-scorecard` on stored bars (effort 2)
+
+- [ ] **Add the stored source** to `data/quality/minute_scorecard.py`, per D7
+  - [ ] The stored-bars reader: one symbol's `minute_ohlcv` bars over the span, first price from `open`.
+  - [ ] The source `StrEnum`, with only `stored` for now, and the function that returns a source's reader. Task 14 adds `alpaca`, so no commit offers a source that does not work.
+  - [ ] Add the constants `SCORECARD_SYMBOLS` and `SCORECARD_SESSIONS`.
+- [ ] **Add the `minute-scorecard` command** to `cli/commands/minute_volume.py`: `--source` (required), `--sessions` (comma-separated dates replacing the default) and `--db-url`
+  - [ ] The connection comes from `open_read_only`.
+  - [ ] Before any output it checks that each date parses and is a session, otherwise exit 2 naming it.
+  - [ ] Symbols in the outer loop, sessions in the inner one; each block is printed when it is finished, in the design's form. A minute on another ET date than the session is printed with its date.
+  - [ ] Exit 2 naming symbol and session when there is no daily bar, a daily volume of 0, or no minutes from the source. The daily volume is read first, so no fetch is spent on a symbol without one.
+  - [ ] Database errors end the run as in Task 9; share that code.
+  - [ ] Register it in `data.py` and add `minute-scorecard` to the `Everyday` panel.
+- [ ] **Command tests** in `test/unit/cli/commands/test_minute_scorecard_command.py`: the printed block matches the design's example; no daily bar, and no minute bars, each give exit 2 naming symbol and session with no ratio; a non-session date gives exit 2 before any output; earlier blocks stay when a later one fails
+- [ ] **On the backup**: walkthrough step 3 shows the blocks the design lists for all five symbols, and the hours it lists for `JPM`. The design gives no hours for the other four; record them as printed. The ratios come from the backup's uncorrected daily volumes (`JPM` on 2026-12-01: 2.088). Write the output as a note under this task.
+
+**Commit**: `feat: add mt data minute-scorecard for stored bars`
+
+### Task 13: The Alpaca trades client (effort 2)
+
+- [ ] **Create `data/historical_minute/alpaca_trades.py`**, per D7
+  - [ ] A trade type with the fields used: time, price, size, conditions, update flag.
+  - [ ] `AlpacaTradesClient`, built from the two credentials, with an injectable `RetryPolicy` and httpx transport for tests. `fetch(symbol, start, end)` pages through one symbol's trades with `request_with_retry`, one request at a time, and opens its own `httpx.AsyncClient` for the call, as `EodhdSymbolListClient` does: the command starts one event loop per fetch, and a pooled client cannot be carried between loops.
+  - [ ] `raise_for_status()` on every response: `request_with_retry` returns 401, 403, 404 and 500 without raising.
+  - [ ] `AlpacaTradesError` for a body that is not JSON, a body without the `trades` key, a trade missing a field, and reaching `ALPACA_MAX_PAGES_PER_SYMBOL`. `"trades": null` is not an error: Alpaca sends it for a span or symbol with no trades (seen on 2026-12-23).
+  - [ ] `counts_toward_volume(trade)` as D7 defines it, with the condition codes and update flags named once.
+  - [ ] `volume_by_minute(trades)`: `MinuteVolumeBar` per minute from the counted trades, first price from the earliest. It is given only trades with `start <= time < end`; Alpaca's `end` is inclusive.
+  - [ ] Add the constants for the page limit, the page cap and the 15-minute delay.
+- [ ] **Client tests** in `test/unit/data/historical_minute/test_alpaca_trades.py`, with `httpx.MockTransport` and a policy without waits
+  - [ ] The two `TC` fixture pages: 166 trades from two requests, the second carrying the first page's token; 21,636 shares counted; overnight minutes present.
+  - [ ] Conditions `["@", "M"]`, `Q` and `9`: not counted. Flags `canceled` and `incorrect`: not counted. An ordinary trade: counted.
+  - [ ] One minute split over two pages: each trade summed once, first price from the first page.
+  - [ ] A trade exactly at the span's end is left out.
+  - [ ] 429 until the retries run out, 401, 403, 500, a connection error, a non-JSON body and a body without `trades` each raise. `null` trades give an empty list.
+  - [ ] A page token that never ends raises at the cap.
+  - [ ] Neither credential appears in any raised message or log record.
+
+**Commit**: `feat: add a read-only Alpaca trades client`
+
+### Task 14: The Alpaca source (effort 2)
+
+- [ ] **Add `alpaca` to the source `StrEnum`** and its reader to `minute_scorecard.py`
+- [ ] **In the command**, for `--source alpaca`
+  - [ ] Before any request: exit 2 naming the environment variable when a credential is unset, and exit 2 naming the session when a span ended less than 15 minutes ago.
+  - [ ] `httpx.HTTPError` and `AlpacaTradesError` give exit 2 naming symbol and session, with no block for that symbol.
+  - [ ] Progress (symbol, session, trades so far) goes to stderr.
+- [ ] **Command tests** in `test_minute_scorecard_command.py`
+  - [ ] `MT_ALPACA_API_SECRET` unset: exit 2 naming it, and no request made. The same for the key.
+  - [ ] 429 and 403: exit 2 naming symbol and session, no ratio.
+  - [ ] A session that has not ended 15 minutes ago: exit 2 naming it, no request made.
+  - [ ] Progress is on stderr and not on stdout.
+- [ ] **Against Alpaca**: walkthrough step 4, in the background (about 350 requests on the free plan, about seven minutes). All 15 ratios are from 0.99 to 1.01, with no repeated block. Write the table as a note under this task.
+
+**Commit**: `feat: add Alpaca trades as a minute-scorecard source`
+
+### Task 15: Documents and full validation (effort 2)
+
+- [ ] **Runbook 100**: a section `minute volume vs daily (slice 178)` after the off-tape rows' section
+  - [ ] Each state of the row and what it means. `INFO` needs no action while equity minutes are parked.
+  - [ ] On `FAIL`: run `mt data minute-volume` on the session and its neighbours, then `mt data minute-scorecard --sessions <session> --source alpaca`. A ratio near 1 there clears the daily bar and leaves the minute bars as the fault.
+  - [ ] That daily volume is revised for several sessions, so a later run gives a slightly lower share.
+  - [ ] The row is named in the health check's introduction; the Revision Log and `dateUpdated` are updated.
+- [ ] **Architecture 140** (`user/architecture/140-arch.data-quality-operations.md`, not the slice plan): a section on the reconciliation rule (what is divided by what, the span and its change on 2026-12-07, who is judged, the band and the limit, and that a session without bars belongs to `minute session mass`). The amendment to its Scope section is already there.
+- [ ] **README**: the row in the `mt data health` comment, and an example of each command. **CHANGELOG**: under Unreleased, the row, the two commands and the two variables.
+- [ ] **Health on production data**: `uv run mt data health` from this checkout shows `INFO minute volume vs daily` with the "no minute bars to compare" text, and the same failing count as Task 0. If a failing count changed for another check, name it: production moves between runs.
+- [ ] **Validation**
+  - [ ] `ruff check` and mypy report nothing new on touched files; new files pass `ruff format --check`; `git diff` against the target shows no unrelated change.
+  - [ ] `test/unit/` passes, and so do the new integration files and the three of Task 0, apart from failures noted there. Independent parts may run at the same time.
+  - [ ] Walkthrough step 2, `uv run pytest -k minute_volume`, passes.
+  - [ ] Each line of the design's Test Cases has a test.
+  - [ ] Check off the design's Success Criteria, each on the test, note or walkthrough step that shows it. Replace the walkthrough's opening "The commands do not exist yet".
+
+Walkthrough step 5 uses the production install and runs after the release (Phase 7).
+
+**Commit**: `docs: document the minute volume check and the scorecard`
