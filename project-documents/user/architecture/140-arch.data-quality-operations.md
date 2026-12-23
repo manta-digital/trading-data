@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261215
+dateUpdated: 20261223
 status: in_progress
 ---
 
@@ -30,7 +30,11 @@ without requiring the operator to read code or run ad-hoc SQL.
 ## Scope
 
 Equities daily and minute. One provider per granularity (EODHD by
-default). One operator. Local execution.
+default) for stored data. One operator. Local execution.
+
+*(Amended 2026-12-23, slice 178.)* A second provider may be read as a
+comparison source when nothing it returns is stored. Slice 178 reads Alpaca
+equity trades this way, to check minute volume against daily volume.
 
 Tick data and futures are out of scope here — they re-use the same
 mechanisms under initiative 200.
