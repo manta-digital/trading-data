@@ -2,21 +2,21 @@
 docType: notes
 project: trading-data
 dateCreated: 20261215
-dateUpdated: 20261215
+dateUpdated: 20261223
 status: complete
 ---
 
 # Email to EODHD support
 
-**Subject:** US 1-minute bars: closing auction counted four extra times since mid-2023, and about 40% of volume missing since 2026-12-07
+**Subject:** Why I am dropping your US intraday data: wrong 1-minute volume since mid-2023, and about 40% missing since 2026-12-07
 
 Hello,
 
-I am a paying subscriber and have used your intraday API for US equities for seven months. Your 1-minute bars have two volume faults. Your daily bars are correct: they match Yahoo Finance and Polygon to the share. I am asking for an explanation, a fix, and a refund.
+I am a paying subscriber and have used your US intraday API for seven months. I recently started to cancel and accepted your discount offer, so I want to tell you why. I am happy with your end-of-day data and plan to keep using it. I have stopped using your 1-minute bars because their volume is wrong in two ways.
 
 **1. The closing auction is counted four extra times (mid-2023 to 2026-12-04)**
 
-For NYSE-listed stocks, the closing auction's volume appears again in three separate minutes at 16:10, 18:30 and 19:00 ET, each opening at the closing price, and once more inside the closing minute. For NYSE Arca ETFs the third repeat is at 20:00. All figures pulled from your API on 2026-12-15:
+For the NYSE-listed stocks I checked, the closing auction's volume appears again in three separate minutes at 16:10, 18:30 and 19:00 ET, each opening at the closing price, and once more inside the closing minute. For NYSE Arca ETFs the third repeat is at 20:00. All figures pulled from your API on 2026-12-15:
 
 | Symbol, session | 16:10 | 18:30 | 19:00 | Minute sum | Your daily volume | Minute sum minus four copies |
 |---|---|---|---|---|---|---|
@@ -25,7 +25,7 @@ For NYSE-listed stocks, the closing auction's volume appears again in three sepa
 | KO 2026-12-01 | 3,325,532 | 3,325,801 | 3,326,287 | 36,156,083 | 22,852,800 | 22,852,662 |
 | IBM 2026-12-01 | 634,603 | 634,602 | 634,601 | 6,008,951 | 3,470,800 | 3,470,543 |
 
-Your minute bars add up to 1.6 to 1.9 times the day's volume. Remove four copies of that block and they equal your daily volume to within 0.03%. These are the listing exchange's "market center official close" reports (CTA and UTP sale condition M), which carry the auction's size but do not add to consolidated volume. Your bars count them as trades.
+Your minute bars add up to 1.6 to 1.9 times the day's volume. Remove four copies of that block and they equal your daily volume to within 0.03%. These look like the listing exchange's "market center official close" reports (CTA and UTP sale condition M), which carry the auction's size but do not add to consolidated volume. Your bars appear to count them as trades.
 
 The repeats are absent for JPM on 2023-06-01 and present on 2023-07-05 and on every later session I sampled, twelve dates through 2026-12-01 (for example 2023-08-01 and 2024-03-01: 1,415,132 and 1,374,939, each three times).
 
@@ -56,8 +56,8 @@ On 2026-12-01 the two agree to within 0.02%. On 2026-12-08 yours hold 41% to 71%
 3. What changed on 2026-12-07, and is the lower volume intended?
 4. Will you correct the history from mid-2023, and the sessions from 2026-12-07, and when?
 
-**Refund.** Your intraday product is described as 1-minute OHLCV for US stocks including pre-market and after-hours trading. Minute volume overstated by 58% to 93% in every NYSE stock I sampled, for two and a half years, and then understated by about 40%, is not that. I am requesting a refund of my subscription fees for the period I have been subscribed.
+If these are fixed, I would consider using your intraday data again. I can send more examples if they help.
 
-I intend to publish these findings. I would like to include your response.
+Thank you,
 
 Erik Corkran
