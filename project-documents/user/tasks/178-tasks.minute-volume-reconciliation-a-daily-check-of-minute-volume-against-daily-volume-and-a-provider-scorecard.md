@@ -491,21 +491,30 @@ IWM  2026-12-08  alpaca
 
 ### Task 15: Documents and full validation (effort 2)
 
-- [ ] **Runbook 100**: a section `minute volume vs daily (slice 178)` after the off-tape rows' section
-  - [ ] Each state of the row and what it means. `INFO` needs no action while equity minutes are parked.
-  - [ ] On `FAIL`: run `mt data minute-volume` on the session and its neighbours, then `mt data minute-scorecard --sessions <session> --source alpaca`. A ratio near 1 there clears the daily bar and leaves the minute bars as the fault.
-  - [ ] That daily volume is revised for several sessions, so a later run gives a slightly lower share.
-  - [ ] The row is named in the health check's introduction; the Revision Log and `dateUpdated` are updated.
-- [ ] **Architecture 140** (`user/architecture/140-arch.data-quality-operations.md`, not the slice plan): a section on the reconciliation rule (what is divided by what, the span and its change on 2026-12-07, who is judged, the band and the limit, and that a session without bars belongs to `minute session mass`). The amendment to its Scope section is already there.
-- [ ] **README**: the row in the `mt data health` comment, and an example of each command. **CHANGELOG**: under Unreleased, the row, the two commands and the two variables.
-- [ ] **Health on production data**: `uv run mt data health` from this checkout shows `INFO minute volume vs daily` with the "no minute bars to compare" text, and the same failing count as Task 0. If a failing count changed for another check, name it: production moves between runs.
-- [ ] **Validation**
-  - [ ] `ruff check` and mypy report nothing new on touched files; new files pass `ruff format --check`; `git diff` against the target shows no unrelated change.
-  - [ ] `test/unit/` passes, and so do the new integration files and the three of Task 0, apart from failures noted there. Independent parts may run at the same time.
-  - [ ] Walkthrough step 2, `uv run pytest -k minute_volume`, passes.
-  - [ ] Each line of the design's Test Cases has a test.
-  - [ ] Check off the design's Success Criteria, each on the test, note or walkthrough step that shows it. Replace the walkthrough's opening "The commands do not exist yet".
+- [x] **Runbook 100**: a section `minute volume vs daily (slice 178)` after the off-tape rows' section
+  - [x] Each state of the row and what it means. `INFO` needs no action while equity minutes are parked.
+  - [x] On `FAIL`: run `mt data minute-volume` on the session and its neighbours, then `mt data minute-scorecard --sessions <session> --source alpaca`. A ratio near 1 there clears the daily bar and leaves the minute bars as the fault.
+  - [x] That daily volume is revised for several sessions, so a later run gives a slightly lower share.
+  - [x] The row is named in the health check's introduction; the Revision Log and `dateUpdated` are updated.
+- [x] **Architecture 140** (`user/architecture/140-arch.data-quality-operations.md`, not the slice plan): a section on the reconciliation rule (what is divided by what, the span and its change on 2026-12-07, who is judged, the band and the limit, and that a session without bars belongs to `minute session mass`). The amendment to its Scope section is already there.
+- [x] **README**: the row in the `mt data health` comment, and an example of each command. **CHANGELOG**: under Unreleased, the row, the two commands and the two variables.
+- [x] **Health on production data**: `uv run mt data health` from this checkout shows `INFO minute volume vs daily` with the "no minute bars to compare" text, and the same failing count as Task 0. If a failing count changed for another check, name it: production moves between runs.
+- [x] **Validation**
+  - [x] `ruff check` and mypy report nothing new on touched files; new files pass `ruff format --check`; `git diff` against the target shows no unrelated change.
+  - [x] `test/unit/` passes, and so do the new integration files and the three of Task 0, apart from failures noted there. Independent parts may run at the same time.
+  - [x] Walkthrough step 2, `uv run pytest -k minute_volume`, passes.
+  - [x] Each line of the design's Test Cases has a test.
+  - [x] Check off the design's Success Criteria, each on the test, note or walkthrough step that shows it. Replace the walkthrough's opening "The commands do not exist yet".
 
 Walkthrough step 5 uses the production install and runs after the release (Phase 7).
+
+Validation, 2026-12-24:
+
+- `uv run mt data health` on production's database: `INFO minute volume vs daily  2026-12-23: no minute bars to compare: equity minutes are parked, or the pass did not collect (see minute session mass)`, and `UNHEALTHY: 10 of 25 checks failing`. The same ten checks fail as in Task 0.
+- `ruff check` reports the same number of findings as the branch's base for each touched file (99 in `data.py`, 1 in `health.py`, 2 in `minute_session_mass.py`, 4 in `data_structures.py`), and none in new files. mypy has the 14 known errors in `data.py` and no others. All new files pass `ruff format --check`.
+- `test/unit/`: 6,381 passed, 5 skipped, 16 errors. The errors are the race Task 0 names, mostly in `test_equity_universe.py` and `test_tracking.py`; the files Task 0 names, run alone, gave 65 passed and 2 of the same error.
+- New integration tests: 22 passed. The three files of Task 0: 9 passed and 1 failed, `test_health_coverage_parity.py::test_stranded_fails_then_passes_after_repair[daily]`, where `repair-coverage` refreshes the stranded window and finds it still pending. It is intermittent and not from this slice: in 14 alternating runs of the file each, 8 failed with the code of the branch's base and 8 with the branch. Filed as issue #95.
+- Walkthrough step 2 could not run as written. `pytest -k` over the whole `test/` tree fails while collecting, because the unit and integration tiers have packages of the same name. The step now runs the tiers separately: 129 and 22 passed.
+- Every line of the design's Test Cases has a test. The page cap is tested on the client, and the exit code for the error it raises on the command.
 
 **Commit**: `docs: document the minute volume check and the scorecard`

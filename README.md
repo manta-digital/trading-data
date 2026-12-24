@@ -365,11 +365,21 @@ progress; one whose process is gone shows `ABANDONED` with the dead pid.
 
 ```sh
 # One read-only pass/fail check across the whole system: raw minute/daily
-# freshness, every cagg's materialization lag, and Kalshi phase recency.
+# freshness, every cagg's materialization lag, minute volume against daily
+# volume for the last session, and Kalshi phase recency.
 # One line per check; exit 0 pass, 1 breach, 2 could-not-run. This is what
 # the hourly mt-health systemd unit runs.
 mt data health
 mt data health --json
+
+# Does minute volume add up to daily volume? One OK or FAIL line per session.
+# Exit 0 all pass, 1 any fails, 2 could-not-run. --db-url reads another database.
+mt data minute-volume --from 2026-12-01 --to 2026-12-04
+
+# A closer look at five symbols: ratio, hours covered, repeated volume after the
+# close. From stored bars, or from Alpaca trades to compare providers.
+mt data minute-scorecard --source stored
+mt data minute-scorecard --source alpaca --sessions 2026-12-01
 
 # Source freshness plus the health footer — no per-symbol rows.
 mt data status

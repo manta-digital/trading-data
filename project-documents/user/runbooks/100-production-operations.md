@@ -4,7 +4,7 @@ project: trading-data
 scope: project-wide
 host: <prod_host>
 dateCreated: 20260427
-dateUpdated: 20261130
+dateUpdated: 20261224
 status: current
 supersedes: the by-hand dev-checkout runbook (slice 916 made the /opt + systemd target real; see git history of this file)
 ---
@@ -320,8 +320,9 @@ The dev checkout keeps its own update procedure (`git pull` + `uv sync` on
 
 `mt-health.timer` runs `mt data health` hourly at :50 UTC. It is read-only and
 judges raw-data freshness, every continuous aggregate's materialization lag,
-Kalshi phase recency, and **minute session mass** against the thresholds in
-`constants.py` (`HEALTH_*`). Any breach exits non-zero, so the unit fails:
+Kalshi phase recency, **minute session mass**, and **minute volume vs daily**
+against the thresholds in `constants.py`. Any breach exits non-zero, so the unit
+fails:
 
 ```bash
 mt-run status                      # "== health: OK (...)" or "== health: FAILING ..."
@@ -467,6 +468,51 @@ of the session `minute session mass` judges.
   `SELECT time, open, high, low, close, off_tape FROM minute_ohlcv WHERE
   symbol = 'SPY' AND off_tape <> 0 ORDER BY time DESC LIMIT 20;`
 - `no completed session to judge`: same cause as for `minute session mass`.
+
+### `minute volume vs daily` (slice 178)
+
+Divides each symbol's minute volume by its daily volume for the session `minute
+session mass` judges. The two agree when the minute bars hold every trade once. Only
+symbols that traded at least 1,000,000 shares are judged. The rule and its limits are in
+architecture 140, "Minute volume against daily volume".
+
+- **`OK`**: at most 25% of those symbols are off by more than 5%. The daily bar's own
+  later revisions account for up to about 8%.
+- **`INFO`** (`no minute bars to compare`): the session has daily bars and no minute bars
+  at all. It does not count as a failure and needs no action while equity minutes are
+  parked. Whether bars should be there is judged by `minute session mass`. The row
+  starts judging by itself when bars arrive.
+- **`FAIL`, more than 25% off**: the detail says which way. Many symbols **above** means
+  volume stored more than once, as with EODHD's repeated closing auction. Many **below**
+  means volume is missing.
+- **`FAIL`, `no daily bars to compare with`**: the daily pass did not store the session.
+- **`FAIL`, `too few symbols to judge`**: fewer than 500 such symbols have minute bars,
+  so the minute pass stopped early or lost most of the market.
+- **`FAIL`, a statement timeout or a missing calendar bound**: the check could not judge.
+  The line names which.
+- `no completed session to judge`: same cause as for `minute session mass`.
+
+On a `FAIL` for volume:
+
+```bash
+# Is it one session or a run of them? One line per session, exit 1 if any fails.
+mt-run data minute-volume --from <session before> --to <session after>
+
+# Which side is wrong? Sums Alpaca's trades for five symbols against our daily volume.
+# From the dev checkout, whose .env holds MT_ALPACA_API_KEY and MT_ALPACA_API_SECRET.
+uv run mt data minute-scorecard --sessions <session> --source alpaca
+
+# What do the stored bars look like for the same symbols?
+mt-run data minute-scorecard --sessions <session> --source stored
+```
+
+An Alpaca ratio near 1 clears the daily bar, so the minute bars are at fault. A ratio far
+from 1 means the daily bar is wrong. In the stored scorecard a `repeated block` is a copy
+of one after-close volume, and a low ratio without a block is missing volume.
+
+EODHD revises daily volume for several sessions after it first publishes it, so
+`minute-volume` run a week later gives a slightly lower share than the row did that
+morning. Both commands only read.
 
 ### Off-tape history sweep: `mt data off-tape sweep` (slice 171)
 
@@ -1371,6 +1417,8 @@ runs unchanged against a newer additive schema.
 
 ## Revision Log
 
+- 2026-12-24 (slice 178): the `minute volume vs daily` health line, and what to run when
+  it fails.
 - 2026-11-14: the cutover no longer takes `--gate-issue`; the invoice
   comparison is a later audit, not a gate.
 - 2026-11-09 (slice 307): "Purchase slices" now documents the cutover's

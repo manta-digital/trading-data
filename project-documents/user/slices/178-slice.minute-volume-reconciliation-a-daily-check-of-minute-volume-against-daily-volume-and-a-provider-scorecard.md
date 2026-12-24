@@ -8,7 +8,7 @@ interfaces:
 - 179
 - 180
 dateCreated: 20261223
-dateUpdated: 20261223
+dateUpdated: 20261224
 status: not_started
 turns: 41
 promptTokens: 3590932
@@ -430,36 +430,52 @@ JPM  2026-12-01  stored
 
 ### Functional Requirements
 
-- [ ] `mt data health` prints a `minute volume vs daily` row in every state of D4; only
+- [x] `mt data health` prints a `minute volume vs daily` row in every state of D4; only
   `OK` and `FAIL` count toward the verdict.
-- [ ] The rule passes the revisions-only 2026-12-04 fixture and fails the 2020-06-01, 2026-12-01
+  Shown by `test_health_minute_volume.py::test_each_state` (unit).
+- [x] The rule passes the revisions-only 2026-12-04 fixture and fails the 2020-06-01, 2026-12-01
   and 2026-12-08 fixtures.
-- [ ] `mt data minute-volume` prints the same figures as the health row for the same
+  Shown by `test_minute_volume.py::TestJudgeFixtures`.
+- [x] `mt data minute-volume` prints the same figures as the health row for the same
   session and database, run at the same time.
-- [ ] `mt data minute-scorecard --source stored` on the restored backup shows the repeated
+  Shown by the integration test `test_the_command_prints_the_rows_detail`.
+- [x] `mt data minute-scorecard --source stored` on the restored backup shows the repeated
   blocks and hours in the walkthrough.
-- [ ] `mt data minute-scorecard --source alpaca` gives a ratio from 0.99 to 1.01 and no
+  Shown by walkthrough step 3; output under Task 12.
+- [x] `mt data minute-scorecard --source alpaca` gives a ratio from 0.99 to 1.01 and no
   repeated block for all 15 default symbol-sessions.
-- [ ] On production, with no minute bars, the row reads `INFO` and the count of failing
+  Shown by walkthrough step 4 on 2026-12-24: 1.000 to 1.006, no block.
+- [x] On production, with no minute bars, the row reads `INFO` and the count of failing
   checks is unchanged.
+  Shown by `uv run mt data health` on production's database: `INFO`, and 10 failing
+  checks before and after (Tasks 0 and 15).
 
 ### Technical Requirements
 
-- [ ] Rules, metrics and the trade parser are unit-tested on the committed fixtures.
-- [ ] An integration test loads a throwaway database from a market fixture, one minute bar
+- [x] Rules, metrics and the trade parser are unit-tested on the committed fixtures.
+  Shown by `test_minute_volume.py`, `test_minute_scorecard.py` and `test_alpaca_trades.py`.
+- [x] An integration test loads a throwaway database from a market fixture, one minute bar
   per symbol, and gets the fixture's verdict through the real query. It includes a symbol
   with a later split and an index.
-- [ ] The span's edges are unit-tested on `SessionWindow`.
-- [ ] No test reads a provider, the restored backup or the production URL.
-- [ ] No credential appears in any log line or error message.
-- [ ] Runbook 100 explains the row's states and what to do on `FAIL`; architecture 140
+  Shown by `test/integration/test_minute_volume_query.py`.
+- [x] The span's edges are unit-tested on `SessionWindow`.
+  Shown by `test_minute_volume.py::TestSessionWindow`.
+- [x] No test reads a provider, the restored backup or the production URL.
+  Shown by the test runs, which had only `MT_TIMESCALE_TEST_URL` set; the client's tests
+  use `httpx.MockTransport`.
+- [x] No credential appears in any log line or error message.
+  Shown by the client's failure tests and the malformed-URL and bad-credential command
+  tests, which search the output for the credential.
+- [x] Runbook 100 explains the row's states and what to do on `FAIL`; architecture 140
   gains a section on the reconciliation rule; README and CHANGELOG list the row and the
   two commands.
+  Shown by the documents.
 
 ### Verification Walkthrough
 
-The commands do not exist yet. Production holds no minute bars, so the stored runs read
-the restored backup, as OS user `manta`.
+Run on 2026-12-24 with the results shown. Production holds no minute bars, so the stored
+runs read the restored backup, as OS user `manta`. Run the commands from the checkout, whose
+`.env` holds the database URL and the Alpaca credentials. Nothing here writes.
 
 ```bash
 RESTORE='postgresql://postgres@/trading?host=/data/restore-20261213/conf/sock&port=5499'
@@ -470,8 +486,16 @@ uv run mt data minute-volume --from 2026-12-01 --db-url "$RESTORE"
 uv run mt data minute-volume --from 2026-12-07 --to 2026-12-08 --db-url "$RESTORE"
 ```
 
-Expected: every line `FAIL`, exit 1. The backup has its own daily bars, from before the
-correction, and its own symbol list, so the counts differ a little from the table in D3:
+The third command prints:
+
+```
+FAIL 2026-12-07: 96.0% of 2,331 liquid symbols off daily volume by more than 5% (limit 25%); 37 above, 2,201 below; median 0.63; 36 more without bars
+FAIL 2026-12-08: 95.3% of 2,277 liquid symbols off daily volume by more than 5% (limit 25%); 49 above, 2,122 below; median 0.66; 41 more without bars
+```
+
+Expected: every line `FAIL`, exit 1 from each command. The backup has its own daily bars,
+from before the correction, and its own symbol list, so the counts differ a little from the
+table in D3:
 
 | Session | With bars | Above | Below | Out of band | Median | No bars |
 |---|---|---|---|---|---|---|
@@ -481,15 +505,21 @@ correction, and its own symbol list, so the counts differ a little from the tabl
 | 2026-12-08 | 2,277 | 49 | 2,122 | 95.3% | 0.66 | 41 |
 
 ```bash
-# 2. The fixtures through the rule and the real query (needs MT_TIMESCALE_TEST_URL).
-uv run pytest -k minute_volume
+# 2. The fixtures through the rule and the real query. Only MT_TIMESCALE_TEST_URL is
+#    exported, from .env with its quotes stripped. The two tiers run separately: they
+#    hold packages of the same name, which pytest cannot collect together.
+K="minute_volume or minute_scorecard or alpaca_trades"
+uv run pytest test/unit -k "$K"
+uv run pytest test/integration -k "$K"
 
 # 3. The scorecard on stored bars.
 uv run mt data minute-scorecard --source stored --db-url "$RESTORE"
 ```
 
-Expected for 3: `JPM`, `XOM` and `IBM` on 2026-12-01 show a block at 16:10, 18:30 and
-19:00, and `IWM` at 16:10, 18:30 and 20:00. On 2026-11-27 the blocks come three hours
+Expected for 2: 129 and 22 passed.
+
+Expected for 3: 15 blocks and exit 0. `JPM`, `XOM` and `IBM` on 2026-12-01 show a block at
+16:10, 18:30 and 19:00, and `IWM` at 16:10, 18:30 and 20:00. On 2026-11-27 the blocks come three hours
 earlier, and `IWM` shows two (15:30 and 17:00). `AAPL` shows none: its copies are inside
 the 16:00 minute. On 2026-12-08 there are no blocks, and bars start at 21:00 ET the evening
 before (79 outside extended hours for `JPM`). The backup's daily volumes predate the
@@ -500,15 +530,26 @@ correction, so its ratios differ from the example above: `JPM` on 2026-12-01 rea
 uv run mt data minute-scorecard --source alpaca
 ```
 
-Expected for 4:
+Expected for 4: 15 blocks and exit 0, `repeated block: none` in each, and these ratios. The
+trades so far are printed on stderr after each of the 345 pages; the run took 97 seconds.
 
 | Symbol | 2026-12-01 | 2026-11-27 | 2026-12-08 |
 |---|---|---|---|
-| JPM | 1.0012 | 1.0015 | 1.0008 |
-| XOM | 1.0007 | 1.0005 | 1.0005 |
-| IBM | 1.0014 | 1.0012 | 1.0007 |
-| AAPL | 1.0040 | 1.0062 | 1.0036 |
-| IWM | 1.0001 | 1.0001 | 1.0001 |
+| JPM | 1.001 | 1.002 | 1.001 |
+| XOM | 1.001 | 1.000 | 1.000 |
+| IBM | 1.001 | 1.001 | 1.001 |
+| AAPL | 1.004 | 1.006 | 1.004 |
+| IWM | 1.000 | 1.000 | 1.000 |
+
+The first block reads:
+
+```
+JPM  2026-12-01  alpaca
+  minute sum 5,742,200   daily 5,735,172   ratio 1.001
+  764 minutes, 04:00 to 19:55 ET, 0 outside extended hours
+  after close: 16:00 1,620,543 @324.30 | 16:24 155,136 @324.98 | 16:57 121,255 @324.11
+  repeated block: none
+```
 
 ```bash
 # 5. The health row on production, after the release that carries this slice.
@@ -516,7 +557,12 @@ mt-run data health
 ```
 
 Expected: `INFO minute volume vs daily  <session>: no minute bars to compare: …`, until
-slice 180 loads the judged session.
+slice 180 loads the judged session. Before the release the same line comes from
+`uv run mt data health` in the checkout. On 2026-12-24 it read:
+
+```
+INFO minute volume vs daily      2026-12-23: no minute bars to compare: equity minutes are parked, or the pass did not collect (see minute session mass)
+```
 
 ### Test Cases
 
