@@ -256,17 +256,17 @@ FAIL 2026-12-08: 95.3% of 2,277 liquid symbols off daily volume by more than 5% 
 
 ### Task 11: Scorecard metrics (effort 2)
 
-- [ ] **`MinuteVolumeBar`** (minute, volume, first price) in `data/historical_minute/data_structures.py`, added to its `__all__`
-- [ ] **Create `data/quality/minute_scorecard.py`**, per D6
-  - [ ] `ScorecardRow` and one pure function that builds it from a `SessionWindow`, the as-traded daily volume and the list of bars.
-  - [ ] Hours: only minutes with volume count; a stored bar with volume 0 does not (`JPM` has 29 of them on 2026-12-01). Outside extended hours means before the extended open, or at or after the extended close.
-  - [ ] After close: the three largest minutes at or after the session close, largest first, the earlier one first on a tie.
-  - [ ] Repeated block, as D6 defines it: group the after-close minutes of at least `SCORECARD_REPEAT_MIN_DAILY_SHARE` of daily volume by first price. In each group, take each minute in turn as the largest and collect those no larger and within `SCORECARD_REPEAT_VOLUME_TOLERANCE` of it; two or more make a block. A larger real print at the same price does not hide the copies. The block with the most minutes is reported, then the one with the larger volume.
-  - [ ] Add the constants `SCORECARD_REPEAT_MIN_DAILY_SHARE` and `SCORECARD_REPEAT_VOLUME_TOLERANCE`.
-- [ ] **Unit tests** in `test/unit/data/quality/test_minute_scorecard.py`
-  - [ ] The six stored fixtures: `JPM` on 2026-12-01 gives the design's example block (ratio 1.927 when the test passes a daily volume of 5,735,172; 735 minutes; block of 3 at 16:10, 18:30 and 19:00). `IWM` that day has a block at 16:10, 18:30 and 20:00, and at 15:30 and 17:00 on 2026-11-27. On 2026-12-08 neither has a block, and `JPM` has 79 minutes outside extended hours.
-  - [ ] Equal volumes with different first prices: no block. Three equal minutes each under 0.5% of daily volume: no block. A larger print at the copies' price: the copies are still found.
-  - [ ] Early close: a minute at 13:10 ET is after the close; one at 17:30 ET is outside extended hours.
+- [x] **`MinuteVolumeBar`** (minute, volume, first price) in `data/historical_minute/data_structures.py`, added to its `__all__`
+- [x] **Create `data/quality/minute_scorecard.py`**, per D6
+  - [x] `ScorecardRow` and one pure function that builds it from a `SessionWindow`, the as-traded daily volume and the list of bars.
+  - [x] Hours: only minutes with volume count; a stored bar with volume 0 does not (`JPM` has 29 of them on 2026-12-01). Outside extended hours means before the extended open, or at or after the extended close.
+  - [x] After close: the three largest minutes at or after the session close, largest first, the earlier one first on a tie.
+  - [x] Repeated block, as D6 defines it: group the after-close minutes of at least `SCORECARD_REPEAT_MIN_DAILY_SHARE` of daily volume by first price. In each group, take each minute in turn as the largest and collect those no larger and within `SCORECARD_REPEAT_VOLUME_TOLERANCE` of it; two or more make a block. A larger real print at the same price does not hide the copies. The block with the most minutes is reported, then the one with the larger volume.
+  - [x] Add the constants `SCORECARD_REPEAT_MIN_DAILY_SHARE` and `SCORECARD_REPEAT_VOLUME_TOLERANCE`.
+- [x] **Unit tests** in `test/unit/data/quality/test_minute_scorecard.py`
+  - [x] The six stored fixtures: `JPM` on 2026-12-01 gives the design's example block (ratio 1.927 when the test passes a daily volume of 5,735,172; 735 minutes; block of 3 at 16:10, 18:30 and 19:00). `IWM` that day has a block at 16:10, 18:30 and 20:00, and at 15:30 and 17:00 on 2026-11-27. On 2026-12-08 neither has a block, and `JPM` has 79 minutes outside extended hours.
+  - [x] Equal volumes with different first prices: no block. Three equal minutes each under 0.5% of daily volume: no block. A larger print at the copies' price: the copies are still found.
+  - [x] Early close: a minute at 13:10 ET is after the close; one at 17:30 ET is outside extended hours.
 
 **Commit**: `feat: add the minute volume scorecard metrics`
 

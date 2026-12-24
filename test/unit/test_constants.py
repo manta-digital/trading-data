@@ -51,6 +51,8 @@ from manta_trading.constants import (
     MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
     PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
+    SCORECARD_REPEAT_MIN_DAILY_SHARE,
+    SCORECARD_REPEAT_VOLUME_TOLERANCE,
     TRADING_DAYS_PER_CALENDAR_DAY,
     Granularity,
 )
@@ -464,3 +466,9 @@ def test_minute_volume_band_and_limit_are_exact_decimals() -> None:
 def test_minute_volume_limit_sits_between_its_measurements() -> None:
     """Daily revisions alone reach 8.1%; the least wrong faulty session, 52.8%."""
     assert Decimal("0.081") < MINUTE_VOLUME_MAX_OUT_OF_BAND < Decimal("0.528")
+
+
+def test_scorecard_repeat_thresholds() -> None:
+    """Copies measured differ by up to 1.96%."""
+    assert SCORECARD_REPEAT_MIN_DAILY_SHARE == Decimal("0.005")
+    assert SCORECARD_REPEAT_VOLUME_TOLERANCE == Decimal("0.02")

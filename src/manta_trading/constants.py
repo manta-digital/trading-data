@@ -1792,3 +1792,11 @@ MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.25")
 """Largest share of judged symbols outside the band in a sound session (178 D3).
 Daily revisions alone reach 8.1% (2026-12-04) and the least wrong faulty session
 measured is at 52.8% (2022-03-09)."""
+
+SCORECARD_REPEAT_MIN_DAILY_SHARE: Final[Decimal] = Decimal("0.005")
+"""Least share of daily volume for an after-close minute to count as a possible
+copy of the closing auction (178 D6)."""
+
+SCORECARD_REPEAT_VOLUME_TOLERANCE: Final[Decimal] = Decimal("0.02")
+"""How far below the largest minute of a repeated block the others may be
+(178 D6). Copies measured differ by up to 1.96%."""
