@@ -53,6 +53,8 @@ from manta_trading.constants import (
     PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
     SCORECARD_REPEAT_MIN_DAILY_SHARE,
     SCORECARD_REPEAT_VOLUME_TOLERANCE,
+    SCORECARD_SESSIONS,
+    SCORECARD_SYMBOLS,
     TRADING_DAYS_PER_CALENDAR_DAY,
     Granularity,
 )
@@ -472,3 +474,12 @@ def test_scorecard_repeat_thresholds() -> None:
     """Copies measured differ by up to 1.96%."""
     assert SCORECARD_REPEAT_MIN_DAILY_SHARE == Decimal("0.005")
     assert SCORECARD_REPEAT_VOLUME_TOLERANCE == Decimal("0.02")
+
+
+def test_scorecard_symbols_and_sessions() -> None:
+    assert SCORECARD_SYMBOLS == ("JPM", "XOM", "IBM", "AAPL", "IWM")
+    assert SCORECARD_SESSIONS == (
+        date(2026, 12, 1),
+        date(2026, 11, 27),
+        date(2026, 12, 8),
+    )

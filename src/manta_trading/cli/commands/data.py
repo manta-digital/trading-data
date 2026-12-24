@@ -127,10 +127,14 @@ data_app.add_typer(caggs_app, name="caggs")
 from manta_trading.cli.commands.health import data_health  # noqa: E402
 
 data_app.command("health")(data_health)
-# `mt data minute-volume` (slice 178): the health row's rule on any session.
-from manta_trading.cli.commands.minute_volume import data_minute_volume  # noqa: E402
+# Slice 178: the minute volume row's rule on any session, and a closer look.
+from manta_trading.cli.commands.minute_volume import (  # noqa: E402
+    data_minute_scorecard,
+    data_minute_volume,
+)
 
 data_app.command("minute-volume")(data_minute_volume)
+data_app.command("minute-scorecard")(data_minute_scorecard)
 from manta_trading.cli.commands.accounting import data_accounting  # noqa: E402
 
 data_app.command("accounting")(data_accounting)

@@ -1,12 +1,13 @@
-"""``mt data minute-volume`` — minute volume against daily volume (slice 178).
+"""``mt data minute-volume`` and ``mt data minute-scorecard`` (slice 178).
 
-The health row's rule on any session or range of sessions, in any database.
-The command only reads: its connection comes from ``open_read_only``.
+The first is the health row's rule on any session or range of sessions, in any
+database. The second is a close look at a few symbols, from stored bars or from
+another provider. Both only read: their connection comes from ``open_read_only``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
@@ -21,17 +22,38 @@ from manta_trading.cli.commands.health import (
     EXIT_UNHEALTHY,
 )
 from manta_trading.cli.commands.health_minute_volume import describe_verdict
+from manta_trading.constants import (
+    OFF_TAPE_DAY_TZ,
+    SCORECARD_SESSIONS,
+    SCORECARD_SYMBOLS,
+)
+from manta_trading.data.historical_minute.data_structures import MinuteVolumeBar
+from manta_trading.data.quality.minute_scorecard import (
+    MinuteReader,
+    MinuteSource,
+    ScorecardRow,
+    build_scorecard,
+    minute_reader,
+)
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
     SessionWindowError,
     VolumeStatus,
     judge_session_volume,
     open_read_only,
+    read_daily_volume,
     read_session_windows,
     read_symbol_volumes,
 )
 
 _MALFORMED_URL = "the database URL cannot be parsed"
+
+_DbUrlOption = Annotated[
+    str | None,
+    typer.Option(
+        "--db-url", help="Database to read.", show_default="MT_TIMESCALE_DB_URL"
+    ),
+]
 
 
 class _CannotRunError(Exception):
@@ -119,12 +141,7 @@ def data_minute_volume(
             show_default="--from",
         ),
     ] = None,
-    db_url: Annotated[
-        str | None,
-        typer.Option(
-            "--db-url", help="Database to read.", show_default="MT_TIMESCALE_DB_URL"
-        ),
-    ] = None,
+    db_url: _DbUrlOption = None,
 ) -> None:
     """Judge minute volume against daily volume, one line per session.
 
@@ -147,4 +164,115 @@ def data_minute_volume(
     raise typer.Exit(EXIT_HEALTHY if healthy else EXIT_UNHEALTHY)
 
 
-__all__ = ["data_minute_volume"]
+def _parse_sessions(text: str | None) -> Sequence[date]:
+    """The dates of ``--sessions``, or the default sessions when it is not given."""
+    if text is None:
+        return SCORECARD_SESSIONS
+    sessions: list[date] = []
+    for part in text.split(","):
+        try:
+            sessions.append(date.fromisoformat(part.strip()))
+        except ValueError:
+            # Bad input, reported by name; the parser's own text adds nothing.
+            raise _CannotRunError(f"--sessions: {part!r} is not a date") from None
+    return sessions
+
+
+def _windows_of(
+    conn: psycopg.Connection[Any], sessions: Iterable[date]
+) -> list[SessionWindow]:
+    windows: list[SessionWindow] = []
+    for session in sessions:
+        found = read_session_windows(conn, session, session)
+        if not found:
+            raise _CannotRunError(f"{session} is not a trading session")
+        windows += found
+    return windows
+
+
+def _clock(when: datetime, session: date) -> str:
+    """ET clock time, with the date when it is not the session's."""
+    local = when.astimezone(OFF_TAPE_DAY_TZ)
+    return f"{local:%H:%M}" if local.date() == session else f"{local:%Y-%m-%d %H:%M}"
+
+
+def _render_scorecard(
+    symbol: str, session: date, source: MinuteSource, row: ScorecardRow
+) -> str:
+    def shown(bar: MinuteVolumeBar) -> str:
+        clock = _clock(bar.minute, session)
+        return f"{clock} {bar.volume:,} @{bar.first_price:.2f}"
+
+    after_close = " | ".join(map(shown, row.after_close)) or "none"
+    block = "none"
+    if row.repeated_block:
+        largest = max(row.repeated_block, key=lambda bar: bar.volume)
+        clocks = ", ".join(_clock(bar.minute, session) for bar in row.repeated_block)
+        block = (
+            f"{len(row.repeated_block)} of about {largest.volume:,} "
+            f"@{largest.first_price:.2f} at {clocks}"
+        )
+    return "\n".join(
+        (
+            f"{symbol}  {session}  {source}",
+            f"  minute sum {row.minute_volume:,}   daily {row.daily_volume:,.0f}   "
+            f"ratio {row.ratio:.3f}",
+            f"  {row.minutes:,} minutes, {_clock(row.first_minute, session)} to "
+            f"{_clock(row.last_minute, session)} ET, "
+            f"{row.outside_extended_hours:,} outside extended hours",
+            f"  after close: {after_close}",
+            f"  repeated block: {block}",
+        )
+    )
+
+
+def _score(
+    conn: psycopg.Connection[Any],
+    read_minutes: MinuteReader,
+    symbol: str,
+    window: SessionWindow,
+    today: date,
+) -> ScorecardRow:
+    """One scorecard. The daily volume is read first: a fetch is not free."""
+    where = f"{symbol} {window.session}"
+    daily_volume = read_daily_volume(conn, symbol, window.session, today=today)
+    if daily_volume is None:
+        raise _CannotRunError(f"{where}: no daily bar to compare with")
+    if daily_volume <= 0:
+        raise _CannotRunError(f"{where}: the daily volume is 0")
+    bars = read_minutes(symbol, window)
+    if not any(bar.volume > 0 for bar in bars):
+        raise _CannotRunError(f"{where}: no minutes with volume from the source")
+    return build_scorecard(window, daily_volume, bars)
+
+
+def data_minute_scorecard(
+    ctx: typer.Context,
+    source: Annotated[
+        MinuteSource, typer.Option("--source", help="Where the minutes come from.")
+    ],
+    sessions: Annotated[
+        str | None,
+        typer.Option(
+            "--sessions",
+            help="Comma-separated session dates (YYYY-MM-DD).",
+            show_default=", ".join(map(str, SCORECARD_SESSIONS)),
+        ),
+    ] = None,
+    db_url: _DbUrlOption = None,
+) -> None:
+    """Show how five symbols' minutes compare with their daily volume.
+
+    Exit 0 when it ran, 2 when it could not. It reports and does not judge.
+    """
+    now = _utc_now()
+    with _reading(ctx, db_url) as conn:
+        windows = _windows_of(conn, _parse_sessions(sessions))
+        read_minutes = minute_reader(source, conn)
+        for symbol in SCORECARD_SYMBOLS:
+            for window in windows:
+                row = _score(conn, read_minutes, symbol, window, now.date())
+                typer.echo(_render_scorecard(symbol, window.session, source, row))
+
+
+__all__ = ["data_minute_scorecard", "data_minute_volume"]

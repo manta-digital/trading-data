@@ -17,6 +17,7 @@ DATA_HELP_PANELS: dict[str, tuple[str, ...]] = {
         "status",
         "health",
         "minute-volume",
+        "minute-scorecard",
         "get",
         "accounting",
     ),

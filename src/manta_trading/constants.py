@@ -1800,3 +1800,15 @@ copy of the closing auction (178 D6)."""
 SCORECARD_REPEAT_VOLUME_TOLERANCE: Final[Decimal] = Decimal("0.02")
 """How far below the largest minute of a repeated block the others may be
 (178 D6). Copies measured differ by up to 1.96%."""
+
+SCORECARD_SYMBOLS: Final[tuple[str, ...]] = ("JPM", "XOM", "IBM", "AAPL", "IWM")
+"""What ``mt data minute-scorecard`` looks at (178 D6): three NYSE stocks, a
+NASDAQ stock and an NYSE Arca ETF."""
+
+SCORECARD_SESSIONS: Final[tuple[date, ...]] = (
+    date(2026, 12, 1),
+    date(2026, 11, 27),
+    date(2026, 12, 8),
+)
+"""Its default sessions (178 D6): a regular day, an early close, and one with
+overnight trading whose EODHD volume is incomplete."""

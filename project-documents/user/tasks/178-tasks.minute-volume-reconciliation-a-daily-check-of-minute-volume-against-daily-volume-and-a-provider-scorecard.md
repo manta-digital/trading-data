@@ -272,19 +272,99 @@ FAIL 2026-12-08: 95.3% of 2,277 liquid symbols off daily volume by more than 5% 
 
 ### Task 12: `mt data minute-scorecard` on stored bars (effort 2)
 
-- [ ] **Add the stored source** to `data/quality/minute_scorecard.py`, per D7
-  - [ ] The stored-bars reader: one symbol's `minute_ohlcv` bars over the span, first price from `open`.
-  - [ ] The source `StrEnum`, with only `stored` for now, and the function that returns a source's reader. Task 14 adds `alpaca`, so no commit offers a source that does not work.
-  - [ ] Add the constants `SCORECARD_SYMBOLS` and `SCORECARD_SESSIONS`.
-- [ ] **Add the `minute-scorecard` command** to `cli/commands/minute_volume.py`: `--source` (required), `--sessions` (comma-separated dates replacing the default) and `--db-url`
-  - [ ] The connection comes from `open_read_only`.
-  - [ ] Before any output it checks that each date parses and is a session, otherwise exit 2 naming it.
-  - [ ] Symbols in the outer loop, sessions in the inner one; each block is printed when it is finished, in the design's form. A minute on another ET date than the session is printed with its date.
-  - [ ] Exit 2 naming symbol and session when there is no daily bar, a daily volume of 0, or no minutes from the source. The daily volume is read first, so no fetch is spent on a symbol without one.
-  - [ ] Database errors end the run as in Task 9; share that code.
-  - [ ] Register it in `data.py` and add `minute-scorecard` to the `Everyday` panel.
-- [ ] **Command tests** in `test/unit/cli/commands/test_minute_scorecard_command.py`: the printed block matches the design's example; no daily bar, and no minute bars, each give exit 2 naming symbol and session with no ratio; a non-session date gives exit 2 before any output; earlier blocks stay when a later one fails
-- [ ] **On the backup**: walkthrough step 3 shows the blocks the design lists for all five symbols, and the hours it lists for `JPM`. The design gives no hours for the other four; record them as printed. The ratios come from the backup's uncorrected daily volumes (`JPM` on 2026-12-01: 2.088). Write the output as a note under this task.
+- [x] **Add the stored source** to `data/quality/minute_scorecard.py`, per D7
+  - [x] The stored-bars reader: one symbol's `minute_ohlcv` bars over the span, first price from `open`.
+  - [x] The source `StrEnum`, with only `stored` for now, and the function that returns a source's reader. Task 14 adds `alpaca`, so no commit offers a source that does not work.
+  - [x] Add the constants `SCORECARD_SYMBOLS` and `SCORECARD_SESSIONS`.
+- [x] **Add the `minute-scorecard` command** to `cli/commands/minute_volume.py`: `--source` (required), `--sessions` (comma-separated dates replacing the default) and `--db-url`
+  - [x] The connection comes from `open_read_only`.
+  - [x] Before any output it checks that each date parses and is a session, otherwise exit 2 naming it.
+  - [x] Symbols in the outer loop, sessions in the inner one; each block is printed when it is finished, in the design's form. A minute on another ET date than the session is printed with its date.
+  - [x] Exit 2 naming symbol and session when there is no daily bar, a daily volume of 0, or no minutes from the source. The daily volume is read first, so no fetch is spent on a symbol without one.
+  - [x] Database errors end the run as in Task 9; share that code.
+  - [x] Register it in `data.py` and add `minute-scorecard` to the `Everyday` panel.
+- [x] **Command tests** in `test/unit/cli/commands/test_minute_scorecard_command.py`: the printed block matches the design's example; no daily bar, and no minute bars, each give exit 2 naming symbol and session with no ratio; a non-session date gives exit 2 before any output; earlier blocks stay when a later one fails
+- [x] **On the backup**: walkthrough step 3 shows the blocks the design lists for all five symbols, and the hours it lists for `JPM`. The design gives no hours for the other four; record them as printed. The ratios come from the backup's uncorrected daily volumes (`JPM` on 2026-12-01: 2.088). Write the output as a note under this task.
+
+Note: walkthrough step 3 on the backup, 2026-12-24, exit 0. The blocks and the `JPM` hours are the ones the design lists.
+
+```
+JPM  2026-12-01  stored
+  minute sum 11,051,922   daily 5,293,775   ratio 2.088
+  735 minutes, 04:00 to 19:55 ET, 0 outside extended hours
+  after close: 16:00 2,950,522 @324.30 | 18:30 1,329,038 @324.11 | 16:10 1,329,015 @324.11
+  repeated block: 3 of about 1,329,038 @324.11 at 16:10, 18:30, 19:00
+JPM  2026-11-27  stored
+  minute sum 6,976,552   daily 3,537,289   ratio 1.972
+  635 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 1,769,616 @323.59 | 13:10 858,919 @322.96 | 16:00 858,884 @322.96
+  repeated block: 3 of about 858,919 @322.96 at 13:10, 15:30, 16:00
+JPM  2026-12-08  stored
+  minute sum 5,547,175   daily 9,982,313   ratio 0.556
+  742 minutes, 2026-12-07 21:00 to 19:56 ET, 79 outside extended hours
+  after close: 16:00 285,338 @311.51 | 16:11 45,487 @311.53 | 16:42 30,690 @311.53
+  repeated block: none
+XOM  2026-12-01  stored
+  minute sum 23,660,420   daily 13,226,272   ratio 1.789
+  726 minutes, 04:00 to 19:57 ET, 0 outside extended hours
+  after close: 16:02 5,565,112 @162.22 | 16:10 2,549,935 @162.11 | 18:30 2,549,822 @162.11
+  repeated block: 3 of about 2,549,935 @162.11 at 16:10, 18:30, 19:00
+XOM  2026-11-27  stored
+  minute sum 14,104,667   daily 8,468,350   ratio 1.666
+  620 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:02 2,837,544 @160.43 | 13:10 1,409,536 @160.18 | 16:00 1,408,143 @160.18
+  repeated block: 3 of about 1,409,536 @160.18 at 13:10, 15:30, 16:00
+XOM  2026-12-08  stored
+  minute sum 4,872,726   daily 9,473,392   ratio 0.514
+  631 minutes, 2026-12-07 21:00 to 19:53 ET, 72 outside extended hours
+  after close: 16:02 598,188 @162.76 | 16:04 315,879 @162.36 | 16:06 95,900 @163.16
+  repeated block: none
+IBM  2026-12-01  stored
+  minute sum 6,008,951   daily 3,366,516   ratio 1.785
+  693 minutes, 04:00 to 19:58 ET, 0 outside extended hours
+  after close: 16:00 1,494,051 @246.69 | 16:10 634,603 @246.54 | 18:30 634,602 @246.54
+  repeated block: 3 of about 634,603 @246.54 at 16:10, 18:30, 19:00
+IBM  2026-11-27  stored
+  minute sum 4,747,846   daily 3,021,899   ratio 1.571
+  581 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 884,437 @248.21 | 13:22 530,140 @248.00 | 16:00 431,524 @248.08
+  repeated block: 3 of about 431,524 @248.08 at 13:10, 15:30, 16:00
+IBM  2026-12-08  stored
+  minute sum 5,022,403   daily 9,303,168   ratio 0.540
+  885 minutes, 2026-12-07 21:00 to 19:58 ET, 110 outside extended hours
+  after close: 16:00 104,321 @286.23 | 17:27 98,232 @285.23 | 16:02 54,563 @286.11
+  repeated block: none
+AAPL  2026-12-01  stored
+  minute sum 46,241,120   daily 37,025,020   ratio 1.249
+  958 minutes, 04:00 to 19:59 ET, 0 outside extended hours
+  after close: 16:00 19,518,657 @351.24 | 17:35 854,353 @352.15 | 16:06 615,237 @351.30
+  repeated block: none
+AAPL  2026-11-27  stored
+  minute sum 26,500,877   daily 22,683,910   ratio 1.168
+  778 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 8,571,950 @358.77 | 14:52 836,810 @358.47 | 14:48 160,166 @358.41
+  repeated block: none
+AAPL  2026-12-08  stored
+  minute sum 39,511,763   daily 38,066,654   ratio 1.038
+  1,297 minutes, 2026-12-07 21:00 to 19:59 ET, 361 outside extended hours
+  after close: 16:00 19,798,625 @354.02 | 16:02 1,261,903 @352.97 | 17:24 674,825 @353.11
+  repeated block: none
+IWM  2026-12-01  stored
+  minute sum 24,375,588   daily 20,357,937   ratio 1.197
+  849 minutes, 04:00 to 20:00 ET, 1 outside extended hours
+  after close: 16:00 1,133,015 @275.54 | 17:35 865,364 @275.52 | 17:25 865,360 @275.52
+  repeated block: 3 of about 514,427 @275.52 at 16:10, 18:30, 20:00
+IWM  2026-11-27  stored
+  minute sum 18,161,097   daily 16,120,979   ratio 1.127
+  699 minutes, 04:00 to 17:00 ET, 1 outside extended hours
+  after close: 13:00 1,199,112 @273.80 | 13:10 563,343 @273.79 | 14:52 524,810 @273.79
+  repeated block: 2 of about 510,037 @273.79 at 15:30, 17:00
+IWM  2026-12-08  stored
+  minute sum 8,135,701   daily 19,828,740   ratio 0.410
+  776 minutes, 2026-12-07 21:00 to 19:59 ET, 112 outside extended hours
+  after close: 16:03 183,143 @270.36 | 16:13 100,010 @270.44 | 16:41 100,008 @270.27
+  repeated block: none
+```
 
 **Commit**: `feat: add mt data minute-scorecard for stored bars`
 
