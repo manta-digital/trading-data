@@ -1812,3 +1812,14 @@ SCORECARD_SESSIONS: Final[tuple[date, ...]] = (
 )
 """Its default sessions (178 D6): a regular day, an early close, and one with
 overnight trading whose EODHD volume is incomplete."""
+
+ALPACA_TRADES_PAGE_LIMIT: Final[int] = 10_000
+"""Trades per page asked of Alpaca; the most it serves (178 D7)."""
+
+ALPACA_MAX_PAGES_PER_SYMBOL: Final[int] = 500
+"""Pages of one symbol and span after which a fetch is an error (178 D7). The
+most measured is 71."""
+
+ALPACA_TRADES_DELAY: Final[timedelta] = timedelta(minutes=15)
+"""How far Alpaca's free plan runs behind: a span must have ended at least this
+long ago (178 D7)."""

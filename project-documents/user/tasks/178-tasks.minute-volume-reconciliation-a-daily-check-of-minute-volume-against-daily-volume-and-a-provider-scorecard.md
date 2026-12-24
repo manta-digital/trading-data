@@ -370,22 +370,24 @@ IWM  2026-12-08  stored
 
 ### Task 13: The Alpaca trades client (effort 2)
 
-- [ ] **Create `data/historical_minute/alpaca_trades.py`**, per D7
-  - [ ] A trade type with the fields used: time, price, size, conditions, update flag.
-  - [ ] `AlpacaTradesClient`, built from the two credentials, with an injectable `RetryPolicy` and httpx transport for tests. `fetch(symbol, start, end)` pages through one symbol's trades with `request_with_retry`, one request at a time, and opens its own `httpx.AsyncClient` for the call, as `EodhdSymbolListClient` does: the command starts one event loop per fetch, and a pooled client cannot be carried between loops.
-  - [ ] `raise_for_status()` on every response: `request_with_retry` returns 401, 403, 404 and 500 without raising.
-  - [ ] `AlpacaTradesError` for a body that is not JSON, a body without the `trades` key, a trade missing a field, and reaching `ALPACA_MAX_PAGES_PER_SYMBOL`. `"trades": null` is not an error: Alpaca sends it for a span or symbol with no trades (seen on 2026-12-23).
-  - [ ] `counts_toward_volume(trade)` as D7 defines it, with the condition codes and update flags named once.
-  - [ ] `volume_by_minute(trades)`: `MinuteVolumeBar` per minute from the counted trades, first price from the earliest. It is given only trades with `start <= time < end`; Alpaca's `end` is inclusive.
-  - [ ] Add the constants for the page limit, the page cap and the 15-minute delay.
-- [ ] **Client tests** in `test/unit/data/historical_minute/test_alpaca_trades.py`, with `httpx.MockTransport` and a policy without waits
-  - [ ] The two `TC` fixture pages: 166 trades from two requests, the second carrying the first page's token; 21,636 shares counted; overnight minutes present.
-  - [ ] Conditions `["@", "M"]`, `Q` and `9`: not counted. Flags `canceled` and `incorrect`: not counted. An ordinary trade: counted.
-  - [ ] One minute split over two pages: each trade summed once, first price from the first page.
-  - [ ] A trade exactly at the span's end is left out.
-  - [ ] 429 until the retries run out, 401, 403, 500, a connection error, a non-JSON body and a body without `trades` each raise. `null` trades give an empty list.
-  - [ ] A page token that never ends raises at the cap.
-  - [ ] Neither credential appears in any raised message or log record.
+- [x] **Create `data/historical_minute/alpaca_trades.py`**, per D7
+  - [x] A trade type with the fields used: time, price, size, conditions, update flag.
+  - [x] `AlpacaTradesClient`, built from the two credentials, with an injectable `RetryPolicy` and httpx transport for tests. `fetch(symbol, start, end)` pages through one symbol's trades with `request_with_retry`, one request at a time, and opens its own `httpx.AsyncClient` for the call, as `EodhdSymbolListClient` does: the command starts one event loop per fetch, and a pooled client cannot be carried between loops.
+  - [x] `raise_for_status()` on every response: `request_with_retry` returns 401, 403, 404 and 500 without raising.
+  - [x] `AlpacaTradesError` for a body that is not JSON, a body without the `trades` key, a trade missing a field, and reaching `ALPACA_MAX_PAGES_PER_SYMBOL`. `"trades": null` is not an error: Alpaca sends it for a span or symbol with no trades (seen on 2026-12-23).
+  - [x] `counts_toward_volume(trade)` as D7 defines it, with the condition codes and update flags named once.
+  - [x] `volume_by_minute(trades)`: `MinuteVolumeBar` per minute from the counted trades, first price from the earliest. It is given only trades with `start <= time < end`; Alpaca's `end` is inclusive.
+  - [x] Add the constants for the page limit, the page cap and the 15-minute delay.
+- [x] **Client tests** in `test/unit/data/historical_minute/test_alpaca_trades.py`, with `httpx.MockTransport` and a policy without waits
+  - [x] The two `TC` fixture pages: 166 trades from two requests, the second carrying the first page's token; 21,636 shares counted; overnight minutes present.
+  - [x] Conditions `["@", "M"]`, `Q` and `9`: not counted. Flags `canceled` and `incorrect`: not counted. An ordinary trade: counted.
+  - [x] One minute split over two pages: each trade summed once, first price from the first page.
+  - [x] A trade exactly at the span's end is left out.
+  - [x] 429 until the retries run out, 401, 403, 500, a connection error, a non-JSON body and a body without `trades` each raise. `null` trades give an empty list.
+  - [x] A page token that never ends raises at the cap.
+  - [x] Neither credential appears in any raised message or log record.
+
+Note: a trade size that is not a whole number and a body without `next_page_token` are errors too, so that no volume is cut or taken from part of the pages. The client refuses a credential no header can carry (a trailing newline, for example): httpx quotes the value in its error.
 
 **Commit**: `feat: add a read-only Alpaca trades client`
 

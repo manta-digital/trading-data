@@ -9,6 +9,9 @@ from decimal import Decimal
 import pytest
 
 from manta_trading.constants import (
+    ALPACA_MAX_PAGES_PER_SYMBOL,
+    ALPACA_TRADES_DELAY,
+    ALPACA_TRADES_PAGE_LIMIT,
     API_MAX_BARS_PER_REQUEST,
     API_SERVING_SESSION,
     BARS_PER_TRADING_DAY,
@@ -483,3 +486,9 @@ def test_scorecard_symbols_and_sessions() -> None:
         date(2026, 11, 27),
         date(2026, 12, 8),
     )
+
+
+def test_alpaca_fetch_limits() -> None:
+    assert ALPACA_TRADES_PAGE_LIMIT == 10_000
+    assert ALPACA_MAX_PAGES_PER_SYMBOL == 500
+    assert ALPACA_TRADES_DELAY == timedelta(minutes=15)
