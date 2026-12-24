@@ -38,6 +38,15 @@ class TestSettingsDefaults:
         assert s.databento_api_key is None
         assert s.eodhd_api_key is None
 
+    def test_alpaca_credentials_default_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("MT_ALPACA_API_KEY", raising=False)
+        monkeypatch.delenv("MT_ALPACA_API_SECRET", raising=False)
+        s = Settings(_env_file=None)
+        assert s.alpaca_api_key is None
+        assert s.alpaca_api_secret is None
+
     def test_minute_provider_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("MT_MINUTE_PROVIDER", raising=False)
         s = Settings(_env_file=None)
@@ -87,6 +96,13 @@ class TestSettingsEnvOverride:
         monkeypatch.setenv("MT_EODHD_API_KEY", "test-key-123")
         s = Settings()
         assert s.eodhd_api_key == "test-key-123"
+
+    def test_alpaca_credentials_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("MT_ALPACA_API_KEY", "alpaca-test-key")
+        monkeypatch.setenv("MT_ALPACA_API_SECRET", "alpaca-test-secret")
+        s = Settings(_env_file=None)
+        assert s.alpaca_api_key == "alpaca-test-key"
+        assert s.alpaca_api_secret == "alpaca-test-secret"
 
     def test_db_url_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MT_MARKET_DB_URL", "postgresql://localhost/market")

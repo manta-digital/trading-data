@@ -13,8 +13,8 @@ projectState: Release 0.31.0 is in production. Production holds no equity minute
   that deletion, runs read-only on port 5499 of this host. Nothing compares minute
   volume with daily volume yet.
 dateCreated: 20261223
-dateUpdated: 20261223
-status: not_started
+dateUpdated: 20261224
+status: in_progress
 turns: 38
 promptTokens: 2251084
 cachedTokens: 2006472
@@ -60,18 +60,24 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state of the touched area before any change**
-  - [ ] Run `test/unit/` and the integration files `test_health_coverage_parity.py`, `test_health_value_parity.py` and `test_cagg_repair_target_next.py`.
-  - [ ] Run `uv run mt data health` from this checkout (it reads production and records nothing). Save the output outside the repo for Task 15.
-  - [ ] Write the counts, failing test names and the health verdict line as a note under this task. A failure here is pre-existing.
+- [x] **Record the state of the touched area before any change**
+  - [x] Run `test/unit/` and the integration files `test_health_coverage_parity.py`, `test_health_value_parity.py` and `test_cagg_repair_target_next.py`.
+  - [x] Run `uv run mt data health` from this checkout (it reads production and records nothing). Save the output outside the repo for Task 15.
+  - [x] Write the counts, failing test names and the health verdict line as a note under this task. A failure here is pre-existing.
+
+Baseline, 2026-12-24 18:50 UTC, before any change:
+
+- `test/unit/`: 6,253 passed, 5 skipped, 2 failed, 5 errors. The two failures (`test_cutover_267.py::TestVerifyMigrateTarget::test_same_database_passes_and_names_it` and `::test_missing_key_refuses`) came from an exported `MT_TIMESCALE_MAINTENANCE_URL`; both pass with only `MT_TIMESCALE_TEST_URL` exported. The errors are the known `tuple concurrently deleted/updated` race in fixture setup. It hit `test_state.py` (2), `test_equity_universe.py` (1) and `test_tracking.py` (2) here, and other tests of the first two files on a rerun.
+- The three integration files: 10 passed.
+- `mt data health`: `UNHEALTHY: 10 of 25 checks failing`. Failing: minute data, the four minute rollups, minute_coverage, minute session mass, off-tape share, value parity (all from the parked minutes) and backup (`MT_BACKUP_ROOTS` is not set in this checkout).
 
 ### Task 1: Alpaca settings (effort 1)
 
-- [ ] **Add `alpaca_api_key` and `alpaca_api_secret` to `Settings`** (`config/__init__.py`), both `str | None = None`, beside the other provider credentials
-  - [ ] `.env_sample` gains `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`, commented out, under Optional, saying that the free plan is enough and what reads them.
-  - [ ] The README's environment table gains both variables.
-  - [ ] Do not add Alpaca to the provider registry (`providers/profiles.py`): design D7 rejects it.
-- [ ] **Tests** in `test/unit/test_settings.py`: both default to `None`, and both are read from their environment variables.
+- [x] **Add `alpaca_api_key` and `alpaca_api_secret` to `Settings`** (`config/__init__.py`), both `str | None = None`, beside the other provider credentials
+  - [x] `.env_sample` gains `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`, commented out, under Optional, saying that the free plan is enough and what reads them.
+  - [x] The README's environment table gains both variables.
+  - [x] Do not add Alpaca to the provider registry (`providers/profiles.py`): design D7 rejects it.
+- [x] **Tests** in `test/unit/test_settings.py`: both default to `None`, and both are read from their environment variables.
 
 **Commit**: `feat: add Alpaca credentials to the settings`
 

@@ -114,6 +114,8 @@ the summary.
 | `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
 | `MT_EODHD_API_KEY` | Yes | EODHD API token (equity acquisition + the daily symbol list) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
+| `MT_ALPACA_API_KEY` | No | Alpaca key ID (the free plan is enough). Read only by `mt data minute-scorecard --source alpaca`, which exits `2` naming this variable when it is unset. |
+| `MT_ALPACA_API_SECRET` | No | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |
 | `MT_LOG_LEVEL` | No | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
 
 ### Acquisition tuning
