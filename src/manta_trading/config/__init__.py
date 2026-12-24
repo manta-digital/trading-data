@@ -132,6 +132,10 @@ class Settings(BaseSettings):
     # Provider credentials
     databento_api_key: str | None = None
     eodhd_api_key: str | None = None
+    # Alpaca trades, a comparison source only (slice 178): both or neither;
+    # `mt data minute-scorecard --source alpaca` names the missing one.
+    alpaca_api_key: str | None = None
+    alpaca_api_secret: str | None = None
     finnhub_api_key: str | None = None
     # Kalshi authenticated mode (slice 261, TD 4a): a key ID plus the *path*
     # to the RSA private-key PEM file — never the key itself. Both or

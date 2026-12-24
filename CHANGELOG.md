@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Minute volume is checked against daily volume** (#93). A `minute volume vs daily` line in `mt data health` fails when more than 25% of liquid stocks and ETFs in the last collected session are off their daily volume by more than 5%. A repeated closing auction or missing volume now shows at the first health run after the session is collected. While no minute bars are stored for the session the line is `INFO` and does not count.
+- **`mt data minute-volume --from D [--to D]`** gives the same verdict for any session or range of sessions, one line each, and `--db-url` reads another database.
+- **`mt data minute-scorecard --source stored|alpaca`** shows five symbols closely: the ratio to daily volume, the hours covered, the largest minutes after the close and any volume repeated there. `alpaca` sums Alpaca's trades instead of stored bars, to compare providers; nothing it fetches is stored.
+- **`MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`**, needed only for `--source alpaca`. The free plan is enough.
+
 ## [0.31.0] - 2026-12-15
 
 ### Added

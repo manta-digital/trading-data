@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
 from datetime import date, time, timedelta
+from decimal import Decimal
 
 import pytest
 
 from manta_trading.constants import (
+    ALPACA_MAX_PAGES_PER_SYMBOL,
+    ALPACA_TRADES_DELAY,
+    ALPACA_TRADES_PAGE_LIMIT,
     API_MAX_BARS_PER_REQUEST,
     API_SERVING_SESSION,
     BARS_PER_TRADING_DAY,
@@ -43,7 +47,17 @@ from manta_trading.constants import (
     MINUTE_PASS_FIRING_TIMES_UTC,
     MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES,
     MINUTE_TRAILING_PRIORITY_WINDOW,
+    MINUTE_VOLUME_LIQUID_MIN_SHARES,
+    MINUTE_VOLUME_MAX_OUT_OF_BAND,
+    MINUTE_VOLUME_MIN_SYMBOLS,
+    MINUTE_VOLUME_RATIO_MAX,
+    MINUTE_VOLUME_RATIO_MIN,
+    OVERNIGHT_VOLUME_FIRST_SESSION,
     PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
+    SCORECARD_REPEAT_MIN_DAILY_SHARE,
+    SCORECARD_REPEAT_VOLUME_TOLERANCE,
+    SCORECARD_SESSIONS,
+    SCORECARD_SYMBOLS,
     TRADING_DAYS_PER_CALENDAR_DAY,
     Granularity,
 )
@@ -432,3 +446,49 @@ def test_symbol_min_bars_is_a_fraction_of_a_regular_session() -> None:
     truncated."""
     regular_session_minutes = 390
     assert 1 < HEALTH_MINUTE_SESSION_SYMBOL_MIN_BARS < regular_session_minutes
+
+
+# --- Slice 178: minute volume against daily volume ---
+
+
+def test_overnight_volume_first_session_type_and_value() -> None:
+    assert isinstance(OVERNIGHT_VOLUME_FIRST_SESSION, date)
+    assert OVERNIGHT_VOLUME_FIRST_SESSION == date(2026, 12, 7)
+
+
+def test_minute_volume_symbol_thresholds() -> None:
+    assert MINUTE_VOLUME_LIQUID_MIN_SHARES == 1_000_000
+    assert MINUTE_VOLUME_MIN_SYMBOLS == 500
+
+
+def test_minute_volume_band_and_limit_are_exact_decimals() -> None:
+    assert isinstance(MINUTE_VOLUME_RATIO_MIN, Decimal)
+    assert MINUTE_VOLUME_RATIO_MIN == Decimal("0.95")
+    assert MINUTE_VOLUME_RATIO_MAX == Decimal("1.05")
+    assert MINUTE_VOLUME_MAX_OUT_OF_BAND == Decimal("0.25")
+
+
+def test_minute_volume_limit_sits_between_its_measurements() -> None:
+    """Daily revisions alone reach 8.1%; the least wrong faulty session, 52.8%."""
+    assert Decimal("0.081") < MINUTE_VOLUME_MAX_OUT_OF_BAND < Decimal("0.528")
+
+
+def test_scorecard_repeat_thresholds() -> None:
+    """Copies measured differ by up to 1.96%."""
+    assert SCORECARD_REPEAT_MIN_DAILY_SHARE == Decimal("0.005")
+    assert SCORECARD_REPEAT_VOLUME_TOLERANCE == Decimal("0.02")
+
+
+def test_scorecard_symbols_and_sessions() -> None:
+    assert SCORECARD_SYMBOLS == ("JPM", "XOM", "IBM", "AAPL", "IWM")
+    assert SCORECARD_SESSIONS == (
+        date(2026, 12, 1),
+        date(2026, 11, 27),
+        date(2026, 12, 8),
+    )
+
+
+def test_alpaca_fetch_limits() -> None:
+    assert ALPACA_TRADES_PAGE_LIMIT == 10_000
+    assert ALPACA_MAX_PAGES_PER_SYMBOL == 500
+    assert ALPACA_TRADES_DELAY == timedelta(minutes=15)

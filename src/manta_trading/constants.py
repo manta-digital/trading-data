@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from enum import IntFlag, StrEnum
 from typing import Final
 from zoneinfo import ZoneInfo
@@ -1760,3 +1761,65 @@ half, so one missed daily firing fails it (176 D9)."""
 HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``
 check (176 D9)."""
+
+
+# ---------------------------------------------------------------------------
+# Minute volume against daily volume (slice 178)
+# ---------------------------------------------------------------------------
+
+OVERNIGHT_VOLUME_FIRST_SESSION: Final[date] = date(2026, 12, 7)
+"""First session whose daily volume includes the evening before (178 D1).
+
+US overnight trading began the night before it. From this session a daily bar
+counts from the previous session's extended close; earlier ones count the ET
+calendar day. Checked with Alpaca trades on 30 stocks on 2026-12-08 and
+2026-12-14: every ratio is within 1% over the later span."""
+
+MINUTE_VOLUME_LIQUID_MIN_SHARES: Final[int] = 1_000_000
+"""Least as-traded daily volume for a symbol to be judged (178 D2)."""
+
+MINUTE_VOLUME_MIN_SYMBOLS: Final[int] = 500
+"""Fewer liquid symbols with minute bars than this is too few to judge (178 D2).
+The lowest count measured is 1,152, on 2020-06-01."""
+
+MINUTE_VOLUME_RATIO_MIN: Final[Decimal] = Decimal("0.95")
+MINUTE_VOLUME_RATIO_MAX: Final[Decimal] = Decimal("1.05")
+"""The band, ends included, of minute volume over daily volume (178 D3). Centred
+on 1 for every provider. At 2% the daily bar's own later revisions would put
+about twice as many symbols above it as at 5%."""
+
+MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.25")
+"""Largest share of judged symbols outside the band in a sound session (178 D3).
+Daily revisions alone reach 8.1% (2026-12-04) and the least wrong faulty session
+measured is at 52.8% (2022-03-09)."""
+
+SCORECARD_REPEAT_MIN_DAILY_SHARE: Final[Decimal] = Decimal("0.005")
+"""Least share of daily volume for an after-close minute to count as a possible
+copy of the closing auction (178 D6)."""
+
+SCORECARD_REPEAT_VOLUME_TOLERANCE: Final[Decimal] = Decimal("0.02")
+"""How far below the largest minute of a repeated block the others may be
+(178 D6). Copies measured differ by up to 1.96%."""
+
+SCORECARD_SYMBOLS: Final[tuple[str, ...]] = ("JPM", "XOM", "IBM", "AAPL", "IWM")
+"""What ``mt data minute-scorecard`` looks at (178 D6): three NYSE stocks, a
+NASDAQ stock and an NYSE Arca ETF."""
+
+SCORECARD_SESSIONS: Final[tuple[date, ...]] = (
+    date(2026, 12, 1),
+    date(2026, 11, 27),
+    date(2026, 12, 8),
+)
+"""Its default sessions (178 D6): a regular day, an early close, and one with
+overnight trading whose EODHD volume is incomplete."""
+
+ALPACA_TRADES_PAGE_LIMIT: Final[int] = 10_000
+"""Trades per page asked of Alpaca; the most it serves (178 D7)."""
+
+ALPACA_MAX_PAGES_PER_SYMBOL: Final[int] = 500
+"""Pages of one symbol and span after which a fetch is an error (178 D7). The
+most measured is 71."""
+
+ALPACA_TRADES_DELAY: Final[timedelta] = timedelta(minutes=15)
+"""How far Alpaca's free plan runs behind: a span must have ended at least this
+long ago (178 D7)."""

@@ -279,10 +279,17 @@ def _readers(url: str) -> dict[str, Any]:
         at = datetime(2025, 9, 1, tzinfo=UTC)
         # This database is migrated only through 062 and has no
         # rollup_refresh_pending; the test compares cagg readers, not the symbol
-        # list, so that check's read is stubbed out (slice 176).
-        with patch(
-            "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
-            return_value=HealthCheck("symbol list", True, "stubbed"),
+        # list, so that check's read is stubbed out (slice 176). The minute
+        # volume read needs the extended bounds of migration 068 (slice 178).
+        with (
+            patch(
+                "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
+                return_value=HealthCheck("symbol list", True, "stubbed"),
+            ),
+            patch(
+                "manta_trading.cli.commands.health_minute_volume.gather_minute_volume",
+                return_value=HealthCheck("minute volume vs daily", True, "stubbed"),
+            ),
         ):
             health = [
                 (c.name, c.ok, c.detail)

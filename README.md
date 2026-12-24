@@ -114,6 +114,8 @@ the summary.
 | `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
 | `MT_EODHD_API_KEY` | Yes | EODHD API token (equity acquisition + the daily symbol list) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
+| `MT_ALPACA_API_KEY` | No | Alpaca key ID (the free plan is enough). Read only by `mt data minute-scorecard --source alpaca`, which exits `2` naming this variable when it is unset. |
+| `MT_ALPACA_API_SECRET` | No | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |
 | `MT_LOG_LEVEL` | No | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
 
 ### Acquisition tuning
@@ -363,11 +365,21 @@ progress; one whose process is gone shows `ABANDONED` with the dead pid.
 
 ```sh
 # One read-only pass/fail check across the whole system: raw minute/daily
-# freshness, every cagg's materialization lag, and Kalshi phase recency.
+# freshness, every cagg's materialization lag, minute volume against daily
+# volume for the last session, and Kalshi phase recency.
 # One line per check; exit 0 pass, 1 breach, 2 could-not-run. This is what
 # the hourly mt-health systemd unit runs.
 mt data health
 mt data health --json
+
+# Does minute volume add up to daily volume? One OK or FAIL line per session.
+# Exit 0 all pass, 1 any fails, 2 could-not-run. --db-url reads another database.
+mt data minute-volume --from 2026-12-01 --to 2026-12-04
+
+# A closer look at five symbols: ratio, hours covered, repeated volume after the
+# close. From stored bars, or from Alpaca trades to compare providers.
+mt data minute-scorecard --source stored
+mt data minute-scorecard --source alpaca --sessions 2026-12-01
 
 # Source freshness plus the health footer — no per-symbol rows.
 mt data status

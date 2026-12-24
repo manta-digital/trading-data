@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261223
+dateUpdated: 20261224
 status: in_progress
 ---
 
@@ -1950,6 +1950,45 @@ enrichment; without that flag it exits non-zero and changes nothing.
   its tables' locks in sorted order, as "several locks in sorted order"
   callers do; it is not daemon scheduled work, so the Concurrency section is
   unchanged.
+
+## Minute volume against daily volume (slice 178)
+
+*(Architecture amendment, 2026-12-24 — slice 178, issue #93.)*
+
+Two provider faults went unseen for months because nothing compared stored minute bars
+with an independent figure. This rule does. `mt data health` applies it to the last
+collected session, and `mt data minute-volume` to any session.
+
+- **What is divided.** A symbol's minute volume over the session's span, divided by its
+  daily volume in shares as traded that day. EODHD restates daily volume in current
+  shares, so the stored figure is multiplied by `compute_k_factor` for the splits since,
+  without dividends. Every stored bar is summed, off-tape marks included: the rule
+  judges what was stored.
+- **The span.** Before 2026-12-07 (`OVERNIGHT_VOLUME_FIRST_SESSION`) it is the ET
+  calendar day. From that session on it runs from the previous session's extended close
+  to this session's, because the daily bar has counted US overnight trading since then.
+  Monday therefore takes in Sunday evening.
+- **Who is judged.** Stocks and ETFs with at least 1,000,000 shares of daily volume that
+  have minute bars. Indices are left out. Fewer than 500 such symbols is too few to
+  judge, and fails.
+- **The band and the limit.** A symbol is in band from 0.95 to 1.05. A session fails when
+  more than 25% of the judged symbols are out of band. The daily bar's own revisions
+  reach 8.1%; the least wrong faulty session measured is at 52.8%.
+- **One band for every provider**, centred on 1. Minute volume matches daily volume or it
+  is wrong. A provider whose bars do not add up fails; it does not get its own band.
+- **Completeness stays with `minute session mass`.** This rule judges quality only. A
+  liquid symbol without bars is counted in the detail and does not affect the verdict. A
+  session without any minute bars is informational in health, and a failure in
+  `mt data minute-volume`, where the caller asked for it by name.
+
+`mt data minute-scorecard` looks at five symbols closely and does not judge. Its minutes
+come from stored bars or from Alpaca's trades, the comparison source the Scope section
+allows. `counts_toward_volume` (`data/historical_minute/alpaca_trades.py`) says which of
+those trades a daily volume counts: all but the official open and close reports and trades
+later canceled or marked incorrect.
+
+The thresholds are in `constants.py` (`MINUTE_VOLUME_*`, `SCORECARD_*`). The measurements
+behind them are in the slice 178 design, decisions D1 to D3.
 
 ## References
 

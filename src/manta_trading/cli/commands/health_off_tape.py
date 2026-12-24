@@ -22,7 +22,10 @@ from typing import Any
 import psycopg
 
 from manta_trading.cli.commands.health import HealthCheck
-from manta_trading.cli.commands.minute_session_mass import TradingSessionBounds
+from manta_trading.cli.commands.minute_session_mass import (
+    NO_JUDGED_SESSION,
+    TradingSessionBounds,
+)
 from manta_trading.constants import (
     HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT,
     OFF_TAPE_DAY_TZ,
@@ -33,7 +36,6 @@ from manta_trading.data.quality.off_tape_store import et_day_start
 
 UNEVALUATED_CHECK = "off-tape unevaluated"
 SHARE_CHECK = "off-tape share"
-_NO_SESSION = "no completed session to judge"
 
 
 @dataclass(frozen=True)
@@ -69,7 +71,7 @@ def fetch_off_tape_counts(
 
 def check_unevaluated(counts: OffTapeCounts | None) -> HealthCheck:
     if counts is None:
-        return HealthCheck(UNEVALUATED_CHECK, False, _NO_SESSION)
+        return HealthCheck(UNEVALUATED_CHECK, False, NO_JUDGED_SESSION)
     if counts.unevaluated:
         return HealthCheck(
             UNEVALUATED_CHECK,
@@ -89,7 +91,7 @@ def check_share(
     ceiling: float = OFF_TAPE_SHARE_CEILING,
 ) -> HealthCheck:
     if counts is None:
-        return HealthCheck(SHARE_CHECK, False, _NO_SESSION)
+        return HealthCheck(SHARE_CHECK, False, NO_JUDGED_SESSION)
     if counts.bars == 0:
         return HealthCheck(SHARE_CHECK, False, f"{counts.day}: no bars")
     share = counts.marked / counts.bars

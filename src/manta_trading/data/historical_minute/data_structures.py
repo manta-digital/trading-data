@@ -13,6 +13,7 @@ These structures provide:
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from decimal import Decimal
 from enum import Enum
 
 
@@ -142,8 +143,18 @@ class BatchAcquisitionResult:
             raise ValueError("end_time must be after start_time")
 
 
+@dataclass(frozen=True)
+class MinuteVolumeBar:
+    """What a volume comparison needs of one minute, from bars or from trades."""
+
+    minute: datetime
+    volume: int
+    first_price: Decimal
+
+
 __all__ = [
     'AcquisitionStatus',
     'AcquisitionResult',
     'BatchAcquisitionResult',
+    'MinuteVolumeBar',
 ]
