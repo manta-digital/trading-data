@@ -83,25 +83,25 @@ Baseline, 2026-12-24 18:50 UTC, before any change:
 
 ### Task 2: Fixture script and fixtures (effort 2)
 
-- [ ] **Write `scripts/cut_minute_volume_fixtures.py`**, following `scripts/cut_off_tape_fixtures.py`, with required arguments `--db-url` and `--eodhd-dir`
-  - [ ] It opens the database read-only and uses its own SQL, so the fixtures do not depend on the code they test. It may call `compute_k_factor`.
-  - [ ] It checks that both Alpaca settings and the EODHD directory are present before it writes anything, and exits non-zero naming what is missing.
-  - [ ] It raises when a symbol, session or page set comes back empty.
-  - [ ] A rerun overwrites every file. It removes its own earlier Alpaca page files first, so a rerun with fewer pages leaves no old page behind. This also repairs a run killed partway.
-- [ ] **Market files**: `market_<session>.csv` with columns `symbol, minute_volume, daily_volume, splits`, ordered by symbol
-  - [ ] Faulty sessions 2020-06-01, 2026-12-01 and 2026-12-08, from the backup, over the span in D1. The script computes the span itself from the NYSE rows of `trading_sessions`: the ET calendar day before 2026-12-07, otherwise the previous session's `extended_close_utc` to the session's own. `minute_volume` is empty when the symbol has no minute bars.
-  - [ ] Rows: every symbol that has a row in `instruments` with an `eodhd_type` other than `EodhdType.INDEX`, and an as-traded daily volume of at least 1,000,000 shares. A daily bar whose symbol has no `instruments` row is left out; the design's counts leave out 30 such symbols on 2020-06-01.
-  - [ ] `splits` holds the splits with `ex_date` after the session, as `ex_date:ratio_to/ratio_from` joined by `;`, empty when there are none.
-  - [ ] Revisions-only session 2026-12-04: `daily_volume` is the backup's stored volume. `minute_volume` is the volume for that date in `<eodhd-dir>/<symbol>.json.gz`, and is empty when the backup has no minute bars for the symbol or the file has no such date. A missing or unreadable file raises; every symbol in this fixture has one. `splits` is always empty and the liquidity test uses the stored volume, because both numbers are daily volumes and neither is converted.
-- [ ] **Scorecard files, stored**: `bars_<symbol>_<session>.csv` with columns `time, open, volume` (UTC), for `JPM` and `IWM` on 2026-12-01, 2026-11-27 and 2026-12-08, over the span in D1.
-- [ ] **Scorecard files, Alpaca**: `alpaca_TC_2026-12-08_page<n>.json`, the unmodified response bodies for `TC` over the span of 2026-12-08, with `limit=100` and `feed=sip`
-  - [ ] The script fetches them itself with plain `httpx`, not with the client of Task 13, which these files test: `GET` on the trades endpoint in D7 with the headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`, `raise_for_status()` on every response, one request at a time, passing `next_page_token` back as `page_token` until it is null.
+- [x] **Write `scripts/cut_minute_volume_fixtures.py`**, following `scripts/cut_off_tape_fixtures.py`, with required arguments `--db-url` and `--eodhd-dir`
+  - [x] It opens the database read-only and uses its own SQL, so the fixtures do not depend on the code they test. It may call `compute_k_factor`.
+  - [x] It checks that both Alpaca settings and the EODHD directory are present before it writes anything, and exits non-zero naming what is missing.
+  - [x] It raises when a symbol, session or page set comes back empty.
+  - [x] A rerun overwrites every file. It removes its own earlier Alpaca page files first, so a rerun with fewer pages leaves no old page behind. This also repairs a run killed partway.
+- [x] **Market files**: `market_<session>.csv` with columns `symbol, minute_volume, daily_volume, splits`, ordered by symbol
+  - [x] Faulty sessions 2020-06-01, 2026-12-01 and 2026-12-08, from the backup, over the span in D1. The script computes the span itself from the NYSE rows of `trading_sessions`: the ET calendar day before 2026-12-07, otherwise the previous session's `extended_close_utc` to the session's own. `minute_volume` is empty when the symbol has no minute bars.
+  - [x] Rows: every symbol that has a row in `instruments` with an `eodhd_type` other than `EodhdType.INDEX`, and an as-traded daily volume of at least 1,000,000 shares. A daily bar whose symbol has no `instruments` row is left out; the design's counts leave out 30 such symbols on 2020-06-01.
+  - [x] `splits` holds the splits with `ex_date` after the session, as `ex_date:ratio_to/ratio_from` joined by `;`, empty when there are none.
+  - [x] Revisions-only session 2026-12-04: `daily_volume` is the backup's stored volume. `minute_volume` is the volume for that date in `<eodhd-dir>/<symbol>.json.gz`, and is empty when the backup has no minute bars for the symbol or the file has no such date. A missing or unreadable file raises; every symbol in this fixture has one. `splits` is always empty and the liquidity test uses the stored volume, because both numbers are daily volumes and neither is converted.
+- [x] **Scorecard files, stored**: `bars_<symbol>_<session>.csv` with columns `time, open, volume` (UTC), for `JPM` and `IWM` on 2026-12-01, 2026-11-27 and 2026-12-08, over the span in D1.
+- [x] **Scorecard files, Alpaca**: `alpaca_TC_2026-12-08_page<n>.json`, the unmodified response bodies for `TC` over the span of 2026-12-08, with `limit=100` and `feed=sip`
+  - [x] The script fetches them itself with plain `httpx`, not with the client of Task 13, which these files test: `GET` on the trades endpoint in D7 with the headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`, `raise_for_status()` on every response, one request at a time, passing `next_page_token` back as `page_token` until it is null.
   - `TC` was checked on 2026-12-23: 166 trades, 45 of them overnight, two with condition `M` and two with `Q`, so a limit of 100 gives two pages.
-- [ ] **Run the script** with `--db-url "$RESTORE" --eodhd-dir /data/eodhd-final-pull/eod` and write `test/fixtures/minute_volume/README.md` (with front matter, like the one in `off_tape/`): the command, each file's source and columns, and that 2026-12-04 is constructed.
-- [ ] **Write `test/minute_volume_support.py`**, a loader both test tiers import: it reads a market file into plain rows with parsed splits, and a bars file into rows
-- [ ] **Success criteria**
-  - [ ] A second run leaves `git status` unchanged.
-  - [ ] Counting ratios outside 0.95 to 1.05 in the files by hand (a one-off script, not committed) gives:
+- [x] **Run the script** with `--db-url "$RESTORE" --eodhd-dir /data/eodhd-final-pull/eod` and write `test/fixtures/minute_volume/README.md` (with front matter, like the one in `off_tape/`): the command, each file's source and columns, and that 2026-12-04 is constructed.
+- [x] **Write `test/minute_volume_support.py`**, a loader both test tiers import: it reads a market file into plain rows with parsed splits, and a bars file into rows
+- [x] **Success criteria**
+  - [x] A second run leaves `git status` unchanged.
+  - [x] Counting ratios outside 0.95 to 1.05 in the files by hand (a one-off script, not committed) gives:
 
 | Session | With bars | Above | Below | No bars |
 |---|---|---|---|---|
@@ -110,7 +110,7 @@ Baseline, 2026-12-24 18:50 UTC, before any change:
 | 2026-12-04 | 2,247 | 152 | 29 | 36 |
 | 2026-12-08 | 2,277 | 49 | 2,122 | 41 |
 
-  - [ ] No credential appears in any fixture file.
+  - [x] No credential appears in any fixture file.
 
 These counts were reproduced from the backup and the EODHD copy on 2026-12-23 with the rules above. A different count means the script is wrong.
 
