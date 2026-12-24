@@ -1760,3 +1760,16 @@ half, so one missed daily firing fails it (176 D9)."""
 HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``
 check (176 D9)."""
+
+
+# ---------------------------------------------------------------------------
+# Minute volume against daily volume (slice 178)
+# ---------------------------------------------------------------------------
+
+OVERNIGHT_VOLUME_FIRST_SESSION: Final[date] = date(2026, 12, 7)
+"""First session whose daily volume includes the evening before (178 D1).
+
+US overnight trading began the night before it. From this session a daily bar
+counts from the previous session's extended close; earlier ones count the ET
+calendar day. Checked with Alpaca trades on 30 stocks on 2026-12-08 and
+2026-12-14: every ratio is within 1% over the later span."""

@@ -43,6 +43,7 @@ from manta_trading.constants import (
     MINUTE_PASS_FIRING_TIMES_UTC,
     MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES,
     MINUTE_TRAILING_PRIORITY_WINDOW,
+    OVERNIGHT_VOLUME_FIRST_SESSION,
     PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
     TRADING_DAYS_PER_CALENDAR_DAY,
     Granularity,
@@ -432,3 +433,11 @@ def test_symbol_min_bars_is_a_fraction_of_a_regular_session() -> None:
     truncated."""
     regular_session_minutes = 390
     assert 1 < HEALTH_MINUTE_SESSION_SYMBOL_MIN_BARS < regular_session_minutes
+
+
+# --- Slice 178: minute volume against daily volume ---
+
+
+def test_overnight_volume_first_session_type_and_value() -> None:
+    assert isinstance(OVERNIGHT_VOLUME_FIRST_SESSION, date)
+    assert OVERNIGHT_VOLUME_FIRST_SESSION == date(2026, 12, 7)

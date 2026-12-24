@@ -118,27 +118,27 @@ These counts were reproduced from the backup and the EODHD copy on 2026-12-23 wi
 
 ### Task 3: `SessionWindow` and its reader (effort 2)
 
-- [ ] **Create `src/manta_trading/data/quality/minute_volume.py`** with `SessionWindow`
-  - [ ] Frozen dataclass: the session date, the span's start and end, the session close, and the extended open and close. The span is half-open: a bar at the end belongs to the next session.
-  - [ ] A pure constructor function applies the D1 span rule from the session's own bounds and the previous session's extended close: the ET calendar day (`et_day_start`) before `OVERNIGHT_VOLUME_FIRST_SESSION`, otherwise previous extended close to own extended close.
-  - [ ] It raises `SessionWindowError` naming the session when a bound it needs is missing.
-  - [ ] Add `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-07) to `constants.py`.
-- [ ] **Reader** `read_session_windows(conn, first, last)`: the windows of every session of `HEALTH_MINUTE_SESSION_CALENDAR` dated `first` through `last`, oldest first
-  - [ ] The previous session is the one before it in `trading_sessions`, also when that one lies before `first`.
-  - [ ] An empty list when the range holds no session.
-- [ ] Nothing in this module imports from `cli/`.
+- [x] **Create `src/manta_trading/data/quality/minute_volume.py`** with `SessionWindow`
+  - [x] Frozen dataclass: the session date, the span's start and end, the session close, and the extended open and close. The span is half-open: a bar at the end belongs to the next session.
+  - [x] A pure constructor function applies the D1 span rule from the session's own bounds and the previous session's extended close: the ET calendar day (`et_day_start`) before `OVERNIGHT_VOLUME_FIRST_SESSION`, otherwise previous extended close to own extended close.
+  - [x] It raises `SessionWindowError` naming the session when a bound it needs is missing.
+  - [x] Add `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-07) to `constants.py`.
+- [x] **Reader** `read_session_windows(conn, first, last)`: the windows of every session of `HEALTH_MINUTE_SESSION_CALENDAR` dated `first` through `last`, oldest first
+  - [x] The previous session is the one before it in `trading_sessions`, also when that one lies before `first`.
+  - [x] An empty list when the range holds no session.
+- [x] Nothing in this module imports from `cli/`.
 
 ### Task 4: `SessionWindow` tests (effort 1)
 
-- [ ] **Unit tests** in `test/unit/data/quality/test_minute_volume.py`
-  - [ ] 2026-12-04: the ET calendar day; a 20:00 ET bar is inside it.
-  - [ ] 2026-12-07: the span starts at Friday's extended close.
-  - [ ] Monday 2026-12-14: Sunday evening is inside the span.
-  - [ ] The session after an early close: the span of Monday 2027-11-29 starts at 17:00 ET on Friday 2027-11-26, the early-close session's extended close.
-  - [ ] A bar at the span's end is outside; a missing bound raises `SessionWindowError`.
-- [ ] **Integration tests** in `test/integration/test_minute_volume_query.py`, on `session_migrated_db` (its NYSE calendar runs from 2020-01-02 to 2028-12-29)
-  - [ ] One session read alone gives the same window as the same session inside a range.
-  - [ ] A weekend range gives an empty list, and 2020-01-02 (no previous session) gives its calendar day.
+- [x] **Unit tests** in `test/unit/data/quality/test_minute_volume.py`
+  - [x] 2026-12-04: the ET calendar day; a 20:00 ET bar is inside it.
+  - [x] 2026-12-07: the span starts at Friday's extended close.
+  - [x] Monday 2026-12-14: Sunday evening is inside the span.
+  - [x] The session after an early close: the span of Monday 2027-11-29 starts at 17:00 ET on Friday 2027-11-26, the early-close session's extended close.
+  - [x] A bar at the span's end is outside; a missing bound raises `SessionWindowError`.
+- [x] **Integration tests** in `test/integration/test_minute_volume_query.py`, on `session_migrated_db` (its NYSE calendar runs from 2020-01-02 to 2028-12-29)
+  - [x] One session read alone gives the same window as the same session inside a range.
+  - [x] A weekend range gives an empty list, and 2020-01-02 (no previous session) gives its calendar day.
 
 **Commit**: `feat: add the session window minute volume is summed over`
 
