@@ -15,9 +15,10 @@ stored. Nothing here writes; :func:`open_read_only` is the commands' connection.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from statistics import median
@@ -27,6 +28,7 @@ import psycopg
 
 from manta_trading.constants import (
     HEALTH_MINUTE_SESSION_CALENDAR,
+    HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT,
     MINUTE_VOLUME_LIQUID_MIN_SHARES,
     MINUTE_VOLUME_MAX_OUT_OF_BAND,
     MINUTE_VOLUME_MIN_SYMBOLS,
@@ -34,7 +36,10 @@ from manta_trading.constants import (
     MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
 )
+from manta_trading.data.adjustment.k_factor import Split, compute_k_factor
+from manta_trading.data.kalshi.constants import DB_CONNECT_TIMEOUT_SECONDS
 from manta_trading.data.quality.off_tape_store import et_day_start
+from manta_trading.data.universe.eodhd_classification import EodhdType
 
 # ---------------------------------------------------------------------------
 # Which minutes belong to a session
@@ -219,3 +224,129 @@ def judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict:
     return replace(
         counts, status=VolumeStatus.IN_BAND if in_band else VolumeStatus.OUT_OF_BAND
     )
+
+
+# ---------------------------------------------------------------------------
+# Reading both volumes
+# ---------------------------------------------------------------------------
+
+
+def open_read_only(db_url: str) -> psycopg.Connection[Any]:
+    """A connection that cannot write, with a bounded connect and statement time.
+
+    Both limits are session options, so they hold in autocommit too.
+    """
+    return psycopg.connect(
+        db_url,
+        autocommit=True,
+        connect_timeout=DB_CONNECT_TIMEOUT_SECONDS,
+        options=(
+            "-c default_transaction_read_only=on "
+            f"-c statement_timeout={HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT}"
+        ),
+    )
+
+
+# EXISTS, not a join: instruments.symbol is not unique.
+_MARKET_VOLUMES = """
+WITH minute_sum AS (
+    SELECT symbol
+         , SUM(volume)::bigint AS volume
+    FROM minute_ohlcv
+    WHERE time >= %(start)s AND time < %(end)s
+    GROUP BY symbol
+)
+SELECT daily.symbol
+     , minute_sum.volume
+     , daily.volume
+FROM daily_ohlcv AS daily
+LEFT JOIN minute_sum ON minute_sum.symbol = daily.symbol
+WHERE daily.time = %(daily_time)s
+  AND EXISTS (
+      SELECT 1
+      FROM instruments
+      WHERE instruments.symbol = daily.symbol
+        AND instruments.eodhd_type <> %(index_type)s
+  )
+ORDER BY daily.symbol
+"""
+
+_DAILY_VOLUME = """
+SELECT volume
+FROM daily_ohlcv
+WHERE symbol = %(symbol)s AND time = %(daily_time)s
+"""
+
+_LATER_SPLITS = """
+SELECT symbol
+     , ex_date
+     , ratio_to
+     , ratio_from
+FROM splits
+WHERE ex_date > %(session)s
+  AND ex_date <= %(today)s
+  AND (%(symbol)s::text IS NULL OR symbol = %(symbol)s)
+"""
+
+
+def _daily_time(session: date) -> datetime:
+    """The timestamp a session's daily bar is stored under."""
+    return datetime.combine(session, time(0), tzinfo=UTC)
+
+
+def _read_later_splits(
+    conn: psycopg.Connection[Any],
+    session: date,
+    today: date,
+    symbol: str | None = None,
+) -> dict[str, list[Split]]:
+    """Splits after the session and up to ``today``, by symbol."""
+    splits: defaultdict[str, list[Split]] = defaultdict(list)
+    params = {"session": session, "today": today, "symbol": symbol}
+    for name, ex_date, ratio_to, ratio_from in conn.execute(_LATER_SPLITS, params):
+        splits[name].append(Split(name, ex_date, ratio_to, ratio_from))
+    return splits
+
+
+def _as_traded(
+    symbol: str, session: date, stored: int, splits: Iterable[Split]
+) -> Decimal:
+    """Stored daily volume, which is in current shares, in that day's shares."""
+    return stored * compute_k_factor(symbol, session, splits, [], {})
+
+
+def read_symbol_volumes(
+    conn: psycopg.Connection[Any], window: SessionWindow, *, today: date
+) -> list[SymbolVolume]:
+    """Both volumes of every stock and ETF with a daily bar for the session."""
+    rows = conn.execute(
+        _MARKET_VOLUMES,
+        {
+            "start": window.start,
+            "end": window.end,
+            "daily_time": _daily_time(window.session),
+            "index_type": EodhdType.INDEX,
+        },
+    ).fetchall()
+    splits = _read_later_splits(conn, window.session, today)
+    return [
+        SymbolVolume(
+            symbol,
+            minute_volume,
+            _as_traded(symbol, window.session, stored, splits.get(symbol, ())),
+        )
+        for symbol, minute_volume, stored in rows
+    ]
+
+
+def read_daily_volume(
+    conn: psycopg.Connection[Any], symbol: str, session: date, *, today: date
+) -> Decimal | None:
+    """One symbol's as-traded daily volume; ``None`` without a daily bar."""
+    row = conn.execute(
+        _DAILY_VOLUME, {"symbol": symbol, "daily_time": _daily_time(session)}
+    ).fetchone()
+    if row is None:
+        return None
+    splits = _read_later_splits(conn, session, today, symbol)
+    return _as_traded(symbol, session, row[0], splits.get(symbol, ()))

@@ -163,27 +163,29 @@ These counts were reproduced from the backup and the EODHD copy on 2026-12-23 wi
 
 ### Task 6: The market query (effort 2)
 
-- [ ] **`read_symbol_volumes(conn, window, *, today) -> list[SymbolVolume]`** in `minute_volume.py`
-  - [ ] One statement: the daily bars matched by equality on 00:00 UTC of the session date, left-joined to the minute sums over the window's span. The daily symbols are those with an `instruments` row whose type is not `EodhdType.INDEX`; use `EXISTS`, because `instruments.symbol` is not unique.
-  - [ ] All minute bars are summed, with no `off_tape` filter.
-  - [ ] A second statement reads the splits with `ex_date` after the session and up to `today`.
-  - [ ] The as-traded volume is the stored volume times `compute_k_factor(symbol, session, splits, [], {})`. No second split calculation.
-  - [ ] A one-symbol form for the scorecard, `read_daily_volume(conn, symbol, session, *, today) -> Decimal | None`, shares the split reading and the multiplication.
-- [ ] **`open_read_only(db_url)`** in the same module: `DB_CONNECT_TIMEOUT_SECONDS`, autocommit, and the options `default_transaction_read_only=on` and `statement_timeout` set to `HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT`
+- [x] **`read_symbol_volumes(conn, window, *, today) -> list[SymbolVolume]`** in `minute_volume.py`
+  - [x] One statement: the daily bars matched by equality on 00:00 UTC of the session date, left-joined to the minute sums over the window's span. The daily symbols are those with an `instruments` row whose type is not `EodhdType.INDEX`; use `EXISTS`, because `instruments.symbol` is not unique.
+  - [x] All minute bars are summed, with no `off_tape` filter.
+  - [x] A second statement reads the splits with `ex_date` after the session and up to `today`.
+  - [x] The as-traded volume is the stored volume times `compute_k_factor(symbol, session, splits, [], {})`. No second split calculation.
+  - [x] A one-symbol form for the scorecard, `read_daily_volume(conn, symbol, session, *, today) -> Decimal | None`, shares the split reading and the multiplication.
+- [x] **`open_read_only(db_url)`** in the same module: `DB_CONNECT_TIMEOUT_SECONDS`, autocommit, and the options `default_transaction_read_only=on` and `statement_timeout` set to `HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT`
 
 ### Task 7: Market query tests (effort 2)
 
-- [ ] **Extend `test/integration/test_minute_volume_query.py`** with a throwaway database (`module_migrated_db`) loaded from the 2020-06-01 and 2026-12-08 market fixtures
-  - [ ] The loader goes in `test/minute_volume_support.py`, because Tasks 8 and 10 use it too. For one market file it writes, with `COPY`, the `instruments` rows, the daily bars, the splits, and one minute bar per symbol at the session open holding its minute sum. Loading a second file into the same database skips instruments and splits already there.
-  - [ ] The fixtures hold no type or price, so the loader writes fixed values for the other `NOT NULL` columns: `canonical_id` `<symbol>.US`, `asset_class` `equity`, `venue` `US`, `eodhd_type` `EodhdType.COMMON_STOCK`, `eodhd_exchange` `NYSE`, and 1 for every open, high, low and close.
-  - [ ] Both sessions give their fixture's counts through the reader and the rule.
-  - [ ] 4-for-1 split after the session: the as-traded volume is a quarter of the stored one (`AAPL` on 2020-06-01). A symbol seeded by hand with 2,000,000 stored shares and such a split has 500,000 as traded, and the rule does not count it as liquid.
-  - [ ] Seeded by hand: an index with daily and minute bars, and a daily bar with no `instruments` row. Neither is returned.
-  - [ ] Seeded by hand: a 1-for-10 reverse split after the session multiplies by 10; a split with `ex_date` on the session date and one after `today` change nothing.
-  - [ ] An `off_tape` mark on a bar does not remove its volume.
-  - [ ] `read_daily_volume` returns the same figure as the market query for one symbol, and `None` for a symbol without a daily bar.
-  - [ ] `open_read_only` refuses an `INSERT`, and `SHOW statement_timeout` gives the constant's value.
-- [ ] Rows seeded by hand use their own symbols and a session no other test counts.
+- [x] **Extend `test/integration/test_minute_volume_query.py`** with a throwaway database (`module_migrated_db`) loaded from the 2020-06-01 and 2026-12-08 market fixtures
+  - [x] The loader goes in `test/minute_volume_support.py`, because Tasks 8 and 10 use it too. For one market file it writes, with `COPY`, the `instruments` rows, the daily bars, the splits, and one minute bar per symbol at the session open holding its minute sum. Loading a second file into the same database skips instruments and splits already there.
+  - [x] The fixtures hold no type or price, so the loader writes fixed values for the other `NOT NULL` columns: `canonical_id` `<symbol>.US`, `asset_class` `equity`, `venue` `US`, `eodhd_type` `EodhdType.COMMON_STOCK`, `eodhd_exchange` `NYSE`, and 1 for every open, high, low and close.
+  - [x] Both sessions give their fixture's counts through the reader and the rule.
+  - [x] 4-for-1 split after the session: the as-traded volume is a quarter of the stored one (`AAPL` on 2020-06-01). A symbol seeded by hand with 2,000,000 stored shares and such a split has 500,000 as traded, and the rule does not count it as liquid.
+  - [x] Seeded by hand: an index with daily and minute bars, and a daily bar with no `instruments` row. Neither is returned.
+  - [x] Seeded by hand: a 1-for-10 reverse split after the session multiplies by 10; a split with `ex_date` on the session date and one after `today` change nothing.
+  - [x] An `off_tape` mark on a bar does not remove its volume.
+  - [x] `read_daily_volume` returns the same figure as the market query for one symbol, and `None` for a symbol without a daily bar.
+  - [x] `open_read_only` refuses an `INSERT`, and `SHOW statement_timeout` gives the constant's value.
+- [x] Rows seeded by hand use their own symbols and a session no other test counts.
+
+Decision: the loader also takes a file's rows without their minute bars, and an instrument type, so Task 8 and the hand-seeded index can use it.
 
 **Commit**: `feat: read each symbol's minute and as-traded daily volume`
 
