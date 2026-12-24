@@ -38,6 +38,9 @@ from manta_trading.firing_schedule import next_minute_firing_at
 #: scanning the whole calendar.
 CANDIDATE_SESSION_LIMIT = 10
 
+NO_JUDGED_SESSION = "no completed session to judge"
+"""Failing detail of every health row that judges this module's session."""
+
 
 @dataclass(frozen=True)
 class TradingSessionBounds:
@@ -239,7 +242,7 @@ def check_minute_session_mass(
     if session is None:
         return (
             False,
-            "no completed session to judge — no trading_sessions row for "
+            f"{NO_JUDGED_SESSION} — no trading_sessions row for "
             f"calendar {HEALTH_MINUTE_SESSION_CALENDAR} whose collecting "
             "firing has finished",
         )

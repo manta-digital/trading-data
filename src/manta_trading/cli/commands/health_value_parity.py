@@ -24,7 +24,10 @@ from typing import Any
 import psycopg
 
 from manta_trading.cli.commands.health import HealthCheck
-from manta_trading.cli.commands.minute_session_mass import TradingSessionBounds
+from manta_trading.cli.commands.minute_session_mass import (
+    NO_JUDGED_SESSION,
+    TradingSessionBounds,
+)
 from manta_trading.constants import (
     GRANULARITY_SOURCE,
     HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT,
@@ -42,7 +45,6 @@ VALUE_PARITY_CHECK = "value parity"
 _GRANULARITY = Granularity.M5
 _VIEW = GRANULARITY_SOURCE[_GRANULARITY]
 _COMPARED = ROLLUP_COLUMNS[2:]  # every column after the time_bucket, symbol key
-_NO_SESSION = "no completed session to judge"
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,7 @@ def _difference(pair: BucketPair) -> str | None:
 def check_value_parity(sample: ValueParitySample | None) -> HealthCheck:
     """Fail on the first bucket that differs, naming it and its columns."""
     if sample is None:
-        return HealthCheck(VALUE_PARITY_CHECK, False, _NO_SESSION)
+        return HealthCheck(VALUE_PARITY_CHECK, False, NO_JUDGED_SESSION)
     if sample.symbol is None:
         return HealthCheck(
             VALUE_PARITY_CHECK,

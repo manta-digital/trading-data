@@ -18,7 +18,11 @@ was doing by hand on 2026-08-31, each of which had a silent failure behind it:
   universe collected ~45k bars/day against ~2.0M/day. This replaced the EODHD
   quota-headroom floor, which had to go because normal operation is designed
   to consume the whole daily allowance — no floor is right, and what mattered
-  about a starved night was this consequence.
+  about a starved night was this consequence;
+- minute volume vs daily (slice 178) — whether the bars that session holds add
+  up to its daily volume. Four extra copies of the closing auction per day, and
+  later about 40% of volume missing, went unseen for months because every other
+  check counts bars.
 
 The measurement functions are pure (values in, verdict out) so the rules are
 unit-tested without a database; ``gather`` is the only I/O.
@@ -204,6 +208,9 @@ def gather(
     mass = fetch_session_mass(conn, judged) if judged is not None else None
     ok, detail = check_minute_session_mass(judged, mass)
     checks.append(HealthCheck("minute session mass", ok, detail))
+    from manta_trading.cli.commands.health_minute_volume import gather_minute_volume
+
+    checks.append(gather_minute_volume(conn, judged, now=at))
     from manta_trading.cli.commands.health_off_tape import gather_off_tape
 
     checks.extend(gather_off_tape(conn, judged))

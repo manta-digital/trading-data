@@ -191,24 +191,30 @@ Decision: the loader also takes a file's rows without their minute bars, and an 
 
 ### Task 8: The health row (effort 2)
 
-- [ ] **Create `cli/commands/health_minute_volume.py`** with `gather_minute_volume(conn, session: TradingSessionBounds | None, *, now: datetime) -> HealthCheck`, per D4
-  - [ ] `today` for `read_symbol_volumes` is `now.date()`. `gather` passes its own `at`.
-  - [ ] It converts the session to its ET date and reads the window for that date.
-  - [ ] The reads run in a savepoint with `SET LOCAL statement_timeout`; `QueryCanceled` becomes a failing row. Put the `try` outside the savepoint, as `health_coverage.py` does and explains.
-  - [ ] A `None` session is `FAIL` with the sibling rows' text. A `SessionWindowError` is `FAIL` with its message, so one bad calendar row does not end the health run.
-  - [ ] No minute bars is `CheckSeverity.INFORMATIONAL`, with `ok=False` so it prints `INFO`.
-  - [ ] One function renders a verdict as text starting with the session date, in the form shown under API Contracts. Task 9 prints the same text, except for the no-minute-bars case, whose "parked" wording belongs to the health row only.
-- [ ] **Call it from `gather`** in `cli/commands/health.py`, directly after the `minute session mass` row, with a function-level import like its siblings. Add the row to the module docstring's list.
-- [ ] **Existing tests that call `gather`**
-  - [ ] `test_data_health.py::test_gather_produces_a_session_mass_check_and_no_quota_check` passes a mocked connection: stub the new row there, and assert it received the judged session.
-  - [ ] `test/integration/test_cagg_repair_target_next.py` runs `gather` on a database migrated only through 062, which has no `extended_open_utc` or `extended_close_utc` column (migration 068 adds them). Stub the new row there, beside the `symbol list` stub, for the same reason.
-- [ ] **Unit tests** in `test/unit/cli/commands/test_health_minute_volume.py`
-  - [ ] Every state of the D4 table gives its status word (`OK`, `FAIL`, `INFO`) and detail, and only `OK` and `FAIL` are counted by `verdict_line`.
-  - [ ] The two example lines in the design are reproduced from the 2026-12-04 and 2026-12-08 fixtures.
-- [ ] **Integration tests** in `test/integration/test_health_minute_volume.py`, on a full-chain database with the Kalshi schema applied (as `test_health_coverage_parity.py` does) and `gather(..., now=lambda: datetime(2026, 12, 9, 17, tzinfo=UTC))`, when 2026-12-08 is the judged session
-  - [ ] Daily bars and no minute bars: the row is `INFO`, and the count of failing checks is the same as without it.
-  - [ ] The 2026-12-08 fixture loaded with the Task 7 loader: `FAIL` with the fixture's counts. Call `gather_minute_volume` directly here, with `now` on 2026-12-14: the fixture holds 21 splits dated 2026-12-09 to 2026-12-11, which a run on 2026-12-09 would rightly leave out.
-  - [ ] A read that exceeds a patched 100 ms timeout: the row is `FAIL` naming the timeout, and the off-tape and Kalshi rows are still there.
+- [x] **Create `cli/commands/health_minute_volume.py`** with `gather_minute_volume(conn, session: TradingSessionBounds | None, *, now: datetime) -> HealthCheck`, per D4
+  - [x] `today` for `read_symbol_volumes` is `now.date()`. `gather` passes its own `at`.
+  - [x] It converts the session to its ET date and reads the window for that date.
+  - [x] The reads run in a savepoint with `SET LOCAL statement_timeout`; `QueryCanceled` becomes a failing row. Put the `try` outside the savepoint, as `health_coverage.py` does and explains.
+  - [x] A `None` session is `FAIL` with the sibling rows' text. A `SessionWindowError` is `FAIL` with its message, so one bad calendar row does not end the health run.
+  - [x] No minute bars is `CheckSeverity.INFORMATIONAL`, with `ok=False` so it prints `INFO`.
+  - [x] One function renders a verdict as text starting with the session date, in the form shown under API Contracts. Task 9 prints the same text, except for the no-minute-bars case, whose "parked" wording belongs to the health row only.
+- [x] **Call it from `gather`** in `cli/commands/health.py`, directly after the `minute session mass` row, with a function-level import like its siblings. Add the row to the module docstring's list.
+- [x] **Existing tests that call `gather`**
+  - [x] `test_data_health.py::test_gather_produces_a_session_mass_check_and_no_quota_check` passes a mocked connection: stub the new row there, and assert it received the judged session.
+  - [x] `test/integration/test_cagg_repair_target_next.py` runs `gather` on a database migrated only through 062, which has no `extended_open_utc` or `extended_close_utc` column (migration 068 adds them). Stub the new row there, beside the `symbol list` stub, for the same reason.
+- [x] **Unit tests** in `test/unit/cli/commands/test_health_minute_volume.py`
+  - [x] Every state of the D4 table gives its status word (`OK`, `FAIL`, `INFO`) and detail, and only `OK` and `FAIL` are counted by `verdict_line`.
+  - [x] The two example lines in the design are reproduced from the 2026-12-04 and 2026-12-08 fixtures.
+- [x] **Integration tests** in `test/integration/test_health_minute_volume.py`, on a full-chain database with the Kalshi schema applied (as `test_health_coverage_parity.py` does) and `gather(..., now=lambda: datetime(2026, 12, 9, 17, tzinfo=UTC))`, when 2026-12-08 is the judged session
+  - [x] Daily bars and no minute bars: the row is `INFO`, and the count of failing checks is the same as without it.
+  - [x] The 2026-12-08 fixture loaded with the Task 7 loader: `FAIL` with the fixture's counts. Call `gather_minute_volume` directly here, with `now` on 2026-12-14: the fixture holds 21 splits dated 2026-12-09 to 2026-12-11, which a run on 2026-12-09 would rightly leave out.
+  - [x] A read that exceeds a patched 100 ms timeout: the row is `FAIL` naming the timeout, and the off-tape and Kalshi rows are still there.
+
+Decisions:
+
+- The "no completed session to judge" text was written out in two sibling modules. It is now `NO_JUDGED_SESSION` in `minute_session_mass.py`, used by all of them.
+- The parked and the timeout integration cases share one test, because each full-chain database with the Kalshi schema is slow to build.
+- A judged session without a `trading_sessions` row raises `SessionWindowError`, so it is a failing row too.
 
 **Commit**: `feat: add the minute volume vs daily row to mt data health`
 

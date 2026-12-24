@@ -656,6 +656,11 @@ class TestSessionMassQueries:
                 "manta_trading.cli.commands.health_value_parity.fetch_value_parity",
                 return_value=ValueParitySample("2026-09-08", "SPY", 7, ()),
             ) as value_parity,
+            # Its connection is a MagicMock: stub the volume read (slice 178).
+            patch(
+                "manta_trading.cli.commands.health_minute_volume.gather_minute_volume",
+                return_value=HealthCheck("minute volume vs daily", True, "stubbed"),
+            ) as minute_volume,
             # Its connection is a MagicMock: stub the symbol-list read (slice 176).
             patch(
                 "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
@@ -676,6 +681,11 @@ class TestSessionMassQueries:
         assert {"off-tape unevaluated", "off-tape share"} <= set(names)
         assert "value parity" in names
         assert value_parity.call_args.args[1] is self.SESSION
+        assert names.index("minute volume vs daily") == (
+            names.index("minute session mass") + 1
+        )
+        assert minute_volume.call_args.args[1] is self.SESSION
+        assert minute_volume.call_args.kwargs == {"now": NOW}
 
 
 class TestEarlyCloseSessionMass:
