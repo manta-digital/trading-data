@@ -114,7 +114,7 @@ Excluded:
 | `data/quality/minute_volume.py` | `SessionWindow` and its reader; the market-wide query, returning one `SymbolVolume` (symbol, minute sum or none, as-traded daily volume) per symbol; the pure `judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict` (status, counts, median); the read-only connection both commands use |
 | `cli/commands/health_minute_volume.py` | `gather_minute_volume(conn, session, *, now)` returning one `HealthCheck` |
 | `cli/commands/minute_volume.py` | the `minute-volume` and `minute-scorecard` commands: arguments and rendering |
-| `data/quality/minute_scorecard.py` | `ScorecardRow`, the pure metrics, the stored-bars reader, the source `StrEnum` and the choice of source |
+| `data/quality/minute_scorecard.py` | `ScorecardRow`, the pure metrics, the source `StrEnum` and one reader per source; the command chooses the reader, because the checks before an Alpaca run are its own |
 | `data/historical_minute/data_structures.py` | `MinuteVolumeBar` (minute, volume, first price), added |
 | `data/historical_minute/alpaca_trades.py` | `AlpacaTradesClient`, `counts_toward_volume`, `volume_by_minute` |
 | `constants.py` | new constants: every threshold, the scorecard symbols and sessions, and `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-07, the first session whose daily volume includes the evening before) |
@@ -333,9 +333,11 @@ volume comes from the database for both, so an Alpaca run compares two providers
 
 - `GET https://data.alpaca.markets/v2/stocks/{symbol}/trades` with `feed=sip`,
   `limit=10000` and `page_token`; the two credentials go in the request headers.
-- One request at a time, one symbol after another. Measured, that is about 50 requests a
-  minute against the free plan's 200, so it needs no rate limiter. The default run is about
-  350 requests, about seven minutes; progress goes to stderr.
+- One request at a time, one symbol after another. The default run is about 350 requests.
+  It took about seven minutes on 2026-12-23 and 97 seconds on 2026-12-24, which is 213
+  requests a minute. It still needs no rate limiter: by Alpaca's response headers the free
+  plan allows a burst of 200 and gives back 200 a minute, so the run stays inside it, and a
+  429 would be over within the first retry's wait. Progress goes to stderr.
 - A symbol is finished when `next_page_token` is null. Reaching
   `ALPACA_MAX_PAGES_PER_SYMBOL` (500; the most measured is 71) is an error. The
   `RetryPolicy` timeouts bound each request.

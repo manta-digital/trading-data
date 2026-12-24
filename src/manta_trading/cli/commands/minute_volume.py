@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
+import httpx
 import psycopg
 import typer
 from psycopg.conninfo import conninfo_to_dict
@@ -22,18 +23,25 @@ from manta_trading.cli.commands.health import (
     EXIT_UNHEALTHY,
 )
 from manta_trading.cli.commands.health_minute_volume import describe_verdict
+from manta_trading.config import Settings
 from manta_trading.constants import (
+    ALPACA_TRADES_DELAY,
     OFF_TAPE_DAY_TZ,
     SCORECARD_SESSIONS,
     SCORECARD_SYMBOLS,
+)
+from manta_trading.data.historical_minute.alpaca_trades import (
+    AlpacaTradesClient,
+    AlpacaTradesError,
 )
 from manta_trading.data.historical_minute.data_structures import MinuteVolumeBar
 from manta_trading.data.quality.minute_scorecard import (
     MinuteReader,
     MinuteSource,
     ScorecardRow,
+    alpaca_reader,
     build_scorecard,
-    minute_reader,
+    stored_reader,
 )
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
@@ -226,6 +234,32 @@ def _render_scorecard(
     )
 
 
+def _report_progress(symbol: str, session: date, trades: int) -> None:
+    typer.echo(f"{symbol} {session}: {trades:,} trades", err=True)
+
+
+def _alpaca_client(
+    settings: Settings, windows: Iterable[SessionWindow], now: datetime
+) -> AlpacaTradesClient:
+    """The client, once it is known that Alpaca can answer for every session."""
+    key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
+    if not key:
+        raise _CannotRunError("MT_ALPACA_API_KEY is not set")
+    if not secret:
+        raise _CannotRunError("MT_ALPACA_API_SECRET is not set")
+    for window in windows:
+        available = window.end + ALPACA_TRADES_DELAY
+        if now < available:
+            raise _CannotRunError(
+                f"session {window.session}: Alpaca serves all of its trades from "
+                f"{available:%Y-%m-%d %H:%M} UTC"
+            )
+    try:
+        return AlpacaTradesClient(key, secret)
+    except AlpacaTradesError as exc:
+        raise _CannotRunError(str(exc)) from exc
+
+
 def _score(
     conn: psycopg.Connection[Any],
     read_minutes: MinuteReader,
@@ -240,7 +274,11 @@ def _score(
         raise _CannotRunError(f"{where}: no daily bar to compare with")
     if daily_volume <= 0:
         raise _CannotRunError(f"{where}: the daily volume is 0")
-    bars = read_minutes(symbol, window)
+    try:
+        bars = read_minutes(symbol, window)
+    except (httpx.HTTPError, AlpacaTradesError) as exc:
+        # Some httpx timeouts have no text of their own.
+        raise _CannotRunError(f"{where}: {str(exc) or type(exc).__name__}") from exc
     if not any(bar.volume > 0 for bar in bars):
         raise _CannotRunError(f"{where}: no minutes with volume from the source")
     return build_scorecard(window, daily_volume, bars)
@@ -268,7 +306,12 @@ def data_minute_scorecard(
     now = _utc_now()
     with _reading(ctx, db_url) as conn:
         windows = _windows_of(conn, _parse_sessions(sessions))
-        read_minutes = minute_reader(source, conn)
+        match source:
+            case MinuteSource.STORED:
+                read_minutes = stored_reader(conn)
+            case MinuteSource.ALPACA:
+                client = _alpaca_client(ctx.obj["settings"], windows, now)
+                read_minutes = alpaca_reader(client, _report_progress)
         for symbol in SCORECARD_SYMBOLS:
             for window in windows:
                 row = _score(conn, read_minutes, symbol, window, now.date())

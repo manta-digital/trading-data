@@ -393,17 +393,99 @@ Note: a trade size that is not a whole number and a body without `next_page_toke
 
 ### Task 14: The Alpaca source (effort 2)
 
-- [ ] **Add `alpaca` to the source `StrEnum`** and its reader to `minute_scorecard.py`
-- [ ] **In the command**, for `--source alpaca`
-  - [ ] Before any request: exit 2 naming the environment variable when a credential is unset, and exit 2 naming the session when a span ended less than 15 minutes ago.
-  - [ ] `httpx.HTTPError` and `AlpacaTradesError` give exit 2 naming symbol and session, with no block for that symbol.
-  - [ ] Progress (symbol, session, trades so far) goes to stderr.
-- [ ] **Command tests** in `test_minute_scorecard_command.py`
-  - [ ] `MT_ALPACA_API_SECRET` unset: exit 2 naming it, and no request made. The same for the key.
-  - [ ] 429 and 403: exit 2 naming symbol and session, no ratio.
-  - [ ] A session that has not ended 15 minutes ago: exit 2 naming it, no request made.
-  - [ ] Progress is on stderr and not on stdout.
-- [ ] **Against Alpaca**: walkthrough step 4, in the background (about 350 requests on the free plan, about seven minutes). All 15 ratios are from 0.99 to 1.01, with no repeated block. Write the table as a note under this task.
+- [x] **Add `alpaca` to the source `StrEnum`** and its reader to `minute_scorecard.py`
+- [x] **In the command**, for `--source alpaca`
+  - [x] Before any request: exit 2 naming the environment variable when a credential is unset, and exit 2 naming the session when a span ended less than 15 minutes ago.
+  - [x] `httpx.HTTPError` and `AlpacaTradesError` give exit 2 naming symbol and session, with no block for that symbol.
+  - [x] Progress (symbol, session, trades so far) goes to stderr.
+- [x] **Command tests** in `test_minute_scorecard_command.py`
+  - [x] `MT_ALPACA_API_SECRET` unset: exit 2 naming it, and no request made. The same for the key.
+  - [x] 429 and 403: exit 2 naming symbol and session, no ratio.
+  - [x] A session that has not ended 15 minutes ago: exit 2 naming it, no request made.
+  - [x] Progress is on stderr and not on stdout.
+- [x] **Against Alpaca**: walkthrough step 4, in the background (about 350 requests on the free plan, about seven minutes). All 15 ratios are from 0.99 to 1.01, with no repeated block. Write the table as a note under this task.
+
+Note: the command chooses the reader (`stored_reader` or `alpaca_reader`) instead of a function in `minute_scorecard.py`, because the credential and delay checks belong to the command. The design's file table says so now.
+
+Note: walkthrough step 4 against Alpaca and production's daily volumes, 2026-12-24, exit 0, 345 requests in 97 seconds, no 429. All 15 ratios are from 1.000 to 1.006 and there is no repeated block. It ran in the foreground, because the pipeline step does not allow background shells. The run was faster than the design's 50 requests a minute; D7 now gives the reason that still needs no rate limiter.
+
+```
+JPM  2026-12-01  alpaca
+  minute sum 5,742,200   daily 5,735,172   ratio 1.001
+  764 minutes, 04:00 to 19:55 ET, 0 outside extended hours
+  after close: 16:00 1,620,543 @324.30 | 16:24 155,136 @324.98 | 16:57 121,255 @324.11
+  repeated block: none
+JPM  2026-11-27  alpaca
+  minute sum 3,545,592   daily 3,540,173   ratio 1.002
+  649 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 909,547 @323.59 | 14:51 15,025 @322.96 | 13:01 14,715 @322.96
+  repeated block: none
+JPM  2026-12-08  alpaca
+  minute sum 9,991,402   daily 9,983,217   ratio 1.001
+  867 minutes, 2026-12-07 21:00 to 19:59 ET, 113 outside extended hours
+  after close: 16:00 1,489,430 @311.49 | 16:11 45,487 @311.53 | 16:42 30,691 @311.53
+  repeated block: none
+XOM  2026-12-01  alpaca
+  minute sum 13,466,149   daily 13,456,500   ratio 1.001
+  742 minutes, 04:00 to 19:57 ET, 0 outside extended hours
+  after close: 16:02 3,015,296 @162.22 | 16:24 309,746 @162.34 | 17:23 222,049 @162.11
+  repeated block: none
+XOM  2026-11-27  alpaca
+  minute sum 8,473,477   daily 8,469,400   ratio 1.000
+  630 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:02 1,429,402 @160.43 | 13:09 716,274 @161.79 | 13:03 571,016 @160.76
+  repeated block: none
+XOM  2026-12-08  alpaca
+  minute sum 9,482,697   daily 9,478,100   ratio 1.000
+  742 minutes, 2026-12-07 21:00 to 19:53 ET, 99 outside extended hours
+  after close: 16:04 2,327,144 @162.36 | 16:02 598,317 @162.70 | 16:06 96,849 @162.41
+  repeated block: none
+IBM  2026-12-01  alpaca
+  minute sum 3,475,778   daily 3,470,800   ratio 1.001
+  711 minutes, 04:00 to 19:58 ET, 0 outside extended hours
+  after close: 16:00 859,036 @246.69 | 17:23 98,232 @246.54 | 16:21 74,533 @246.89
+  repeated block: none
+IBM  2026-11-27  alpaca
+  minute sum 3,025,639   daily 3,021,900   ratio 1.001
+  594 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:22 530,140 @248.00 | 13:00 452,161 @248.21 | 13:23 105,890 @247.48
+  repeated block: none
+IBM  2026-12-08  alpaca
+  minute sum 9,431,742   daily 9,425,000   ratio 1.001
+  994 minutes, 2026-12-07 21:00 to 19:59 ET, 154 outside extended hours
+  after close: 16:00 1,209,379 @286.23 | 17:27 98,233 @285.23 | 16:02 54,578 @286.11
+  repeated block: none
+AAPL  2026-12-01  alpaca
+  minute sum 38,634,306   daily 38,480,745   ratio 1.004
+  960 minutes, 04:00 to 19:59 ET, 0 outside extended hours
+  after close: 16:00 11,757,980 @351.24 | 17:35 854,356 @352.15 | 16:06 615,238 @351.30
+  repeated block: none
+AAPL  2026-11-27  alpaca
+  minute sum 22,825,391   daily 22,683,910   ratio 1.006
+  779 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 4,754,785 @358.77 | 14:52 836,811 @358.47 | 14:48 160,167 @358.41
+  repeated block: none
+AAPL  2026-12-08  alpaca
+  minute sum 38,221,037   daily 38,083,153   ratio 1.004
+  1,352 minutes, 2026-12-07 21:00 to 19:59 ET, 397 outside extended hours
+  after close: 16:00 10,645,582 @354.08 | 16:02 1,268,429 @352.91 | 17:24 674,832 @353.11
+  repeated block: none
+IWM  2026-12-01  alpaca
+  minute sum 21,474,823   daily 21,473,150   ratio 1.000
+  857 minutes, 04:00 to 19:57 ET, 0 outside extended hours
+  after close: 17:35 865,364 @275.52 | 16:00 623,590 @275.54 | 16:13 159,584 @275.42
+  repeated block: none
+IWM  2026-11-27  alpaca
+  minute sum 16,122,254   daily 16,120,980   ratio 1.000
+  704 minutes, 04:00 to 16:59 ET, 0 outside extended hours
+  after close: 13:00 689,002 @273.80 | 14:52 524,811 @273.79 | 14:26 332,733 @273.79
+  repeated block: none
+IWM  2026-12-08  alpaca
+  minute sum 19,951,933   daily 19,950,490   ratio 1.000
+  1,000 minutes, 2026-12-07 21:00 to 19:59 ET, 204 outside extended hours
+  after close: 16:00 418,045 @270.49 | 16:03 192,152 @270.36 | 16:14 180,024 @270.41
+  repeated block: none
+```
 
 **Commit**: `feat: add Alpaca trades as a minute-scorecard source`
 

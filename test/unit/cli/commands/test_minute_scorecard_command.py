@@ -3,20 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import httpx
 import psycopg
 import pytest
 from click.testing import Result
-from minute_volume_support import load_bars
+from minute_volume_support import FIXTURES, load_bars
 from typer.testing import CliRunner
 
+from manta_trading.api.http_retry import RetryPolicy
 from manta_trading.cli.app import app
 from manta_trading.cli.commands import minute_volume as mod
 from manta_trading.constants import OFF_TAPE_DAY_TZ
+from manta_trading.data.historical_minute.alpaca_trades import AlpacaTradesClient
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
     build_session_window,
@@ -79,9 +83,16 @@ def _stored_bars(_: str, params: dict[str, Any]) -> Bars:
     return [(b.time, b.volume, b.open) for b in load_bars("JPM", session)]
 
 
-def _run(*args: str, daily: object = JPM_DAILY) -> Result:
+def _run(*args: str, daily: object = JPM_DAILY, **settings_values: Any) -> Result:
     """``daily`` is one daily volume, or a list with one result per read."""
-    settings = MagicMock(timescale_db_url="postgresql://ts/configured")
+    settings = MagicMock(
+        **{
+            "timescale_db_url": "postgresql://ts/configured",
+            "alpaca_api_key": "key-hunter2",
+            "alpaca_api_secret": "secret-hunter2",
+            **settings_values,
+        }
+    )
     results = {"side_effect": daily} if isinstance(daily, list) else {}
     with (
         patch("manta_trading.cli.app.Settings", return_value=settings),
@@ -175,3 +186,105 @@ class TestCannotRun:
         assert result.exit_code == 2
         assert result.stdout == JPM_BLOCK
         assert message in result.stderr
+
+
+ALPACA = ("--source", "alpaca", "--sessions", "2026-12-08")
+TC_PAGES = [
+    (FIXTURES / f"alpaca_TC_2026-12-08_page{n}.json").read_bytes() for n in (1, 2)
+]
+
+
+@pytest.fixture
+def alpaca() -> Iterator[MagicMock]:
+    """Alpaca's side; its return value or side effect is the response."""
+    handler = MagicMock()
+    client = partial(
+        AlpacaTradesClient,
+        policy=RetryPolicy(retries=1, backoff_seconds=[0.0]),
+        transport=httpx.MockTransport(handler),
+    )
+    with patch.object(mod, "AlpacaTradesClient", client):
+        yield handler
+
+
+@pytest.mark.usefixtures("conn")
+class TestAlpaca:
+    def test_blocks_on_stdout_and_progress_on_stderr(self, alpaca: MagicMock) -> None:
+        alpaca.side_effect = [httpx.Response(200, content=p) for p in TC_PAGES * 2]
+        result = _run(*ALPACA, daily=Decimal(21_636))
+        assert result.exit_code == 0, result.output
+        assert result.stdout.startswith(
+            "JPM  2026-12-08  alpaca\n"
+            "  minute sum 21,636   daily 21,636   ratio 1.000\n"
+        )
+        assert "trades" not in result.stdout
+        assert result.stderr.splitlines() == [
+            "JPM 2026-12-08: 100 trades",
+            "JPM 2026-12-08: 166 trades",
+            "XOM 2026-12-08: 100 trades",
+            "XOM 2026-12-08: 166 trades",
+        ]
+
+    @pytest.mark.parametrize(
+        ("setting", "variable"),
+        [
+            ("alpaca_api_key", "MT_ALPACA_API_KEY"),
+            ("alpaca_api_secret", "MT_ALPACA_API_SECRET"),
+        ],
+    )
+    def test_a_missing_credential(
+        self, alpaca: MagicMock, setting: str, variable: str
+    ) -> None:
+        result = _run(*ALPACA, **{setting: None})
+        assert result.exit_code == 2
+        assert f"{variable} is not set" in result.stderr
+        alpaca.assert_not_called()
+
+    def test_an_unusable_credential(self, alpaca: MagicMock) -> None:
+        result = _run(*ALPACA, alpaca_api_secret="hunter2\n")
+        assert result.exit_code == 2
+        assert "credential" in result.stderr
+        assert "hunter2" not in result.output
+
+    @pytest.mark.parametrize("status", [429, 403])
+    def test_an_http_error_prints_no_block(
+        self, alpaca: MagicMock, status: int
+    ) -> None:
+        alpaca.return_value = httpx.Response(status)
+        result = _run(*ALPACA)
+        assert result.exit_code == 2
+        assert "JPM 2026-12-08: " in result.stderr
+        assert str(status) in result.stderr
+        assert result.stdout == ""
+        assert "hunter2" not in result.output
+
+    def test_an_error_without_text_is_named(self, alpaca: MagicMock) -> None:
+        alpaca.side_effect = httpx.ReadTimeout("")
+        result = _run(*ALPACA)
+        assert result.exit_code == 2
+        assert "JPM 2026-12-08: ReadTimeout" in result.stderr
+
+    def test_an_unusable_answer(self, alpaca: MagicMock) -> None:
+        alpaca.return_value = httpx.Response(200, json={"message": "no"})
+        result = _run(*ALPACA)
+        assert result.exit_code == 2
+        assert "JPM 2026-12-08: Alpaca's response has no trades" in result.stderr
+
+    def test_a_symbol_without_trades(self, alpaca: MagicMock) -> None:
+        body = {"trades": None, "next_page_token": None}
+        alpaca.return_value = httpx.Response(200, json=body)
+        result = _run(*ALPACA)
+        assert result.exit_code == 2
+        assert "JPM 2026-12-08: no minutes" in result.stderr
+
+    @pytest.mark.parametrize(("minutes_after", "runs"), [(14, False), (15, True)])
+    def test_the_free_plans_delay(
+        self, alpaca: MagicMock, minutes_after: int, runs: bool
+    ) -> None:
+        alpaca.side_effect = [httpx.Response(200, content=p) for p in TC_PAGES * 2]
+        now = _window(OVERNIGHT).end + timedelta(minutes=minutes_after)
+        with patch.object(mod, "_utc_now", return_value=now):
+            result = _run(*ALPACA)
+        assert result.exit_code == (0 if runs else 2)
+        assert alpaca.called is runs
+        assert ("session 2026-12-08: Alpaca serves" in result.stderr) is not runs

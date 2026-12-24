@@ -4,18 +4,20 @@
 daily volume, the hours covered, and the same volume repeated after the close.
 It reports and does not judge.
 
-The minutes come from a :class:`MinuteSource`; :func:`minute_reader` gives the
-function that reads one symbol and session from it.
+The minutes come from a :class:`MinuteSource`. Each source has a function here
+that returns its :data:`MinuteReader`.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from functools import partial
 from typing import Any
 
 import psycopg
@@ -23,6 +25,10 @@ import psycopg
 from manta_trading.constants import (
     SCORECARD_REPEAT_MIN_DAILY_SHARE,
     SCORECARD_REPEAT_VOLUME_TOLERANCE,
+)
+from manta_trading.data.historical_minute.alpaca_trades import (
+    AlpacaTradesClient,
+    volume_by_minute,
 )
 from manta_trading.data.historical_minute.data_structures import MinuteVolumeBar
 from manta_trading.data.quality.minute_volume import SessionWindow
@@ -114,6 +120,7 @@ class MinuteSource(StrEnum):
     """What ``--source`` offers."""
 
     STORED = "stored"
+    ALPACA = "alpaca"
 
 
 MinuteReader = Callable[[str, SessionWindow], list[MinuteVolumeBar]]
@@ -129,7 +136,9 @@ ORDER BY time
 """
 
 
-def _stored_reader(conn: psycopg.Connection[Any]) -> MinuteReader:
+def stored_reader(conn: psycopg.Connection[Any]) -> MinuteReader:
+    """Reads ``minute_ohlcv``; the first price of a bar is its open."""
+
     def read(symbol: str, window: SessionWindow) -> list[MinuteVolumeBar]:
         rows = conn.execute(
             _STORED_MINUTES,
@@ -140,8 +149,20 @@ def _stored_reader(conn: psycopg.Connection[Any]) -> MinuteReader:
     return read
 
 
-def minute_reader(source: MinuteSource, conn: psycopg.Connection[Any]) -> MinuteReader:
-    """The reader of one source."""
-    match source:
-        case MinuteSource.STORED:
-            return _stored_reader(conn)
+def alpaca_reader(
+    client: AlpacaTradesClient, on_progress: Callable[[str, date, int], None]
+) -> MinuteReader:
+    """Sums Alpaca's trades. ``on_progress`` gets the trades so far, per page."""
+
+    def read(symbol: str, window: SessionWindow) -> list[MinuteVolumeBar]:
+        trades = asyncio.run(
+            client.fetch(
+                symbol,
+                window.start,
+                window.end,
+                on_page=partial(on_progress, symbol, window.session),
+            )
+        )
+        return volume_by_minute(trades)
+
+    return read

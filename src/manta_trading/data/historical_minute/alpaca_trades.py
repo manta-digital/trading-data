@@ -120,8 +120,9 @@ def _require_sendable(credential: str) -> str:
 class AlpacaTradesClient:
     """Fetches trades, one request at a time.
 
-    That is about 50 requests a minute against the free plan's 200, so there is
-    no rate limiter.
+    There is no rate limiter. The free plan allows a burst of 200 requests and
+    gives back 200 a minute; one at a time is at most about that fast, and a 429
+    is over within the first retry's wait.
     """
 
     def __init__(
