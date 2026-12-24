@@ -503,6 +503,7 @@ IWM  2026-12-08  alpaca
   - [x] `ruff check` and mypy report nothing new on touched files; new files pass `ruff format --check`; `git diff` against the target shows no unrelated change.
   - [x] `test/unit/` passes, and so do the new integration files and the three of Task 0, apart from failures noted there. Independent parts may run at the same time.
   - [x] Walkthrough step 2, `uv run pytest -k minute_volume`, passes.
+    - Run as the design's step 2 now reads (each tier separately, on the three test names): 129 and 22 passed.
   - [x] Each line of the design's Test Cases has a test.
   - [x] Check off the design's Success Criteria, each on the test, note or walkthrough step that shows it. Replace the walkthrough's opening "The commands do not exist yet".
 
@@ -516,5 +517,13 @@ Validation, 2026-12-24:
 - New integration tests: 22 passed. The three files of Task 0: 9 passed and 1 failed, `test_health_coverage_parity.py::test_stranded_fails_then_passes_after_repair[daily]`, where `repair-coverage` refreshes the stranded window and finds it still pending. It is intermittent and not from this slice: in 14 alternating runs of the file each, 8 failed with the code of the branch's base and 8 with the branch. Filed as issue #95.
 - Walkthrough step 2 could not run as written. `pytest -k` over the whole `test/` tree fails while collecting, because the unit and integration tiers have packages of the same name. The step now runs the tiers separately: 129 and 22 passed.
 - Every line of the design's Test Cases has a test. The page cap is tested on the client, and the exit code for the error it raises on the command.
+
+Close-out, 2026-12-24. Every item was compared with the branch's diff, and the items that leave nothing in it were run again:
+
+- Fixture script: `git status` unchanged, and the four sessions give the counts in Task 2's table.
+- Walkthrough steps 1, 3 and 4: the counts, ratios and blocks noted in Tasks 10, 12 and 14; Alpaca again 1.000 to 1.006 with no repeated block.
+- `mt data health`: the `INFO` row, and the same ten checks failing.
+- `test/unit/`: 6,390 passed, 5 skipped, 3 errors from the known fixture race, and 2 failures in `test_cutover_267.py` from an exported `MT_TIMESCALE_MAINTENANCE_URL`, as in Task 0 (12 of 12 pass without it). The three integration files of Task 0: 10 passed.
+- ruff is clean on new files; mypy has the 14 known errors in `data.py` and no others.
 
 **Commit**: `docs: document the minute volume check and the scorecard`
