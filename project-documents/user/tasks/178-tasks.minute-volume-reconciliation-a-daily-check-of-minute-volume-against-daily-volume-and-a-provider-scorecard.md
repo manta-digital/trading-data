@@ -220,26 +220,37 @@ Decisions:
 
 ### Task 9: `mt data minute-volume` (effort 2)
 
-- [ ] **Create `cli/commands/minute_volume.py`** with the `minute-volume` command, per D5
-  - [ ] `--from` (required) and `--to` (default `--from`) are typer dates in the form `calendar_sessions.py` uses; `--db-url` defaults to the configured application URL. The connection comes from `open_read_only`, and `today` is the run's UTC date.
-  - [ ] One line per session, oldest first, printed as each is judged: `OK` or `FAIL`, then the text from Task 8. No minute bars is `FAIL` here.
-  - [ ] Exit codes are `EXIT_HEALTHY`, `EXIT_UNHEALTHY` and `EXIT_UNAVAILABLE` from `health.py`.
-  - [ ] Exit 2 with a message on stderr for: no database URL, `--to` before `--from`, a range with no session (naming the range), a range holding a session whose span has not ended (naming the first one, before any is judged), a `SessionWindowError`, and any `psycopg.Error`, timeouts included. Lines already printed stay.
-  - [ ] A `--db-url` that cannot be parsed prints a fixed message, not the driver's: libpq's parse error can repeat the string, password included.
-- [ ] **Register it** in `cli/commands/data.py` beside `health`, and add `minute-volume` to the `Everyday` panel in `cli/help_layout.py`. `test_data_help_layout.py` fails when either is missing.
+- [x] **Create `cli/commands/minute_volume.py`** with the `minute-volume` command, per D5
+  - [x] `--from` (required) and `--to` (default `--from`) are typer dates in the form `calendar_sessions.py` uses; `--db-url` defaults to the configured application URL. The connection comes from `open_read_only`, and `today` is the run's UTC date.
+  - [x] One line per session, oldest first, printed as each is judged: `OK` or `FAIL`, then the text from Task 8. No minute bars is `FAIL` here.
+  - [x] Exit codes are `EXIT_HEALTHY`, `EXIT_UNHEALTHY` and `EXIT_UNAVAILABLE` from `health.py`.
+  - [x] Exit 2 with a message on stderr for: no database URL, `--to` before `--from`, a range with no session (naming the range), a range holding a session whose span has not ended (naming the first one, before any is judged), a `SessionWindowError`, and any `psycopg.Error`, timeouts included. Lines already printed stay.
+  - [x] A `--db-url` that cannot be parsed prints a fixed message, not the driver's: libpq's parse error can repeat the string, password included.
+- [x] **Register it** in `cli/commands/data.py` beside `health`, and add `minute-volume` to the `Everyday` panel in `cli/help_layout.py`. `test_data_help_layout.py` fails when either is missing.
+
+Note: `--db-url ""` is an error rather than the default, so a run meant for the backup cannot read production because a shell variable was unset. A URL whose host or port shows that the password holds a raw `@` or `/` gets the same fixed message as one that cannot be parsed, because the connection error would quote part of the password.
 
 ### Task 10: `minute-volume` tests (effort 1)
 
-- [ ] **Unit tests** in `test/unit/cli/commands/test_minute_volume_command.py`, with the readers patched
-  - [ ] All sessions pass: exit 0. One fails: exit 1, and the later sessions are still judged.
-  - [ ] No minute bars: `FAIL`, exit 1.
-  - [ ] Timeout on the third session: two lines printed, exit 2.
-  - [ ] The command opens its connection through `open_read_only`.
-  - [ ] A range from an ended session to one whose span has not ended: exit 2 naming the second, nothing judged.
-  - [ ] Weekend range: exit 2 naming the range. Reversed range and missing URL: exit 2.
-  - [ ] A malformed `--db-url` holding a password: exit 2, and the password is not in the output.
-- [ ] **Integration test** in `test/integration/test_health_minute_volume.py`: on a database loaded with the 2026-12-08 fixture the command's line holds the health row's detail, word for word
-- [ ] **On the backup**: walkthrough step 1 gives the design's table for 2020-06-01, 2026-12-01, 2026-12-07 and 2026-12-08, exit 1. Write the output as a note under this task.
+- [x] **Unit tests** in `test/unit/cli/commands/test_minute_volume_command.py`, with the readers patched
+  - [x] All sessions pass: exit 0. One fails: exit 1, and the later sessions are still judged.
+  - [x] No minute bars: `FAIL`, exit 1.
+  - [x] Timeout on the third session: two lines printed, exit 2.
+  - [x] The command opens its connection through `open_read_only`.
+  - [x] A range from an ended session to one whose span has not ended: exit 2 naming the second, nothing judged.
+  - [x] Weekend range: exit 2 naming the range. Reversed range and missing URL: exit 2.
+  - [x] A malformed `--db-url` holding a password: exit 2, and the password is not in the output.
+- [x] **Integration test** in `test/integration/test_health_minute_volume.py`: on a database loaded with the 2026-12-08 fixture the command's line holds the health row's detail, word for word
+- [x] **On the backup**: walkthrough step 1 gives the design's table for 2020-06-01, 2026-12-01, 2026-12-07 and 2026-12-08, exit 1. Write the output as a note under this task.
+
+Note: walkthrough step 1 on the backup, 2026-12-24. Exit 1 each time; the counts equal the design's table.
+
+```
+FAIL 2020-06-01: 56.2% of 1,169 liquid symbols off daily volume by more than 5% (limit 25%); 21 above, 636 below; median 0.94; 611 more without bars
+FAIL 2026-12-01: 75.8% of 2,505 liquid symbols off daily volume by more than 5% (limit 25%); 1,842 above, 56 below; median 1.17; 40 more without bars
+FAIL 2026-12-07: 96.0% of 2,331 liquid symbols off daily volume by more than 5% (limit 25%); 37 above, 2,201 below; median 0.63; 36 more without bars
+FAIL 2026-12-08: 95.3% of 2,277 liquid symbols off daily volume by more than 5% (limit 25%); 49 above, 2,122 below; median 0.66; 41 more without bars
+```
 
 **Commit**: `feat: add mt data minute-volume`
 

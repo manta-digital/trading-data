@@ -14,7 +14,9 @@ import psycopg
 import pytest
 from kalshi_support.schema import apply_kalshi_track
 from minute_volume_support import load_market, seed_market
+from typer.testing import CliRunner
 
+from manta_trading.cli.app import app
 from manta_trading.cli.commands import health_minute_volume
 from manta_trading.cli.commands.health import HealthCheck, gather
 from manta_trading.cli.commands.health_minute_volume import (
@@ -103,3 +105,12 @@ def test_the_fixture_session_fails_with_its_counts(loaded_db: str) -> None:
         check = gather_minute_volume(conn, BOUNDS, now=AFTER_SPLITS)
     assert (check.ok, check.counted) == (False, True)
     assert check.detail == FIXTURE_DETAIL
+
+
+def test_the_command_prints_the_rows_detail(loaded_db: str) -> None:
+    """It runs at today's date, which is after every split in the fixture."""
+    result = CliRunner().invoke(
+        app, ["data", "minute-volume", "--from", str(SESSION), "--db-url", loaded_db]
+    )
+    assert result.exit_code == 1, result.output
+    assert result.stdout == f"FAIL {FIXTURE_DETAIL}\n"

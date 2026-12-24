@@ -12,7 +12,14 @@ from typer.core import TyperGroup
 
 #: Panel title -> its commands. Everyday reads first, one-off repair last.
 DATA_HELP_PANELS: dict[str, tuple[str, ...]] = {
-    "Everyday": ("overview", "status", "health", "get", "accounting"),
+    "Everyday": (
+        "overview",
+        "status",
+        "health",
+        "minute-volume",
+        "get",
+        "accounting",
+    ),
     "Acquisition": ("pull", "extend", "daemon", "kalshi", "tick", "off-tape"),
     "Reference data": (
         "instruments",
