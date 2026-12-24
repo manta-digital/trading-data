@@ -1,15 +1,37 @@
-"""Which minutes a session's daily volume counts (slice 178, D1)."""
+"""Compare a session's minute volume with its daily volume (slice 178).
+
+For one symbol and session the ratio is
+
+    sum of minute volume over the session's span / as-traded daily volume
+
+and it is 1 when the minute bars hold every trade once. :class:`SessionWindow`
+says which minutes belong to a session, :func:`read_symbol_volumes` reads both
+sides for the whole market, and :func:`judge_session_volume` gives the verdict.
+``mt data health`` and ``mt data minute-volume`` both go through these three.
+
+Sums take every stored bar, off-tape marks included: the check judges what was
+stored. Nothing here writes; :func:`open_read_only` is the commands' connection.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from enum import StrEnum
+from statistics import median
 from typing import Any
 
 import psycopg
 
 from manta_trading.constants import (
     HEALTH_MINUTE_SESSION_CALENDAR,
+    MINUTE_VOLUME_LIQUID_MIN_SHARES,
+    MINUTE_VOLUME_MAX_OUT_OF_BAND,
+    MINUTE_VOLUME_MIN_SYMBOLS,
+    MINUTE_VOLUME_RATIO_MAX,
+    MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
 )
 from manta_trading.data.quality.off_tape_store import et_day_start
@@ -124,3 +146,76 @@ def read_session_windows(
             rows
         )
     ]
+
+
+# ---------------------------------------------------------------------------
+# The rule
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SymbolVolume:
+    """Both volumes of one symbol and session, in shares as traded that day."""
+
+    symbol: str
+    minute_volume: int | None
+    """``None`` when the symbol has no minute bars in the span."""
+    daily_volume: Decimal
+
+
+class VolumeStatus(StrEnum):
+    """Outcome of judging a session; the first that applies, in this order."""
+
+    NO_DAILY_BARS = "no_daily_bars"
+    NO_MINUTE_BARS = "no_minute_bars"
+    TOO_FEW_SYMBOLS = "too_few_symbols"
+    OUT_OF_BAND = "out_of_band"
+    IN_BAND = "in_band"
+
+
+@dataclass(frozen=True)
+class SessionVerdict:
+    """A session's status and the counts behind it, liquid symbols only."""
+
+    status: VolumeStatus
+    with_bars: int = 0
+    above: int = 0
+    below: int = 0
+    without_bars: int = 0
+    median_ratio: Decimal | None = None
+    """``None`` when no liquid symbol has minute bars."""
+
+    @property
+    def out_of_band_share(self) -> Decimal:
+        """Share of the judged symbols outside the band. Needs ``with_bars``."""
+        return Decimal(self.above + self.below) / self.with_bars
+
+
+def judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict:
+    """Judge one session from both volumes of each of its symbols (178 D2, D3).
+
+    Pure, and blind to where the minutes came from.
+    """
+    if not volumes:
+        return SessionVerdict(VolumeStatus.NO_DAILY_BARS)
+    if all(volume.minute_volume is None for volume in volumes):
+        return SessionVerdict(VolumeStatus.NO_MINUTE_BARS)
+
+    liquid = [v for v in volumes if v.daily_volume >= MINUTE_VOLUME_LIQUID_MIN_SHARES]
+    ratios = [
+        v.minute_volume / v.daily_volume for v in liquid if v.minute_volume is not None
+    ]
+    counts = SessionVerdict(
+        VolumeStatus.TOO_FEW_SYMBOLS,
+        with_bars=len(ratios),
+        above=sum(ratio > MINUTE_VOLUME_RATIO_MAX for ratio in ratios),
+        below=sum(ratio < MINUTE_VOLUME_RATIO_MIN for ratio in ratios),
+        without_bars=len(liquid) - len(ratios),
+        median_ratio=median(ratios) if ratios else None,
+    )
+    if counts.with_bars < MINUTE_VOLUME_MIN_SYMBOLS:
+        return counts
+    in_band = counts.out_of_band_share <= MINUTE_VOLUME_MAX_OUT_OF_BAND
+    return replace(
+        counts, status=VolumeStatus.IN_BAND if in_band else VolumeStatus.OUT_OF_BAND
+    )

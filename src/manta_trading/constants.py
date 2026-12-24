@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from enum import IntFlag, StrEnum
 from typing import Final
 from zoneinfo import ZoneInfo
@@ -1773,3 +1774,21 @@ US overnight trading began the night before it. From this session a daily bar
 counts from the previous session's extended close; earlier ones count the ET
 calendar day. Checked with Alpaca trades on 30 stocks on 2026-12-08 and
 2026-12-14: every ratio is within 1% over the later span."""
+
+MINUTE_VOLUME_LIQUID_MIN_SHARES: Final[int] = 1_000_000
+"""Least as-traded daily volume for a symbol to be judged (178 D2)."""
+
+MINUTE_VOLUME_MIN_SYMBOLS: Final[int] = 500
+"""Fewer liquid symbols with minute bars than this is too few to judge (178 D2).
+The lowest count measured is 1,152, on 2020-06-01."""
+
+MINUTE_VOLUME_RATIO_MIN: Final[Decimal] = Decimal("0.95")
+MINUTE_VOLUME_RATIO_MAX: Final[Decimal] = Decimal("1.05")
+"""The band, ends included, of minute volume over daily volume (178 D3). Centred
+on 1 for every provider. At 2% the daily bar's own later revisions would put
+about twice as many symbols above it as at 5%."""
+
+MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.25")
+"""Largest share of judged symbols outside the band in a sound session (178 D3).
+Daily revisions alone reach 8.1% (2026-12-04) and the least wrong faulty session
+measured is at 52.8% (2022-03-09)."""

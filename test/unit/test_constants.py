@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
 from datetime import date, time, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -43,6 +44,11 @@ from manta_trading.constants import (
     MINUTE_PASS_FIRING_TIMES_UTC,
     MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES,
     MINUTE_TRAILING_PRIORITY_WINDOW,
+    MINUTE_VOLUME_LIQUID_MIN_SHARES,
+    MINUTE_VOLUME_MAX_OUT_OF_BAND,
+    MINUTE_VOLUME_MIN_SYMBOLS,
+    MINUTE_VOLUME_RATIO_MAX,
+    MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
     PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
     TRADING_DAYS_PER_CALENDAR_DAY,
@@ -441,3 +447,20 @@ def test_symbol_min_bars_is_a_fraction_of_a_regular_session() -> None:
 def test_overnight_volume_first_session_type_and_value() -> None:
     assert isinstance(OVERNIGHT_VOLUME_FIRST_SESSION, date)
     assert OVERNIGHT_VOLUME_FIRST_SESSION == date(2026, 12, 7)
+
+
+def test_minute_volume_symbol_thresholds() -> None:
+    assert MINUTE_VOLUME_LIQUID_MIN_SHARES == 1_000_000
+    assert MINUTE_VOLUME_MIN_SYMBOLS == 500
+
+
+def test_minute_volume_band_and_limit_are_exact_decimals() -> None:
+    assert isinstance(MINUTE_VOLUME_RATIO_MIN, Decimal)
+    assert MINUTE_VOLUME_RATIO_MIN == Decimal("0.95")
+    assert MINUTE_VOLUME_RATIO_MAX == Decimal("1.05")
+    assert MINUTE_VOLUME_MAX_OUT_OF_BAND == Decimal("0.25")
+
+
+def test_minute_volume_limit_sits_between_its_measurements() -> None:
+    """Daily revisions alone reach 8.1%; the least wrong faulty session, 52.8%."""
+    assert Decimal("0.081") < MINUTE_VOLUME_MAX_OUT_OF_BAND < Decimal("0.528")

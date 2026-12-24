@@ -144,20 +144,20 @@ These counts were reproduced from the backup and the EODHD copy on 2026-12-23 wi
 
 ### Task 5: The rule (effort 2)
 
-- [ ] **`SymbolVolume`** in `minute_volume.py`: symbol, minute sum or `None`, as-traded daily volume as `Decimal`
-- [ ] **`judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict`**, pure, per D2 and D3
-  - [ ] `SessionVerdict` holds a status and the counts the detail line prints: liquid symbols with bars, above, below, without bars, and the median ratio (`None` when nothing has bars). The out-of-band share is derived from the counts, in one place.
-  - [ ] The status is a `StrEnum`: no daily bars, no minute bars, too few symbols, out of band, in band. The first that applies decides, in the order of the D4 table.
-  - [ ] No daily bars means `volumes` is empty. No minute bars means every minute sum is `None`, judged over all symbols before the liquidity test.
-  - [ ] The liquidity test uses the as-traded volume. A daily volume of 0 is never divided by.
-  - [ ] Add the constants: `MINUTE_VOLUME_LIQUID_MIN_SHARES`, `MINUTE_VOLUME_MIN_SYMBOLS`, the band and the 25% limit.
-- [ ] **Tests** in `test/unit/data/quality/test_minute_volume.py`
-  - [ ] The four market fixtures, through `compute_k_factor`, give the counts in Task 2. 2026-12-04 is in band; the other three are out of band.
-  - [ ] Ratio exactly 0.95 and exactly 1.05: in band. Exactly 25% out of band: passes; one symbol more fails.
-  - [ ] A liquid symbol without minute bars is counted as without bars and not judged.
-  - [ ] Daily volume 0: not liquid, no error.
-  - [ ] 499 liquid symbols with bars: too few symbols; 500: judged.
-  - [ ] No daily bars; no minute bars; neither (no daily bars wins).
+- [x] **`SymbolVolume`** in `minute_volume.py`: symbol, minute sum or `None`, as-traded daily volume as `Decimal`
+- [x] **`judge_session_volume(volumes: Sequence[SymbolVolume]) -> SessionVerdict`**, pure, per D2 and D3
+  - [x] `SessionVerdict` holds a status and the counts the detail line prints: liquid symbols with bars, above, below, without bars, and the median ratio (`None` when nothing has bars). The out-of-band share is derived from the counts, in one place.
+  - [x] The status is a `StrEnum`: no daily bars, no minute bars, too few symbols, out of band, in band. The first that applies decides, in the order of the D4 table.
+  - [x] No daily bars means `volumes` is empty. No minute bars means every minute sum is `None`, judged over all symbols before the liquidity test.
+  - [x] The liquidity test uses the as-traded volume. A daily volume of 0 is never divided by.
+  - [x] Add the constants: `MINUTE_VOLUME_LIQUID_MIN_SHARES`, `MINUTE_VOLUME_MIN_SYMBOLS`, the band and the 25% limit.
+- [x] **Tests** in `test/unit/data/quality/test_minute_volume.py`
+  - [x] The four market fixtures, through `compute_k_factor`, give the counts in Task 2. 2026-12-04 is in band; the other three are out of band.
+  - [x] Ratio exactly 0.95 and exactly 1.05: in band. Exactly 25% out of band: passes; one symbol more fails.
+  - [x] A liquid symbol without minute bars is counted as without bars and not judged.
+  - [x] Daily volume 0: not liquid, no error.
+  - [x] 499 liquid symbols with bars: too few symbols; 500: judged.
+  - [x] No daily bars; no minute bars; neither (no daily bars wins).
 
 **Commit**: `feat: judge a session's minute volume against its daily volume`
 
