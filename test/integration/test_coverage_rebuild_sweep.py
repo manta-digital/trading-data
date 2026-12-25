@@ -144,7 +144,7 @@ class TestResume:
         with connect(swept_db) as conn:
             conn.execute(
                 "CALL refresh_continuous_aggregate(%s, %s::timestamptz, "
-                "%s::timestamptz)",
+                "%s::timestamptz, force => true)",
                 (DAILY_COVERAGE_VIEW, START, START + COVERAGE_BUCKET_INTERVAL * 3),
             )
             partial = row_count(conn, DAILY_COVERAGE_VIEW)
@@ -230,7 +230,7 @@ class TestVerifyCoverage:
         with connect(swept_db) as conn:
             conn.execute(
                 "CALL refresh_continuous_aggregate(%s, %s::timestamptz, "
-                "%s::timestamptz)",
+                "%s::timestamptz, force => true)",
                 (DAILY_COVERAGE_VIEW, START, START + COVERAGE_BUCKET_INTERVAL * 2),
             )
             parity = compute_coverage_parity(conn, CoverageFamily.DAILY)

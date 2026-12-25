@@ -29,6 +29,11 @@ progress file: a sub-window is skipped iff the cagg already holds rows covering
 it. ``refresh_continuous_aggregate`` is idempotent, so re-running a window
 rewrites the same buckets — recovery is re-run, never rollback.
 
+**Every refresh is forced.** Without ``force => true`` TimescaleDB writes only
+the buckets that still have an invalidation entry. Rows missing after their
+entries were used up have none, so the refresh succeeds and leaves them missing
+(issue #95).
+
 **What this module does NOT do.** It does not apply migrations, and
 ``rebuild_coverage`` does not pause or resume jobs: it *refuses* to run if the
 target's policies are not paused, rather than pausing them itself (the same
@@ -422,8 +427,9 @@ def _refresh_windows(
 ) -> None:
     """Refresh each window oldest first, updating ``progress`` as it goes.
 
-    A window already holding rows is skipped unless ``force``. Each refresh runs
-    at ``REBUILD_STATEMENT_TIMEOUT``, set per window.
+    A window already holding rows is skipped unless ``force``; that flag only
+    selects windows, the refresh itself is always forced (module docstring). Each
+    refresh runs at ``REBUILD_STATEMENT_TIMEOUT``, set per window.
 
     Raises:
         CoverageRebuildError: a window's refresh failed; the window is named.
@@ -446,7 +452,7 @@ def _refresh_windows(
                 cur.execute(f"SET statement_timeout = '{REBUILD_STATEMENT_TIMEOUT}'")
             conn.execute(
                 "CALL refresh_continuous_aggregate(%s, %s::timestamptz, "
-                "%s::timestamptz)",
+                "%s::timestamptz, force => true)",
                 (view_name, window.start, window.end),
             )
         except psycopg.Error as exc:
