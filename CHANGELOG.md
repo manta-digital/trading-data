@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`mt data minute-scorecard --source stored|alpaca`** shows five symbols closely: the ratio to daily volume, the hours covered, the largest minutes after the close and any volume repeated there. `alpaca` sums Alpaca's trades instead of stored bars, to compare providers; nothing it fetches is stored.
 - **`MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`**, needed only for `--source alpaca`. The free plan is enough.
 
+### Fixed
+- **`mt data caggs repair-coverage` and `rebuild-coverage` restore every missing row** (#95). They refreshed only what TimescaleDB still had marked as changed, so a window whose rows went missing after that could be reported as refreshed and still be `PENDING`.
+
 ## [0.31.0] - 2026-12-15
 
 ### Added

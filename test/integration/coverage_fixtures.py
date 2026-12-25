@@ -119,9 +119,14 @@ def _insert_bars(
 
 
 def _refresh(url: str, views: tuple[str, ...]) -> None:
+    # Forced: a policy job can run between the seed's insert and its emptying of
+    # the coverage caggs, and then a plain refresh finds nothing to do (#95).
     with psycopg.connect(url, autocommit=True) as conn:
         for view in views:
-            conn.execute(f"CALL refresh_continuous_aggregate('{view}', NULL, NULL)")
+            conn.execute(
+                f"CALL refresh_continuous_aggregate('{view}', NULL, NULL, "
+                "force => true)"
+            )
 
 
 def seed_coverage_history(url: str) -> None:
@@ -153,8 +158,16 @@ def seed_coverage_history(url: str) -> None:
     # The 4-hour parent must carry the minute bars or minute_coverage rolls
     # up nothing (slice 167 s7): it is a hierarchical cagg.
     _refresh(url, (_MINUTE_PARENT,))
+    empty_coverage(url)  # reproduce migration 051's WITH NO DATA
+
+
+def empty_coverage(url: str) -> None:
+    """Drop every row of both coverage caggs.
+
+    TimescaleDB records no invalidation for this, so only a forced refresh is
+    sure to bring the rows back (issue #95).
+    """
     with psycopg.connect(url, autocommit=True) as conn:
-        # Empty both coverage caggs: reproduce migration 051's WITH NO DATA.
         for view in _COVERAGE_VIEWS:
             conn.execute(
                 f"SELECT drop_chunks('{view}', "  # noqa: S608

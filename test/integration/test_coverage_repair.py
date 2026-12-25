@@ -16,6 +16,7 @@ from coverage_fixtures import (
     SUBWINDOW,
     apply_minute_migrations,
     connect,
+    empty_coverage,
     hold_repair_lock,
     job_states,
     pause_coverage_jobs,
@@ -102,6 +103,24 @@ def test_repair_restores_parity_and_resumes_jobs(
     assert parent_during, "on_progress must fire once per window"
     if family is CoverageFamily.MINUTE:
         assert parent_before and all(parent_during) and parent_after
+
+
+@pytest.mark.parametrize("family", _FAMILIES)
+def test_repair_fills_rows_timescaledb_has_no_change_record_of(
+    refreshed_db: str, family: CoverageFamily
+) -> None:
+    """Issue #95: a refresh without ``force`` writes only the buckets that have
+    an invalidation entry. Rows that went missing after the entries were used up
+    have none, and the repair left them missing while reporting a refresh."""
+    empty_coverage(refreshed_db)
+
+    with connect(refreshed_db) as conn:
+        windows = _pending_windows(conn, family)
+        assert windows, "the emptied cagg must be judged short of its source"
+        repair_coverage(conn, family, windows)
+        after = compute_coverage_parity(conn, family)
+
+    assert after.ok, after.pending
 
 
 def test_refresh_failure_still_resumes(refreshed_db: str) -> None:
