@@ -228,13 +228,14 @@ the `error` prose is unchanged:
 
 | Field | Type | Present on | Meaning |
 |---|---|---|---|
-| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `calendar_span` \| `minute_ceiling` \| `session_granularity` | those eight refusals | What was refused. Absent on every other error. |
+| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `calendar_span` \| `minute_ceiling` \| `session_granularity` \| `ambiguous_instrument` | those nine refusals | What was refused. Absent on every other error. |
 | `limit` | integer | the four ceilings | The enforced ceiling: rows, trades, sessions (futures product reads), or minutes (equity session bars, `minute_ceiling`). |
 | `estimate` | integer | equity bars, Kalshi lists and series, futures trade and session ceilings | The rows, trades or sessions the request would have read. The futures row ceiling stops reading at the limit, so it has none. |
 | `granularity` | string | equity bars | The granularity the estimate is for. |
 | `max_span_days` | integer | equity bars, `session=utc` | The longest inclusive window this granularity admits. |
 | `holidays_seeded_through` | date | `calendar_horizon` | The last date the symbol's calendar knows closures for; a session request may not end after it. The calendar sessions route (§3.9) sends it too, for the calendar in its path. |
 | `session` | string | `session_granularity` | The `session` value refused with a daily or longer granularity. |
+| `markets` | array of market ids | `ambiguous_instrument` | The markets that hold the id. Ask again with `market` set to one of them. |
 
 ```json
 {"error":"requested range spans about 3,167,495 1m bars, over the 75,000 bar limit; at 1m request at most 113 days per call, or use a coarser granularity","reason":"row_ceiling","limit":75000,"estimate":3167495,"granularity":"1m","max_span_days":113}
@@ -253,10 +254,10 @@ failure, which keeps its native body so clients keep the per-field detail:
 
 | Status | Meaning |
 |---|---|
-| `404` | The symbol, calendar, product, contract, series, event or market named in the path is not known. **Only** that. Declared in `openapi.json` on every route that sends it. |
-| `422` | The request is malformed, the range is reversed, the result would exceed a ceiling, or a calendar sessions range is outside the dates the calendar holds. |
+| `404` | The symbol, calendar, product, contract, series, event, market or instrument named in the path is not known; for `/instruments/{instrument_id}` with `market`, not known in that market. **Only** that. Declared in `openapi.json` on every route that sends it. |
+| `422` | The request is malformed, the range is reversed, the result would exceed a ceiling, a calendar sessions range is outside the dates the calendar holds, or an instrument id names more than one instrument (§3.10). |
 | `500` | An unexpected server fault. The body is sanitized. |
-| `503` | Futures routes only: the tick database is not configured, unreachable, or has migrations pending (§6.1). Every other route is unaffected. |
+| `503` | The tick database is not configured, unreachable, or has migrations pending (§6.1). Sent by the futures routes, and by `/instruments/{instrument_id}` for an id that can be futures (§3.10). Every other route is unaffected. |
 | `504` | The database cancelled the query at the statement timeout. Narrow the range or use a coarser granularity. |
 
 #### The two `422` shapes
@@ -267,7 +268,7 @@ route that has a `422` (`anyOf` `ErrorResponse`, `HTTPValidationError`):
 | Condition | Shape | Produced by |
 |---|---|---|
 | Unparseable date, unknown enum value, wrong scalar type | `{"detail": [...]}` | FastAPI's own request validation, before the handler runs |
-| Reversed range, result over a ceiling, invalid status filter, a sessions range outside the dates a calendar holds (`error` only) | `{"error": "…"}` plus the fields above where they apply | A hand-written refusal inside the route |
+| Reversed range, result over a ceiling, invalid status filter, a sessions range outside the dates a calendar holds (`error` only), an id that names instruments in several markets | `{"error": "…"}` plus the fields above where they apply | A hand-written refusal inside the route |
 
 Both, from the same route, captured 2026-09-16:
 
@@ -1306,6 +1307,265 @@ curl 'http://127.0.0.1:8137/api/v1/calendars/LSE/sessions?start=2025-01-01&end=2
 ```
 
 *Captured 2026-12-13.*
+
+### 3.10 `GET /api/v1/instruments/{instrument_id}`
+
+<!-- endpoint: /api/v1/instruments/{instrument_id}
+     params: market:MarketId
+     errors: 404, 422, 503, 504 -->
+
+What one instrument is and what is held for it, in one shape for every market:
+an equity or index symbol, a futures contract (outright or spread), a futures
+product, or a Kalshi market. The id is the one its data routes take.
+
+**`market_id` and `instrument_id` together identify an instrument.** An id alone
+can name two: `ES` is a futures product and Eversource Energy, and `GC` is a
+futures product and a delisted equity. Those need `market`; without it they are
+a `422` that lists the markets. A client that always sends `market` never sees
+that refusal.
+
+**Parameters**
+
+| Name | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `market` | `MarketId` | for an id in several markets | every market | The market to look in. An id it does not hold is a `404`. |
+
+Markets are `us_equity` `index` `cme_futures` `kalshi`.
+<!-- from: manta_trading.api_server.models.instruments.MarketId -->
+
+An index is not a US equity (some are not in dollars), so it has a market of its
+own; everything else about it is as for an equity.
+
+**Response**
+
+Every key is always present, for every market. `null` means the fact is not
+known or does not apply.
+
+| Field | Type | Null? | Unit / time base | Meaning |
+|---|---|---|---|---|
+| `instrument_id` | string | no | — | As requested. |
+| `market.market_id` | `MarketId` | no | — | The market. |
+| `market.timezone` | string | no | — | IANA time zone of the trading day. `UTC` for Kalshi, whose hour and day candles are cut in UTC. |
+| `market.calendar` | object | yes | — | The trading calendar. **`null` only for Kalshi, and means always open.** |
+| `market.calendar.calendar_id` | string | no | — | Accepted by the sessions route (§3.9). |
+| `market.calendar.has_extended_hours` | boolean | no | — | Whether the calendar holds pre-market and post-market hours. |
+| `market.calendar.held_from`, `held_through` | date | no | calendar date | The widest range the sessions route answers; one day more at either end is its `422`. |
+| `market.bar_stamping` | string | no | — | `period_start` or `period_end` (§2.9). |
+| `market.adjustment_bases[]` | string | no | — | The price adjustments served. |
+| `market.continuity` | string | no | — | How the market's series continue. It describes the market, so one futures contract also says `rolling`. |
+| `terms.tick_size` | string | yes | decimal text | Smallest price step. |
+| `terms.lot_size` | string | yes | decimal text | Trading lot. |
+| `terms.multiplier` | string | yes | decimal text | Money per one point of price. |
+| `terms.currency` | string | yes | — | Currency of the prices. |
+| `lifecycle.end_of_life` | object | yes | — | How and when it ends, past or scheduled. `null` when it has no end, or none is known yet. |
+| `lifecycle.end_of_life.kind` | string | no | — | See the lifecycle table. |
+| `lifecycle.end_of_life.time` | string | yes | UTC | `null` when it has ended and the date is not known. |
+| `lifecycle.end_of_life.price` | string | yes | decimal text | The final value. Held for a Kalshi `result` only. |
+| `lifecycle.events[].kind` | string | no | — | See the lifecycle table. A kind listed for a market is always present. |
+| `lifecycle.events[].time` | string | yes | UTC | `null` when not known. |
+| `continuous` | boolean | no | — | `true` only for a futures product: a series stitched from its contracts. |
+| `fields[]` | array | no | — | The values the market's data routes serve: `name`, `value_type`, `is_price`. See the field names below. |
+| `served_from` | object | no | UTC | Granularity token to an instant before which nothing is held, or `null` when nothing is held. |
+
+**What is constant per market**
+
+| | `us_equity`, `index` | `cme_futures` | `kalshi` |
+|---|---|---|---|
+| `bar_stamping` | `period_start` | `period_start` | `period_end` |
+| `adjustment_bases` | `raw`, `split_dividend` | `raw` | `raw` |
+| `continuity` | `adjusted` | `rolling` | `expiring` |
+
+**Terms**
+
+| | Equity, index | Futures contract | Futures product | Kalshi market |
+|---|---|---|---|---|
+| `tick_size` | as stored; `null` today | the definition's `min_price_increment` | the value its outrights share, else `null` | the market's price step; `null` when it has a different step per price range |
+| `lot_size` | as stored; `null` today | `null` | `null` | `null` |
+| `multiplier` | `null` | the unit quantity, when the price is money per unit | the value its outrights share, else `null` | `null` |
+| `currency` | as stored | the definition's | the value its outrights share, else `null` | `USD` |
+
+The futures multiplier is the definition's `unit_of_measure_qty` (§6.3) for index
+points and troy ounces. Any other unit gives `null`: a price in cents per bushel
+would make it wrong by 100. A spread has none.
+
+**Lifecycle**
+
+| | `end_of_life` | `events` |
+|---|---|---|
+| Equity, index | `delisting` once delisted, else `null` | `listing` |
+| Futures contract | `settlement` at its expiration, always set | `activation`, `expiry` |
+| Futures product | `null` | none |
+| Kalshi market | `result` once settled, with the settlement value as `price`, else `null` | `trading_open`, `trading_close` |
+
+- `listing` is 00:00 UTC of the first listing date, the stamp of that day's
+  daily bar. For most equities that date is not known and `time` is `null`. **The
+  first bar held is not a listing date**; it is in `served_from`.
+- `delisting` is 00:00, in the calendar's time zone, of the day after the last
+  daily bar, so every bar of that last day is before it.
+- A Kalshi market that is `determined` and not yet settled has no `end_of_life`:
+  its outcome can still change.
+
+**`served_from` is a lower bound, not a promise of a bar at that instant.** Its
+keys are fixed per market:
+
+| Market | Keys | Value |
+|---|---|---|
+| Equity, index | `1m` `5m` `15m` `1h` `4h` `1d` | The `start` of the token's range in `available` (§3.4), at 00:00 UTC. |
+| Futures | the same, and `ticks` | The open of the first session held. `ticks` counts sessions held as ticks; the bar tokens also count sessions held as provider bars, so they can start earlier. |
+| Kalshi | `1m` `1h` `1d`, and `ticks` | `coverage_from` of the candlesticks (§5.1); for `ticks`, `coverage_from` of the trades (§5.2), and `null` when the market's category is not collected. |
+
+- **For equities the bound is as of the last coverage refresh**, as `start` is in
+  §3.4: history loaded since then can begin earlier.
+- `1w`, `1mo` and `1q` have no key. Their first bar is stamped at the start of its
+  week, month or quarter, which is before the first day held. §3.4 has their
+  ranges.
+- Futures bars are served at any size (§6.1), and the bound is the same for all.
+- Equities have no `ticks` key, because no equity tick route exists.
+
+**Field names are the same in every market; the wire names and encodings are
+not.** `value_type` is the type to hold a value in (`float64` for all of them) and
+says nothing about the wire.
+
+| `name` | Equity bars (§3.2) | Futures bars (§6.6) | Futures ticks (§6.5) | Kalshi candles (§5.1) | Kalshi trades (§5.2) |
+|---|---|---|---|---|---|
+| `open`, `high`, `low`, `close` | the same | the same | — | `price.open_dollars`, … | — |
+| `volume` | `volume` | `volume` | — | `volume_fp` | — |
+| `open_interest` | — | — | — | `open_interest_fp` | — |
+| `yes_bid_open`, … | — | — | — | `yes_bid.open_dollars`, … | — |
+| `yes_ask_open`, … | — | — | — | `yes_ask.open_dollars`, … | — |
+| `price` | — | — | `price[]` | — | `yes_price_dollars` |
+| `size` | — | — | `size[]` | — | `count_fp` |
+| `bid_price`, `ask_price` | — | — | `bid_px[]`, `ask_px[]` | — | — |
+| `bid_size`, `ask_size` | — | — | `bid_sz[]`, `ask_sz[]` | — | — |
+| **Encoding of prices** | JSON number | decimal text | integer × 10^−`price_scale` | decimal text | decimal text |
+| **Encoding of the rest** | JSON integer | JSON integer | JSON integer | decimal text | decimal text |
+
+So `price`, `size`, and the futures bid and ask fields belong to `ticks`, and every
+other name to the bar tokens.
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/instruments/SPY'
+```
+
+```json
+{
+  "instrument_id": "SPY",
+  "market": {
+    "market_id": "us_equity",
+    "timezone": "America/New_York",
+    "calendar": {"calendar_id": "NYSE", "has_extended_hours": true, "held_from": "2020-01-02", "held_through": "2028-12-29"},
+    "bar_stamping": "period_start",
+    "adjustment_bases": ["raw", "split_dividend"],
+    "continuity": "adjusted"
+  },
+  "terms": {"tick_size": null, "lot_size": null, "multiplier": null, "currency": "USD"},
+  "lifecycle": {"end_of_life": null, "events": [{"kind": "listing", "time": null}]},
+  "continuous": false,
+  "fields": [{"name": "open", "value_type": "float64", "is_price": true}],
+  "served_from": {"1m": null, "5m": null, "15m": null, "1h": null, "4h": null, "1d": "1993-01-29T00:00:00Z"}
+}
+```
+
+*Captured 2026-12-26. Truncated: five fields returned, one shown. The minute
+tokens are `null` because no equity minute history is held today.*
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/instruments/ESZ4'
+```
+
+```json
+{
+  "instrument_id": "ESZ4",
+  "market": {
+    "market_id": "cme_futures",
+    "timezone": "America/Chicago",
+    "calendar": {"calendar_id": "CME_EQUITY", "has_extended_hours": false, "held_from": "2010-06-07", "held_through": "2027-12-31"},
+    "bar_stamping": "period_start",
+    "adjustment_bases": ["raw"],
+    "continuity": "rolling"
+  },
+  "terms": {"tick_size": "0.25", "lot_size": null, "multiplier": "50", "currency": "USD"},
+  "lifecycle": {
+    "end_of_life": {"kind": "settlement", "time": "2024-12-20T14:30:00Z", "price": null},
+    "events": [{"kind": "activation", "time": "2021-06-04T21:30:00Z"}, {"kind": "expiry", "time": "2024-12-20T14:30:00Z"}]
+  },
+  "continuous": false,
+  "fields": [{"name": "open", "value_type": "float64", "is_price": true}],
+  "served_from": {"1m": "2024-08-29T22:00:00Z", "5m": "2024-08-29T22:00:00Z", "15m": "2024-08-29T22:00:00Z", "1h": "2024-08-29T22:00:00Z", "4h": "2024-08-29T22:00:00Z", "1d": "2024-08-29T22:00:00Z", "ticks": "2024-08-29T22:00:00Z"}
+}
+```
+
+*Captured 2026-12-26. Truncated: eleven fields returned, one shown.*
+
+A settled Kalshi market:
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/instruments/KXSPOTIFYALBUMW-26JUN25-ICE'
+```
+
+```json
+{
+  "instrument_id": "KXSPOTIFYALBUMW-26JUN25-ICE",
+  "market": {
+    "market_id": "kalshi",
+    "timezone": "UTC",
+    "calendar": null,
+    "bar_stamping": "period_end",
+    "adjustment_bases": ["raw"],
+    "continuity": "expiring"
+  },
+  "terms": {"tick_size": "0.0100", "lot_size": null, "multiplier": null, "currency": "USD"},
+  "lifecycle": {
+    "end_of_life": {"kind": "result", "time": "2026-06-30T19:00:01.929017Z", "price": "0.0000"},
+    "events": [{"kind": "trading_open", "time": "2026-06-19T16:30:00Z"}, {"kind": "trading_close", "time": "2026-06-26T03:59:00Z"}]
+  },
+  "continuous": false,
+  "fields": [{"name": "open", "value_type": "float64", "is_price": true}],
+  "served_from": {"1m": "2026-06-25T03:59:00Z", "1h": "2026-06-25T03:59:00Z", "1d": "2026-06-25T03:59:00Z", "ticks": "2026-01-01T00:00:00Z"}
+}
+```
+
+*Captured 2026-12-26. Truncated: sixteen fields returned, one shown.*
+
+An id in two markets, then the future it can mean:
+
+```sh
+curl 'http://127.0.0.1:8137/api/v1/instruments/ES'
+curl 'http://127.0.0.1:8137/api/v1/instruments/ES?market=cme_futures'
+```
+
+```json
+{"error":"'ES' names an instrument in more than one market (us_equity, cme_futures); pass market","reason":"ambiguous_instrument","markets":["us_equity","cme_futures"]}
+```
+
+```json
+{
+  "instrument_id": "ES",
+  "terms": {"tick_size": "0.25", "lot_size": null, "multiplier": "50", "currency": "USD"},
+  "lifecycle": {"end_of_life": null, "events": []},
+  "continuous": true
+}
+```
+
+*Captured 2026-12-26: HTTP 422, then HTTP 200, truncated: `market`, `fields` and
+`served_from` are those of `ESZ4` above.*
+
+**Errors**
+
+- `404`: no market holds the id, or the `market` asked for does not.
+- `422` with `reason: ambiguous_instrument` and `markets`: the id names instruments
+  in several markets. Ask again with `market`.
+- `422` with `error` only: a contract symbol that names two contracts, because an
+  exchange symbol repeats every decade. The message lists both with their
+  expirations. Its advice to give a start and end is for the contract's data
+  routes (§6.5), which take them; this route does not, and cannot answer for
+  such a symbol.
+- `422` with `detail`: `market` is not a `MarketId`.
+- `503`: the tick database is unavailable and the id can be futures: a futures
+  product (named with `market` where it needs one), or an id that starts with a
+  product code and contains a digit, such as `ESZ4`. Every other id still
+  answers, and so does any id asked for in another `market`.
+- `504` on statement timeout.
 
 ## 4. Endpoints: Kalshi catalog
 
@@ -2680,6 +2940,7 @@ where it is specified.
 | `collected` | §5.1 | This market is in the candle collection set. `false` means no candles are stored at all. |
 | `complete_through` | §5.1 | Requested and stored through this instant — not "the newest stored candle". |
 | `coverage_from` | §5.1, §5.2 | The oldest instant the stored data reaches. |
+| `served_from` | §3.10 | Per granularity token, an instant before which nothing is held: a lower bound, not the stamp of a bar. For equities, as of the last coverage refresh. |
 | `stamp` | §2.9 | Which end of its period a bar or candle row's stamp is: `period_start` or `period_end`. |
 | `period_end` | §2.9 | Where a bar that can be cut short ends (equity session bars, futures time bars), exclusive except where §2.9 says otherwise. |
 | `closing_print` | §2.9 | The equity bar stamped at the extended close. `null` means the calendar cannot say, which is not `false`. |

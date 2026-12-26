@@ -17,7 +17,7 @@ failures for every futures route.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 
 import psycopg
@@ -65,6 +65,7 @@ __all__ = [
     "open_tick_pool",
     "probe_tick",
     "read_tick",
+    "tick_checkout",
     "tick_connection",
     "tick_errors",
 ]
@@ -199,18 +200,25 @@ async def _migration_state(app: FastAPI, conn: Conn) -> TickUnavailable | None:
     return None
 
 
+@asynccontextmanager
+async def tick_checkout(app: FastAPI) -> AsyncIterator[Conn]:
+    """A checked tick connection for the length of the block, given back on
+    every exit. For a route that needs the tick database only sometimes."""
+    conn = await _checkout(app)
+    try:
+        yield conn
+    finally:
+        await app.state.tick_pool.putconn(conn)
+
+
 async def tick_connection(request: Request) -> AsyncIterator[Conn]:
     """FastAPI dependency: a checked tick connection held for the request.
 
     Holding it is what bounds the roll path's own connections: at most
     ``TICK_API_POOL_MAX`` requests per worker can be inside it (TD2).
     """
-    app = request.app
-    conn = await _checkout(app)
-    try:
+    async with tick_checkout(request.app) as conn:
         yield conn
-    finally:
-        await app.state.tick_pool.putconn(conn)
 
 
 async def probe_tick(app: FastAPI) -> TickUnavailable | None:

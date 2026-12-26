@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from kalshi_helpers import FIXTURE_DIR, market_rows, write_catalog
+from kalshi_helpers import FIXTURE_DIR, load_fixture, market_rows, write_catalog
 from test_kalshi_candles import RULE_C, fixture_markets
 
 from manta_trading.data.kalshi import models as km
@@ -122,6 +122,56 @@ class TestCategories:
             matched = sc.fetch_series_list(seeded, category=row.category, search=None)
             assert len(matched) == row.series_count
             assert {s.category for s in matched} == {row.category}
+
+
+class TestPriceSteps:
+    @pytest.mark.parametrize(
+        ("document", "expected"),
+        [
+            ({"price_ranges": [{"start": "0", "end": "1", "step": "0.0010"}]}, 1),
+            (
+                {
+                    "price_ranges": [
+                        {"start": "0", "end": "0.1", "step": "0.0010"},
+                        {"start": "0.1", "end": "1", "step": "0.0010"},
+                    ]
+                },
+                1,
+            ),
+            (
+                {
+                    "price_ranges": [
+                        {"start": "0", "end": "0.1", "step": "0.0010"},
+                        {"start": "0.1", "end": "1", "step": "0.0100"},
+                    ]
+                },
+                2,
+            ),
+            ({"price_ranges": None}, 0),
+            ({"price_ranges": "0.0010"}, 0),
+            ({}, 0),
+        ],
+        ids=["one", "two-ranges-one-step", "two-steps", "null", "text", "missing"],
+    )
+    async def test_the_distinct_steps_come_back_as_sent(
+        self, seeded: psycopg.Connection, document: dict[str, Any], expected: int
+    ):
+        ticker = market_rows()[0].ticker
+        seeded.execute(
+            "UPDATE kalshi.markets SET raw = raw - 'price_ranges' || %s::jsonb"
+            " WHERE ticker = %s",
+            (json.dumps(document), ticker),
+        )
+        assert sc.price_steps(seeded, ticker) == ["0.0010", "0.0100"][:expected]
+
+    async def test_a_recorded_market_has_its_own_step(self, seeded: psycopg.Connection):
+        for market in load_fixture("markets_page1")["markets"]:
+            recorded = {r["step"] for r in market["price_ranges"]}
+            assert recorded
+            assert sc.price_steps(seeded, market["ticker"]) == sorted(recorded)
+
+    async def test_an_unknown_market_has_none(self, seeded: psycopg.Connection):
+        assert sc.price_steps(seeded, "NOPE") == []
 
 
 class TestSeeks:

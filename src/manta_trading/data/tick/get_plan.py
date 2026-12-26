@@ -222,7 +222,19 @@ def _entry_for(candidate: _Candidate, symbol: str) -> TickUniverseEntry:
     )
 
 
-async def _held(
+async def resolve_contract(conn: Conn, symbol: str) -> ContractTarget:
+    """The one instrument ``symbol`` names, over every definition held.
+
+    Raises:
+        ContractNotFound: no definition carries the symbol.
+        ContractAmbiguous: more than one instrument does.
+    """
+    candidate = _one(symbol, await _candidates(conn, symbol, None, None))
+    entry = _entry_for(candidate, symbol)
+    return ContractTarget(symbol, candidate.instrument_id, entry.product)
+
+
+async def held_sessions(
     conn: Conn, instrument_id: int, family: SchemaFamily
 ) -> tuple[date, date] | None:
     """First and last session holding records of the instrument in ``family``'s
@@ -262,7 +274,7 @@ async def contract_plan(
     if start is None or end is None:
         held = _span(
             [
-                await _held(conn, candidate.instrument_id, held_family)
+                await held_sessions(conn, candidate.instrument_id, held_family)
                 for held_family in range_over or (family,)
             ]
         )

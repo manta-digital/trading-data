@@ -35,6 +35,7 @@ from manta_trading.api_server.routes.futures_time_bars import (
 )
 from manta_trading.api_server.routes.gaps import router as gaps_router
 from manta_trading.api_server.routes.health import router as health_router
+from manta_trading.api_server.routes.instruments import router as instruments_router
 from manta_trading.api_server.routes.kalshi_catalog import (
     router as kalshi_catalog_router,
 )
@@ -212,6 +213,7 @@ def create_app(db_url: str | None = None, tick_db_url: str | None = None) -> Fas
     app.include_router(health_router)
     app.include_router(bars_router)
     app.include_router(symbols_router)
+    app.include_router(instruments_router)
     app.include_router(quotes_router)
     app.include_router(calendars_router)
     app.include_router(gaps_router)

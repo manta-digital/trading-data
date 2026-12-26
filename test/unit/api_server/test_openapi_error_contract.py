@@ -21,19 +21,22 @@ import pytest
 from manta_trading.api_server.admission import (
     RefusalReason,
     admit_rows,
+    ambiguous_instrument,
     over_ceiling,
     range_reversed,
     trade_ceiling,
 )
+from manta_trading.api_server.models.instruments import MarketId
 
 ARTIFACT_PATH = Path(__file__).resolve().parents[3] / "docs" / "api" / "openapi.json"
 
 #: Every route that can answer 404: an unknown symbol, calendar, product,
-#: contract, series, event or market named in its path.
+#: contract, series, event, market or instrument named in its path.
 NOT_FOUND_ROUTES = {
     "/api/v1/calendars/{calendar_id}/sessions",
     "/api/v1/bars/{symbol}",
     "/api/v1/symbols/{symbol}",
+    "/api/v1/instruments/{instrument_id}",
     "/api/v1/kalshi/series/{ticker}",
     "/api/v1/kalshi/series/{ticker}/events",
     "/api/v1/kalshi/events/{event_ticker}",
@@ -102,6 +105,7 @@ def test_error_response_publishes_the_structured_fields() -> None:
         "estimate",
         "granularity",
         "max_span_days",
+        "markets",
     }
     reasons = spec["components"]["schemas"]["RefusalReason"]["enum"]
     assert reasons == [r.value for r in RefusalReason]
@@ -136,3 +140,16 @@ def test_trade_ceiling_and_reversed_range_name_their_reason() -> None:
         "estimate": 2_500_000,
     }
     assert range_reversed("reversed").fields == {"reason": RefusalReason.RANGE_REVERSED}
+
+
+def test_an_ambiguous_instrument_names_the_markets_to_choose_from() -> None:
+    refusal = ambiguous_instrument("ES", [MarketId.US_EQUITY, MarketId.CME_FUTURES])
+    assert refusal.status_code == 422
+    assert refusal.detail == (
+        "'ES' names an instrument in more than one market "
+        "(us_equity, cme_futures); pass market"
+    )
+    assert refusal.fields == {
+        "reason": RefusalReason.AMBIGUOUS_INSTRUMENT,
+        "markets": [MarketId.US_EQUITY, MarketId.CME_FUTURES],
+    }

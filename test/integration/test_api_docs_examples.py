@@ -26,8 +26,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from quote_support.seed import seed_instrument
 from tick_support.api import no_dev_tick_settings  # noqa: F401  (231 guard)
 
 from manta_trading.api_server.app import create_app
@@ -229,6 +231,51 @@ class TestDocumentedEnvelopes:
         assert set(body) == {"count", "categories"}
         assert isinstance(body["count"], int)
         assert isinstance(body["categories"], list)
+
+    def test_instrument_shape(self, kalshi_documented_db: str) -> None:
+        """Every key at every level (§3.10). No tick database is configured, so
+        this also holds §5's claim that naming another market avoids a 503."""
+        with psycopg.connect(kalshi_documented_db, autocommit=True) as conn:
+            seed_instrument(conn, "ES")
+        with _client(kalshi_documented_db) as client:
+            response = client.get("/api/v1/instruments/ES?market=us_equity")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert set(body) == {
+            "instrument_id",
+            "market",
+            "terms",
+            "lifecycle",
+            "continuous",
+            "fields",
+            "served_from",
+        }
+        assert set(body["market"]) == {
+            "market_id",
+            "timezone",
+            "calendar",
+            "bar_stamping",
+            "adjustment_bases",
+            "continuity",
+        }
+        assert set(body["market"]["calendar"]) == {
+            "calendar_id",
+            "has_extended_hours",
+            "held_from",
+            "held_through",
+        }
+        assert set(body["terms"]) == {
+            "tick_size",
+            "lot_size",
+            "multiplier",
+            "currency",
+        }
+        assert set(body["lifecycle"]) == {"end_of_life", "events"}
+        assert set(body["lifecycle"]["events"][0]) == {"kind", "time"}
+        assert set(body["fields"][0]) == {"name", "value_type", "is_price"}
+        assert set(body["served_from"]) == {"1m", "5m", "15m", "1h", "4h", "1d"}
+        assert body["continuous"] is False
 
 
 class TestDocumentedErrorShapes:

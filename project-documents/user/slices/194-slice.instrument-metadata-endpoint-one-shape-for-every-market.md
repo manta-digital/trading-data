@@ -14,7 +14,7 @@ interfaces:
 - 179
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: complete
 turns: 42
 promptTokens: 2345067
 cachedTokens: 2081224
@@ -329,29 +329,29 @@ Documentation gate marker, in both `reference.md` and the new `agents.md` capabi
 
 ### Functional Requirements
 
-- [ ] `SPY`, `^TNX`, `ESZ4`, a held spread, `ES` and `GC` with `market=cme_futures`, `ES` with `market=us_equity`, and an open and a settled Kalshi market each return every key of the contract.
-- [ ] Bare `ES` and `GC` return the D1 refusal, and each listed market then answers.
-- [ ] Every value equals its existing route's (instants compared as instants, not text): `calendar`, `available`, `min_price_increment`, `expiration`, `held.first_session`'s open instant, `settlement_ts`, `coverage_from`.
-- [ ] A range of `held_from` to `held_through` is accepted by the calendar's sessions route, and one day more at either end is refused.
-- [ ] Every case in D7 returns the status and body listed.
-- [ ] With the tick database unavailable, `SPY`, a Kalshi ticker and an unknown id still answer.
+- [x] `SPY`, `^TNX`, `ESZ4`, a held spread, `ES` and `GC` with `market=cme_futures`, `ES` with `market=us_equity`, and an open and a settled Kalshi market each return every key of the contract.
+- [x] Bare `ES` and `GC` return the D1 refusal, and each listed market then answers.
+- [x] Every value equals its existing route's (instants compared as instants, not text): `calendar`, `available`, `min_price_increment`, `expiration`, `held.first_session`'s open instant, `settlement_ts`, `coverage_from`.
+- [x] A range of `held_from` to `held_through` is accepted by the calendar's sessions route, and one day more at either end is refused.
+- [x] Every case in D7 returns the status and body listed.
+- [x] With the tick database unavailable, `SPY`, a Kalshi ticker and an unknown id still answer.
 
 ### Technical Requirements
 
-- [ ] Per-market constants are defined once, in the profiles. No route or builder compares against a literal market id, kind or token.
-- [ ] Unit tests cover the builders and the resolver; integration tests run the route against the migrated throwaway databases for all four kinds.
-- [ ] `docs/api/openapi.json` is regenerated with `scripts/dump_openapi.py` and `scripts/check_openapi_additive.py` passes against `main`'s copy.
-- [ ] `scripts/check_api_docs.py --check` passes.
-- [ ] The comment for trading-engine is on issue #52.
-- [ ] Format, lint, typecheck and the `api_server` unit and integration tests pass.
+- [x] Per-market constants are defined once, in the profiles. No route or builder compares against a literal market id, kind or token.
+- [x] Unit tests cover the builders and the resolver; integration tests run the route against the migrated throwaway databases for all four kinds.
+- [x] `docs/api/openapi.json` is regenerated with `scripts/dump_openapi.py` and `scripts/check_openapi_additive.py` passes against `main`'s copy.
+- [x] `scripts/check_api_docs.py --check` passes.
+- [x] The comment for trading-engine is on issue #52.
+- [x] Format, lint, typecheck and the `api_server` unit and integration tests pass.
 
 ### Integration Requirements
 
-- [ ] A client can go from an id to its bars using only this response: `market_id` picks the route, `calendar_id` the sessions, `served_from` the earliest useful start.
+- [x] A client can go from an id to its bars using only this response: `market_id` picks the route, `calendar_id` the sessions, `served_from` the earliest useful start.
 
 ### Verification Walkthrough
 
-The route does not exist until this slice is implemented. The production service on port 8100 gets it at release, so run a server from the checkout. It reads the databases named in `.env`.
+Run on 2026-12-26 from the slice branch against the production databases, read only; every value below is what came back. The production service on port 8100 has the route only after release, so run a server from the checkout. It reads the databases named in `.env`; unset any exported `MT_*` variable first, because those win over `.env`.
 
 ```bash
 uv run mt serve --host 127.0.0.1 --port 8137      # leave running, stop it when done
@@ -372,7 +372,7 @@ curl -s $API/health | jq -c '{status, tick_db}'   # {"status":"ok","tick_db":"ok
    curl -s "$API/instruments/ES?market=us_equity"   | jq -c '[.market.market_id, .continuous, .served_from["1d"]]'
    curl -s "$API/instruments/ES?market=cme_futures" | jq -c '[.market.market_id, .continuous, .terms]'
    ```
-   Expect the D1 body with `422`; then `us_equity`, `false` and an instant; then `cme_futures`, `true`, tick size `0.25`, multiplier `50`, currency `USD`.
+   Expect the D1 body with `422`; then `["us_equity",false,"1973-02-21T00:00:00Z"]`; then `cme_futures`, `true`, tick size `0.25`, multiplier `50`, currency `USD`.
 
 3. A futures contract, compared with the catalog and the calendar.
    ```bash
@@ -390,15 +390,15 @@ curl -s $API/health | jq -c '{status, tick_db}'   # {"status":"ok","tick_db":"ok
    curl -s $API/instruments/$OPEN | jq -c '.lifecycle, .served_from'
    curl -s $API/kalshi/markets/$OPEN | jq -c '[.lifecycle.open_time, .lifecycle.close_time]'
    ```
-   Expect, for the first: `null`; `"0.0100"`; `result` at `2026-06-30T19:00:01.929017Z` with price `"0.0000"`; candle tokens `2026-06-25T03:59:00Z` and `ticks` `2026-01-01T00:00:00Z`. For the open market (23 are active in that event, closing 2028-01-01): `end_of_life` `null`, and `trading_open` and `trading_close` equal to the last command's two instants.
+   Expect, for the first: `null`; `"0.0100"`; `result` at `2026-06-30T19:00:01.929017Z` with price `"0.0000"`; candle tokens `2026-06-25T03:59:00Z` and `ticks` `2026-01-01T00:00:00Z`. For the open market (23 are active in that event, closing 2028-01-01; the first is `KXUKCABOUT-BURNN28JAN01-ACAM`): `end_of_life` `null`; `trading_open` `2026-08-19T17:42:00Z` and `trading_close` `2028-01-01T04:59:00Z`, equal to the last command's two instants; candle tokens `null`, because its candles are not collected (`collected: false` on its candlesticks route), and `ticks` `2026-01-01T00:00:00Z`. If the event has closed by the time you run this, take any active market.
 
 5. A delisted equity, an unknown id, a bad market.
    ```bash
    curl -s "$API/instruments/GC?market=us_equity" | jq -c .lifecycle.end_of_life
-   curl -s -w '\n%{http_code}\n' $API/instruments/NOPE
+   curl -s -w '\n%{http_code}\n' $API/instruments/NOT-A-TICKER
    curl -s -o /dev/null -w '%{http_code}\n' "$API/instruments/SPY?market=nyse"
    ```
-   Expect `delisting` at `2024-09-12T04:00:00Z`, price `null`; `{"error":"Instrument 'NOPE' not found"}` and `404`; `422`.
+   Expect `delisting` at `2024-09-12T04:00:00Z`, price `null`; `{"error":"Instrument 'NOT-A-TICKER' not found"}` and `404`; `422`. Do not use `NOPE` as the unknown id: it is a delisted ETF and answers `200`.
 
 6. The calendar bounds are the ones the sessions route enforces.
    ```bash
@@ -414,7 +414,15 @@ curl -s $API/health | jq -c '{status, tick_db}'   # {"status":"ok","tick_db":"ok
    uv run python scripts/check_openapi_additive.py /tmp/openapi-before.json docs/api/openapi.json
    uv run python scripts/check_api_docs.py --check
    ```
-   Expect `additions only: …` with the new properties listed above it, then `checked 31 paths` and `docs/api documentation is consistent with openapi.json`.
+   Expect the new properties, then `additions only: 32 properties added`; then `checked 31 paths` and `docs/api documentation is consistent with openapi.json`.
+
+8. Other kinds: an index, a spread and a product.
+   ```bash
+   curl -s "$API/instruments/%5ETNX" | jq -c '[(keys|length), .market.market_id, .terms.currency]'
+   curl -s $API/instruments/ESU4-ESH5 | jq -c '[(keys|length), .terms, .served_from.ticks]'
+   curl -s "$API/instruments/GC?market=cme_futures" | jq -c '[(keys|length), .terms, .served_from.ticks]'
+   ```
+   Expect seven keys each: `index` in `USD`; tick size `0.05`, multiplier `null`, `2024-08-29T22:00:00Z`; tick size `0.1`, multiplier `100`, `2024-11-03T23:00:00Z`. The caret must be sent as `%5E`.
 
 After release, steps 1 to 5 run again on port 8100.
 
