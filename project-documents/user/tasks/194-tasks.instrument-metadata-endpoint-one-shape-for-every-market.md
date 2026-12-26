@@ -224,18 +224,19 @@ usageByModel:
 
 ### Task 14: The route (effort 2)
 
-- [ ] **Create `api_server/routes/instruments.py`** and include its router in `app.py`, after the symbols router
-  - [ ] `GET /api/v1/instruments/{instrument_id}` with `market: MarketId | None = None`; the return type is the response model. It declares `404` with its own description, `503` and `504` (`422` is there already).
-  - [ ] Order: primary lookup in the executor. A product match needs no query. `tick_checkout` opens for a contract-shaped id only when `market` is absent or `cme_futures`. Pick, then for a futures match read the futures facts on the same checkout, and leave it before any further primary read.
-  - [ ] Each tick read is inside `tick_errors(app)` and no primary read is, so a primary failure is never reported as a tick `503`.
-  - [ ] A product id that is ambiguous is refused before the tick checkout, so bare `ES` answers `422` with the tick database down.
-  - [ ] Synchronous reads run in the executor. The handler stays under about 50 lines; per-kind work is in the reads and builders.
-- [ ] **What the new path breaks, in the same commit**
-  - [ ] `EXPECTED_ARTIFACT_PATH_COUNT` is 31; `NOT_FOUND_ROUTES` gains the path. Regenerate the artifact: one new path, the new schemas, nothing removed.
-  - [ ] The docs gate needs every path in both documents: add section 3.10 to `docs/api/reference.md`, after the calendar sessions route so no section number moves, and the entry "What is this instrument, and what do you hold for it?" to `docs/api/agents.md`. Each has the design's endpoint marker and one sentence; Tasks 17 and 18 write the rest.
-- [ ] **Integration tests** in a new `test/integration/api_server/test_instruments_tick_down.py`, on `instruments_db` with `closed_port_url()`
-  - [ ] `200` for an equity and a Kalshi ticker, `404` for an unknown id, `422` for bare `ES`, `503` for `ESZ4` and for `ES` with `market=cme_futures`, `200` for `ESA1` with `market=us_equity`.
-- [ ] `scripts/check_api_docs.py --check` reports 31 paths and exits 0; `test/unit/api_server/`, the new file, and mypy A and B pass.
+- [x] **Create `api_server/routes/instruments.py`** and include its router in `app.py`, after the symbols router
+  - [x] `GET /api/v1/instruments/{instrument_id}` with `market: MarketId | None = None`; the return type is the response model. It declares `404` with its own description, `503` and `504` (`422` is there already).
+  - [x] Order: primary lookup in the executor. A product match needs no query. `tick_checkout` opens for a contract-shaped id only when `market` is absent or `cme_futures`. Pick, then for a futures match read the futures facts on the same checkout, and leave it before any further primary read.
+  - [x] Each tick read is inside `tick_errors(app)` and no primary read is, so a primary failure is never reported as a tick `503`.
+  - [x] A product id that is ambiguous is refused before the tick checkout, so bare `ES` answers `422` with the tick database down.
+  - [x] Synchronous reads run in the executor. The handler stays under about 50 lines; per-kind work is in the reads and builders.
+- [x] **What the new path breaks, in the same commit**
+  - [x] `EXPECTED_ARTIFACT_PATH_COUNT` is 31; `NOT_FOUND_ROUTES` gains the path. Regenerate the artifact: one new path, the new schemas, nothing removed.
+  - [x] The docs gate needs every path in both documents: add section 3.10 to `docs/api/reference.md`, after the calendar sessions route so no section number moves, and the entry "What is this instrument, and what do you hold for it?" to `docs/api/agents.md`. Each has the design's endpoint marker and one sentence; Tasks 17 and 18 write the rest.
+- [x] **Integration tests** in a new `test/integration/api_server/test_instruments_tick_down.py`, on `instruments_db` with `closed_port_url()`
+  - [x] `200` for an equity and a Kalshi ticker, `404` for an unknown id, `422` for bare `ES`, `503` for `ESZ4` and for `ES` with `market=cme_futures`, `200` for `ESA1` with `market=us_equity`.
+- [x] `scripts/check_api_docs.py --check` reports 31 paths and exits 0; `test/unit/api_server/`, the new file, and mypy A and B pass.
+  - Note: also covered with the tick database down: `ES` with `market=us_equity` answers `200`, `ESA1` without `market` answers `503`.
 
 **Commit**: `feat: add GET /api/v1/instruments/{instrument_id}`
 

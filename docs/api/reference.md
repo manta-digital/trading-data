@@ -1308,6 +1308,14 @@ curl 'http://127.0.0.1:8137/api/v1/calendars/LSE/sessions?start=2025-01-01&end=2
 
 *Captured 2026-12-13.*
 
+### 3.10 `GET /api/v1/instruments/{instrument_id}`
+
+<!-- endpoint: /api/v1/instruments/{instrument_id}
+     params: market:MarketId
+     errors: 404, 422, 503, 504 -->
+
+What one instrument is and what is held for it, in one shape for every market.
+
 ## 4. Endpoints: Kalshi catalog
 
 Eight routes over the prediction-market catalog: categories, series, events and

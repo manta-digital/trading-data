@@ -31,11 +31,12 @@ from manta_trading.api_server.models.instruments import MarketId
 ARTIFACT_PATH = Path(__file__).resolve().parents[3] / "docs" / "api" / "openapi.json"
 
 #: Every route that can answer 404: an unknown symbol, calendar, product,
-#: contract, series, event or market named in its path.
+#: contract, series, event, market or instrument named in its path.
 NOT_FOUND_ROUTES = {
     "/api/v1/calendars/{calendar_id}/sessions",
     "/api/v1/bars/{symbol}",
     "/api/v1/symbols/{symbol}",
+    "/api/v1/instruments/{instrument_id}",
     "/api/v1/kalshi/series/{ticker}",
     "/api/v1/kalshi/series/{ticker}/events",
     "/api/v1/kalshi/events/{event_ticker}",

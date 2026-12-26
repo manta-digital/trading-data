@@ -209,6 +209,15 @@ a bare code such as `DJT` is always the equity. Index volume is not meaningful. 
 unfiltered call is allowed and returns the whole
 registry (about 32,000 rows, 3 MB); there is no row ceiling on this route.
 
+### "What is this instrument, and what do you hold for it?"
+
+`GET /api/v1/instruments/{instrument_id}?market=` answers in one shape for every
+market.
+
+<!-- endpoint: /api/v1/instruments/{instrument_id}
+     params: market:MarketId
+     errors: 404, 422, 503, 504 -->
+
 ### "Where is data missing for this symbol?"
 
 `GET /api/v1/gaps/{symbol}?granularity=1m&start=…&end=…` → `{symbol, count, gaps[]}`.

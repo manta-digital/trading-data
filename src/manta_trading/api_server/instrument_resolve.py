@@ -65,6 +65,10 @@ class ProductMatch:
     entry: TickUniverseEntry
 
     @property
+    def product(self) -> str:
+        return self.entry.product
+
+    @property
     def market_id(self) -> MarketId:
         return MarketId.CME_FUTURES
 
@@ -74,6 +78,10 @@ class ContractMatch:
     """A futures contract, outright or spread."""
 
     target: ContractTarget
+
+    @property
+    def product(self) -> str:
+        return self.target.product
 
     @property
     def market_id(self) -> MarketId:

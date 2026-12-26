@@ -56,12 +56,11 @@ from manta_trading.market.session_bars import session_bounds
 __all__ = [
     "FuturesFacts",
     "calendar_facts",
-    "contract_facts",
     "equity_reads",
+    "futures_facts",
     "futures_reads",
     "kalshi_reads",
     "open_instant",
-    "product_facts",
 ]
 
 type Pool = ConnectionPool[psycopg.Connection[Any]]
@@ -69,10 +68,10 @@ type Pool = ConnectionPool[psycopg.Connection[Any]]
 
 @dataclass(frozen=True)
 class FuturesFacts:
-    """A contract's or product's definitions, and the first session held in
-    each ledger family."""
+    """A futures match, its definitions, and the first session held in each
+    ledger family."""
 
-    product: str
+    match: ContractMatch | ProductMatch
     contracts: Sequence[CatalogContract]
     first_sessions: Mapping[SchemaFamily, date | None]
 
@@ -80,42 +79,33 @@ class FuturesFacts:
 # -- the tick database ---------------------------------------------------------
 
 
-async def contract_facts(conn: Conn, match: ContractMatch) -> FuturesFacts:
-    """One contract: its own definition row, and its own ledger sessions."""
-    target = match.target
-    rows = await contracts_for(conn, target.product)
-    held = {
-        family: await held_sessions(conn, target.instrument_id, family)
-        for family in TIME_BAR_RANGE
-    }
+async def futures_facts(
+    conn: Conn, match: ContractMatch | ProductMatch
+) -> FuturesFacts:
+    """What the tick database holds for a contract (its own definition row and
+    ledger sessions) or a product (every contract's)."""
+    contracts = await contracts_for(conn, match.product)
+    if isinstance(match, ContractMatch):
+        own = match.target.instrument_id
+        contracts = [row for row in contracts if row.instrument_id == own]
     return FuturesFacts(
-        product=target.product,
-        contracts=[row for row in rows if row.instrument_id == target.instrument_id],
-        first_sessions=_first(held),
+        match=match,
+        contracts=contracts,
+        first_sessions={
+            family: await _first_session(conn, match, family)
+            for family in TIME_BAR_RANGE
+        },
     )
 
 
-async def product_facts(conn: Conn, match: ProductMatch) -> FuturesFacts:
-    """Every contract of the product, and the product's ledger sessions."""
-    entry = match.entry
-    shape = shape_of(entry)
-    held = {
-        family: await held_session_bounds(conn, shape, family)
-        for family in TIME_BAR_RANGE
-    }
-    return FuturesFacts(
-        product=entry.product,
-        contracts=await contracts_for(conn, entry.product),
-        first_sessions=_first(held),
-    )
-
-
-def _first(
-    held: Mapping[SchemaFamily, tuple[date, date] | None],
-) -> dict[SchemaFamily, date | None]:
-    return {
-        family: None if bounds is None else bounds[0] for family, bounds in held.items()
-    }
+async def _first_session(
+    conn: Conn, match: ContractMatch | ProductMatch, family: SchemaFamily
+) -> date | None:
+    if isinstance(match, ContractMatch):
+        held = await held_sessions(conn, match.target.instrument_id, family)
+    else:
+        held = await held_session_bounds(conn, shape_of(match.entry), family)
+    return None if held is None else held[0]
 
 
 # -- the primary database ------------------------------------------------------
@@ -177,9 +167,10 @@ def equity_reads(
 
 def futures_reads(pool: Pool, facts: FuturesFacts) -> tuple[CalendarFacts, FuturesHeld]:
     """The product's calendar, and the open instant of each first session."""
-    calendar_id = calendar_for_product(facts.product)
+    product = facts.match.product
+    calendar_id = calendar_for_product(product)
     with pool.connection() as conn:
-        calendar = calendar_facts(conn, facts.product, calendar_id)
+        calendar = calendar_facts(conn, product, calendar_id)
         opens = {
             family: None if day is None else open_instant(conn, calendar_id, day)
             for family, day in facts.first_sessions.items()

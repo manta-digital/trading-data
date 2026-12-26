@@ -208,6 +208,15 @@
         "title": "ActiveLineRecord",
         "type": "object"
       },
+      "AdjustmentBasis": {
+        "description": "What prices are adjusted for: nothing, or splits and dividends.",
+        "enum": [
+          "raw",
+          "split_dividend"
+        ],
+        "title": "AdjustmentBasis",
+        "type": "string"
+      },
       "AppliedBarParams": {
         "description": "Every parameter the server used, defaults included (issue #77). ``rule``\nappears only for a product; ``start``/``end`` are the resolved range (null\nonly when nothing is held and none was given).",
         "properties": {
@@ -931,6 +940,16 @@
         "title": "CategoryRecord",
         "type": "object"
       },
+      "Continuity": {
+        "description": "How a series in a market continues over time: one instrument adjusted for\ncorporate actions, contracts that roll, or contracts that expire.",
+        "enum": [
+          "adjusted",
+          "rolling",
+          "expiring"
+        ],
+        "title": "Continuity",
+        "type": "string"
+      },
       "ContractAnswerRecord": {
         "description": "One session's active contract (``schedule.answers``, ``next_roll``): the\nkeys of ``roll_payload.contract_dict``.",
         "properties": {
@@ -1268,6 +1287,16 @@
         "title": "CreditsResponse",
         "type": "object"
       },
+      "EndKind": {
+        "description": "How an instrument's life ends.",
+        "enum": [
+          "delisting",
+          "settlement",
+          "result"
+        ],
+        "title": "EndKind",
+        "type": "string"
+      },
       "ErrorResponse": {
         "description": "The uniform error body for every error this codebase raises (186 D6).\n\nFastAPI's own ``RequestValidationError`` is the one documented exception:\nit keeps its native ``detail`` list, which carries per-field ``loc``/``msg``\nthat a flattened string would lose (published as ``HTTPValidationError``).\n\nA structured ``422`` (issue #23) adds fields beside ``error``; each is\nabsent, not null, when it does not apply.",
         "properties": {
@@ -1411,6 +1440,18 @@
         ],
         "title": "EventHit",
         "type": "object"
+      },
+      "EventKind": {
+        "description": "A dated point in an instrument's life.",
+        "enum": [
+          "listing",
+          "activation",
+          "expiry",
+          "trading_open",
+          "trading_close"
+        ],
+        "title": "EventKind",
+        "type": "string"
       },
       "EventListResponse": {
         "description": "Events of one series, complete \u2014 never truncated (D4).",
@@ -2802,6 +2843,340 @@
           "status"
         ],
         "title": "IncompleteRecord",
+        "type": "object"
+      },
+      "InstrumentCalendar": {
+        "description": "The trading calendar, and the dates its sessions can be asked for.",
+        "properties": {
+          "calendar_id": {
+            "description": "The id `/api/v1/calendars/{calendar_id}/sessions` takes. Never null.",
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "has_extended_hours": {
+            "description": "Whether any session has hours outside the regular ones. Never null.",
+            "title": "Has Extended Hours",
+            "type": "boolean"
+          },
+          "held_from": {
+            "description": "The first date the sessions route answers for. Never null.",
+            "format": "date",
+            "title": "Held From",
+            "type": "string"
+          },
+          "held_through": {
+            "description": "The last date the sessions route answers for. Never null.",
+            "format": "date",
+            "title": "Held Through",
+            "type": "string"
+          }
+        },
+        "required": [
+          "calendar_id",
+          "has_extended_hours",
+          "held_from",
+          "held_through"
+        ],
+        "title": "InstrumentCalendar",
+        "type": "object"
+      },
+      "InstrumentEndOfLife": {
+        "description": "The end of an instrument's life, past or scheduled.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EndKind",
+            "description": "How it ends. Never null."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The final value, as decimal text. Null when it is not held.",
+            "title": "Price"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ends. Null when the end is known and its time is not.",
+            "title": "Time"
+          }
+        },
+        "required": [
+          "kind",
+          "time",
+          "price"
+        ],
+        "title": "InstrumentEndOfLife",
+        "type": "object"
+      },
+      "InstrumentEvent": {
+        "description": "One dated point in an instrument's life.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EventKind",
+            "description": "What happens. Never null."
+          },
+          "time": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happens. Null when the time is not known.",
+            "title": "Time"
+          }
+        },
+        "required": [
+          "kind",
+          "time"
+        ],
+        "title": "InstrumentEvent",
+        "type": "object"
+      },
+      "InstrumentField": {
+        "description": "One value a bar, candle or trade of this instrument carries.",
+        "properties": {
+          "is_price": {
+            "description": "Whether it is a price, rather than a size or a count. Never null.",
+            "title": "Is Price",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name, the same in every market. Never null.",
+            "title": "Name",
+            "type": "string"
+          },
+          "value_type": {
+            "$ref": "#/components/schemas/ValueType",
+            "description": "The type to hold the value in. Never null."
+          }
+        },
+        "required": [
+          "name",
+          "value_type",
+          "is_price"
+        ],
+        "title": "InstrumentField",
+        "type": "object"
+      },
+      "InstrumentLifecycle": {
+        "description": "When an instrument starts, and when and how it ends.",
+        "properties": {
+          "end_of_life": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstrumentEndOfLife"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The end. Null when the instrument has none, or none is known yet."
+          },
+          "events": {
+            "description": "The market's events, always the same kinds for one kind of instrument.\nEmpty when it has none; never null.",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "end_of_life",
+          "events"
+        ],
+        "title": "InstrumentLifecycle",
+        "type": "object"
+      },
+      "InstrumentMarket": {
+        "description": "The market an instrument trades on, and how its series are built.",
+        "properties": {
+          "adjustment_bases": {
+            "description": "The price adjustments served, one or more. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentBasis"
+            },
+            "title": "Adjustment Bases",
+            "type": "array"
+          },
+          "bar_stamping": {
+            "$ref": "#/components/schemas/BarStamp",
+            "description": "Which end of its period a bar's stamp is. Never null."
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstrumentCalendar"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trading calendar. Null means the market is always open."
+          },
+          "continuity": {
+            "$ref": "#/components/schemas/Continuity",
+            "description": "How the market's series continue over time. Never null."
+          },
+          "market_id": {
+            "$ref": "#/components/schemas/MarketId",
+            "description": "The market. Never null."
+          },
+          "timezone": {
+            "description": "IANA time zone of the market's trading day. Never null.",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "market_id",
+          "timezone",
+          "calendar",
+          "bar_stamping",
+          "adjustment_bases",
+          "continuity"
+        ],
+        "title": "InstrumentMarket",
+        "type": "object"
+      },
+      "InstrumentResponse": {
+        "description": "What an instrument is, and what is held for it. Every key is always\npresent; `null` states that a fact is not known or does not apply.",
+        "properties": {
+          "continuous": {
+            "description": "Whether it is a series stitched from several contracts. Never null.",
+            "title": "Continuous",
+            "type": "boolean"
+          },
+          "fields": {
+            "description": "The values served for this market. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "instrument_id": {
+            "description": "The id the data routes take. Never null.",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/InstrumentLifecycle",
+            "description": "When it starts and ends. Never null."
+          },
+          "market": {
+            "$ref": "#/components/schemas/InstrumentMarket",
+            "description": "The market it trades on. Never null."
+          },
+          "served_from": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "For each granularity token, an instant before which nothing is held. It\nis a lower bound, not a promise of a row at that instant. Null means nothing\nis held. The tokens are fixed per market.",
+            "title": "Served From",
+            "type": "object"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/InstrumentTerms",
+            "description": "The contract terms. Never null; each term may be."
+          }
+        },
+        "required": [
+          "instrument_id",
+          "market",
+          "terms",
+          "lifecycle",
+          "continuous",
+          "fields",
+          "served_from"
+        ],
+        "title": "InstrumentResponse",
+        "type": "object"
+      },
+      "InstrumentTerms": {
+        "description": "The contract terms, as decimal text.",
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The currency of the prices. Null when it is not known, or not one\nvalue.",
+            "title": "Currency"
+          },
+          "lot_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trading lot. Null when it is not known or does not apply.",
+            "title": "Lot Size"
+          },
+          "multiplier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Money per one point of price. Null when it is not known or does not\napply.",
+            "title": "Multiplier"
+          },
+          "tick_size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The smallest price step. Null when it is not known, or not one value.",
+            "title": "Tick Size"
+          }
+        },
+        "required": [
+          "tick_size",
+          "lot_size",
+          "multiplier",
+          "currency"
+        ],
+        "title": "InstrumentTerms",
         "type": "object"
       },
       "LastRunRecord": {
@@ -5242,6 +5617,14 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "ValueType": {
+        "description": "The type to hold a field's value in. It does not describe the encoding on\nthe wire, which each data route states for itself.",
+        "enum": [
+          "float64"
+        ],
+        "title": "ValueType",
+        "type": "string"
       }
     }
   },
@@ -7117,6 +7500,101 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/v1/instruments/{instrument_id}": {
+      "get": {
+        "description": "What one instrument is and what is held for it, in one shape for every\nmarket: an equity or index symbol, a futures contract, a futures product or\na Kalshi market, by the id its data routes take.",
+        "operationId": "get_instrument_api_v1_instruments__instrument_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instrument_id",
+            "required": true,
+            "schema": {
+              "title": "Instrument Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The market to look in. Required for an id that names instruments in more than one market, such as `ES`; omitting it there is a `422` that lists the markets to choose from.",
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MarketId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The market to look in. Required for an id that names instruments in more than one market, such as `ES`; omitting it there is a `422` that lists the markets to choose from.",
+              "title": "Market"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No instrument has this id, or none in the `market` asked for."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A refused request (ErrorResponse: a ceiling, a reversed range, a range a calendar cannot answer, a bad filter) or an unparseable parameter (HTTPValidationError)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The tick database is not configured, unreachable, or has migrations pending. Retry later; equities and Kalshi routes are unaffected."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The database cancelled the query at the server's statement timeout. Narrow the requested range or use a coarser granularity."
+          }
+        },
+        "summary": "Get Instrument"
       }
     },
     "/api/v1/kalshi/categories": {
