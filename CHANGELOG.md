@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The backup growth alarm (`growth_wal`) measures the size of the `pg_wal` folder, not the WAL written in a day. With WAL archiving off, written WAL is recycled, so a large load raised the alarm while the folder stayed at 1 GiB.
+
 ## [0.32.2] - 2026-12-26
 
 Deploy with `scripts/cutover_179_minute_restore.py <tag>`.

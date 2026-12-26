@@ -22,7 +22,7 @@ GLUE = REPO_ROOT / "scripts" / "backup_health_cron.sh"
 CHECKER_PASS = "PASS growth: wal 24h 0.0 GiB"
 CHECKER_FLAGS_OK = "FLAGS stale=0 growth=0"
 STUB_PASSWORD = "stub-secret"
-#: What the ``psql`` stub answers the sampler with: WAL position, database size.
+#: What the ``psql`` stub answers the sampler with: pg_wal folder size, database size.
 SAMPLED_WAL_BYTES = 1000
 SAMPLED_DB_BYTES = 2000
 
@@ -104,7 +104,11 @@ def make_glue(root: Path, *, growth_flag: str, stale_flag: str, log: str) -> Glu
     layout.stubs.add(
         "logger", f'shift 2\necho "$*" >> {shlex.quote(str(layout.journal))}'
     )
-    layout.stubs.add("psql", echo_body([f"{SAMPLED_WAL_BYTES} {SAMPLED_DB_BYTES}"]))
+    layout.stubs.add(
+        "psql",
+        f'case "$*" in *pg_ls_waldir*) echo {SAMPLED_WAL_BYTES} ;; '
+        f"*) echo {SAMPLED_DB_BYTES} ;; esac",
+    )
     layout.stubs.add("df", echo_body(["Used", "5000"]))
     layout.stubs.add("du", "printf '100\\t%s\\n' \"$2\"")
     layout.stub_checker([CHECKER_PASS, CHECKER_FLAGS_OK], 0)

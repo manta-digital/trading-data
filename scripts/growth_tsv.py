@@ -2,13 +2,13 @@
 """growth_tsv.py — the growth sample file and the 24-hour growth check (slice 925).
 
 One file per backup root. Tab-separated, no header; lines starting ``#`` are
-comments. The columns are ``ts_utc`` (ISO 8601, ``Z``), ``wal_lsn_bytes``,
+comments. The columns are ``ts_utc`` (ISO 8601, ``Z``), ``wal_dir_bytes``,
 ``db_bytes``, ``root_used_bytes`` and ``data_used_bytes``; ``-`` means the
 metric was not sampled on that row.
 
 Usage:
-    growth_tsv.py append --file F --wal-lsn-bytes N --db-bytes N \\
-        [--root-used-bytes N --data-used-bytes N]
+    growth_tsv.py append --file F --db-bytes N \\
+        [--wal-dir-bytes N --root-used-bytes N --data-used-bytes N]
     growth_tsv.py check --file F --ratio R --floor-gib G --min-history-days D
 
 ``append`` adds one row stamped now and rewrites the file atomically, dropping
@@ -195,8 +195,8 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("append", help="add one sample stamped now")
     add.add_argument("--file", type=Path, required=True)
-    add.add_argument("--wal-lsn-bytes", type=int, required=True)
     add.add_argument("--db-bytes", type=int, required=True)
+    add.add_argument("--wal-dir-bytes", type=int)
     add.add_argument("--root-used-bytes", type=int)
     add.add_argument("--data-used-bytes", type=int)
     test = commands.add_parser("check", help="judge the newest 24 hours")
@@ -214,12 +214,15 @@ def main(argv: list[str]) -> int:
         limits = Limits(args.ratio, args.floor_gib, args.min_history_days)
         print("\n".join(check(args.file, limits)))
         return 0
-    if (args.root_used_bytes is None) != (args.data_used_bytes is None):
-        parser.error("--root-used-bytes and --data-used-bytes go together")
+    disk = (args.wal_dir_bytes, args.root_used_bytes, args.data_used_bytes)
+    if None in disk and any(value is not None for value in disk):
+        parser.error(
+            "--wal-dir-bytes, --root-used-bytes and --data-used-bytes go together"
+        )
     sample = Sample(
         datetime.now(UTC).replace(microsecond=0),
         (
-            args.wal_lsn_bytes,
+            args.wal_dir_bytes,
             args.db_bytes,
             args.root_used_bytes,
             args.data_used_bytes,

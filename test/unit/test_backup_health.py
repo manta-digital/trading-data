@@ -519,17 +519,29 @@ class TestGlueSampler:
     def test_appends_the_cluster_sample(self, glue: GlueLayout) -> None:
         assert glue.run().returncode == 0
         (row,) = glue.samples()
-        assert row[1:] == [str(SAMPLED_WAL_BYTES), str(SAMPLED_DB_BYTES), "-", "-"]
+        assert row[1:] == ["-", str(SAMPLED_DB_BYTES), "-", "-"]
         assert glue.stubs.calls("df") == []
         assert glue.stubs.calls("du") == []
 
     def test_filesystems_leave_out_the_backup_root(self, glue: GlueLayout) -> None:
         assert glue.run("--sample-filesystems").returncode == 0
         (row,) = glue.samples()
-        assert row[3:] == ["5000", "4900"]
+        assert row[1:] == [
+            str(SAMPLED_WAL_BYTES), str(SAMPLED_DB_BYTES), "5000", "4900",
+        ]  # fmt: skip
         assert [c.argv[-1] for c in glue.stubs.calls("df")] == ["/", str(glue.root)]
         (du,) = glue.stubs.calls("du")
         assert du.argv == ("-sb", str(glue.root))
+
+    def test_wal_is_the_folder_size_never_the_volume_written(
+        self, glue: GlueLayout
+    ) -> None:
+        # 643 GiB written in a day by a bulk load raised the alarm while pg_wal
+        # stayed at 1 GiB (2026-12-26).
+        glue.run("--sample-filesystems")
+        queries = [" ".join(c.argv) for c in glue.stubs.calls("psql")]
+        assert sum("pg_ls_waldir()" in q for q in queries) == 1
+        assert not any("lsn" in q for q in queries)
 
     @pytest.mark.parametrize(
         ("tool", "body"),

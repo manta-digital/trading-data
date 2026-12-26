@@ -406,7 +406,7 @@ journalctl -t manta-backup --since '-7 days'   # flag raises and clears, weekly 
 | `system_backup_stale` | stale → `BACKUP-STALE` | `system-backup.stamp` missing or older than 2 days | `tail /data/backup/system-backup.log`; run the restic line from cron.d by hand as root; a stale restic lock is cleared by the job itself (`restic unlock`) |
 | `weekly_base_stale` | stale → `BACKUP-STALE` | newest `base/<YYYYMMDD>` is older than 9 days (the weekly job aborted or never ran) | `tail base.log` in the cluster root for the refusal reason; fix it; run the weekly line by hand |
 | `weekly_run_failed` | stale → `BACKUP-STALE` | `weekly-ok.stamp` beside the base directory is missing or older than 8 days: no weekly run finished end to end. Catches a run whose base succeeded but whose offsite step failed — the offsite mirror was cancelled every week from 2026-10-25 to 2026-11-15 and nothing said so (#84) | `tail base.log` for the step that died; fix it; run the weekly line by hand |
-| `growth_wal` | growth → `GROWTH-ANOMALY` | WAL written in the last 24 hours is far above its usual amount | find the writer (`pg_stat_statements`, recent releases and backfills) |
+| `growth_wal` | growth → `GROWTH-ANOMALY` | the `pg_wal` folder grew far above its usual amount in 24 hours (it normally stays near `max_wal_size`) | something keeps old WAL from being recycled: look for a stuck replication slot (`pg_replication_slots`) or a long base backup; do not delete from `pg_wal` by hand |
 | `growth_db_size` | growth → `GROWTH-ANOMALY` | total database size grew far above its usual amount | find the growing relations |
 | `growth_root_fs` | growth → `GROWTH-ANOMALY` | `/` grew far above its usual amount | `du -xh --max-depth=2 /`; check logs |
 | `growth_data_fs` | growth → `GROWTH-ANOMALY` | the backup filesystem grew, outside the backup root | `du -xh --max-depth=2 /data` |
@@ -434,7 +434,7 @@ older than 9 days dropped:
 | Column | Meaning |
 |---|---|
 | `ts_utc` | sample time |
-| `wal_lsn_bytes` | WAL position: its growth is WAL written (metric `wal`) |
+| `wal_dir_bytes` | size of the `pg_wal` folder (metric `wal`); `-` on `17/tick`, whose folder is on `/data` and counted in production's `data_fs`. Not WAL written: with archiving off that is recycled, and a bulk load writes hundreds of GiB a day |
 | `db_bytes` | total size of the cluster's databases (`db_size`) |
 | `root_used_bytes` | used bytes of `/` (`root_fs`); `-` on `17/tick` |
 | `data_used_bytes` | used bytes of the backup filesystem **outside** the backup root (`data_fs`), so the weekly base does not flag; `-` on `17/tick` |
