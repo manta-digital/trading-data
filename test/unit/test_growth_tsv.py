@@ -219,7 +219,7 @@ def _cli(*args: str) -> subprocess.CompletedProcess[str]:
 def _append(path: Path, *extra: str) -> subprocess.CompletedProcess[str]:
     return _cli(
         "append", "--file", str(path),
-        "--wal-lsn-bytes", "100", "--db-bytes", "200", *extra,
+        "--db-bytes", "200", *extra,
     )  # fmt: skip
 
 
@@ -233,14 +233,17 @@ class TestAppend:
         path = tmp_path / "growth.tsv"
         assert _append(path).returncode == 0
         (sample,) = growth.read_file(path).samples
-        assert sample.values == (100, 200, None, None)
-        assert path.read_text().endswith("\t100\t200\t-\t-\n")
+        assert sample.values == (None, 200, None, None)
+        assert path.read_text().endswith("\t-\t200\t-\t-\n")
         assert path.stat().st_mode & 0o777 == 0o644
         assert [p.name for p in tmp_path.iterdir()] == ["growth.tsv"]
 
     def test_filesystem_columns(self, tmp_path: Path) -> None:
         path = tmp_path / "growth.tsv"
-        result = _append(path, "--root-used-bytes", "3", "--data-used-bytes", "4")
+        result = _append(
+            path, "--wal-dir-bytes", "100",
+            "--root-used-bytes", "3", "--data-used-bytes", "4",
+        )  # fmt: skip
         assert result.returncode == 0, result.stderr
         assert growth.read_file(path).samples[0].values == (100, 200, 3, 4)
 
@@ -261,8 +264,11 @@ class TestAppend:
         assert "PASS growth: wal" not in "".join(check)
         assert not any("malformed" in x for x in check)
 
-    def test_one_filesystem_column_alone_is_refused(self, tmp_path: Path) -> None:
-        result = _append(tmp_path / "growth.tsv", "--root-used-bytes", "3")
+    @pytest.mark.parametrize("option", ["--wal-dir-bytes", "--root-used-bytes"])
+    def test_one_filesystem_column_alone_is_refused(
+        self, tmp_path: Path, option: str
+    ) -> None:
+        result = _append(tmp_path / "growth.tsv", option, "3")
         assert result.returncode == 2
         assert not (tmp_path / "growth.tsv").exists()
 

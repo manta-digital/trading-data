@@ -7,10 +7,13 @@
 # when something grew abnormally or could not be sampled. Each is removed when
 # its count returns to 0.
 #
-# The sample is the cluster's WAL position and total database size, read with
-# the URL the env file holds under --url-key (handed to psql in PG* variables,
-# never on the command line). With --sample-filesystems it also records the used
-# bytes of / and of --backup-root's filesystem outside the backup root. A sample
+# The sample is the cluster's total database size, read with the URL the env
+# file holds under --url-key (handed to psql in PG* variables, never on the
+# command line). With --sample-filesystems it also records the size of the pg_wal
+# folder and the used bytes of / and of --backup-root's filesystem outside the
+# backup root. The folder's size, not the WAL written: written WAL is recycled,
+# and reading the folder needs pg_monitor, which the tick role lacks (the tick
+# cluster's pg_wal is on the backup filesystem, which production's sample covers). A sample
 # that fails at any step appends nothing and is a growth failure. A missing URL
 # is a stale failure: no sample is taken, and the checker, which needs no URL,
 # still runs. So is a checker that prints no summary.
@@ -45,8 +48,8 @@ GROWTH_FLAG_TITLE="ABNORMAL GROWTH — see the backup-and-restore runbook"
 # The names the glue's own failures carry, beside the checker's check names.
 CANNOT_CHECK=cannot_check
 SAMPLE_CHECK=growth
-SAMPLE_SQL="SELECT pg_current_wal_lsn() - '0/0'::pg_lsn,
-       (SELECT sum(pg_database_size(datname)) FROM pg_database)"
+DB_SIZE_SQL="SELECT sum(pg_database_size(datname)) FROM pg_database"
+WAL_DIR_SQL="SELECT sum(size) FROM pg_ls_waldir()"
 
 usage() {
   echo "usage: $0 --env-file <path> --url-key <MT_KEY> --pgdata <dir> --system-stamp <file> --base-dir <dir> --backup-root <dir> --growth-file <file> [--sample-filesystems] --stale-flag <path> --growth-flag <path> --log <path>" >&2
@@ -90,20 +93,21 @@ used_bytes() {
 # take_sample <url>: append one row to the growth file, or append nothing and
 # name the step that failed. Run it in a subshell: it exports PG* variables.
 take_sample() {
-  local row wal_bytes db_bytes root_used fs_used root_size
+  local wal_bytes db_bytes root_used fs_used root_size
   local filesystems=()
   pg_env_export "$1" || { sample_failed url; return; }
-  row=$(psql -X -At -F' ' -v ON_ERROR_STOP=1 -c "$SAMPLE_SQL") || { sample_failed psql; return; }
-  read -r wal_bytes db_bytes <<< "$row"
+  db_bytes=$(psql -X -At -v ON_ERROR_STOP=1 -c "$DB_SIZE_SQL") || { sample_failed psql; return; }
   if [ "$SAMPLE_FILESYSTEMS" -eq 1 ]; then
+    wal_bytes=$(psql -X -At -v ON_ERROR_STOP=1 -c "$WAL_DIR_SQL") || { sample_failed psql; return; }
     root_used=$(used_bytes /) || { sample_failed df; return; }
     fs_used=$(used_bytes "$BACKUP_ROOT") || { sample_failed df; return; }
     # The backup root is left out: a weekly base briefly doubles it on disk.
     root_size=$(du -sb "$BACKUP_ROOT" | cut -f1) || { sample_failed du; return; }
-    filesystems=(--root-used-bytes "$root_used" --data-used-bytes "$((fs_used - root_size))")
+    filesystems=(--wal-dir-bytes "$wal_bytes" --root-used-bytes "$root_used"
+      --data-used-bytes "$((fs_used - root_size))")
   fi
-  growth_tsv.py append --file "$GROWTH_FILE" --wal-lsn-bytes "$wal_bytes" \
-    --db-bytes "$db_bytes" "${filesystems[@]}" || { sample_failed append; return; }
+  growth_tsv.py append --file "$GROWTH_FILE" --db-bytes "$db_bytes" \
+    "${filesystems[@]}" || { sample_failed append; return; }
 }
 
 # The glue's own failures: FAIL lines ahead of the checker's output, and the

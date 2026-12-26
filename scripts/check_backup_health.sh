@@ -12,7 +12,7 @@
 #   system_backup_stale  stale   BACKUP-STALE    --system-stamp missing or older than the limit
 #   weekly_base_stale    stale   BACKUP-STALE    newest base/<YYYYMMDD> older than the limit
 #   weekly_run_failed    stale   BACKUP-STALE    weekly-ok.stamp (beside --base-dir) missing or older than the limit
-#   growth_wal           growth  GROWTH-ANOMALY  WAL written in 24 h far above its usual amount
+#   growth_wal           growth  GROWTH-ANOMALY  size of the pg_wal folder grew far above its usual amount
 #   growth_db_size       growth  GROWTH-ANOMALY  total database size, likewise
 #   growth_root_fs       growth  GROWTH-ANOMALY  used bytes of /, likewise
 #   growth_data_fs       growth  GROWTH-ANOMALY  used bytes of the backup filesystem outside the backup root, likewise
