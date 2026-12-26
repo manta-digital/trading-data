@@ -242,24 +242,25 @@ usageByModel:
 
 ### Task 15: Route tests for every kind (effort 2)
 
-- [ ] **Create `test/integration/api_server/test_instruments_route.py`**, on `instruments_db` and `instruments_tick_db`
-  - [ ] Each kind returns every key of the contract, and exactly its market's `served_from` keys: the equity, `%5ETNX` (`index`), an outright, a spread, a product, an active and a settled Kalshi market.
-  - [ ] Values equal the existing routes', instants compared as instants: `calendar` and `available` on `/symbols`; `min_price_increment`, `expiration` and the open instant of `held.first_session` on the futures and calendar routes; `settlement_ts` on `/kalshi/markets`; `coverage_from` on `/candlesticks` and `/trades`. ESZ4's bar tokens start at the 2024-08-30 open, before `ticks`.
-  - [ ] `held_from` to `held_through` is a `200` on the calendar sessions route, and one day more at either end a `422`.
-  - [ ] Bare `ES` and bare `GC`: the `422` of D1 with both markets; with each `market`: that market's instrument. `GC` with `market=us_equity` has its `delisting`. A known id with a `market` that does not hold it: `404`.
-  - [ ] `ESA1` with the tick database up and no such definition: `us_equity`, `200`.
-  - [ ] `ESM5`: `422`, no `reason`, both expirations. `market=nyse`: FastAPI's `422` body.
-  - [ ] An excluded category: `ticks` `null`. Build the app in the test (`create_app(db_url=…, tick_db_url=…)`) and set `app.state.kalshi_trades_excluded` after its `TestClient` is entered, because the lifespan sets it from the settings.
-  - [ ] From an id to its bars with this response only, for an equity, a contract and a Kalshi market: `market_id` picks the bar route, `calendar_id` the sessions route (equity and contract), and a request starting at a `served_from` value answers `200`; the equity's returns bars.
-- [ ] The new file and mypy B pass.
+- [x] **Create `test/integration/api_server/test_instruments_route.py`**, on `instruments_db` and `instruments_tick_db`
+  - [x] Each kind returns every key of the contract, and exactly its market's `served_from` keys: the equity, `%5ETNX` (`index`), an outright, a spread, a product, an active and a settled Kalshi market.
+  - [x] Values equal the existing routes', instants compared as instants: `calendar` and `available` on `/symbols`; `min_price_increment`, `expiration` and the open instant of `held.first_session` on the futures and calendar routes; `settlement_ts` on `/kalshi/markets`; `coverage_from` on `/candlesticks` and `/trades`. ESZ4's bar tokens start at the 2024-08-30 open, before `ticks`.
+  - [x] `held_from` to `held_through` is a `200` on the calendar sessions route, and one day more at either end a `422`.
+  - [x] Bare `ES` and bare `GC`: the `422` of D1 with both markets; with each `market`: that market's instrument. `GC` with `market=us_equity` has its `delisting`. A known id with a `market` that does not hold it: `404`.
+  - [x] `ESA1` with the tick database up and no such definition: `us_equity`, `200`.
+  - [x] `ESM5`: `422`, no `reason`, both expirations. `market=nyse`: FastAPI's `422` body.
+  - [x] An excluded category: `ticks` `null`. Build the app in the test (`create_app(db_url=…, tick_db_url=…)`) and set `app.state.kalshi_trades_excluded` after its `TestClient` is entered, because the lifespan sets it from the settings.
+  - [x] From an id to its bars with this response only, for an equity, a contract and a Kalshi market: `market_id` picks the bar route, `calendar_id` the sessions route (equity and contract), and a request starting at a `served_from` value answers `200`; the equity's returns bars.
+- [x] The new file and mypy B pass.
 
 ### Task 16: Route tests for failing reads (effort 1)
 
-- [ ] **Create `test/integration/api_server/test_instruments_failures.py`**, on the same fixtures. Build the client in the test as `TestClient(create_app(…), raise_server_exceptions=False)`; `client_for` re-raises, so a `500` body is never seen through it.
-  - [ ] `500` with the sanitized body and the detail in the log: a null calendar; two rows in one market; a patched primary read raising `psycopg.OperationalError`, for an equity and, in a futures request, after the tick reads.
-  - [ ] A tick read patched to raise `OperationalError` after checkout: `503`, and the next request on the same client succeeds.
-  - [ ] A patched primary read raising `QueryCanceled`: `504`.
-- [ ] `test/integration/api_server/` and mypy B pass.
+- [x] **Create `test/integration/api_server/test_instruments_failures.py`**, on the same fixtures. Build the client in the test as `TestClient(create_app(…), raise_server_exceptions=False)`; `client_for` re-raises, so a `500` body is never seen through it.
+  - [x] `500` with the sanitized body and the detail in the log: a null calendar; two rows in one market; a patched primary read raising `psycopg.OperationalError`, for an equity and, in a futures request, after the tick reads.
+  - [x] A tick read patched to raise `OperationalError` after checkout: `503`, and the next request on the same client succeeds.
+  - [x] A patched primary read raising `QueryCanceled`: `504`.
+- [x] `test/integration/api_server/` and mypy B pass.
+  - Note: every file of `test/integration/api_server/` passes, run one at a time.
 
 **Commit**: `test: cover the instrument route for every kind and failure`
 
