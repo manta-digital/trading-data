@@ -40,6 +40,10 @@ equity trades this way, to check minute volume against daily volume.
 provider, because no single one is correct for all of history (slice plan entries 179 and
 180). Each bar has one provider, named in `minute_ohlcv.provider`. Daily bars keep one.
 
+*(Amended 2026-12-26, slice 180.)* Alpaca's trades are the source of stored minute bars from
+2023-06-20 on. EODHD's remain for earlier sessions, and for later ones until they are
+replaced. EODHD is no longer fetched for minutes.
+
 Tick data and futures are out of scope here — they re-use the same
 mechanisms under initiative 200.
 
@@ -359,6 +363,11 @@ pass that *did* owe a walk and aborted part-way still moves the anchor.
 consumer and are **deleted** from the Constants section. The view's
 `LEFT JOIN` against `acquisition_state` is unchanged, so a symbol with no row
 still falls through to `STALE`.
+
+*(Amended 2026-12-26, slice 180.)* The minute pass no longer attempts indexes or
+delisted symbols, so their minute rows are never `STALE`. The pass knows from its
+ledger whether a session is due before it opens its run, so the withdrawal at
+`close` (`clear_walk_anchor`) is gone.
 
 `MAX_RETRY_COUNT` lives in `data_gaps` enforcement only —
 `update_data_gaps` promotes a row's `fetch_status` to
@@ -1033,6 +1042,12 @@ is possible: at any instant the daemon holds at most one lock, and
 a backtest waiting on that lock will eventually proceed when the
 daemon releases.
 
+*(Amended 2026-12-26, slice 180.)* A minute session is published for all symbols in one
+transaction. It takes one key of its own (`MINUTE_PUBLISH_LOCK_KEY`, 180_000_001)
+exclusively, and every `(symbol, 'minute')` lock first takes that key shared. So the daemon
+still holds one symbol lock. The off-tape sweep, which takes no symbol lock, takes the key
+shared too. So publishing excludes all other minute writers.
+
 Backtests trigger an `update_data_gaps` recompute (within their
 held lock) if `data_gaps` is older than `MAX_GAP_STALENESS` for the
 scope, then read `data_gaps` and release. See Backtest contract
@@ -1138,6 +1153,9 @@ that point per-symbol `/eod` becomes used **only** for backfill and
 refetch, matching the target steady-state described above.
 
 ### Minute
+
+*(Replaced 2026-12-26 by slice 180; see "Minute bars from trades" below. The loop described
+here fetched EODHD's bars per symbol and is removed with that fetch.)*
 
 Most-recent-chunk-first loop, driven by `data_gaps`:
 
@@ -1245,6 +1263,9 @@ DAILY_HISTORY_MONTHS  = unbounded  -- full provider history
 -- first_listing_date/first_data_date) — full history to 2004 by default,
 -- narrowable per-deployment via the MT_MINUTE_HISTORY_START env var
 -- (slice 162 §History window).
+-- Slice 180 removes both names with the EODHD minute fetch. Minutes are
+-- built from ALPACA_MINUTE_FIRST_SESSION (2023-06-20) on; older sessions
+-- keep the bars they have.
 
 LATE_BAR_GRACE_PERIOD = 30 minutes  -- absorbs vendors that publish
                                     -- last bars of a session shortly
@@ -1680,8 +1701,9 @@ operator-scale:
 - Light-trading-day detection beyond gap detection. (Sessions with
   any positive bar count are present; sub-session quality is audit
   territory if needed at all.)
-- Multi-provider hole-filling. (A second minute provider replaces whole
-  sessions, slice 180; it does not fill holes inside another's.)
+- Multi-provider hole-filling. (A second minute provider replaces a symbol's
+  whole session, slice 180; it does not fill holes inside another's. A symbol
+  it has no matching bars for keeps the old ones.)
 - Threshold-based session presence. (Replaced by zero-bar test:
   any positive bar count = session present.)
 
@@ -1797,6 +1819,9 @@ isolated wicks and survive into every rollup.
   in America/New_York) and nothing else. Both minute insert paths re-mark every
   ET day a frame touches, in the insert transaction; `mt data off-tape sweep`
   marks history chunk by chunk. Both produce the same masks.
+- *(Amended 2026-12-26, slice 180.)* This holds for EODHD's bars. A bar built from trades takes
+  its mask from the trades' sale conditions: 15 when no trade in the minute may set a price,
+  otherwise 0. The sweep skips such bars.
 
 ### Read API
 
@@ -1972,7 +1997,8 @@ collected session, and `mt data minute-volume` to any session.
 - **The span.** Before 2026-12-07 (`OVERNIGHT_VOLUME_FIRST_SESSION`) it is the ET
   calendar day. From that session on it runs from the previous session's extended close
   to this session's, because the daily bar has counted US overnight trading since then.
-  Monday therefore takes in Sunday evening.
+  Monday therefore takes in Sunday evening. The span of 2026-12-04 ends at its extended
+  close, because its evening belongs to 2026-12-07 (slice 180).
 - **Who is judged.** Stocks and ETFs with at least 1,000,000 shares of daily volume that
   have minute bars. Indices are left out. Fewer than 500 such symbols is too few to
   judge, and fails.
@@ -2007,6 +2033,36 @@ the API does not serve it.
 Restored history ends at the session of 2026-12-04. The sessions after it are recorded in
 `data_gaps` as `UNKNOWN`, for every listed symbol the minute pass has fetched before (not
 indexes), until slice 180 loads them from another provider.
+
+## Minute bars from trades (slice 180)
+
+*(Architecture amendment, 2026-12-26 — slice 180.)*
+
+One-minute bars from 2023-06-20 on are built from Alpaca's trades, because no provider's
+ready-made minute bars add up to daily volume. Sessions the ledger lists as `kept` stay as
+EODHD delivered them.
+
+- **The unit is a session, not a symbol's gap.** All symbols of a session are pulled into
+  staging tables and published in one transaction; the history publishes all sessions of a
+  database week in one. `minute_session_loads` holds one row per finished session and
+  decides what is left. `data_gaps` is written at publishing and no longer drives the fetch.
+- **Volume** counts every trade that slice 178's rule counts. **Prices** come from trades
+  that may set a price, then from odd lots. A minute with neither is stored and marked
+  off-tape on all four prices.
+- **Overnight trades** are stored at their real times. `1m` and `session=utc` include them;
+  `regular` and `extended` do not. A session's span is the one of slice 178.
+- **The history** runs backward from 2026-12-04. A session is replaced only when fewer
+  symbols are out of band than before, and a symbol only when its high and low match its
+  daily bar. What is not replaced keeps EODHD's bars.
+- **Rollups** of sessions older than the policies' 10-day window are refreshed by a
+  TimescaleDB job owned by the migration role, which reads the ledger every 10 minutes. It
+  holds the minute coverage repair lock while it works, and waits while a repair holds it or
+  has paused a policy. The application's role has no right to refresh.
+- **The nightly pass** fires at 01:25 UTC every day, loads what is due and then continues the
+  history until 30 minutes before the next firing. It can be stopped at any time.
+- **The walk anchor** is set by a pass that has a session to load. `MT_MINUTE_FIRING_DAYS` and
+  the weekly firing described under "Health rules" are gone.
+- Trades are not kept.
 
 ## References
 
