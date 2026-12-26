@@ -19,7 +19,7 @@ projectState: Slices 187 to 193 and 231 are released (0.31.0 in production); sli
   GC futures definitions. The equity minute tables are empty until slice 179.
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: in_progress
 turns: 55
 promptTokens: 3078161
 cachedTokens: 2804318
@@ -69,27 +69,29 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state of the touched area before any change**
-  - [ ] Run `test/unit/api_server/`, `test/unit/data/tick/`, `test/unit/data/kalshi/`, `test/integration/api_server/`, `test/integration/test_kalshi_serving.py` and `test/integration/test_api_docs_examples.py`. List failing tests by name.
-  - [ ] Run mypy A and B. Run `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check`; both exit 0.
-  - [ ] Save `git show main:docs/api/openapi.json` to a file outside the repo, as `<before>`.
-  - [ ] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+- [x] **Record the state of the touched area before any change**
+  - [x] Run `test/unit/api_server/`, `test/unit/data/tick/`, `test/unit/data/kalshi/`, `test/integration/api_server/`, `test/integration/test_kalshi_serving.py` and `test/integration/test_api_docs_examples.py`. List failing tests by name.
+  - [x] Run mypy A and B. Run `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check`; both exit 0.
+  - [x] Save `git show main:docs/api/openapi.json` to a file outside the repo, as `<before>`.
+  - [x] Write the counts and exit codes as a note under this task. A failure here is pre-existing.
+  - Note: Unit: `api_server` 547, `data/tick` 863, `data/kalshi` 465 passed. Integration: `api_server/` 204 tests, `test_kalshi_serving.py` 68, `test_api_docs_examples.py` 18; the only failures are setup errors of the known migration race (`tuple concurrently deleted/updated`), on different tests each run: 2 in `api_server/`, 2 in `test_api_docs_examples.py`.
+  - Note: mypy A and B: 84 errors in 16 files each, all in `src/`. `check_api_docs.py --check` exit 0. `dump_openapi.py --check` exit 1: the committed artifact says version 0.30.0 and the package is 0.31.0; that one line is the whole difference. Regenerating in Task 8 fixes it.
 
 ### Task 1: Test seeds (effort 2)
 
-- [ ] **Create `test/instrument_support/seed.py`**, a directory like `test/quote_support/`. It writes only into a database the caller's fixture created, with synchronous psycopg.
-  - [ ] Equities and indexes: reuse `seed_instrument` and `seed_bars` from `quote_support.seed`, then an `UPDATE` for columns `seed_instrument` does not take (`first_listing_date`, `delisted_at_eodhd`, `delisted_date`, `tick_size`, `lot_size`, `currency`) and to null the NYSE calendar it always sets.
-  - [ ] Minute bars: `TimescaleMinuteDataDB(url).write_minute_data_bulk`, closed afterwards, as `test_bars_latest.py` does; `seed_bars` writes daily bars only.
-  - [ ] Kalshi: a series with a category, an event and a market with given `status`, open, close and settlement values, and `raw` holding `price_ranges` in the recorded form (`MARKET_SAMPLE` in `test/kalshi_support/samples.py`); the status is a `MarketStatus` value, so a settled market is `finalized`; optionally a `market_candle_state` row at `COLLECTED_CANDLE_PERIOD`; and the `trades` row of `sync_state` with a watermark and coverage floor.
-- [ ] **Add the module-scoped fixture `instruments_db`** to `test/integration/api_server/conftest.py`: `apply_kalshi_track(module_migrated_db)`, then the shared rows below, then a full refresh, in this order, of the 5m, 15m, 1h and 4h rollups (`GRANULARITY_SOURCE`), `MINUTE_COVERAGE_VIEW` and `DAILY_COVERAGE_VIEW`.
-  - [ ] Equities: one with daily bars and a listing date; one with daily and a few minute bars; one with no bars; one delisted with a date, with symbol `GC`; one delisted without; one with symbol `ES` and daily bars; one with symbol `ESA1`; one with a null calendar; one symbol with two equity rows (different `canonical_id`).
-  - [ ] An index with symbol `^TNX`.
-  - [ ] Kalshi: an active, a `determined` and a `finalized` (settled) market; one with candle state and one without; one with two price steps; one in a category of its own, for the exclusion test.
-- [ ] **Add the function-scoped fixture `instruments_tick_db`** to the same conftest, on `migrated_tick_db`, from existing seeds
-  - [ ] `seed_september_roll` (ESU4, ESZ4, ESH5, the spread `ESU4-ESZ4` and their tick ledger), then an `UPDATE` of `tick_definition` for the terms it leaves null, as production stores them: outrights `0.25`, `IPNT`, `50`, `USD`; the spread `0.05`, `CTRCT`, no quantity, `USD`. Increment and quantity are stored multiplied by `TICK_PRICE_SCALE`.
-  - [ ] `seed_bar_sessions` (`tick_support/roll_bars.py`) with ESZ4 on 2024-08-30, so provider bars start before its first tick session, 2024-09-03.
-  - [ ] Through `insert_definition` on a `definition_unit` (`tick_support/api.py`), with `instrument_class` `OUTRIGHT_CLASS`: one GC outright (`0.1`, `TRYOZ`, `100`, `USD`) with nothing held, and the symbol `ESM5` on two instrument ids with different expirations and the ES terms.
-- [ ] **Smoke test** in a new `test/integration/api_server/test_instruments.py`: with a client on both fixtures (`client_for`), `/api/v1/symbols/{symbol}` returns the seeded daily and minute starts, `/api/v1/kalshi/markets/{ticker}` returns the settled market, and `/api/v1/futures/products/ES/contracts` returns the terms above.
+- [x] **Create `test/instrument_support/seed.py`**, a directory like `test/quote_support/`. It writes only into a database the caller's fixture created, with synchronous psycopg.
+  - [x] Equities and indexes: reuse `seed_instrument` and `seed_bars` from `quote_support.seed`, then an `UPDATE` for columns `seed_instrument` does not take (`first_listing_date`, `delisted_at_eodhd`, `delisted_date`, `tick_size`, `lot_size`, `currency`) and to null the NYSE calendar it always sets.
+  - [x] Minute bars: `TimescaleMinuteDataDB(url).write_minute_data_bulk`, closed afterwards, as `test_bars_latest.py` does; `seed_bars` writes daily bars only.
+  - [x] Kalshi: a series with a category, an event and a market with given `status`, open, close and settlement values, and `raw` holding `price_ranges` in the recorded form (`MARKET_SAMPLE` in `test/kalshi_support/samples.py`); the status is a `MarketStatus` value, so a settled market is `finalized`; optionally a `market_candle_state` row at `COLLECTED_CANDLE_PERIOD`; and the `trades` row of `sync_state` with a watermark and coverage floor.
+- [x] **Add the module-scoped fixture `instruments_db`** to `test/integration/api_server/conftest.py`: `apply_kalshi_track(module_migrated_db)`, then the shared rows below, then a full refresh, in this order, of the 5m, 15m, 1h and 4h rollups (`GRANULARITY_SOURCE`), `MINUTE_COVERAGE_VIEW` and `DAILY_COVERAGE_VIEW`.
+  - [x] Equities: one with daily bars and a listing date; one with daily and a few minute bars; one with no bars; one delisted with a date, with symbol `GC`; one delisted without; one with symbol `ES` and daily bars; one with symbol `ESA1`; one with a null calendar; one symbol with two equity rows (different `canonical_id`).
+  - [x] An index with symbol `^TNX`.
+  - [x] Kalshi: an active, a `determined` and a `finalized` (settled) market; one with candle state and one without; one with two price steps; one in a category of its own, for the exclusion test.
+- [x] **Add the function-scoped fixture `instruments_tick_db`** to the same conftest, on `migrated_tick_db`, from existing seeds
+  - [x] `seed_september_roll` (ESU4, ESZ4, ESH5, the spread `ESU4-ESZ4` and their tick ledger), then an `UPDATE` of `tick_definition` for the terms it leaves null, as production stores them: outrights `0.25`, `IPNT`, `50`, `USD`; the spread `0.05`, `CTRCT`, no quantity, `USD`. Increment and quantity are stored multiplied by `TICK_PRICE_SCALE`.
+  - [x] `seed_bar_sessions` (`tick_support/roll_bars.py`) with ESZ4 on 2024-08-30, so provider bars start before its first tick session, 2024-09-03.
+  - [x] Through `insert_definition` on a `definition_unit` (`tick_support/api.py`), with `instrument_class` `OUTRIGHT_CLASS`: one GC outright (`0.1`, `TRYOZ`, `100`, `USD`) with nothing held, and the symbol `ESM5` on two instrument ids with different expirations and the ES terms.
+- [x] **Smoke test** in a new `test/integration/api_server/test_instruments.py`: with a client on both fixtures (`client_for`), `/api/v1/symbols/{symbol}` returns the seeded daily and minute starts, `/api/v1/kalshi/markets/{ticker}` returns the settled market, and `/api/v1/futures/products/ES/contracts` returns the terms above.
 
 **Commit**: `test: add seeds for the instrument metadata route`
 
