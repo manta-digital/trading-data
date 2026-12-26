@@ -3,7 +3,7 @@ docType: reference
 title: Data Serving API — agent reference
 project: trading-data
 dateCreated: 20260916
-dateUpdated: 20261213
+dateUpdated: 20261226
 status: complete
 ---
 
@@ -212,11 +212,46 @@ registry (about 32,000 rows, 3 MB); there is no row ceiling on this route.
 ### "What is this instrument, and what do you hold for it?"
 
 `GET /api/v1/instruments/{instrument_id}?market=` answers in one shape for every
-market.
+market: `{instrument_id, market, terms, lifecycle, continuous, fields,
+served_from}`.
 
 <!-- endpoint: /api/v1/instruments/{instrument_id}
      params: market:MarketId
      errors: 404, 422, 503, 504 -->
+
+The id is the one the data routes take: an equity or index symbol, a futures
+contract (`ESZ4`) or product (`ES`), or a Kalshi market ticker. Field tables and
+examples are in
+[`reference.md` §3.10](reference.md#310-get-apiv1instrumentsinstrument_id).
+
+**Send `market` when you know it (§7).** The id alone can name two instruments:
+`ES` is a futures product and Eversource Energy, and `GC` is a futures product
+and a delisted equity. Without `market` those are a `422` with
+`reason: ambiguous_instrument` and the candidates in `markets`; repeat the
+request with one of them.
+
+**Every key is always there; read `null` as "not known, or does not apply":**
+
+| `null` in | Means |
+|---|---|
+| `market.calendar` | The market is always open (Kalshi). |
+| any of `terms` | Not known, or this kind of instrument has none. Never treat it as zero or one. |
+| `lifecycle.end_of_life` | It has no end, or none is known yet. |
+| a `time` in `lifecycle` | It happened, or will, and the date is not known. The first bar held is **not** a listing date. |
+| a token in `served_from` | Nothing is held at that granularity. |
+
+`served_from` is a lower bound: nothing is held before the instant, and a bar at
+it is not promised. For equities it is as of the last coverage refresh, so
+history loaded since then can begin earlier.
+
+**Failures**: `404` is an id no market holds, or not the `market` you asked for.
+`503` and `504` are in §5. An id that can be a future needs the tick database
+unless you name another market, so `market=us_equity` answers for `ES` while that
+database is down.
+
+**Not this: `/api/v1/symbols/{symbol}`.** It knows equities and indices only, so
+`ES` there is Eversource Energy, with no warning. Use it for an equity's
+coverage ranges with their ends, or `1w` `1mo` `1q`, which are not here.
 
 ### "Where is data missing for this symbol?"
 
@@ -661,10 +696,10 @@ change that resolves it.
 | Status | Retry? | What to do |
 |---|---|---|
 | `200` with `count: 0` | **No.** Nothing is wrong. | Read §4 — the response tells you which of the five meanings applies. Do not re-request. |
-| `404` | **No.** The identifier is unknown. | Check spelling; use `/api/v1/symbols/{symbol}`, `/api/v1/calendars` or the Kalshi catalog routes to find a valid one. Retrying will never succeed. |
-| `422` | **No. Retrying the same request cannot help.** | The request is malformed or asks for too much. **Narrow the window**, filter the list, fix the reversed range, or correct the invalid token. A calendar sessions range outside the dates the calendar holds needs moving inside the dates the message names; narrowing alone does not help. The message names what to change. |
+| `404` | **No.** The identifier is unknown. | Check spelling; use `/api/v1/symbols/{symbol}`, `/api/v1/calendars` or the Kalshi catalog routes to find a valid one. On `/api/v1/instruments/{instrument_id}` it can also mean the `market` you sent does not hold the id: drop `market`, or send another. Retrying will never succeed. |
+| `422` | **No. Retrying the same request cannot help.** | The request is malformed or asks for too much. **Narrow the window**, filter the list, fix the reversed range, or correct the invalid token. A calendar sessions range outside the dates the calendar holds needs moving inside the dates the message names; narrowing alone does not help. An instrument id that names several instruments needs `market`, set to one of the `markets` in the body. The message names what to change. |
 | `500` | **Once, then stop.** | An unexpected server fault; the body is sanitized. If it repeats, the server needs attention — a client cannot fix it. |
-| `503` | **Later, not now.** | Futures routes only: the tick database is down or unconfigured; equities routes are unaffected. `not configured …` and `migrations pending …` need an operator, so do not retry those; `unreachable: …` may clear. `/api/v1/health`'s `tick_db` says which without failing. |
+| `503` | **Later, not now.** | Futures routes, and `/api/v1/instruments/{instrument_id}` for an id that can be a future: the tick database is down or unconfigured; equities routes are unaffected. If the id is not a future, sending its `market` avoids it. `not configured …` and `migrations pending …` need an operator, so do not retry those; `unreachable: …` may clear. `/api/v1/health`'s `tick_db` says which without failing. |
 | `504` | **Yes, retry may help.** | The database cancelled the query at the statement timeout. The same request may succeed under lighter load, but **narrowing the window is more reliable** than retrying unchanged. |
 
 ### What a `504` does not mean
@@ -702,14 +737,15 @@ Both come from the same route with the same status. Which you get:
 | Condition | Shape |
 |---|---|
 | Unparseable date, unknown enum token, wrong scalar type | `{"detail": [...]}` — FastAPI's own validation |
-| Reversed range, over the row ceiling, invalid status filter, a sessions range outside the dates a calendar holds | `{"error": "…"}` — a hand-written refusal |
+| Reversed range, over the row ceiling, invalid status filter, a sessions range outside the dates a calendar holds, an id that names instruments in several markets | `{"error": "…"}` — a hand-written refusal |
 
 **Parse by key.** `error` is a refusal; `detail` is a parameter that failed to
 parse. `openapi.json` declares both on every `422` (`anyOf` `ErrorResponse`,
 `HTTPValidationError`). A refusal you can act on also carries `reason`
-(`row_ceiling`, `trade_ceiling`, `session_ceiling`, `range_reversed`) and, where it applies,
-`limit`, `estimate`, `granularity` and `max_span_days`, so you can re-plan a
-window without reading the prose. Every `404` is declared on the routes that
+(`row_ceiling`, `trade_ceiling`, `session_ceiling`, `range_reversed`,
+`ambiguous_instrument`) and, where it applies, `limit`, `estimate`, `granularity`,
+`max_span_days` and `markets`, so you can re-plan a request without reading the
+prose. Every `404` is declared on the routes that
 send it.
 
 ## 6. Determinism and freshness
@@ -743,8 +779,15 @@ second apart can legitimately differ if a pass wrote rows between them.
 
 ## 7. Vocabularies
 
-Eight closed token sets. Each is checked against the code that defines it, so
-these lists cannot silently fall behind.
+Closed token sets. Those with a `from:` marker in this file's source are checked
+against the code that defines them, so those lists cannot silently fall behind.
+
+**Market id** — `market` on `/api/v1/instruments/{instrument_id}`, and
+`market.market_id` in its response:
+`us_equity` `index` `cme_futures` `kalshi`.
+<!-- from: manta_trading.api_server.models.instruments.MarketId -->
+
+An index has a market of its own because some indices are not in dollars.
 
 **Bar granularity** — `/api/v1/bars` and `/api/v1/gaps`:
 `1m` `5m` `15m` `1h` `4h` `1d` `1w` `1mo` `1q`.

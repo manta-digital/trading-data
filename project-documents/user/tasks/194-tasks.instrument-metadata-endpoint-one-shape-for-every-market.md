@@ -283,13 +283,13 @@ usageByModel:
 
 ### Task 18: The agents document, the shape test and the changelog (effort 1)
 
-- [ ] **`docs/api/agents.md`**
-  - [ ] The capability entry: the `market` requirement, the refusal reason and what a `null` means.
-  - [ ] §5: the `404`, `422` and `503` rows.
-  - [ ] §7: the market id vocabulary with a value marker on `MarketId`. Its first paragraph gives no count and says that the sets with a `from:` marker are checked against the code; two of the sets there have no marker today.
-- [ ] **`test/integration/test_api_docs_examples.py`**: a shape test for the route on `kalshi_documented_db` with one instrument seeded, checking the keys at every level.
-- [ ] **`CHANGELOG.md`**, under Unreleased, Added: what a client can do now, with #52.
-- [ ] `scripts/check_api_docs.py --check` exits 0; `test_api_docs.py` and `test_api_docs_examples.py` pass.
+- [x] **`docs/api/agents.md`**
+  - [x] The capability entry: the `market` requirement, the refusal reason and what a `null` means.
+  - [x] §5: the `404`, `422` and `503` rows.
+  - [x] §7: the market id vocabulary with a value marker on `MarketId`. Its first paragraph gives no count and says that the sets with a `from:` marker are checked against the code; two of the sets there have no marker today.
+- [x] **`test/integration/test_api_docs_examples.py`**: a shape test for the route on `kalshi_documented_db` with one instrument seeded, checking the keys at every level.
+- [x] **`CHANGELOG.md`**, under Unreleased, Added: what a client can do now, with #52.
+- [x] `scripts/check_api_docs.py --check` exits 0; `test_api_docs.py` and `test_api_docs_examples.py` pass.
 
 **Commit**: `docs: add the instrument metadata route to the agents document`
 
