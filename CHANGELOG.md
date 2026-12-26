@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-26
+
 Deploy with `scripts/cutover_179_minute_restore.py <tag>`.
 
 ### Added
