@@ -19,7 +19,7 @@ projectState: Slices 187 to 193 and 231 are released (0.31.0 in production); sli
   GC futures definitions. The equity minute tables are empty until slice 179.
 dateCreated: 20261226
 dateUpdated: 20261226
-status: in_progress
+status: complete
 turns: 55
 promptTokens: 3078161
 cachedTokens: 2804318
@@ -306,23 +306,31 @@ usageByModel:
 
 ### Task 20: Full validation (effort 1)
 
-- [ ] **Run the design's Verification Walkthrough**, steps 1 to 7, with the server started and stopped as in Task 17. Every step gives the output the design expects; write the results as a note under this task. Where a step's command or expected value needs a correction, correct it in the design.
-- [ ] **Validation**
-  - [ ] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
-  - [ ] mypy A and B report nothing beyond the Task 0 baseline.
-  - [ ] `test/unit/` passes. The integration files of Task 0 and the new ones have no failure that is not in the Task 0 list; re-run a setup error alone before investigating it (a known flake).
-  - [ ] `scripts/check_openapi_additive.py <before> docs/api/openapi.json`, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` exit 0.
-- [ ] Each line of the design's Test Cases has a test; note the file for each group under this task.
-- [ ] Check off the design's Success Criteria, each on the test or walkthrough step that shows it, except the comment on issue #52 (Task 21).
-  - [ ] "No route or builder compares against a literal market id, kind or token" is a code read of `routes/instruments.py`, `instrument_build.py`, `instrument_reads.py` and `instrument_resolve.py`.
-  - [ ] "From an id to its bars using only this response" is the last case of Task 15.
+- [x] **Run the design's Verification Walkthrough**, steps 1 to 7, with the server started and stopped as in Task 17. Every step gives the output the design expects; write the results as a note under this task. Where a step's command or expected value needs a correction, correct it in the design.
+- [x] **Validation**
+  - [x] `ruff check` reports nothing new on touched files; new files pass `ruff format --check`; `git diff main` shows no unrelated change.
+  - [x] mypy A and B report nothing beyond the Task 0 baseline.
+  - [x] `test/unit/` passes. The integration files of Task 0 and the new ones have no failure that is not in the Task 0 list; re-run a setup error alone before investigating it (a known flake).
+  - [x] `scripts/check_openapi_additive.py <before> docs/api/openapi.json`, `scripts/dump_openapi.py --check` and `scripts/check_api_docs.py --check` exit 0.
+- [x] Each line of the design's Test Cases has a test; note the file for each group under this task.
+- [x] Check off the design's Success Criteria, each on the test or walkthrough step that shows it, except the comment on issue #52 (Task 21).
+  - [x] "No route or builder compares against a literal market id, kind or token" is a code read of `routes/instruments.py`, `instrument_build.py`, `instrument_reads.py` and `instrument_resolve.py`.
+  - [x] "From an id to its bars using only this response" is the last case of Task 15.
+  - Note: Walkthrough steps 1 to 7 ran on 2026-12-26 against the production databases and gave the expected output, with one correction: step 5 used `NOPE` as the unknown id, and that is a delisted ETF. The design now uses `NOT-A-TICKER`, states the actual values, and has a step 8 for an index, a spread and a product.
+  - Note: Validation: `test/unit/` 6,492 passed, 5 skipped. All 22 files of `test/integration/api_server/`, `test_kalshi_serving.py` (76) and `test_api_docs_examples.py` (19) pass with no failure or setup error. mypy A and B at the baseline of 84. `ruff check` clean and `ruff format --check` clean on all 29 touched Python files. The additive, `dump_openapi.py --check` and `check_api_docs.py --check` gates exit 0.
+  - Note: Test Cases, resolving (one market, two markets, `market` that does not hold the id, caret symbol, contract-shaped equity, repeated contract symbol, two rows in one market): `unit/api_server/test_instrument_resolve.py`, `integration/api_server/test_instruments_route.py`, `test_instruments.py`, `test_instruments_failures.py`.
+  - Note: Test Cases, equity (listing, delisting with and without a date, no bars, minute tokens, holiday bound): `test_instrument_build.py`, `test_instruments_route.py`; the null calendar `500`: `test_instrument_resolve.py`, `test_instruments_failures.py`.
+  - Note: Test Cases, futures (never held, unexpired, spread, unit outside the constant, disagreeing or missing outrights, earlier provider bars) and Kalshi (price steps, determined, no candles, excluded category): `test_instrument_build.py`, `test_instruments_route.py`.
+  - Note: Test Cases, tick database: lost during a read, `test_instruments_failures.py`; unavailable, `test_instruments_tick_down.py`.
+  - Note: Code read: the route, builders, reads and resolver contain no literal market id, kind or token; comparisons are against `MarketId` members, `OUTRIGHT_CLASS` and `MONEY_MULTIPLIER_UNITS`.
 
 ### Task 21: Tell trading-engine (effort 1)
 
-- [ ] **Post one comment on issue #52** with `gh issue comment 52 --body-file`. First read the issue's comments: if a run stopped after posting, the comment is there and is not posted again.
-  - [ ] It gives the differences from the proposal (the D3 table), the `market` requirement for `ES` and `GC` with the refusal body, the extra `served_from` tokens, and that the equity minute tokens are `null` until the minute history is loaded.
-  - [ ] It says the route is implemented and reaches production with the next release. The repository is public: no local paths, hosts or credentials, and no bare `@name`.
-  - [ ] Write the comment's URL as a note under this task.
-- [ ] Check off the design's criterion on the comment.
+- [x] **Post one comment on issue #52** with `gh issue comment 52 --body-file`. First read the issue's comments: if a run stopped after posting, the comment is there and is not posted again.
+  - [x] It gives the differences from the proposal (the D3 table), the `market` requirement for `ES` and `GC` with the refusal body, the extra `served_from` tokens, and that the equity minute tokens are `null` until the minute history is loaded.
+  - [x] It says the route is implemented and reaches production with the next release. The repository is public: no local paths, hosts or credentials, and no bare `@name`.
+  - [x] Write the comment's URL as a note under this task.
+- [x] Check off the design's criterion on the comment.
+  - Note: Posted: https://github.com/manta-digital/trading-data/issues/52#issuecomment-8097773932
 
 **Commit**: `docs: record the instrument metadata walkthrough`
