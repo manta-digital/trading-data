@@ -119,14 +119,14 @@ usageByModel:
 
 ### Task 4: The equity read (effort 1)
 
-- [ ] **Create `market/instrument_facts.py`**: a frozen `InstrumentFacts` and `instrument_facts(conn, symbol) -> list[InstrumentFacts]`, one statement over `instruments` by `symbol`, ordered by `instrument_id`, returning every row found. Add `InstrumentDataError`.
-  - [ ] Columns: symbol, asset class (as `AssetClass`, so an unknown value raises), currency, tick size, lot size, calendar id, `first_listing_date`, `delisted_at_eodhd`, `delisted_date`.
-- [ ] **Integration tests** in `test_instruments.py`: no row, one row with every column, two rows, the index.
+- [x] **Create `market/instrument_facts.py`**: a frozen `InstrumentFacts` and `instrument_facts(conn, symbol) -> list[InstrumentFacts]`, one statement over `instruments` by `symbol`, ordered by `instrument_id`, returning every row found. Add `InstrumentDataError`.
+  - [x] Columns: symbol, asset class (as `AssetClass`, so an unknown value raises), currency, tick size, lot size, calendar id, `first_listing_date`, `delisted_at_eodhd`, `delisted_date`.
+- [x] **Integration tests** in `test_instruments.py`: no row, one row with every column, two rows, the index.
 
 ### Task 5: The Kalshi price steps (effort 1)
 
-- [ ] **`data/kalshi/serve_catalog.py`** gains `price_steps(conn, ticker)`: the distinct `step` texts in `raw -> 'price_ranges'`, ordered. A document whose key is missing, null or not an array gives an empty result, not an SQL error (check `jsonb_typeof` before expanding).
-- [ ] **Integration tests** in `test/integration/test_kalshi_serving.py`, on recorded markets: one step gives that text unchanged (`0.0010` stays `0.0010`); two ranges with one step give one; two steps give two; a missing key and a JSON `null` give none.
+- [x] **`data/kalshi/serve_catalog.py`** gains `price_steps(conn, ticker)`: the distinct `step` texts in `raw -> 'price_ranges'`, ordered. A document whose key is missing, null or not an array gives an empty result, not an SQL error (check `jsonb_typeof` before expanding).
+- [x] **Integration tests** in `test/integration/test_kalshi_serving.py`, on recorded markets: one step gives that text unchanged (`0.0010` stays `0.0010`); two ranges with one step give one; two steps give two; a missing key and a JSON `null` give none.
 
 **Commit**: `feat: read instrument facts and Kalshi price steps`
 

@@ -208,6 +208,27 @@ def fetch_market(conn: psycopg.Connection, ticker: str) -> MarketRow | None:
     return _seek(conn, MarketRow, _MARKET_SELECT, "kalshi.markets", "ticker", ticker)
 
 
+#: The ``CASE`` keeps a document whose key is missing, null or not an array from
+#: raising: ``jsonb_array_elements`` accepts only an array.
+_PRICE_STEPS_SQL = sql.SQL(
+    "SELECT DISTINCT price_range ->> 'step' FROM kalshi.markets m "
+    "CROSS JOIN LATERAL jsonb_array_elements("
+    "CASE WHEN jsonb_typeof(m.raw -> 'price_ranges') = 'array' "
+    "THEN m.raw -> 'price_ranges' ELSE '[]'::jsonb END) AS price_range "
+    "WHERE m.ticker = %s AND price_range ->> 'step' IS NOT NULL ORDER BY 1"
+)
+
+
+def price_steps(conn: psycopg.Connection, ticker: str) -> list[str]:
+    """The distinct price steps of one market, as the text Kalshi sent.
+
+    The one key of the stored ``raw`` document that is read here. A market
+    prices in one step throughout or in a different one per price range; empty
+    when the document states none.
+    """
+    return [row[0] for row in conn.execute(_PRICE_STEPS_SQL, (ticker,)).fetchall()]
+
+
 @dataclass(frozen=True)
 class _Predicate:
     """A rendered ``WHERE`` clause and its parameters.
