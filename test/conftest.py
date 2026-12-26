@@ -22,6 +22,11 @@ from _prod_url_guard import PRIMARY_URL_VAR, PROD_URL_VARS
 
 _PROD_OPT_IN_VAR = "MT_ALLOW_PROD_READS"
 
+# Typer colors `--help` output whenever GITHUB_ACTIONS is set, which splits the
+# option names the help tests look for. Typer reads this once, when its
+# rich_utils is imported, so it is set here, before any test module loads.
+os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
+
 
 def scrub_prod_urls() -> list[str]:
     """Remove every production DB URL from ``os.environ``; return those removed.
