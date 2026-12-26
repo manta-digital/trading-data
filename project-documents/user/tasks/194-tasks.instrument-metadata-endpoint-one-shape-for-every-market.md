@@ -158,40 +158,40 @@ usageByModel:
 
 ### Task 9: The equity and index builder (effort 2)
 
-- [ ] **Create `api_server/instrument_build.py`**. No I/O and no query; inputs are frozen dataclasses. Define the input types here, so `instrument_reads.py` (Task 13) imports them.
-  - [ ] Shared parts: the market block from a profile and calendar facts (calendar id, zone, extended hours, held span, holiday bound), with `held_through` the earlier of the last session and the holiday bound; the fields from the profile; decimal text without exponent form (`format(value, "f")`, trailing zeros kept).
-  - [ ] The equity or index builder: terms, lifecycle and `served_from` as D4 and D5 state. It takes the ranges by `CycleGranularity` and maps each token with `latest_bars.family_of`.
-  - [ ] `listing` is 00:00 UTC of the date. `delisting` is 00:00 of the next day in the calendar's zone, converted to UTC.
-  - [ ] No comparison against a literal market id, kind or token: use the enums and profiles.
-- [ ] **Unit tests** in a new `test/unit/api_server/test_instrument_build.py`
-  - [ ] Listing date stored: the instant; not stored: the event with `time` `null`.
-  - [ ] Delisted 2024-09-11 in New York: `2024-09-12T04:00:00Z`; a winter date: 05:00; no date: `delisting` with `time` `null`; not delisted: `end_of_life` `null`.
-  - [ ] No bars: all six tokens `null`. Minute and daily data: the five minute tokens share the minute start, `1d` keeps its own.
-  - [ ] A holiday bound before the last session: `held_through` is the bound; after it: the last session.
-  - [ ] An index gives `market_id` `index` and the equity profile.
-  - [ ] A tick size of `0.01000000` stays that text; `0E-8` never appears.
+- [x] **Create `api_server/instrument_build.py`**. No I/O and no query; inputs are frozen dataclasses. Define the input types here, so `instrument_reads.py` (Task 13) imports them.
+  - [x] Shared parts: the market block from a profile and calendar facts (calendar id, zone, extended hours, held span, holiday bound), with `held_through` the earlier of the last session and the holiday bound; the fields from the profile; decimal text without exponent form (`format(value, "f")`, trailing zeros kept).
+  - [x] The equity or index builder: terms, lifecycle and `served_from` as D4 and D5 state. It takes the ranges by `CycleGranularity` and maps each token with `latest_bars.family_of`.
+  - [x] `listing` is 00:00 UTC of the date. `delisting` is 00:00 of the next day in the calendar's zone, converted to UTC.
+  - [x] No comparison against a literal market id, kind or token: use the enums and profiles.
+- [x] **Unit tests** in a new `test/unit/api_server/test_instrument_build.py`
+  - [x] Listing date stored: the instant; not stored: the event with `time` `null`.
+  - [x] Delisted 2024-09-11 in New York: `2024-09-12T04:00:00Z`; a winter date: 05:00; no date: `delisting` with `time` `null`; not delisted: `end_of_life` `null`.
+  - [x] No bars: all six tokens `null`. Minute and daily data: the five minute tokens share the minute start, `1d` keeps its own.
+  - [x] A holiday bound before the last session: `held_through` is the bound; after it: the last session.
+  - [x] An index gives `market_id` `index` and the equity profile.
+  - [x] A tick size of `0.01000000` stays that text; `0E-8` never appears.
 
 ### Task 10: The futures builders (effort 2)
 
-- [ ] **Contract builder**: terms from its `CatalogContract` row and the multiplier rule of D4; `end_of_life` always `settlement` at the expiration; events `activation` and `expiry`. Prices through `price_text`, instants through `utc_from_ns`.
-- [ ] **Product builder**: each term is the value all outrights (`OUTRIGHT_CLASS`) share, else `null`; the multiplier rule applies per definition first. `end_of_life` `null`, no events, `continuous` `true`.
-- [ ] **`served_from` for both**: `ticks` from the tick family's first open instant, the six bar tokens from the earlier of the tick and provider-bar ones; `null` when none.
-- [ ] **Unit tests**
-  - [ ] An ES contract: `0.25`, `50`, `USD`; a GC contract: `0.1`, `100`. An unexpired contract still has `settlement` at its future expiration.
-  - [ ] A spread (`CTRCT`): tick size set, multiplier `null`. A unit outside the constant with a quantity: multiplier `null`.
-  - [ ] Never held: `served_from` all `null`, terms and lifecycle set.
-  - [ ] A product whose outrights disagree on one term: only that term `null`. Spreads do not count. No outrights: every term `null`.
-  - [ ] Provider bars held earlier than ticks: bar tokens earlier than `ticks`. Bars only: `ticks` `null`.
+- [x] **Contract builder**: terms from its `CatalogContract` row and the multiplier rule of D4; `end_of_life` always `settlement` at the expiration; events `activation` and `expiry`. Prices through `price_text`, instants through `utc_from_ns`.
+- [x] **Product builder**: each term is the value all outrights (`OUTRIGHT_CLASS`) share, else `null`; the multiplier rule applies per definition first. `end_of_life` `null`, no events, `continuous` `true`.
+- [x] **`served_from` for both**: `ticks` from the tick family's first open instant, the six bar tokens from the earlier of the tick and provider-bar ones; `null` when none.
+- [x] **Unit tests**
+  - [x] An ES contract: `0.25`, `50`, `USD`; a GC contract: `0.1`, `100`. An unexpired contract still has `settlement` at its future expiration.
+  - [x] A spread (`CTRCT`): tick size set, multiplier `null`. A unit outside the constant with a quantity: multiplier `null`.
+  - [x] Never held: `served_from` all `null`, terms and lifecycle set.
+  - [x] A product whose outrights disagree on one term: only that term `null`. Spreads do not count. No outrights: every term `null`.
+  - [x] Provider bars held earlier than ticks: bar tokens earlier than `ticks`. Bars only: `ticks` `null`.
 
 ### Task 11: The Kalshi builder (effort 1)
 
-- [ ] **Kalshi builder** from the `MarketRow`, its price steps, `MarketContext`, `TapeFacts | None` and whether the category is excluded: calendar `null`, zone and currency from the profile constants, the rest as D4 and D5 state.
-- [ ] **Unit tests**
-  - [ ] One price step: that text; several or none: `null`.
-  - [ ] `determined` without `settlement_ts`: `end_of_life` `null`. Settled: `result` with the time in UTC and price `0.0000`.
-  - [ ] Events `trading_open` (also with a null open time) and `trading_close`, given in a non-UTC zone, come out in `Z`.
-  - [ ] Not collected: the three candle tokens `null`. Excluded category, and no tape: `ticks` `null`.
-- [ ] `test/unit/api_server/` and mypy A pass.
+- [x] **Kalshi builder** from the `MarketRow`, its price steps, `MarketContext`, `TapeFacts | None` and whether the category is excluded: calendar `null`, zone and currency from the profile constants, the rest as D4 and D5 state.
+- [x] **Unit tests**
+  - [x] One price step: that text; several or none: `null`.
+  - [x] `determined` without `settlement_ts`: `end_of_life` `null`. Settled: `result` with the time in UTC and price `0.0000`.
+  - [x] Events `trading_open` (also with a null open time) and `trading_close`, given in a non-UTC zone, come out in `Z`.
+  - [x] Not collected: the three candle tokens `null`. Excluded category, and no tape: `ticks` `null`.
+- [x] `test/unit/api_server/` and mypy A pass.
 
 **Commit**: `feat: build instrument metadata for every kind of instrument`
 

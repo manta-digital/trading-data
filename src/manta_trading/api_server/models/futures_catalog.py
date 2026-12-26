@@ -239,17 +239,18 @@ class ContractRecord(BaseModel):
             expiration=utc_from_ns(row.expiration_ns),
             exchange=row.exchange,
             currency=row.currency,
-            min_price_increment=_fixed(row.min_price_increment),
+            min_price_increment=fixed_text(row.min_price_increment),
             contract_multiplier=row.contract_multiplier,
             unit_of_measure=row.unit_of_measure,
-            unit_of_measure_qty=_fixed(row.unit_of_measure_qty),
+            unit_of_measure_qty=fixed_text(row.unit_of_measure_qty),
             held=None
             if row.held is None
             else HeldRange(first_session=row.held[0], last_session=row.held[1]),
         )
 
 
-def _fixed(raw: int | None) -> str | None:
+def fixed_text(raw: int | None) -> str | None:
+    """A definition's fixed-point value as text; ``None`` when not stored."""
     return None if raw is None else price_text(raw)
 
 
