@@ -245,16 +245,18 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 9: The map, load and gap steps, and the dry run (effort 2)
 
-- [ ] **Add the steps to the cutover script**
-  - [ ] **map**: Task 4, printing the renames, the splits and their counts.
-  - [ ] **load**: Task 6, skipped when no week is left.
-  - [ ] **gaps**: check again that the minute timer is not enabled, then Task 7; then release the daily timer.
-  - [ ] `--dry-run` runs only the reading parts of preflight (starting the backup if it is down) and the map, and prints both, the weeks left and their rows. It does not call `cutover_common.preflight`, which always asks whether the ref is on origin. It holds no timer, resumes no job, and writes no baseline and no report.
-- [ ] **Unit tests** in `test_cutover_179.py`
-  - [ ] The daily timer is released after the gap step, not before.
-  - [ ] Minute timer enabled at the gap step: the run stops and writes no gap row.
-  - [ ] A dry run calls no writing seam, and works for a ref that is not on origin.
-- [ ] **A ticker moved between a failed run and its rerun**, in `test/integration/test_minute_restore_run.py`: load some weeks, move the ticker's loaded bars and its instrument as the daily pass does (`move_history`), compute the map again and load the rest. No bars are left under the old symbol, and the counts per symbol match the source's under the new map.
+- [x] **Add the steps to the cutover script**
+  - [x] **map**: Task 4, printing the renames, the splits and their counts.
+  - [x] **load**: Task 6, skipped when no week is left.
+  - [x] **gaps**: check again that the minute timer is not enabled, then Task 7; then release the daily timer.
+  - [x] `--dry-run` runs only the reading parts of preflight (starting the backup if it is down) and the map, and prints both, the weeks left and their rows. It does not call `cutover_common.preflight`, which always asks whether the ref is on origin. It holds no timer, resumes no job, and writes no baseline and no report.
+- [x] **Unit tests** in `test_cutover_179.py`
+  - [x] The daily timer is released after the gap step, not before.
+  - [x] Minute timer enabled at the gap step: the run stops and writes no gap row.
+  - [x] A dry run calls no writing seam, and works for a ref that is not on origin.
+- [x] **A ticker moved between a failed run and its rerun**, in `test/integration/test_minute_restore_run.py`: load some weeks, move the ticker's loaded bars and its instrument as the daily pass does (`move_history`), compute the map again and load the rest. No bars are left under the old symbol, and the counts per symbol match the source's under the new map.
+
+- Note: the load step counts every week on both sides first (about a minute a side) and passes only the missing ones to the loader. The dry run prints the same count.
 
 **Commit**: `feat: load the minute history from the cutover script`
 

@@ -126,6 +126,24 @@ def count_bars(conn: psycopg.Connection[Any], start: datetime, end: datetime) ->
     return int(row[0])
 
 
+def weeks_left(backup: str, production: str) -> list[tuple[Week, int]]:
+    """The weeks production does not hold as the backup supplies them, newest
+    first, with the backup's rows. The counts take about a minute on each side."""
+    with (
+        connect(backup, read_only=True) as source,
+        connect(production, read_only=True) as target,
+    ):
+        counted = (
+            (
+                week,
+                count_bars(source, week.start, week.read_end),
+                count_bars(target, week.start, week.end),
+            )
+            for week in all_weeks()
+        )
+        return [(week, rows) for week, rows, stored in counted if stored != rows]
+
+
 def load_week(
     backup: psycopg.Connection[Any],
     production: psycopg.Connection[Any],

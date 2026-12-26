@@ -6,13 +6,26 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import psycopg
 import pytest
-from minute_restore_support import Bar, add_bars, pause_jobs, read_bars
+from minute_restore_support import (
+    Bar,
+    add_bars,
+    add_instrument,
+    pause_jobs,
+    read_bars,
+)
+from rollup_move_support import seed_bars, twin_row
 from script_loader import load_script
+
+from manta_trading.data.universe.move_history import (
+    MoveKind,
+    TickerMove,
+    move_history,
+)
 
 restore_map: Any = load_script("minute_restore_map")
 restore: Any = load_script("minute_restore")
@@ -201,3 +214,85 @@ def test_the_compression_job_is_paused_only_during_the_load(
         load(urls)
     assert seen and not any(seen)
     assert compression_scheduled(production)
+
+
+def test_the_weeks_left_are_those_production_does_not_hold(
+    urls: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(restore, "all_weeks", lambda: WEEKS)
+    load(urls, [WEEKS[1], WEEKS[4]])
+    add_bars(urls[1], [Bar(WEEKS[2].start, "IBM")], provider="eodhd")
+    # The third week holds a wrong number of bars: the load has to refuse it.
+    assert restore.weeks_left(*urls) == [(WEEKS[n], 3) for n in (0, 2, 3, 5)]
+
+
+def test_tickers_moved_between_a_failed_run_and_its_rerun(
+    restore_source_db: str, migrated_db: str
+) -> None:
+    urls = (restore_source_db, migrated_db)
+    began, last_old, first_new = date(2024, 4, 4), date(2024, 4, 30), date(2024, 5, 3)
+    midnight_et = datetime(2024, 5, 1, 4, tzinfo=UTC)
+    for url in urls:
+        pause_jobs(url)
+        add_instrument(url, 9001, "GONE", began)
+        add_instrument(url, 9002, "REUSED", began)
+        add_instrument(url, 9003, "IBM", began)
+    add_bars(
+        restore_source_db,
+        [
+            *BARS,
+            *(Bar(b.time, "GONE") for b in BARS),
+            *(Bar(b.time, "REUSED") for b in BARS if b.time.date() <= last_old),
+            Bar(midnight_et - timedelta(minutes=1), "REUSED"),
+            Bar(datetime(2024, 5, 3, 13, 30, tzinfo=UTC), "REUSED"),
+        ],
+    )
+
+    def current_map() -> Any:
+        with (
+            restore.connect(restore_source_db, read_only=True) as backup,
+            restore.connect(migrated_db, read_only=True) as production,
+        ):
+            return restore_map.read_map(backup, production)
+
+    assert current_map() == NO_MOVES
+    # The split's last day lies in a week already loaded.
+    restore.load_history(*urls, NO_MOVES, WEEKS[:3], print)
+
+    with psycopg.connect(migrated_db) as conn:
+        seed_bars(conn, "REUSED", [began, last_old, first_new], [])
+        conn.commit()
+        for move in (
+            TickerMove("GONE", "GONE_old", None, MoveKind.RENAME, twin_row("GONE_old")),
+            TickerMove(
+                "REUSED",
+                "REUSED_old",
+                last_old,
+                MoveKind.SPLIT,
+                twin_row("REUSED_old"),
+            ),
+        ):
+            assert move_history(conn, move).table_rows["minute_ohlcv"] > 0
+            conn.commit()
+        # As the daily pass dates the twin it has just inserted.
+        conn.execute(
+            "UPDATE instruments SET delisted_date = %s WHERE symbol = 'REUSED_old'",
+            (last_old,),
+        )
+
+    symbols = current_map()
+    assert symbols.renames == (restore_map.SymbolMove("GONE", "GONE_old"),)
+    assert symbols.splits == (
+        restore_map.SymbolMove("REUSED", "REUSED_old", midnight_et),
+    )
+    results = restore.load_history(*urls, symbols, WEEKS, print)
+    assert sum(r.loaded for r in results) == 3
+
+    def new_name(moment: datetime, symbol: str) -> str:
+        moved = symbol == "GONE" or (symbol == "REUSED" and moment < midnight_et)
+        return f"{symbol}_old" if moved else symbol
+
+    expected = Counter(new_name(t, s) for t, s, *_ in read_bars(restore_source_db))
+    stored = Counter(symbol for _, symbol, *_ in read_bars(migrated_db))
+    assert stored == expected
+    assert "GONE" not in stored and stored["REUSED"] == 1

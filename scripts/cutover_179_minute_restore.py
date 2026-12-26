@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Release slice 179 and restore the minute history, in one command.
 
-    uv run python scripts/cutover_179_minute_restore.py <ref>
+    uv run python scripts/cutover_179_minute_restore.py <ref> [--dry-run]
 
 Run as ``manta`` from the dev checkout root, with the checkout at ``<ref>``.
 Each step looks at the host or the data to see what is left to do, so after a
@@ -19,8 +19,14 @@ Steps
   3. install    ``install-production.sh``; skipped when already at the ref
   4. migrate    073, ``minute_ohlcv.provider``
   5. serve      mt-serve restarted; the Kalshi timer is released
+  6. map        which symbols production has renamed or split since the backup
+  7. load       the weeks production does not hold, newest first
+  8. gaps       the sessions after the restored history recorded as missing;
+                the daily timer is released
 
 However the run ends, both timers are started again if they are enabled.
+``--dry-run`` checks the conditions of a run, prints the map and the weeks left,
+and writes nothing. The backup is still started if it is down.
 """
 
 from __future__ import annotations
@@ -30,8 +36,8 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -40,6 +46,7 @@ if str(SCRIPTS) not in sys.path:
 
 import cutover_172_build as build  # noqa: E402
 import cutover_176_checks as checks_176  # noqa: E402
+import minute_restore as restore  # noqa: E402
 import psycopg  # noqa: E402
 from cutover_172_eligible_rollups import (  # noqa: E402
     Context,
@@ -68,6 +75,8 @@ from cutover_common import (  # noqa: E402
     wait_for_serve,
     wait_for_unit_to_end,
 )
+from minute_restore_gaps import GapReport, record_later_sessions  # noqa: E402
+from minute_restore_map import SymbolMap, SymbolMove, read_map  # noqa: E402
 from psycopg.conninfo import make_conninfo  # noqa: E402
 
 from manta_trading.constants import (  # noqa: E402
@@ -127,6 +136,9 @@ HEALTH_BASELINE = "179-health-baseline.json"
 class RestoreContext(Context):
     """What the steps hand on to each other."""
 
+    symbols: SymbolMap = field(default_factory=lambda: SymbolMap((), ()))
+    """Filled by the map step."""
+
 
 # --- host seams (every one is patched in the unit test) -----------------------
 
@@ -180,6 +192,33 @@ def _resume_paused_jobs() -> list[int]:
             if not job.scheduled
         ]
         return build.set_scheduled(conn, paused, True)
+
+
+def _read_map() -> SymbolMap:
+    with (
+        restore.connect(BACKUP_CONNINFO, read_only=True) as backup,
+        restore.connect(_maintenance_url(), read_only=True) as production,
+    ):
+        return read_map(backup, production)
+
+
+def _weeks_left() -> list[tuple[restore.Week, int]]:
+    return restore.weeks_left(BACKUP_CONNINFO, _maintenance_url())
+
+
+def _load(symbols: SymbolMap, weeks: list[restore.Week]) -> list[restore.WeekResult]:
+    return restore.load_history(
+        BACKUP_CONNINFO, _maintenance_url(), symbols, weeks, _say_indented
+    )
+
+
+def _record_gaps() -> GapReport:
+    with restore.connect(_maintenance_url(), read_only=False) as conn:
+        return record_later_sessions(conn, now=datetime.now(UTC), say=_say_indented)
+
+
+def _say_indented(line: str) -> None:
+    say(f"  {line}")
 
 
 # --- timers -------------------------------------------------------------------
@@ -296,6 +335,48 @@ def step_serve(ctx: RestoreContext, step: Step) -> None:
     release(KALSHI_TIMER)
 
 
+def step_map(ctx: RestoreContext, step: Step) -> None:
+    ctx.symbols = _read_map()
+    for move in ctx.symbols.moves:
+        say(f"  {_describe(move)}")
+    step.note(
+        f"{len(ctx.symbols.renames)} renames and {len(ctx.symbols.splits)} splits"
+        " since the backup"
+    )
+
+
+def _describe(move: SymbolMove) -> str:
+    before = "" if move.before is None else f", bars before {move.before.isoformat()}"
+    return f"{move.old_symbol} -> {move.new_symbol}{before}"
+
+
+def step_load(ctx: RestoreContext, step: Step) -> None:
+    left = [week for week, _ in _weeks_left()]
+    if not left:
+        step.note("production holds every week")
+        return
+    results = _load(ctx.symbols, left)
+    rows = sum(r.rows for r in results if r.loaded)
+    step.note(f"loaded {len(results):,} weeks, {rows:,} rows")
+
+
+def step_gaps(ctx: RestoreContext, step: Step) -> None:
+    # Again: the load takes hours, and the minute pass would fetch these rows.
+    require_minute_timer_off()
+    report = _record_gaps()
+    step.note(
+        f"{report.rows:,} gap rows for {report.symbols:,} symbols, "
+        f"through {report.through.isoformat()}"
+    )
+    release(DAILY_TIMER)
+
+
+def step_weeks_left(ctx: RestoreContext, step: Step) -> None:
+    """Only in a dry run: the load step counts for itself."""
+    left = _weeks_left()
+    step.note(f"{len(left):,} weeks left, {sum(rows for _, rows in left):,} rows")
+
+
 Action = Callable[[RestoreContext, Step], None]
 STEPS: list[tuple[str, Action]] = [
     ("preflight", step_preflight),
@@ -303,6 +384,15 @@ STEPS: list[tuple[str, Action]] = [
     ("install", step_install),
     ("migrate", step_migrate),
     ("serve", step_serve),
+    ("map", step_map),
+    ("load", step_load),
+    ("gaps", step_gaps),
+]
+#: What a dry run does instead: no step of it writes or asks for the ref.
+DRY_RUN_STEPS: list[tuple[str, Action]] = [
+    ("conditions", lambda ctx, step: require_ready(step)),
+    ("map", step_map),
+    ("weeks left", step_weeks_left),
 ]
 
 
@@ -311,11 +401,16 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("ref", help="the release to install (a tag on origin)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show what is left, write nothing"
+    )
     args = parser.parse_args(argv)
-    stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
-    start_log(NOTES_DIR / f"{stamp}-179-cutover.log")
     ctx = RestoreContext(ref=args.ref)
     steps: list[Step] = []
+    if args.dry_run:
+        return 0 if run_steps(ctx, DRY_RUN_STEPS, steps) else 1  # type: ignore[arg-type]
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+    start_log(NOTES_DIR / f"{stamp}-179-cutover.log")
     ok = False
     try:
         ok = run_steps(ctx, STEPS, steps)  # type: ignore[arg-type]

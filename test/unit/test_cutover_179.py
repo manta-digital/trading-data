@@ -7,6 +7,7 @@ import json
 import subprocess
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -18,6 +19,12 @@ from script_loader import load_script
 cut: Any = load_script("cutover_179_minute_restore")
 
 MINUTE, DAILY, KALSHI = cut.MINUTE_TIMER, cut.DAILY_TIMER, cut.KALSHI_TIMER
+
+
+MOVES = cut.SymbolMap(
+    renames=(cut.SymbolMove("SATS", "SATS_old"),),
+    splits=(cut.SymbolMove("NINE", "NINE_old3", datetime(2024, 5, 1, 4, tzinfo=UTC)),),
+)
 
 
 class Host:
@@ -35,6 +42,9 @@ class Host:
         self.wrong_database = False
         self.installed = "older"
         self.paused_jobs: list[int] = []
+        self.weeks_left = [(week, 100) for week in cut.restore.all_weeks()[:3]]
+        self.on_event: dict[str, Callable[[], None]] = {}
+        """Event to what changes on the host while it happens."""
         self.failing: dict[str, Exception] = {}
         """Event to the error it raises."""
         self.health = [
@@ -44,6 +54,8 @@ class Host:
 
     def event(self, name: str) -> None:
         self.events.append(name)
+        if name in self.on_event:
+            self.on_event[name]()
         if name in self.failing:
             raise self.failing[name]
 
@@ -76,6 +88,20 @@ class Host:
         self.installed = commit
         return "0.33.0"
 
+    def read_map(self) -> Any:
+        self.event("map")
+        return MOVES
+
+    def load(self, symbols: Any, weeks: list[Any]) -> list[Any]:
+        assert symbols == MOVES
+        self.event(f"load {len(weeks)} weeks")
+        self.weeks_left = []
+        return [cut.restore.WeekResult(week, 100, loaded=True) for week in weeks]
+
+    def record_gaps(self) -> Any:
+        self.event("record gaps")
+        return cut.GapReport(10_983, 11_000, datetime(2026, 12, 24, 18, tzinfo=UTC))
+
     def health_output(self) -> str:
         return "log line\n" + json.dumps({"healthy": False, "checks": self.health})
 
@@ -105,6 +131,10 @@ class Host:
             "migrate": lambda _track, name: self.event(f"migrate {name}"),
             "restart_serve_if_active": lambda: self.event("restart serve"),
             "wait_for_serve": lambda: self.event("serve answers"),
+            "_read_map": self.read_map,
+            "_weeks_left": lambda: self.weeks_left,
+            "_load": self.load,
+            "_record_gaps": self.record_gaps,
         }
 
     @contextmanager
@@ -139,11 +169,13 @@ HOLD = [
 SERVE = ["restart serve", "serve answers", f"start {KALSHI}"]
 RELEASE = [f"start {DAILY}", f"start {KALSHI}"]
 BEFORE_MAP = [*HOLD, "install", f"migrate {cut.MIGRATION_ID}", *SERVE]
+LOAD = ["map", "load 3 weeks", "record gaps", f"start {DAILY}"]
 
 
 def test_the_release_steps_run_in_order(host: Host) -> None:
     assert host.run() == 0
-    assert host.events[: len(BEFORE_MAP)] == BEFORE_MAP
+    before_rollups = [*BEFORE_MAP, *LOAD]
+    assert host.events[: len(before_rollups)] == before_rollups
     assert host.active == {DAILY, KALSHI}
 
 
@@ -195,7 +227,7 @@ def test_the_health_baseline_is_written_once(host: Host) -> None:
     assert not list(host.notes.glob("*.tmp"))
 
 
-@pytest.mark.parametrize("event", [*BEFORE_MAP[:-1]])
+@pytest.mark.parametrize("event", [*BEFORE_MAP[:-1], *LOAD[:-1]])
 def test_a_failure_releases_both_timers(host: Host, event: str) -> None:
     host.failing[event] = subprocess.CalledProcessError(1, event)
     assert host.run() == 1
@@ -233,6 +265,53 @@ def test_a_rerun_after_a_kill_resumes_jobs_and_starts_timers(host: Host) -> None
     assert host.run() == 0
     assert host.events[0] == "resume [1148, 1151]"
     assert host.active == {DAILY, KALSHI}
+
+
+def test_the_load_is_skipped_when_no_week_is_left(host: Host) -> None:
+    host.weeks_left = []
+    assert host.run() == 0
+    assert not [event for event in host.events if event.startswith("load")]
+    assert "record gaps" in host.events
+
+
+def test_a_minute_timer_enabled_during_the_load_stops_the_gap_step(
+    host: Host,
+) -> None:
+    host.on_event["load 3 weeks"] = lambda: host.enabled.add(MINUTE)
+    assert host.run() == 1
+    assert "record gaps" not in host.events
+
+
+def test_a_dry_run_only_reads(host: Host, capsys: pytest.CaptureFixture[str]) -> None:
+    def not_on_origin(_ref: str) -> str:
+        raise cut.StepFailed("the ref is not on origin")
+
+    with host.patched(), pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cut, "preflight", not_on_origin)
+        host.active.clear()
+        host.paused_jobs = [1148]
+        assert cut.main(["HEAD", "--dry-run"]) == 0
+        cut.start_log.assert_not_called()
+    assert host.events == ["map"]
+    assert host.paused_jobs == [1148] and not host.active
+    assert [path.name for path in host.notes.iterdir()] == ["env"]
+    shown = capsys.readouterr().out
+    assert "SATS -> SATS_old" in shown
+    assert "NINE -> NINE_old3, bars before 2024-05-01T04:00:00+00:00" in shown
+    assert "1 renames and 1 splits" in shown
+    assert "3 weeks left, 300 rows" in shown
+
+
+def test_a_dry_run_starts_a_backup_that_is_down(host: Host) -> None:
+    host.backup_up = False
+    assert host.run("HEAD", "--dry-run") == 0
+    assert host.events == ["start backup", "map"]
+
+
+def test_a_dry_run_reports_an_unmet_condition(host: Host) -> None:
+    host.free_gb = 299.9
+    assert host.run("HEAD", "--dry-run") == 1
+    assert host.events == []
 
 
 def test_help_calls_no_seam(host: Host, capsys: pytest.CaptureFixture[str]) -> None:
