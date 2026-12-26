@@ -41,7 +41,8 @@ def _write(url: str, rows: list[tuple[object, ...]]) -> None:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close,"
-                " volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                " volume, off_tape, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'eodhd')",
                 rows,
             )
         conn.execute(f"CALL refresh_continuous_aggregate('{_5M}', NULL, NULL)")

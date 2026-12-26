@@ -69,8 +69,9 @@ def _gap(
 
 def _bars_on_1231(conn: psycopg.Connection[Any], symbol: str) -> None:
     conn.execute(
-        "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume) "
-        "VALUES (%s, %s, 1, 1, 1, 1, 10)",
+        "INSERT INTO minute_ohlcv "
+        "(time, symbol, open, high, low, close, volume, provider) "
+        "VALUES (%s, %s, 1, 1, 1, 1, 10, 'eodhd')",
         (datetime(2021, 12, 31, 15, 0, tzinfo=UTC), symbol),
     )
     conn.execute(

@@ -42,7 +42,8 @@ def client(module_migrated_db: str) -> Iterator[TestClient]:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-                "volume, off_tape) VALUES (%s, 'SPY', 100, 101, 99, 100.5, 10, 0)",
+                "volume, off_tape, provider) "
+                "VALUES (%s, 'SPY', 100, 101, 99, 100.5, 10, 0, 'eodhd')",
                 [(FIRST + timedelta(minutes=i),) for i in range(960)],
             )
     with psycopg.connect(url, autocommit=True) as conn:

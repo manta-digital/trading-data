@@ -14,7 +14,7 @@ projectState: Release 0.32.1 is in production. Production holds no equity minute
   The minute migration track ends at 072.
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: in_progress
 turns: 51
 promptTokens: 3571151
 cachedTokens: 3261207
@@ -72,43 +72,48 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state of the touched area before any change**
-  - [ ] Run `test/unit/`, and the integration files that insert minute bars (`grep -rlE "INSERT INTO +minute_ohlcv|COPY minute_ohlcv|write_minute_data_bulk\(|_insert_minute_bars\(" test --include='*.py'`), plus `test_coverage_parity.py`, `test_coverage_repair.py` and `test_minute_volume_query.py`. Independent parts may run at the same time.
-  - [ ] Write the counts and the failing test names as a note under this task. A failure here is pre-existing. Known ones: `tuple concurrently updated/deleted` errors in fixture setup, and `test_migration_051_052.py`.
+- [x] **Record the state of the touched area before any change**
+  - [x] Run `test/unit/`, and the integration files that insert minute bars (`grep -rlE "INSERT INTO +minute_ohlcv|COPY minute_ohlcv|write_minute_data_bulk\(|_insert_minute_bars\(" test --include='*.py'`), plus `test_coverage_parity.py`, `test_coverage_repair.py` and `test_minute_volume_query.py`. Independent parts may run at the same time.
+  - [x] Write the counts and the failing test names as a note under this task. A failure here is pre-existing. Known ones: `tuple concurrently updated/deleted` errors in fixture setup, and `test_migration_051_052.py`.
+- Note: baseline 2026-12-26 at ee0c9652. Unit, no database URL: 6,450 passed, 5 skipped, 2 failed (`test_cutover_267.py::TestVerifyMigrateTarget::test_same_database_passes_and_names_it` and `::test_missing_key_refuses`), 40 errors in four files that need the test database; with its URL those files pass. Integration (26 files): 284 passed, 8 skipped, 3 failed, all in `test_migration_051_052.py` (`test_chain_ends_at_052`, `test_assert_cagg_fresh_resolves_the_per_view_budget[daily_coverage]`, `test_pre_167_cagg_keeps_the_generic_budget`).
 
 ### Task 1: Migration 073 (effort 1)
 
-- [ ] **Append `073_minute_ohlcv_provider` to `MINUTE_MIGRATIONS`** in `market/schema/migrations/minute.py`, with the two statements in the design's Database / Storage Schema section
-  - [ ] The default in the first statement comes from `MinuteProviderName.EODHD`, not a second spelling.
-  - [ ] Its description says why the default is added and then dropped (D1).
-- [ ] **Update the pins** in `test/unit/test_schema_migrations.py`: `test_chain_ends_at_072` is renamed and names 073, with its docstring's history extended, and the migration count goes from 75 to 76 with a line in its comment.
-- [ ] **Write `test/integration/test_migration_073_minute_provider.py`**, on the pattern of `test_migration_062_off_tape.py` (chain stopped before 073)
-  - [ ] On an empty table: the column is `text`, `NOT NULL`, and has no default.
-  - [ ] On a table with bars in a compressed chunk: every existing row reads `eodhd` and its other columns are unchanged.
-  - [ ] An `INSERT` that names no provider raises `NotNullViolation`; one that names it succeeds.
-  - [ ] Executing the migration's SQL a second time changes nothing.
+- [x] **Append `073_minute_ohlcv_provider` to `MINUTE_MIGRATIONS`** in `market/schema/migrations/minute.py`, with the two statements in the design's Database / Storage Schema section
+  - [x] The default in the first statement comes from `MinuteProviderName.EODHD`, not a second spelling.
+  - [x] Its description says why the default is added and then dropped (D1).
+- [x] **Update the pins** in `test/unit/test_schema_migrations.py`: `test_chain_ends_at_072` is renamed and names 073, with its docstring's history extended, and the migration count goes from 75 to 76 with a line in its comment.
+- [x] **Write `test/integration/test_migration_073_minute_provider.py`**, on the pattern of `test_migration_062_off_tape.py` (chain stopped before 073)
+  - [x] On an empty table: the column is `text`, `NOT NULL`, and has no default.
+  - [x] On a table with bars in a compressed chunk: every existing row reads `eodhd` and its other columns are unchanged.
+  - [x] An `INSERT` that names no provider raises `NotNullViolation`; one that names it succeeds.
+  - [x] Executing the migration's SQL a second time changes nothing.
 
 No commit here: the insert paths fail until Task 2.
 
 ### Task 2: Both insert paths name the provider (effort 3)
 
-- [ ] **`TimescaleMinuteDataDB.write_minute_data_bulk`** takes a required keyword argument `provider: MinuteProviderName` and writes it for every row. Pass it as a parameter of the final `INSERT … SELECT`; the staging table does not need the column.
-- [ ] **`_insert_minute_bars`** (`data/acquisition/daemon/minute.py`) takes the same required keyword argument in the same way. Its one caller, in `_do_minute_symbol`, passes `settings.minute_provider`.
-- [ ] **`scripts/measure_off_tape_sweep_chunk.py`**: add `provider` to `_COLUMNS`, which both sides of its copy use.
-- [ ] **`test_timescale_performance_demo.py`** in the repo root, a manual script outside pytest's `testpaths`: pass a provider at its one call. It does not run today (it awaits a `bool`); do not repair the rest.
-- [ ] **Every test and helper that writes minute bars names a provider**
-  - [ ] The SQL inserts Task 0's `grep` finds (22 files).
-  - [ ] The four places that build the table name, which it does not find: the loop over both bar tables in `_seed_prod_shape` (`test/load/conftest.py`), on which `prod_shaped_db` depends, `test/integration/coverage_fixtures.py` (`_insert_bars` also writes `daily_ohlcv`, which has no such column), `test/minute_volume_support.py` and `test/load/test_169_coverage_freshness_probe_nfr.py`.
-  - [ ] The 27 calls of the two functions, in 10 files, `test/instrument_support/seed.py` and `test/performance/` included.
-  - [ ] A test whose migration chain stops before 073 (`test_migration_062_off_tape.py`, `test_migration_063_eligible_rollups_next.py`, `test_cagg_repair_target_next.py` and others) has no such column. Its plain SQL inserts stay as they are. Where it writes through one of the two functions, as `_write_fixtures` in the 063 test does, run migration 073's SQL on the stopped database first; applying it later again changes nothing.
+- [x] **`TimescaleMinuteDataDB.write_minute_data_bulk`** takes a required keyword argument `provider: MinuteProviderName` and writes it for every row. Pass it as a parameter of the final `INSERT … SELECT`; the staging table does not need the column.
+- [x] **`_insert_minute_bars`** (`data/acquisition/daemon/minute.py`) takes the same required keyword argument in the same way. Its one caller, in `_do_minute_symbol`, passes `settings.minute_provider`.
+- [x] **`scripts/measure_off_tape_sweep_chunk.py`**: add `provider` to `_COLUMNS`, which both sides of its copy use.
+- [x] **`test_timescale_performance_demo.py`** in the repo root, a manual script outside pytest's `testpaths`: pass a provider at its one call. It does not run today (it awaits a `bool`); do not repair the rest.
+- [x] **Every test and helper that writes minute bars names a provider**
+  - [x] The SQL inserts Task 0's `grep` finds (22 files).
+  - [x] The four places that build the table name, which it does not find: the loop over both bar tables in `_seed_prod_shape` (`test/load/conftest.py`), on which `prod_shaped_db` depends, `test/integration/coverage_fixtures.py` (`_insert_bars` also writes `daily_ohlcv`, which has no such column), `test/minute_volume_support.py` and `test/load/test_169_coverage_freshness_probe_nfr.py`.
+  - [x] The 27 calls of the two functions, in 10 files, `test/instrument_support/seed.py` and `test/performance/` included.
+  - [x] A test whose migration chain stops before 073 (`test_migration_062_off_tape.py`, `test_migration_063_eligible_rollups_next.py`, `test_cagg_repair_target_next.py` and others) has no such column. Its plain SQL inserts stay as they are. Where it writes through one of the two functions, as `_write_fixtures` in the 063 test does, run migration 073's SQL on the stopped database first; applying it later again changes nothing.
   - `write_minute_data_bulk` catches every exception and returns `False`, so a missed fixture shows as a failed `assert`, not as a column error.
-- [ ] **New tests**
-  - [ ] Each path stores the provider it was given (integration, beside `test_off_tape_marking.py`), and calling it without one raises `TypeError` (unit).
-  - [ ] A bar that is already stored keeps its provider when the same bar is written again with another. `eodhd` is the only enum member, so give the stored row another text value by SQL.
-  - [ ] The daemon passes the configured provider (unit, in `test_minute.py`).
-- [ ] **Success criteria**
-  - [ ] The files of Task 0 give the same result as there, apart from the new tests.
-  - [ ] In each `test/load` and `test/performance` file changed here, one test that inserts minute bars passes. The whole tiers are not needed.
+- [x] **New tests**
+  - [x] Each path stores the provider it was given (integration, beside `test_off_tape_marking.py`), and calling it without one raises `TypeError` (unit).
+  - [x] A bar that is already stored keeps its provider when the same bar is written again with another. `eodhd` is the only enum member, so give the stored row another text value by SQL.
+  - [x] The daemon passes the configured provider (unit, in `test_minute.py`).
+- [x] **Success criteria**
+  - [x] The files of Task 0 give the same result as there, apart from the new tests.
+  - [x] In each `test/load` and `test/performance` file changed here, one test that inserts minute bars passes. The whole tiers are not needed.
+
+- Note: same results as the baseline plus the new tests. Setup errors with the known `tuple concurrently updated/deleted` passed when run again.
+- Note: `test_coverage_rebuild_sweep.py` also stops its chain at 063 and seeds through `coverage_fixtures.py`. Both it and the 063 test add the column with `add_provider_column` there.
+- Note: load: a test passed in each changed file. In `conftest.py` the session-mass seed loads, but the tests on it fail with `select_judged_session() missing firing_weekdays`, a call this slice does not touch. `test/performance` and `testtimescaleminutedatadbintegration.py` skip every test, as before: their setup reads an attribute the class no longer has. Their calls are changed but not exercised.
 
 **Commit**: `feat: record the provider of every minute bar`
 

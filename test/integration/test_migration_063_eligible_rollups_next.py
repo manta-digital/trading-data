@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 import psycopg
 import pytest
+from coverage_fixtures import add_provider_column
 from psycopg_pool import ConnectionPool
 
 from manta_trading.constants import (
@@ -29,6 +30,7 @@ from manta_trading.constants import (
     PrintMode,
     target_view_name,
 )
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.schema.eligible_rollups_sql import (
     NEXT_COVERAGE_VIEW,
     NEXT_ROLLUP_VIEWS,
@@ -111,12 +113,15 @@ def _load(name: str) -> pd.DataFrame:
 
 
 def _write_fixtures(url: str, names: list[str]) -> None:
+    add_provider_column(url)
     minute_db = TimescaleMinuteDataDB(url)
     try:
         for name in names:
             bars = _load(name)
             frame = bars.set_index("time")[[*PRICES, "volume"]]
-            assert minute_db.write_minute_data_bulk(bars["symbol"].iloc[0], frame)
+            assert minute_db.write_minute_data_bulk(
+                bars["symbol"].iloc[0], frame, provider=MinuteProviderName.EODHD
+            )
     finally:
         minute_db.close()
 

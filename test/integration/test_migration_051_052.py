@@ -149,7 +149,8 @@ def _seed_history(url: str) -> None:
             )
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, "
-                " close, volume) VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                " close, volume, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'eodhd') "
                 "ON CONFLICT DO NOTHING",
                 [(t, s, p, p, p, p, v) for t, s, p, v in minute_rows],
             )

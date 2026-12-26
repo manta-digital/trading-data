@@ -21,6 +21,7 @@ from manta_trading.constants import (
     OffTape,
     PrintMode,
 )
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality.off_tape import eligible_bar, mark_day
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
@@ -49,7 +50,9 @@ def db(migrated_db: str) -> Iterator[TimescaleMinuteDataDB]:
     for name in {fixture for fixture, _, _ in KNOWN}:
         bars = _load(name)
         frame = bars.set_index("time")[[*PRICES, "volume"]]
-        assert minute_db.write_minute_data_bulk(bars["symbol"].iloc[0], frame)
+        assert minute_db.write_minute_data_bulk(
+            bars["symbol"].iloc[0], frame, provider=MinuteProviderName.EODHD
+        )
     yield minute_db
     minute_db.close()
 

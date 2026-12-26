@@ -105,7 +105,8 @@ def seeded(module_migrated_db: str) -> dict[str, Any]:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-                "volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "volume, off_tape, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'eodhd')",
                 rows,
             )
         # CCC: split with ex-date the day after FULL (criterion 7).
@@ -389,7 +390,8 @@ def test_an_unevaluated_bar_refuses_eligible_reads(migrated_db: str) -> None:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-                "volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "volume, off_tape, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'eodhd')",
                 rows,
             )
     db = TimescaleMinuteDataDB(migrated_db)

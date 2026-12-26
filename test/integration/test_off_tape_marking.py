@@ -17,6 +17,7 @@ import psycopg
 import pytest
 
 from manta_trading.data.acquisition.daemon.minute import _insert_minute_bars
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality import off_tape_store
 from manta_trading.data.quality.off_tape import et_days_of, mark_day
 from manta_trading.data.quality.off_tape_store import mark_days
@@ -61,7 +62,9 @@ def _acquisition(db: TimescaleMinuteDataDB) -> Writer:
             for row in frame.itertuples()
         ]
         with psycopg.connect(db.conninfo) as conn:
-            _insert_minute_bars(conn, symbol, bars)
+            _insert_minute_bars(
+                conn, symbol, bars, provider=MinuteProviderName.EODHD
+            )
 
     return write
 
@@ -72,6 +75,7 @@ def _bulk(db: TimescaleMinuteDataDB) -> Writer:
         assert db.write_minute_data_bulk(
             symbol,
             data.astype({"open": float, "high": float, "low": float, "close": float}),
+            provider=MinuteProviderName.EODHD,
         )
 
     return write
@@ -187,5 +191,41 @@ def test_detector_failure_is_a_failed_bulk_write(
     data = data[["open", "high", "low", "close", "volume"]].astype(
         {"open": float, "high": float, "low": float, "close": float}
     )
-    assert db.write_minute_data_bulk("SPY", data) is False
+    assert (
+        db.write_minute_data_bulk("SPY", data, provider=MinuteProviderName.EODHD)
+        is False
+    )
     assert stored(db, "SPY").empty
+
+
+def _providers(db: TimescaleMinuteDataDB) -> list[tuple[str, int]]:
+    with psycopg.connect(db.conninfo) as conn:
+        return conn.execute(
+            "SELECT provider, count(*) FROM minute_ohlcv GROUP BY 1 ORDER BY 1"
+        ).fetchall()
+
+
+@pytest.mark.parametrize("path", [_acquisition, _bulk])
+def test_each_path_stores_the_provider_it_was_given(
+    db: TimescaleMinuteDataDB, path: Callable[[TimescaleMinuteDataDB], Writer]
+) -> None:
+    """Slice 179 D1."""
+    frame = load("SPY_2026-09-08")
+    path(db)("SPY", frame)
+    assert _providers(db) == [("eodhd", len(frame))]
+
+
+@pytest.mark.parametrize("path", [_acquisition, _bulk])
+def test_a_stored_bar_keeps_its_provider(
+    db: TimescaleMinuteDataDB, path: Callable[[TimescaleMinuteDataDB], Writer]
+) -> None:
+    """Slice 179: writing a bar again does not claim it for the new provider."""
+    frame = load("SPY_2026-09-08")
+    path(db)("SPY", frame)
+    first = frame["time"].iloc[0].to_pydatetime()
+    with psycopg.connect(db.conninfo) as conn:
+        conn.execute(
+            "UPDATE minute_ohlcv SET provider = 'another' WHERE time = %s", (first,)
+        )
+    path(db)("SPY", frame)
+    assert _providers(db) == [("another", 1), ("eodhd", len(frame) - 1)]

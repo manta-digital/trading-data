@@ -6,6 +6,7 @@ import numpy as np
 import time
 
 from dotenv import load_dotenv
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 
@@ -116,7 +117,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         test_data = self.create_realistic_minute_data(10000, self.test_symbol)
         
         start_time = time.perf_counter()
-        result = self.db.write_minute_data_bulk(self.test_symbol, test_data)
+        result = self.db.write_minute_data_bulk(
+            self.test_symbol, test_data, provider=MinuteProviderName.EODHD
+        )
         write_time = time.perf_counter() - start_time
         
         self.assertTrue(result, "Bulk write should succeed")
@@ -136,7 +139,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         original_data = self.create_realistic_minute_data(100, self.test_symbol)
         
         # Write data
-        write_result = self.db.write_minute_data_bulk(self.test_symbol, original_data)
+        write_result = self.db.write_minute_data_bulk(
+            self.test_symbol, original_data, provider=MinuteProviderName.EODHD
+        )
         self.assertTrue(write_result, "Write should succeed")
         
         # Read data back
@@ -164,7 +169,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         # Write test data (1 day of minute data = ~390 trading minutes)
         test_data = self.create_realistic_minute_data(390, self.test_symbol)
         
-        self.db.write_minute_data_bulk(self.test_symbol, test_data)
+        self.db.write_minute_data_bulk(
+            self.test_symbol, test_data, provider=MinuteProviderName.EODHD
+        )
         
         start_time = test_data.index[0]
         end_time = test_data.index[-1]
@@ -186,7 +193,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         # Write several hours of test data
         test_data = self.create_realistic_minute_data(240, self.test_symbol)  # 4 hours
         
-        self.db.write_minute_data_bulk(self.test_symbol, test_data)
+        self.db.write_minute_data_bulk(
+            self.test_symbol, test_data, provider=MinuteProviderName.EODHD
+        )
         
         start_time = test_data.index[0]
         end_time = test_data.index[-1]
@@ -212,7 +221,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
 
         # Perform sequential writes (sync implementation doesn't support true concurrency)
         results = [
-            self.db.write_minute_data_bulk(symbol, data)
+            self.db.write_minute_data_bulk(
+                symbol, data, provider=MinuteProviderName.EODHD
+            )
             for symbol, data in zip(symbols, datasets)
         ]
 
@@ -236,7 +247,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         large_data = self.create_realistic_minute_data(50000, f'{self.test_symbol}_LARGE')
         
         start_time = time.perf_counter()
-        result = self.db.write_minute_data_bulk(f'{self.test_symbol}_LARGE', large_data)
+        result = self.db.write_minute_data_bulk(
+            f'{self.test_symbol}_LARGE', large_data, provider=MinuteProviderName.EODHD
+        )
         write_time = time.perf_counter() - start_time
         
         self.assertTrue(result, "Large dataset write should succeed")
@@ -258,7 +271,9 @@ class TestTimescaleMinuteDataDBIntegration(unittest.TestCase):
         """Test edge cases in time range queries"""
         # Write test data
         test_data = self.create_realistic_minute_data(100, self.test_symbol)
-        self.db.write_minute_data_bulk(self.test_symbol, test_data)
+        self.db.write_minute_data_bulk(
+            self.test_symbol, test_data, provider=MinuteProviderName.EODHD
+        )
         
         data_start = test_data.index[0]
         data_end = test_data.index[-1]

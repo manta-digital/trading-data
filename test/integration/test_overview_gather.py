@@ -198,8 +198,8 @@ class TestGatherReadsSources:
         # no reference row.
         conn.execute(
             "INSERT INTO minute_ohlcv "
-            "(symbol, time, open, high, low, close, volume) "
-            "VALUES (%s, %s, 1, 1, 1, 1, 1)",
+            "(symbol, time, open, high, low, close, volume, provider) "
+            "VALUES (%s, %s, 1, 1, 1, 1, 1, 'eodhd')",
             ("TESTSYM", newest),
         )
         facts = gather(conn, _settings(api_key=None), now=_NOW, hostname=_HOST)

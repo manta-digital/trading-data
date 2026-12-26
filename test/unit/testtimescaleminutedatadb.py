@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 
@@ -115,12 +116,22 @@ class TestTimescaleMinuteDataDBUnit:
     def test_write_empty_data(self):
         with patch("manta_trading.market.timescale_minute_db.ConnectionPool"):
             db = TimescaleMinuteDataDB(conninfo="postgresql://host/db")
-            assert db.write_minute_data_bulk("TSLA", pd.DataFrame()) is False
+            assert (
+                db.write_minute_data_bulk(
+                    "TSLA", pd.DataFrame(), provider=MinuteProviderName.EODHD
+                )
+                is False
+            )
 
     def test_write_none_data(self):
         with patch("manta_trading.market.timescale_minute_db.ConnectionPool"):
             db = TimescaleMinuteDataDB(conninfo="postgresql://host/db")
-            assert db.write_minute_data_bulk("TSLA", None) is False
+            assert (
+                db.write_minute_data_bulk(
+                    "TSLA", None, provider=MinuteProviderName.EODHD
+                )
+                is False
+            )
 
     def test_write_success(self):
         with patch("manta_trading.market.timescale_minute_db.ConnectionPool"):
@@ -136,11 +147,20 @@ class TestTimescaleMinuteDataDBUnit:
         cur.copy.return_value = mock_copy
 
         test_data = _create_sample_minute_data(10)
-        result = db.write_minute_data_bulk("TSLA", test_data)
+        result = db.write_minute_data_bulk(
+            "TSLA", test_data, provider=MinuteProviderName.EODHD
+        )
 
         assert result is True
         cur.copy.assert_called_once()
         mock_copy.write.assert_called_once()
+
+    def test_write_without_a_provider_is_an_error(self):
+        """Slice 179 D1: no writer may leave a bar's provider unsaid."""
+        with patch("manta_trading.market.timescale_minute_db.ConnectionPool"):
+            db = TimescaleMinuteDataDB(conninfo="postgresql://host/db")
+        with pytest.raises(TypeError, match="provider"):
+            db.write_minute_data_bulk("TSLA", _create_sample_minute_data(10))
 
     def test_write_error_handling(self):
         with patch("manta_trading.market.timescale_minute_db.ConnectionPool"):
@@ -153,7 +173,9 @@ class TestTimescaleMinuteDataDBUnit:
         cur.copy.side_effect = Exception("DB error")
 
         test_data = _create_sample_minute_data(10)
-        result = db.write_minute_data_bulk("TSLA", test_data)
+        result = db.write_minute_data_bulk(
+            "TSLA", test_data, provider=MinuteProviderName.EODHD
+        )
         assert result is False
 
     # -- read tests ---------------------------------------------------------

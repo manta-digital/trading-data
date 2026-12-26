@@ -26,6 +26,7 @@ import pytest
 from coverage_fixtures import (
     START,
     SUBWINDOW,
+    add_provider_column,
     apply_minute_migrations,
     connect,
     pause_coverage_jobs,
@@ -50,6 +51,8 @@ from manta_trading.market.maintenance.rechunk import PreflightError
 
 def _swept(url: str, *, through: str | None = None) -> str:
     apply_minute_migrations(url, through=through)
+    if through is not None:
+        add_provider_column(url)
     seed_coverage_history(url)
     with psycopg.connect(url, autocommit=True) as conn:
         for view in (MINUTE_COVERAGE_VIEW, DAILY_COVERAGE_VIEW):

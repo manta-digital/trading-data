@@ -222,13 +222,17 @@ def test_policy_run_fits_its_schedule_interval(
     dirty_symbols = min(SYMBOL_COUNT, 2_000)
     buckets = max(1, int(start_offset / COVERAGE_BUCKET_INTERVAL) - 1)
 
+    # Only minute bars name their provider (slice 179).
+    column, value = (
+        (", provider", ", 'eodhd'") if view_name == MINUTE_COVERAGE_VIEW else ("", "")
+    )
     with psycopg.connect(prod_shaped_db, autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.executemany(
                 f"INSERT INTO {source} "
-                "(time, symbol, open, high, low, close, volume) "
+                f"(time, symbol, open, high, low, close, volume{column}) "
                 "VALUES (now() - %s::interval - %s::interval, %s, "
-                "        10.0, 10.0, 10.0, 10.0, 100) "
+                f"        10.0, 10.0, 10.0, 10.0, 100{value}) "
                 "ON CONFLICT DO NOTHING",
                 [
                     (end_offset * 2, COVERAGE_BUCKET_INTERVAL * b, symbol_name(i))

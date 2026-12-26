@@ -75,8 +75,8 @@ def history(migrated_db: str) -> Iterator[str]:
     with psycopg.connect(migrated_db, autocommit=True) as conn:
         with conn.cursor() as cur:
             with cur.copy(
-                "COPY minute_ohlcv (time, symbol, open, high, low, close, volume)"
-                " FROM STDIN"
+                "COPY minute_ohlcv (time, symbol, open, high, low, close, volume,"
+                " provider) FROM STDIN"
             ) as copy:
                 for name in DAYS:
                     for row in _load(name).itertuples(index=False):
@@ -89,6 +89,7 @@ def history(migrated_db: str) -> Iterator[str]:
                                 row.low,
                                 row.close,
                                 row.volume,
+                                "eodhd",
                             )
                         )
         for chunk in list_chunks(conn)[:-1]:
@@ -329,8 +330,9 @@ def test_uncommitted_insert_in_a_neighbour_chunk_blocks_the_sweep(
         edge = next(c for c in chunks if c.end == datetime(2026, 1, 8, tzinfo=UTC))
         neighbour = next(c for c in chunks if c.start == edge.end)
         holder.execute(
-            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume)"
-            " VALUES (%s, 'SPY', 1.0, 1.0, 1.0, 1.0, 1)",
+            "INSERT INTO minute_ohlcv "
+            "(time, symbol, open, high, low, close, volume, provider)"
+            " VALUES (%s, 'SPY', 1.0, 1.0, 1.0, 1.0, 1, 'eodhd')",
             (_EDGE_DAY_LATE_BAR,),
         )
         report = run_sweep(conn)

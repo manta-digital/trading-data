@@ -75,7 +75,8 @@ def _seed(conn: psycopg.Connection) -> datetime:
         for minute in range(1, 60, 10):
             cur.execute(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-                " volume) VALUES (%s,%s,10,10,10,10,100) ON CONFLICT DO NOTHING",
+                " volume, provider) "
+                "VALUES (%s,%s,10,10,10,10,100, 'eodhd') ON CONFLICT DO NOTHING",
                 (bounds[DAYS[0]][0] + timedelta(minutes=minute), TRADED),
             )
         # Daily bars: TRADED traded days 1-2 and printed zero volume on day 3;

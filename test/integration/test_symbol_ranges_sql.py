@@ -192,8 +192,8 @@ def _insert(
             )
             cur.executemany(
                 "INSERT INTO minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                "(time, symbol, open, high, low, close, volume, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'eodhd') ON CONFLICT DO NOTHING",
                 minute,
             )
         conn.commit()

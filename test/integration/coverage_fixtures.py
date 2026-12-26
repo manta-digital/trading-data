@@ -75,6 +75,21 @@ def apply_minute_migrations(url: str, *, through: str | None = None) -> None:
         apply_migrations(pool, migrations)
 
 
+def add_provider_column(url: str) -> None:
+    """Run migration 073's SQL on a database whose chain stopped before it.
+
+    The insert paths and helpers write ``minute_ohlcv.provider`` (slice 179).
+    Applying 073 later changes nothing.
+    """
+    from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
+
+    migration = next(
+        m for m in MINUTE_MIGRATIONS if m["id"] == "073_minute_ohlcv_provider"
+    )
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(migration["sql"])
+
+
 def pause_coverage_jobs(conn: psycopg.Connection[Any], view_name: str) -> None:
     """Pause the view's jobs, as the runbook requires before a sweep."""
     conn.execute(
@@ -110,9 +125,11 @@ def _insert_instrument(cur: psycopg.Cursor[Any], symbol: str) -> None:
 def _insert_bars(
     cur: psycopg.Cursor[Any], table: str, rows: list[tuple[datetime, str]]
 ) -> None:
+    # Only minute bars name their provider (slice 179).
+    column, value = (", provider", ", 'eodhd'") if table == "minute_ohlcv" else ("", "")
     cur.executemany(
         f"INSERT INTO {table} (time, symbol, open, high, low, close, "  # noqa: S608
-        "volume) VALUES (%s, %s, 10.0, 10.0, 10.0, 10.0, 100) "
+        f"volume{column}) VALUES (%s, %s, 10.0, 10.0, 10.0, 10.0, 100{value}) "
         "ON CONFLICT DO NOTHING",
         rows,
     )

@@ -164,12 +164,13 @@ def _seed_prod_shape(url: str) -> None:
                     )
 
             # Minute bars carry a clean off-tape mark (0), as the insert
-            # paths write them; NULL is unevaluated and refused (#36).
+            # paths write them; NULL is unevaluated and refused (#36). Only
+            # they name their provider (slice 179).
             for table, stamps, marks in (
-                ("minute_ohlcv", minute_ts, ", off_tape"),
+                ("minute_ohlcv", minute_ts, ", off_tape, provider"),
                 ("daily_ohlcv", daily_ts, ""),
             ):
-                mark = (0,) if marks else ()
+                mark = (0, "eodhd") if marks else ()
                 with cur.copy(
                     f"COPY {table} "
                     f"(time, symbol, open, high, low, close, volume{marks}) FROM STDIN"
@@ -252,7 +253,8 @@ def _seed_dense(url: str, days: int) -> None:
             )
             with cur.copy(
                 "COPY minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume, off_tape) FROM STDIN"
+                "(time, symbol, open, high, low, close, volume, off_tape, provider)"
+                " FROM STDIN"
             ) as copy:
                 for day in range(days):
                     day_start = DENSE_START + timedelta(days=day)
@@ -267,6 +269,7 @@ def _seed_dense(url: str, days: int) -> None:
                                 10.0,
                                 100,
                                 0,
+                                "eodhd",
                             )
                         )
         conn.commit()
@@ -411,7 +414,8 @@ def _seed_session_mass_shape(url: str) -> None:
             # [session_open, session_close) — the window the mass query reads.
             with cur.copy(
                 "COPY minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume, off_tape) FROM STDIN"
+                "(time, symbol, open, high, low, close, volume, off_tape, provider)"
+                " FROM STDIN"
             ) as copy:
                 bases = [
                     max(
@@ -434,6 +438,7 @@ def _seed_session_mass_shape(url: str) -> None:
                                     10.0,
                                     100,
                                     0,
+                                    "eodhd",
                                 )
                             )
         conn.commit()

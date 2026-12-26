@@ -37,7 +37,7 @@ from manta_trading.market.maintenance.off_tape_sweep import (
 from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
 from manta_trading.market.schema.runner import apply_migrations
 
-_COLUMNS = "time, symbol, open, high, low, close, volume"
+_COLUMNS = "time, symbol, open, high, low, close, volume, provider"
 
 
 @contextmanager
