@@ -13,7 +13,7 @@ projectState: Release 0.32.2 is in production. Slice 179's restore of the EODHD 
   minute migration track ends at 073.
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: in_progress
 turns: 93
 promptTokens: 4575825
 cachedTokens: 3972344
@@ -76,20 +76,30 @@ usageByModel:
 
 ### Task 0: Baseline (effort 1)
 
-- [ ] **Record the state before any change**
-  - [ ] Run the unit tier and the integration tier. Independent parts may run at the same time.
-  - [ ] Write the counts and the names of failing tests as a note under this task. Known ones: `test_cutover_267.py::TestVerifyMigrateTarget` (2) without a database URL, `test_migration_051_052.py` (3), and `tuple concurrently updated/deleted` errors in fixture setup, which pass when run again.
+- [x] **Record the state before any change**
+  - [x] Run the unit tier and the integration tier. Independent parts may run at the same time.
+  - [x] Write the counts and the names of failing tests as a note under this task. Known ones: `test_cutover_267.py::TestVerifyMigrateTarget` (2) without a database URL, `test_migration_051_052.py` (3), and `tuple concurrently updated/deleted` errors in fixture setup, which pass when run again.
+
+**Notes**
+
+> Base 2e436327, run in a clone. Unit: 6602 passed, 5 skipped. Integration, one file at a time: 1933 passed, 128 skipped, 8 failed.
+>
+> Failing before any change: `data/test_tick_status_cli.py::test_an_unreachable_tick_database_exits_4` (2), `test_cli_lists.py` `priority1` (2), `test_migration_051_052.py` (`test_chain_ends_at_052`, `test_pre_167_cagg_keeps_the_generic_budget`), `test_policy_advances_head.py::TestPolicyAdvancesHeadUnaided` (2).
 
 ### Task 1: Real Alpaca responses as fixtures (effort 2)
 
-- [ ] **Extend `scripts/cut_minute_volume_fixtures.py`** to cut answers of the many-symbol endpoint, `GET /v2/stocks/trades`, into `test/fixtures/alpaca_trades/`. The free key from `.env` is enough.
-  - [ ] One batch of at least three symbols, in two or more pages, with a symbol whose trades cross a page boundary and one without trades.
-  - [ ] Whole minutes that hold: a round lot and an average-price trade outside its range; odd lots only; average-price trades only; an official close report only; a canceled or a corrected trade. Where the day has no such minute, take the trades from another session and say so in the README.
-  - [ ] The HTTP 400 body for a batch with a malformed ticker, and the `x-ratelimit-*` headers of a normal answer.
-- [ ] **Add the fixtures' README**: symbol, session, span and the command that cut each file
-- [ ] **Success criteria**
-  - [ ] Each body is valid JSON with the `trades` object by symbol and `next_page_token`, unchanged from Alpaca apart from being shortened.
-  - [ ] `grep -riE "apca|key-id|secret" test/fixtures/alpaca_trades` finds nothing.
+- [x] **Extend `scripts/cut_minute_volume_fixtures.py`** to cut answers of the many-symbol endpoint, `GET /v2/stocks/trades`, into `test/fixtures/alpaca_trades/`. The free key from `.env` is enough.
+  - [x] One batch of at least three symbols, in two or more pages, with a symbol whose trades cross a page boundary and one without trades.
+  - [x] Whole minutes that hold: a round lot and an average-price trade outside its range; odd lots only; average-price trades only; an official close report only; a canceled or a corrected trade. Where the day has no such minute, take the trades from another session and say so in the README.
+  - [x] The HTTP 400 body for a batch with a malformed ticker, and the `x-ratelimit-*` headers of a normal answer.
+- [x] **Add the fixtures' README**: symbol, session, span and the command that cut each file
+- [x] **Success criteria**
+  - [x] Each body is valid JSON with the `trades` object by symbol and `next_page_token`, unchanged from Alpaca apart from being shortened.
+  - [x] `grep -riE "apca|key-id|secret" test/fixtures/alpaca_trades` finds nothing.
+
+**Notes**
+
+> Decided: `--many-symbols` cuts only these files and needs no database, so the slice 178 fixtures are not touched. The day has no corrected trade; Task 2 builds one from a real trade.
 
 **Commit**: `test: add real Alpaca many-symbol trade responses`
 
