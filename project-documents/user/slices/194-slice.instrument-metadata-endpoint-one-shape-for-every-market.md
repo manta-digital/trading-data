@@ -88,23 +88,24 @@ Tick database (asynchronous, awaited on the event loop):
 |---|---|---|
 | Route | `api_server/routes/instruments.py` (new) | Parses the path and `market`, calls the resolver, returns the model. |
 | Resolver | `api_server/instrument_resolve.py` (new) | Finds which markets hold the id; returns the one match, or raises the 404 or the ambiguity refusal (D1). |
-| Market profiles | `api_server/instrument_profiles.py` (new) | One frozen `MarketProfile` per `MarketId`: bar stamping, adjustment bases, continuity, granularity tokens, fields. Constants only. |
+| Market profiles | `api_server/instrument_profiles.py` (new) | One frozen `MarketProfile` per `MarketId`: bar stamping, adjustment bases, continuity, granularity tokens, fields. Also the asset class to market map, the units whose quantity is a money multiplier, and Kalshi's time zone and currency, which no column stores. Constants only. |
+| Fact reads | `api_server/instrument_reads.py` (new) | Steps 4 and 5 of the Data Flow: the futures facts on the tick connection and the primary facts per kind, as frozen dataclasses for the builders. |
 | Builders | `api_server/instrument_build.py` (new) | One function per kind (equity or index, contract, product, Kalshi market): stored facts plus profile to the response model. No I/O, so every rule in D3 to D6 is unit-tested without a database. |
 | Models | `api_server/models/instruments.py` (new) | The response models and the `MarketId`, `AdjustmentBasis`, `Continuity`, `EndKind` and `EventKind` enums. |
-| Equity read | `market/instrument_facts.py` (new) | One statement over `instruments` by symbol: asset class, currency, tick and lot size, calendar id, listing and delisting columns. |
+| Equity read | `market/instrument_facts.py` (new) | One statement over `instruments` by symbol: asset class, currency, tick and lot size, calendar id, listing and delisting columns. Also `InstrumentDataError`, raised for two rows of one symbol in one market. |
 | Kalshi price step | `data/kalshi/serve_catalog.py` | Gains `price_steps(conn, ticker)`: the distinct `step` values in the stored `price_ranges`. |
-| Contract reads | `data/tick/get_plan.py` | `_held` becomes public as `held_sessions`. `resolve_contract(conn, symbol)` wraps the existing `_candidates` and `_one`, so this route and the bars route resolve a symbol the same way. |
+| Contract reads | `data/tick/get_plan.py` | `_held` becomes public as `held_sessions`. `resolve_contract(conn, symbol)` wraps the existing `_candidates`, `_one` and `_entry_for` and returns a `ContractTarget`, so this route and the bars route resolve a symbol the same way. |
 | Conditional tick checkout | `api_server/tick_access.py` | The body of `tick_connection` becomes an async context manager, `tick_checkout(app)`, which `tick_connection` then uses. The new route uses it only when it needs the tick database. |
-| Refusal | `api_server/admission.py`, `api_server/models/responses.py` | `RefusalReason` gains `ambiguous_instrument`; `ErrorResponse` gains an optional `markets` (D7). |
+| Refusal | `api_server/admission.py`, `api_server/models/responses.py` | `RefusalReason` gains `ambiguous_instrument`; `ErrorResponse` gains an optional `markets`, a list of `MarketId` (D7). |
 | App wiring | `api_server/app.py` | Includes the router. |
 
 ### Data Flow
 
 1. **Primary lookup**, on one pooled connection: the `instruments` rows and the `kalshi.markets` row for the id. With `market` given, only the row that market needs. The connection is released.
-2. **Futures lookup.** An id equal to a `TICK_UNIVERSE` product is a product match, with no query. An id that starts with a product code and contains a digit may be a contract, and `resolve_contract` answers. No other id touches the tick database (D2).
+2. **Futures lookup.** An id equal to a `TICK_UNIVERSE` product is a product match, with no query. An id that starts with a product code and contains a digit may be a contract, and `resolve_contract` answers. Both apply only when `market` is absent or `cme_futures`. No other id touches the tick database (D2).
 3. **Resolve** (D1): no match is a 404, several are the ambiguity refusal, one continues.
 4. **Futures facts**, for a futures match, on the same tick checkout as step 2: the product's `contracts_for` rows (a contract's row is picked by `instrument_id`), and the first held session in each of the tick and provider-bar families, from `held_sessions` for a contract and `held_session_bounds` for a product. The tick connection is released here, before any further primary read.
-5. **Primary facts**, on a new pooled connection: the calendar reads; for futures, the open instant of each first held session; for an equity or index, the coverage ranges; for Kalshi, price steps, `market_context` and `tape_facts`.
+5. **Primary facts**, on a new pooled connection: the calendar reads; for futures, the open instant of each first held session; for an equity or index, the coverage ranges; for Kalshi, price steps, `market_context` and `tape_facts`. `available_ranges` checks out its own connection, so it runs after this one is released.
 6. The builder returns the model.
 
 Every tick read runs inside `tick_errors(app)`, as on the futures routes. "No such contract" from `resolve_contract` is caught inside it and means "no futures match".
@@ -234,7 +235,7 @@ Status: decided
 | Id held by no searched market | `404` | `{"error": "Instrument 'X' not found"}` |
 | Id held by several markets, no `market` | `422` | D1 |
 | `market` not a `MarketId` | `422` | FastAPI's validation body |
-| Contract symbol naming two instruments (a symbol repeats each decade) | `422` | `error` only, naming both expirations |
+| Contract symbol naming two instruments (a symbol repeats each decade) | `422` | `error` only, naming both expirations. The text is the one the bars route sends, so its advice to give a date range applies there, not here. |
 | Tick database needed and unavailable, or lost during a read | `503` | the futures routes' body |
 | Statement timeout | `504` | the existing body |
 | Primary database failure, contradictory calendar data, or two `instruments` rows for one symbol in one market | `500` | sanitized; the detail is logged |
