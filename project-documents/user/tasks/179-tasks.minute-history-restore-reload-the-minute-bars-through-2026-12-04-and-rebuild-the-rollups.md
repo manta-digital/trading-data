@@ -119,10 +119,10 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 3: Two databases for the restore tests (effort 1)
 
-- [ ] **Add a fixture `restore_source_db` to `test/conftest.py`**, beside `second_migrated_tick_db`: a second throwaway database made with `_throwaway_database`, with `MINUTE_MIGRATIONS` applied up to but not including 073, as the backup has it
-  - [ ] Add its name to `DATABASE_FIXTURES`, so CI leaves its tests out by marker.
-  - [ ] `migrated_db` plays production.
-- [ ] **Write `test/integration/minute_restore_support.py`**: insert instruments (id, symbol, first and last data dates) and minute bars, with `off_tape` and `created_at` set to values that are not the defaults, into either database, and read a database's bars back as rows
+- [x] **Add a fixture `restore_source_db` to `test/conftest.py`**, beside `second_migrated_tick_db`: a second throwaway database made with `_throwaway_database`, with `MINUTE_MIGRATIONS` applied up to but not including 073, as the backup has it
+  - [x] Add its name to `DATABASE_FIXTURES`, so CI leaves its tests out by marker.
+  - [x] `migrated_db` plays production.
+- [x] **Write `test/integration/minute_restore_support.py`**: insert instruments (id, symbol, first and last data dates) and minute bars, with `off_tape` and `created_at` set to values that are not the defaults, into either database, and read a database's bars back as rows
 
 **Commit**: `test: add a second minute database for the restore tests`
 

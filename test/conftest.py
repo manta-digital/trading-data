@@ -79,6 +79,7 @@ DATABASE_FIXTURES = frozenset(
         "module_pre_swap_db",
         "ephemeral_tick_db",
         "second_migrated_tick_db",
+        "restore_source_db",
     }
 )
 
@@ -419,6 +420,25 @@ def second_migrated_tick_db() -> Iterator[str]:
     with _throwaway_database("mt_test_t") as url:
         with ConnectionPool(url, min_size=1, max_size=2) as pool:
             apply_migrations(pool, TRACKS["tick"])
+        yield url
+
+
+PROVIDER_MIGRATION_ID = "073_minute_ohlcv_provider"
+"""The migration that adds ``minute_ohlcv.provider`` (slice 179)."""
+
+
+@pytest.fixture
+def restore_source_db() -> Iterator[str]:
+    """A second throwaway minute database, one migration behind (slice 179).
+
+    It stands in for the backup of 2026-12-13, whose ``minute_ohlcv`` has no
+    ``provider`` column. ``migrated_db`` plays production.
+    """
+    from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
+
+    ids = [m["id"] for m in MINUTE_MIGRATIONS]
+    with _throwaway_database("mt_test_b") as url:
+        _apply_minute_chain(url, MINUTE_MIGRATIONS[: ids.index(PROVIDER_MIGRATION_ID)])
         yield url
 
 
