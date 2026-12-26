@@ -1,0 +1,330 @@
+#!/usr/bin/env python
+"""Release slice 179 and restore the minute history, in one command.
+
+    uv run python scripts/cutover_179_minute_restore.py <ref>
+
+Run as ``manta`` from the dev checkout root, with the checkout at ``<ref>``.
+Each step looks at the host or the data to see what is left to do, so after a
+failure or a kill the same command continues where the last run stopped.
+
+Steps
+  1. preflight  the ref is on origin; the maintenance URL is production; the
+                backup of 2026-12-13 answers (it is started if it is down);
+                300 GB are free; the minute timer is disabled. Then the health
+                checks that pass now are written down, once, and jobs an earlier
+                run left paused are resumed.
+  2. hold       the daily and Kalshi timers are stopped and running passes are
+                waited out: the daily pass moves tickers, which would miss the
+                weeks not yet copied.
+  3. install    ``install-production.sh``; skipped when already at the ref
+  4. migrate    073, ``minute_ohlcv.provider``
+  5. serve      mt-serve restarted; the Kalshi timer is released
+
+However the run ends, both timers are started again if they are enabled.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import cutover_172_build as build  # noqa: E402
+import cutover_176_checks as checks_176  # noqa: E402
+import psycopg  # noqa: E402
+from cutover_172_eligible_rollups import (  # noqa: E402
+    Context,
+    Step,
+    StepFailed,
+    _connect,
+    _installed_commit,
+    _maintenance_url,
+    run_steps,
+)
+from cutover_176_symbol_list import _health_output  # noqa: E402
+from cutover_common import (  # noqa: E402
+    ENV_FILE,
+    INSTALL_DIR,
+    NOTES_DIR,
+    install,
+    migrate,
+    out,
+    preflight,
+    restart_serve_if_active,
+    run,
+    say,
+    start_log,
+    unit_active,
+    verify_migrate_target,
+    wait_for_serve,
+    wait_for_unit_to_end,
+)
+from psycopg.conninfo import make_conninfo  # noqa: E402
+
+from manta_trading.constants import (  # noqa: E402
+    GRANULARITY_SOURCE,
+    MINUTE_COVERAGE_VIEW,
+    MINUTE_OHLCV_TABLE,
+)
+from manta_trading.market.maintenance.cagg_repair import (  # noqa: E402
+    REPAIR_RUN_ORDER,
+)
+
+MIGRATION_TRACK = "minute"
+MIGRATION_ID = "073_minute_ohlcv_provider"
+CHECKOUT_ENV = Path(".env")
+
+#: The backup of 2026-12-13, restored on this host as its own cluster.
+BACKUP_ROOT = Path("/data/restore-20261213")
+BACKUP_DATA = BACKUP_ROOT / "pgdata"
+BACKUP_CONFIG = BACKUP_ROOT / "conf/postgresql.conf"
+BACKUP_LOG = BACKUP_ROOT / "conf/server.log"
+BACKUP_CONNINFO = make_conninfo(
+    host=str(BACKUP_ROOT / "conf/sock"),
+    port=5499,
+    user="postgres",
+    dbname="trading",
+    connect_timeout=10,
+)
+PG_CTL = "/usr/lib/postgresql/17/bin/pg_ctl"
+
+#: In the backup the bars take 138 GB and their rollups about 61 GB. The rest is
+#: for the write-ahead log and for one uncompressed week per worker.
+MIN_FREE_GB = 300
+
+MINUTE_TIMER = "mt-minute-pass.timer"
+DAILY_TIMER = "mt-daily-pass.timer"
+KALSHI_TIMER = "mt-kalshi-pass.timer"
+HELD_TIMERS = (DAILY_TIMER, KALSHI_TIMER)
+PASS_UNITS = (
+    "mt-minute-pass.service",
+    "mt-daily-pass.service",
+    "mt-kalshi-pass.service",
+)
+
+#: The current rollups, 4h first: the coverage view reads it.
+ROLLUPS = tuple((g, GRANULARITY_SOURCE[g]) for g in REPAIR_RUN_ORDER)
+#: Everything a step pauses jobs of.
+PAUSED_RELATIONS = (
+    MINUTE_OHLCV_TABLE,
+    *(view for _, view in ROLLUPS),
+    MINUTE_COVERAGE_VIEW,
+)
+
+HEALTH_BASELINE = "179-health-baseline.json"
+
+
+@dataclass
+class RestoreContext(Context):
+    """What the steps hand on to each other."""
+
+
+# --- host seams (every one is patched in the unit test) -----------------------
+
+
+def _backup_answers() -> bool:
+    try:
+        with psycopg.connect(BACKUP_CONNINFO) as conn:
+            conn.execute("SELECT 1")
+    except psycopg.OperationalError as exc:
+        # Down, or still starting: the caller starts it and asks once more.
+        say(f"  the backup does not answer: {exc}")
+        return False
+    return True
+
+
+def _start_backup() -> None:
+    """A reboot stops it. ``-l`` also keeps the server off this process's pipes."""
+    options = f"-c config_file={BACKUP_CONFIG}"
+    result = run(
+        [PG_CTL, "-w", "-D", str(BACKUP_DATA), "-o", options, "-l", str(BACKUP_LOG),
+         "start"],
+        check=False,
+    )  # fmt: skip
+    say(f"  pg_ctl start exited {result.returncode}: {result.stdout.strip()}")
+
+
+def _timer_enabled(timer: str) -> bool:
+    state = run(["systemctl", "is-enabled", timer], check=False).stdout.strip()
+    return state.startswith("enabled")
+
+
+def _stop_timer(timer: str) -> None:
+    run(["systemctl", "stop", timer], sudo=True)
+
+
+def _start_timer(timer: str) -> None:
+    run(["systemctl", "start", timer], sudo=True)
+
+
+def _production_env() -> str:
+    return out(["cat", str(ENV_FILE)], sudo=True)
+
+
+def _resume_paused_jobs() -> list[int]:
+    """Resume what an earlier run paused and was killed before it resumed."""
+    with _connect() as conn:
+        paused = [
+            job
+            for relation in PAUSED_RELATIONS
+            for job in build.jobs(conn, relation)
+            if not job.scheduled
+        ]
+        return build.set_scheduled(conn, paused, True)
+
+
+# --- timers -------------------------------------------------------------------
+
+
+def release(timer: str) -> None:
+    """Start the timer if it is enabled, whether or not this run stopped it: a
+    killed run leaves it stopped. One that is meant to stay off is disabled."""
+    if _timer_enabled(timer):
+        _start_timer(timer)
+        say(f"  {timer} started")
+    else:
+        say(f"  {timer} is not enabled; left as it is")
+
+
+def release_all() -> bool:
+    """Release both timers; one that fails does not keep the other stopped."""
+    released = True
+    for timer in HELD_TIMERS:
+        try:
+            release(timer)
+        except (subprocess.SubprocessError, OSError) as exc:
+            # The run is ending: report it, and let the exit code carry it.
+            say(f"FAIL: {timer} could not be started: {exc}")
+            released = False
+    return released
+
+
+# --- steps --------------------------------------------------------------------
+
+
+def require_ready(step: Step) -> None:
+    """The conditions of a run. Reads only, except that it starts the backup."""
+    database = verify_migrate_target(CHECKOUT_ENV.read_text(), _production_env())
+    step.note(f"the maintenance URL is the production database ({database})")
+    require_minute_timer_off()
+    step.note(f"{MINUTE_TIMER} is off")
+    if not _backup_answers():
+        _start_backup()
+        if not _backup_answers():
+            raise StepFailed(f"the backup does not start; see {BACKUP_LOG}")
+    step.note("the backup answers")
+    free = build.headroom_gb(_maintenance_url())
+    if free < MIN_FREE_GB:
+        raise StepFailed(
+            f"{free} GB free on the database volume; {MIN_FREE_GB} GB are needed"
+        )
+    step.note(f"{free} GB free on the database volume")
+
+
+def require_minute_timer_off() -> None:
+    """The minute pass would fetch the later sessions from EODHD (D5)."""
+    if _timer_enabled(MINUTE_TIMER) or unit_active(MINUTE_TIMER):
+        raise StepFailed(
+            f"{MINUTE_TIMER} is enabled or active; it must stay off until the "
+            "sessions after the restored history have another source (slice 180)"
+        )
+
+
+def keep_health_baseline() -> str:
+    """Write down which health checks pass before the first run.
+
+    Never replaced: a rerun's own reading would accept what the first run broke.
+    """
+    path = NOTES_DIR / HEALTH_BASELINE
+    if path.exists():
+        return f"health baseline kept from an earlier run ({path})"
+    try:
+        rows = checks_176.health_checks(_health_output())
+    except checks_176.CheckFailed as exc:
+        raise StepFailed(str(exc)) from exc
+    passing = [row["name"] for row in rows if row["ok"]]
+    partial = path.with_suffix(".tmp")
+    partial.write_text(json.dumps(passing, indent=2) + "\n")
+    partial.rename(path)
+    return f"{len(passing)} of {len(rows)} health checks pass now ({path})"
+
+
+def step_preflight(ctx: RestoreContext, step: Step) -> None:
+    ctx.commit = preflight(ctx.ref)
+    step.note(f"{ctx.ref} = {ctx.commit[:12]}, on origin")
+    require_ready(step)
+    step.note(keep_health_baseline())
+    resumed = _resume_paused_jobs()
+    if resumed:
+        step.note(f"resumed job(s) {resumed} left paused by an earlier run")
+
+
+def step_hold(ctx: RestoreContext, step: Step) -> None:
+    for timer in HELD_TIMERS:
+        _stop_timer(timer)
+    for unit in PASS_UNITS:
+        wait_for_unit_to_end(unit)
+    step.note(f"stopped {', '.join(HELD_TIMERS)}; no pass is running")
+
+
+def step_install(ctx: RestoreContext, step: Step) -> None:
+    if _installed_commit() == ctx.commit:
+        step.note(f"{INSTALL_DIR} already at {ctx.commit[:12]}")
+        return
+    step.note(install(ctx.ref, ctx.commit))
+
+
+def step_migrate(ctx: RestoreContext, step: Step) -> None:
+    migrate(MIGRATION_TRACK, MIGRATION_ID)
+    step.note(f"{MIGRATION_ID} applied")
+
+
+def step_serve(ctx: RestoreContext, step: Step) -> None:
+    # Always: a run that stopped after the install left mt-serve on the old code.
+    restart_serve_if_active()
+    wait_for_serve()
+    step.note("mt-serve answers")
+    release(KALSHI_TIMER)
+
+
+Action = Callable[[RestoreContext, Step], None]
+STEPS: list[tuple[str, Action]] = [
+    ("preflight", step_preflight),
+    ("hold", step_hold),
+    ("install", step_install),
+    ("migrate", step_migrate),
+    ("serve", step_serve),
+]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("ref", help="the release to install (a tag on origin)")
+    args = parser.parse_args(argv)
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+    start_log(NOTES_DIR / f"{stamp}-179-cutover.log")
+    ctx = RestoreContext(ref=args.ref)
+    steps: list[Step] = []
+    ok = False
+    try:
+        ok = run_steps(ctx, STEPS, steps)  # type: ignore[arg-type]
+    finally:
+        # Also after an unexpected error or Ctrl-C.
+        ok = release_all() and ok
+    say("PASS" if ok else "FAIL; run the same command again to continue")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,302 @@
+"""The minute restore's cutover script (slice 179), every host and database seam
+patched. What the seams themselves do is tested in the files of their modules."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+from script_loader import load_script
+
+cut: Any = load_script("cutover_179_minute_restore")
+
+MINUTE, DAILY, KALSHI = cut.MINUTE_TIMER, cut.DAILY_TIMER, cut.KALSHI_TIMER
+
+
+class Host:
+    """The host and the databases as the script sees them. Records every call
+    that changes something, in order, as a readable event."""
+
+    def __init__(self, notes: Path) -> None:
+        self.notes = notes
+        self.events: list[str] = []
+        self.enabled = {DAILY, KALSHI}
+        self.active = {DAILY, KALSHI}
+        self.backup_up = True
+        self.backup_starts = True
+        self.free_gb = 1100.0
+        self.wrong_database = False
+        self.installed = "older"
+        self.paused_jobs: list[int] = []
+        self.failing: dict[str, Exception] = {}
+        """Event to the error it raises."""
+        self.health = [
+            {"name": "minute data", "ok": False, "detail": "no rows"},
+            {"name": "daily data", "ok": True, "detail": "fresh"},
+        ]
+
+    def event(self, name: str) -> None:
+        self.events.append(name)
+        if name in self.failing:
+            raise self.failing[name]
+
+    # -- seams
+    def verify_target(self, _checkout: str, _production: str) -> str:
+        if self.wrong_database:
+            raise cut.build.BuildRefused("the maintenance URL targets another database")
+        return "trading"
+
+    def start_backup(self) -> None:
+        self.event("start backup")
+        self.backup_up = self.backup_starts
+
+    def stop_timer(self, timer: str) -> None:
+        self.event(f"stop {timer}")
+        self.active.discard(timer)
+
+    def start_timer(self, timer: str) -> None:
+        self.event(f"start {timer}")
+        self.active.add(timer)
+
+    def resume_jobs(self) -> list[int]:
+        resumed, self.paused_jobs = self.paused_jobs, []
+        if resumed:
+            self.event(f"resume {resumed}")
+        return resumed
+
+    def install(self, _ref: str, commit: str) -> str:
+        self.event("install")
+        self.installed = commit
+        return "0.33.0"
+
+    def health_output(self) -> str:
+        return "log line\n" + json.dumps({"healthy": False, "checks": self.health})
+
+    def seams(self) -> dict[str, Any]:
+        """Name in the script to what stands in for it."""
+        env = self.notes / "env"
+        env.write_text("")
+        return {
+            "NOTES_DIR": self.notes,
+            "CHECKOUT_ENV": env,
+            "start_log": MagicMock(),
+            "preflight": lambda _ref: "abc123def456",
+            "verify_migrate_target": self.verify_target,
+            "_production_env": lambda: "",
+            "_maintenance_url": lambda: "postgresql://production/trading",
+            "_backup_answers": lambda: self.backup_up,
+            "_start_backup": self.start_backup,
+            "_timer_enabled": lambda timer: timer in self.enabled,
+            "unit_active": lambda unit: unit in self.active,
+            "_stop_timer": self.stop_timer,
+            "_start_timer": self.start_timer,
+            "wait_for_unit_to_end": lambda unit: self.event(f"wait {unit}"),
+            "_health_output": self.health_output,
+            "_resume_paused_jobs": self.resume_jobs,
+            "_installed_commit": lambda: self.installed,
+            "install": self.install,
+            "migrate": lambda _track, name: self.event(f"migrate {name}"),
+            "restart_serve_if_active": lambda: self.event("restart serve"),
+            "wait_for_serve": lambda: self.event("serve answers"),
+        }
+
+    @contextmanager
+    def patched(self) -> Iterator[None]:
+        with pytest.MonkeyPatch.context() as patch:
+            for name, stand_in in self.seams().items():
+                patch.setattr(cut, name, stand_in)
+            patch.setattr(cut.build, "headroom_gb", lambda _url: self.free_gb)
+            yield
+
+    def run(self, *args: str) -> int:
+        with self.patched():
+            return int(cut.main(list(args) or ["v0.33.0"]))
+
+    def baseline(self) -> list[str]:
+        names: list[str] = json.loads((self.notes / cut.HEALTH_BASELINE).read_text())
+        return names
+
+
+@pytest.fixture
+def host(tmp_path: Path) -> Host:
+    return Host(tmp_path)
+
+
+HOLD = [
+    f"stop {DAILY}",
+    f"stop {KALSHI}",
+    "wait mt-minute-pass.service",
+    "wait mt-daily-pass.service",
+    "wait mt-kalshi-pass.service",
+]
+SERVE = ["restart serve", "serve answers", f"start {KALSHI}"]
+RELEASE = [f"start {DAILY}", f"start {KALSHI}"]
+BEFORE_MAP = [*HOLD, "install", f"migrate {cut.MIGRATION_ID}", *SERVE]
+
+
+def test_the_release_steps_run_in_order(host: Host) -> None:
+    assert host.run() == 0
+    assert host.events[: len(BEFORE_MAP)] == BEFORE_MAP
+    assert host.active == {DAILY, KALSHI}
+
+
+def test_a_release_that_is_installed_is_not_installed_again(host: Host) -> None:
+    host.installed = "abc123def456"
+    assert host.run() == 0
+    assert "install" not in host.events
+    # An earlier run may have stopped between the install and the restart.
+    assert "restart serve" in host.events
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda h: h.enabled.add(MINUTE),
+        lambda h: h.active.add(MINUTE),
+        lambda h: setattr(h, "free_gb", 299.9),
+        lambda h: setattr(h, "wrong_database", True),
+    ],
+    ids=["minute-enabled", "minute-active", "space", "database"],
+)
+def test_an_unmet_condition_stops_before_anything_is_held(
+    host: Host, change: Callable[[Host], None]
+) -> None:
+    change(host)
+    assert host.run() == 1
+    assert host.events == RELEASE
+    assert not (host.notes / cut.HEALTH_BASELINE).exists()
+
+
+def test_a_backup_that_is_down_is_started_once(host: Host) -> None:
+    host.backup_up = False
+    assert host.run() == 0
+    assert host.events.count("start backup") == 1
+
+
+def test_a_backup_that_does_not_start_stops_the_run(host: Host) -> None:
+    host.backup_up = host.backup_starts = False
+    assert host.run() == 1
+    assert host.events == ["start backup", *RELEASE]
+
+
+def test_the_health_baseline_is_written_once(host: Host) -> None:
+    assert host.run() == 0
+    assert host.baseline() == ["daily data"]
+    host.health[1]["ok"] = False
+    assert host.run() == 0
+    assert host.baseline() == ["daily data"]
+    assert not list(host.notes.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("event", [*BEFORE_MAP[:-1]])
+def test_a_failure_releases_both_timers(host: Host, event: str) -> None:
+    host.failing[event] = subprocess.CalledProcessError(1, event)
+    assert host.run() == 1
+    assert host.events[-3:] == [event, *RELEASE]
+    assert host.active == {DAILY, KALSHI}
+
+
+@pytest.mark.parametrize("error", [KeyError("unexpected"), KeyboardInterrupt()])
+def test_an_unexpected_end_releases_both_timers(host: Host, error: Any) -> None:
+    host.failing["install"] = error
+    with pytest.raises(type(error)):
+        host.run()
+    assert host.events[-2:] == RELEASE
+
+
+def test_a_timer_that_does_not_start_fails_the_run_and_not_the_other(
+    host: Host,
+) -> None:
+    host.failing[f"start {DAILY}"] = subprocess.CalledProcessError(1, "systemctl")
+    assert host.run() == 1
+    assert host.events[-2:] == RELEASE
+    assert KALSHI in host.active
+
+
+def test_a_disabled_daily_timer_is_not_started(host: Host) -> None:
+    host.enabled.discard(DAILY)
+    host.active.discard(DAILY)
+    assert host.run() == 0
+    assert f"start {DAILY}" not in host.events
+
+
+def test_a_rerun_after_a_kill_resumes_jobs_and_starts_timers(host: Host) -> None:
+    host.active.clear()
+    host.paused_jobs = [1148, 1151]
+    assert host.run() == 0
+    assert host.events[0] == "resume [1148, 1151]"
+    assert host.active == {DAILY, KALSHI}
+
+
+def test_help_calls_no_seam(host: Host, capsys: pytest.CaptureFixture[str]) -> None:
+    def called(*_args: object, **_options: object) -> None:
+        raise AssertionError("a seam was called")
+
+    with pytest.MonkeyPatch.context() as patch:
+        for name, stand_in in host.seams().items():
+            if callable(stand_in):
+                patch.setattr(cut, name, called)
+        with pytest.raises(SystemExit) as ended:
+            cut.main(["--help"])
+    assert ended.value.code == 0
+    assert "Release slice 179" in capsys.readouterr().out
+
+
+# --- the seams that hold a rule of their own ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("state", "enabled"),
+    [
+        ("enabled", True),
+        ("enabled-runtime", True),
+        ("disabled", False),
+        ("masked", False),
+        ("static", False),
+        ("", False),
+    ],
+)
+def test_which_timer_states_are_enabled(
+    monkeypatch: pytest.MonkeyPatch, state: str, enabled: bool
+) -> None:
+    monkeypatch.setattr(
+        cut, "run", lambda *_a, **_k: SimpleNamespace(stdout=f"{state}\n")
+    )
+    assert cut._timer_enabled(DAILY) is enabled
+
+
+def test_only_paused_jobs_of_the_restored_relations_are_resumed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+    resumed: list[int] = []
+
+    def jobs(_conn: object, relation: str) -> list[Any]:
+        asked.append(relation)
+        paused = relation in ("minute_ohlcv", "minute_coverage")
+        return [SimpleNamespace(job_id=len(asked), scheduled=not paused)]
+
+    def set_scheduled(_conn: object, view_jobs: list[Any], scheduled: bool) -> Any:
+        assert scheduled
+        resumed.extend(job.job_id for job in view_jobs)
+        return resumed
+
+    monkeypatch.setattr(cut, "_connect", MagicMock())
+    monkeypatch.setattr(cut.build, "jobs", jobs)
+    monkeypatch.setattr(cut.build, "set_scheduled", set_scheduled)
+    assert cut._resume_paused_jobs() == [1, 6]
+    assert asked == [
+        "minute_ohlcv",
+        "minute_4hour_ohlcv",
+        "minute_hourly_ohlcv",
+        "minute_15min_ohlcv",
+        "minute_5min_ohlcv",
+        "minute_coverage",
+    ]

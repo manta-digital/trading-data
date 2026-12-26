@@ -234,13 +234,18 @@ def check_ticker_first_bar(bars: list[dict[str, Any]]) -> None:
         )
 
 
-def check_health(health_json: str, check_name: str) -> str:
-    """The named health check passed; returns its detail."""
+def health_checks(health_json: str) -> list[dict[str, Any]]:
+    """Every check in the output of ``mt data health --json``."""
     start = health_json.find("{")
     if start < 0:
         raise CheckFailed(f"no JSON in the health output: {health_json[-300:]!r}")
     payload, _ = json.JSONDecoder().raw_decode(health_json[start:])
-    for check in payload["checks"]:
+    return list(payload["checks"])
+
+
+def check_health(health_json: str, check_name: str) -> str:
+    """The named health check passed; returns its detail."""
+    for check in health_checks(health_json):
         if check["name"] == check_name:
             if not check["ok"]:
                 raise CheckFailed(f"{check_name} is not OK: {check['detail']}")

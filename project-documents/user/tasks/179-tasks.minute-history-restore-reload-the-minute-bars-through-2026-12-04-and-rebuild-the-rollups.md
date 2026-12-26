@@ -216,27 +216,30 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 8: The cutover script: preflight, timers, release (effort 3)
 
-- [ ] **Write `scripts/cutover_179_minute_restore.py`** on the pattern of `cutover_176_symbol_list.py`, using `Context`, `Step`, `run_steps`, `_connect`, `_maintenance_url` and `_installed_commit` from `cutover_172_eligible_rollups.py` and the host helpers in `cutover_common.py`
-  - [ ] One argument here, `ref`; Task 9 adds `--dry-run`.
-  - [ ] **preflight**
-    - [ ] The ref with `cutover_common.preflight`; the checkout's maintenance URL is production's database (`verify_migrate_target`).
-    - [ ] The backup answers. If not, start it as `manta` with `/usr/lib/postgresql/17/bin/pg_ctl -w`, its data directory, and `config_file` set to `/data/restore-20261213/conf/postgresql.conf` through `-o`, then try once more.
-    - [ ] Free space, measured with `headroom_gb` in `cutover_172_build.py`, is at least 300 GB, a new constant of this script; and `mt-minute-pass.timer` is neither enabled nor active.
-    - [ ] Write the names of the `mt data health` checks that pass now to `user/notes/179-health-baseline.json`, for Task 12, unless the file exists. Write it under another name and rename it, so a kill leaves no partial file.
-    - [ ] Resume any paused job of `minute_ohlcv`, the four rollups and `minute_coverage`, which an earlier killed run can have left. This is new code: `paused_next_jobs` in `cutover_172_build.py` looks only at the removed `_next` views.
-  - [ ] **hold**: stop the daily and Kalshi timers, then wait until no minute, daily or Kalshi pass runs.
-  - [ ] **install, migrate, serve**: as the 172 and 176 scripts, with migration 073 and `wait_for_serve`; then release the Kalshi timer.
-  - [ ] Releasing a timer starts it when `systemctl is-enabled` says it is enabled, whether or not this run stopped it.
-  - [ ] A `finally` around all the steps releases both timers, also after an unexpected error or Ctrl-C. Task 13 adds the report to it.
+- [x] **Write `scripts/cutover_179_minute_restore.py`** on the pattern of `cutover_176_symbol_list.py`, using `Context`, `Step`, `run_steps`, `_connect`, `_maintenance_url` and `_installed_commit` from `cutover_172_eligible_rollups.py` and the host helpers in `cutover_common.py`
+  - [x] One argument here, `ref`; Task 9 adds `--dry-run`.
+  - [x] **preflight**
+    - [x] The ref with `cutover_common.preflight`; the checkout's maintenance URL is production's database (`verify_migrate_target`).
+    - [x] The backup answers. If not, start it as `manta` with `/usr/lib/postgresql/17/bin/pg_ctl -w`, its data directory, and `config_file` set to `/data/restore-20261213/conf/postgresql.conf` through `-o`, then try once more.
+    - [x] Free space, measured with `headroom_gb` in `cutover_172_build.py`, is at least 300 GB, a new constant of this script; and `mt-minute-pass.timer` is neither enabled nor active.
+    - [x] Write the names of the `mt data health` checks that pass now to `user/notes/179-health-baseline.json`, for Task 12, unless the file exists. Write it under another name and rename it, so a kill leaves no partial file.
+    - [x] Resume any paused job of `minute_ohlcv`, the four rollups and `minute_coverage`, which an earlier killed run can have left. This is new code: `paused_next_jobs` in `cutover_172_build.py` looks only at the removed `_next` views.
+  - [x] **hold**: stop the daily and Kalshi timers, then wait until no minute, daily or Kalshi pass runs.
+  - [x] **install, migrate, serve**: as the 172 and 176 scripts, with migration 073 and `wait_for_serve`; then release the Kalshi timer.
+  - [x] Releasing a timer starts it when `systemctl is-enabled` says it is enabled, whether or not this run stopped it.
+  - [x] A `finally` around all the steps releases both timers, also after an unexpected error or Ctrl-C. Task 13 adds the report to it.
   - Later tasks add their steps to the same list. Until Task 16 the script is not named in the CHANGELOG, so no release can run it.
-- [ ] **Unit tests** in `test/unit/test_cutover_179.py`, every host and database seam patched, as in `test_cutover_176.py`
-  - [ ] The order of the steps, and that Kalshi is released after serve.
-  - [ ] Minute timer enabled, too little space, a maintenance URL for another database: each stops the run before anything is held.
-  - [ ] The backup is down: started once. Still down: the run stops.
-  - [ ] The health baseline is written on the first run and left alone on the second.
-  - [ ] A failure in each step releases both timers and exits non-zero. A disabled daily timer is not started.
-  - [ ] A rerun after a kill, with both timers inactive but enabled and jobs paused, resumes the jobs and starts the timers.
-  - [ ] `--help` calls no seam at all.
+- [x] **Unit tests** in `test/unit/test_cutover_179.py`, every host and database seam patched, as in `test_cutover_176.py`
+  - [x] The order of the steps, and that Kalshi is released after serve.
+  - [x] Minute timer enabled, too little space, a maintenance URL for another database: each stops the run before anything is held.
+  - [x] The backup is down: started once. Still down: the run stops.
+  - [x] The health baseline is written on the first run and left alone on the second.
+  - [x] A failure in each step releases both timers and exits non-zero. A disabled daily timer is not started.
+  - [x] A rerun after a kill, with both timers inactive but enabled and jobs paused, resumes the jobs and starts the timers.
+  - [x] `--help` calls no seam at all.
+
+- Note: the serve step always restarts mt-serve. The 172 and 176 scripts restart it only when the same run installed, so a run that failed at the migration left it on the old code.
+- Note: `health_checks` is taken out of `check_health` in `cutover_176_checks.py`, so both scripts read the health output with one parser.
 
 **Commit**: `feat: add the minute restore cutover's release steps`
 
