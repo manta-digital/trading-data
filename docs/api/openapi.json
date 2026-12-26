@@ -1311,6 +1311,21 @@
             "description": "The enforced ceiling, rows or trades (``row_ceiling``, ``trade_ceiling``).",
             "title": "Limit"
           },
+          "markets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MarketId"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The markets that hold the id, to choose from (``ambiguous_instrument``).",
+            "title": "Markets"
+          },
           "max_span_days": {
             "anyOf": [
               {
@@ -1332,7 +1347,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was refused, for a refusal a client can act on: a ceiling, a\nreversed range, a range the calendar cannot answer. Absent on every other\nerror."
+            "description": "What was refused, for a refusal a client can act on: a ceiling, a\nreversed range, a range the calendar cannot answer, an id that several\nmarkets hold. Absent on every other error."
           }
         },
         "required": [
@@ -3108,6 +3123,17 @@
         "title": "MarketHit",
         "type": "object"
       },
+      "MarketId": {
+        "description": "A market. Together with `instrument_id` it identifies an instrument.",
+        "enum": [
+          "us_equity",
+          "index",
+          "cme_futures",
+          "kalshi"
+        ],
+        "title": "MarketId",
+        "type": "string"
+      },
       "MarketLifecycle": {
         "description": "Kalshi's own timestamps for a market's progression.",
         "properties": {
@@ -3820,7 +3846,8 @@
           "calendar_horizon",
           "calendar_span",
           "minute_ceiling",
-          "session_granularity"
+          "session_granularity",
+          "ambiguous_instrument"
         ],
         "title": "RefusalReason",
         "type": "string"
@@ -5221,7 +5248,7 @@
   "info": {
     "description": "Data serving API for OHLCV bars, symbol metadata, gap status, the Kalshi prediction-market catalog and time series, and operations coverage: pass state, source freshness and provider credits.",
     "title": "Manta Trading API",
-    "version": "0.30.0"
+    "version": "0.31.0"
   },
   "openapi": "3.1.0",
   "paths": {

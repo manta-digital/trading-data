@@ -12,6 +12,7 @@ from starlette import status as http_status
 
 from manta_trading.api_server.admission import RefusalReason
 from manta_trading.api_server.models.futures import TickBlock
+from manta_trading.api_server.models.instruments import MarketId
 from manta_trading.constants import BarStamp, Granularity, PrintMode, SessionMode
 from manta_trading.data.tick.line_state import TickLineState
 
@@ -341,8 +342,8 @@ class ErrorResponse(BaseModel):
     error: str
     reason: RefusalReason | None = None
     """What was refused, for a refusal a client can act on: a ceiling, a
-    reversed range, a range the calendar cannot answer. Absent on every other
-    error."""
+    reversed range, a range the calendar cannot answer, an id that several
+    markets hold. Absent on every other error."""
     limit: int | None = None
     """The enforced ceiling, rows or trades (``row_ceiling``, ``trade_ceiling``)."""
     estimate: int | None = None
@@ -351,6 +352,8 @@ class ErrorResponse(BaseModel):
     """The granularity the estimate is for (equity bars only)."""
     max_span_days: int | None = None
     """The longest inclusive window this granularity admits (equity bars only)."""
+    markets: list[MarketId] | None = None
+    """The markets that hold the id, to choose from (``ambiguous_instrument``)."""
 
 
 NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {

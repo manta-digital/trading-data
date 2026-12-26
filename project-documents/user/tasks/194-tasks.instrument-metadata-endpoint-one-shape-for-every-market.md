@@ -148,11 +148,11 @@ usageByModel:
 
 ### Task 8: The ambiguity refusal (effort 1)
 
-- [ ] **`api_server/admission.py`**: `RefusalReason` gains `AMBIGUOUS_INSTRUMENT = "ambiguous_instrument"`, last; `ambiguous_instrument(instrument_id, markets)` returns the refusal with the message and the `markets` field of D1.
-- [ ] **`api_server/models/responses.py`**: `ErrorResponse` gains `markets: list[MarketId] | None = None` with a description; the `reason` description also names an id held by several markets.
-- [ ] **Tests**: `test_openapi_error_contract.py` pins `markets` in the `ErrorResponse` field set, and a new test there pins the refusal's status, message and fields.
-- [ ] Regenerate the artifact. The additions are `ErrorResponse.markets`, the reason and the `MarketId` schema.
-- [ ] **`docs/api/reference.md` §2.7**: the field table gains `markets` and the new reason; "those eight refusals" becomes nine. `scripts/check_api_docs.py --check` exits 0.
+- [x] **`api_server/admission.py`**: `RefusalReason` gains `AMBIGUOUS_INSTRUMENT = "ambiguous_instrument"`, last; `ambiguous_instrument(instrument_id, markets)` returns the refusal with the message and the `markets` field of D1.
+- [x] **`api_server/models/responses.py`**: `ErrorResponse` gains `markets: list[MarketId] | None = None` with a description; the `reason` description also names an id held by several markets.
+- [x] **Tests**: `test_openapi_error_contract.py` pins `markets` in the `ErrorResponse` field set, and a new test there pins the refusal's status, message and fields.
+- [x] Regenerate the artifact. The additions are `ErrorResponse.markets`, the reason and the `MarketId` schema.
+- [x] **`docs/api/reference.md` §2.7**: the field table gains `markets` and the new reason; "those eight refusals" becomes nine. `scripts/check_api_docs.py --check` exits 0.
 
 **Commit**: `feat: add the ambiguous-instrument refusal`
 

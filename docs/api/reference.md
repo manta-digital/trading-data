@@ -228,13 +228,14 @@ the `error` prose is unchanged:
 
 | Field | Type | Present on | Meaning |
 |---|---|---|---|
-| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `calendar_span` \| `minute_ceiling` \| `session_granularity` | those eight refusals | What was refused. Absent on every other error. |
+| `reason` | `row_ceiling` \| `trade_ceiling` \| `session_ceiling` \| `range_reversed` \| `calendar_horizon` \| `calendar_span` \| `minute_ceiling` \| `session_granularity` \| `ambiguous_instrument` | those nine refusals | What was refused. Absent on every other error. |
 | `limit` | integer | the four ceilings | The enforced ceiling: rows, trades, sessions (futures product reads), or minutes (equity session bars, `minute_ceiling`). |
 | `estimate` | integer | equity bars, Kalshi lists and series, futures trade and session ceilings | The rows, trades or sessions the request would have read. The futures row ceiling stops reading at the limit, so it has none. |
 | `granularity` | string | equity bars | The granularity the estimate is for. |
 | `max_span_days` | integer | equity bars, `session=utc` | The longest inclusive window this granularity admits. |
 | `holidays_seeded_through` | date | `calendar_horizon` | The last date the symbol's calendar knows closures for; a session request may not end after it. The calendar sessions route (§3.9) sends it too, for the calendar in its path. |
 | `session` | string | `session_granularity` | The `session` value refused with a daily or longer granularity. |
+| `markets` | array of market ids | `ambiguous_instrument` | The markets that hold the id. Ask again with `market` set to one of them. |
 
 ```json
 {"error":"requested range spans about 3,167,495 1m bars, over the 75,000 bar limit; at 1m request at most 113 days per call, or use a coarser granularity","reason":"row_ceiling","limit":75000,"estimate":3167495,"granularity":"1m","max_span_days":113}

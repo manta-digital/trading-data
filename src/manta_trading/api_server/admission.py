@@ -13,10 +13,13 @@ so that is a parameter rather than a reason to keep two functions.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 from fastapi import HTTPException
 from starlette import status as http_status
+
+from manta_trading.api_server.models.instruments import MarketId
 
 __all__ = [
     "CLIENT_CLOSED_REQUEST",
@@ -28,6 +31,7 @@ __all__ = [
     "Refusal",
     "RefusalReason",
     "admit_rows",
+    "ambiguous_instrument",
     "not_found",
     "over_ceiling",
     "range_reversed",
@@ -69,6 +73,7 @@ class RefusalReason(StrEnum):
     CALENDAR_SPAN = "calendar_span"
     MINUTE_CEILING = "minute_ceiling"
     SESSION_GRANULARITY = "session_granularity"
+    AMBIGUOUS_INSTRUMENT = "ambiguous_instrument"
 
 
 class Refusal(HTTPException):
@@ -95,6 +100,17 @@ def range_reversed(message: str) -> Refusal:
 def calendar_span(message: str) -> Refusal:
     """The ``422`` for a range outside the sessions a calendar holds."""
     return _refuse(message, RefusalReason.CALENDAR_SPAN)
+
+
+def ambiguous_instrument(instrument_id: str, markets: Sequence[MarketId]) -> Refusal:
+    """The ``422`` for an id that ``markets`` all hold (194 D1). ``markets`` is
+    in :class:`MarketId` order. Returned, like :func:`not_found`."""
+    return _refuse(
+        f"'{instrument_id}' names an instrument in more than one market "
+        f"({', '.join(markets)}); pass market",
+        RefusalReason.AMBIGUOUS_INSTRUMENT,
+        markets=list(markets),
+    )
 
 
 def trade_ceiling(message: str, *, limit: int, estimate: int) -> Refusal:
