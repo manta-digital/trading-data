@@ -6,6 +6,7 @@ The route itself is tested in ``test_instruments_route.py``.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -15,7 +16,14 @@ from fastapi.testclient import TestClient
 from instrument_support import seed
 from tick_support.roll_seed import ESZ4
 
+from manta_trading.api_server.instrument_reads import calendar_facts, open_instant
+from manta_trading.api_server.instrument_resolve import (
+    contract_matches,
+    primary_matches,
+)
+from manta_trading.api_server.models.instruments import MarketId
 from manta_trading.constants import US_EQUITY_CALENDAR_ID, AssetClass
+from manta_trading.data.tick.constants import CME_EQUITY_CALENDAR_ID
 from manta_trading.data.tick.get_plan import (
     ContractAmbiguous,
     ContractNotFound,
@@ -25,6 +33,7 @@ from manta_trading.data.tick.get_plan import (
 )
 from manta_trading.data.tick.manifest_reads import Conn
 from manta_trading.data.tick.schema_families import SchemaFamily
+from manta_trading.market.calendar_days import CalendarDataError
 from manta_trading.market.instrument_facts import InstrumentFacts, instrument_facts
 
 
@@ -104,6 +113,54 @@ def test_an_index_is_read_as_one(primary: psycopg.Connection[Any]) -> None:
     assert index.asset_class is AssetClass.INDEX
 
 
+# -- the primary lookup --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("instrument_id", "market"),
+    [
+        (seed.LISTED, MarketId.US_EQUITY),
+        (seed.INDEX, MarketId.INDEX),
+        (seed.KALSHI_ACTIVE, MarketId.KALSHI),
+    ],
+)
+def test_an_id_is_found_in_its_market_only(
+    primary: psycopg.Connection[Any], instrument_id: str, market: MarketId
+) -> None:
+    for asked in (None, *MarketId):
+        found = [m.market_id for m in primary_matches(primary, instrument_id, asked)]
+        assert found == ([market] if asked in (None, market) else [])
+
+
+def test_an_unknown_id_is_in_no_market(primary: psycopg.Connection[Any]) -> None:
+    assert primary_matches(primary, "NOPE", None) == []
+
+
+# -- the calendar reads --------------------------------------------------------
+
+
+def test_a_calendar_without_sessions_is_damaged_data(
+    primary: psycopg.Connection[Any],
+) -> None:
+    with primary.transaction(force_rollback=True):
+        primary.execute(
+            "INSERT INTO trading_calendars SELECT (jsonb_populate_record(c, "
+            '\'{"calendar_id": "X194BARE", "calendar_name": "X194BARE"}\')).* '
+            "FROM trading_calendars c WHERE calendar_id = %s",
+            (US_EQUITY_CALENDAR_ID,),
+        )
+        with pytest.raises(CalendarDataError, match="X194BARE holds no"):
+            calendar_facts(primary, "X", "X194BARE")
+
+
+def test_a_held_session_the_calendar_lacks_is_damaged_data(
+    primary: psycopg.Connection[Any],
+) -> None:
+    saturday = date(2024, 9, 7)
+    with pytest.raises(CalendarDataError, match="2024-09-07"):
+        open_instant(primary, CME_EQUITY_CALENDAR_ID, saturday)
+
+
 # -- the contract reads --------------------------------------------------------
 
 
@@ -122,6 +179,12 @@ async def test_a_contract_resolves_to_its_instrument(tick: Conn) -> None:
 async def test_an_unknown_contract_is_not_found(tick: Conn) -> None:
     with pytest.raises(ContractNotFound, match="ESX9"):
         await resolve_contract(tick, "ESX9")
+
+
+async def test_an_unknown_contract_is_no_match(tick: Conn) -> None:
+    assert await contract_matches(tick, "ESX9") == []
+    (match,) = await contract_matches(tick, "ESZ4")
+    assert match.market_id is MarketId.CME_FUTURES
 
 
 async def test_a_repeated_symbol_names_both_expirations(tick: Conn) -> None:

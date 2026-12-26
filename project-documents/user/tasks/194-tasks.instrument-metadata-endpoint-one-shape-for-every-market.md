@@ -197,27 +197,28 @@ usageByModel:
 
 ### Task 12: The resolver (effort 2)
 
-- [ ] **Create `api_server/instrument_resolve.py`** (D1, D2)
-  - [ ] One frozen match type per kind, each stating its `MarketId`: an `InstrumentFacts` row, a `TickUniverseEntry`, a `ContractTarget`, a `MarketRow`.
-  - [ ] A primary lookup (synchronous, one connection) that reads only the tables the requested `market` needs. An `instruments` row whose market is not the requested one is dropped.
-  - [ ] Pure: the product entry for an id, and whether an id can be a contract (starts with a `TICK_UNIVERSE` product and contains a digit). Both answer no when `market` is given and is not `cme_futures`, so `market=us_equity` never reaches the tick database.
-  - [ ] An asynchronous contract lookup that turns `ContractNotFound` into "no match". It must catch it itself: `tick_errors` would turn it into a `404` first.
-  - [ ] Pure `pick(instrument_id, matches)`: `not_found("Instrument", id)` for none; `InstrumentDataError` for two in one market; the refusal of Task 8 for several markets, in `MarketId` order; else the match.
-- [ ] **Unit tests** in a new `test/unit/api_server/test_instrument_resolve.py`
-  - [ ] `pick`: none, one, two markets (given in reverse, listed in `MarketId` order), two rows in one market, an equity and an index row (ambiguous).
-  - [ ] Contract-shaped: `ESZ4`, `ESU4-ESZ4`, `ESA1`. Not: `ES`, `SPY`, `NOPE`, `KXCPI-26SEP`, nor `ESA1` or the product `ES` with `market` `us_equity`.
-- [ ] **Integration tests**: the primary lookup with and without `market`, on `instruments_db`.
+- [x] **Create `api_server/instrument_resolve.py`** (D1, D2)
+  - [x] One frozen match type per kind, each stating its `MarketId`: an `InstrumentFacts` row, a `TickUniverseEntry`, a `ContractTarget`, a `MarketRow`.
+  - [x] A primary lookup (synchronous, one connection) that reads only the tables the requested `market` needs. An `instruments` row whose market is not the requested one is dropped.
+  - [x] Pure: the product entry for an id, and whether an id can be a contract (starts with a `TICK_UNIVERSE` product and contains a digit). Both answer no when `market` is given and is not `cme_futures`, so `market=us_equity` never reaches the tick database.
+  - [x] An asynchronous contract lookup that turns `ContractNotFound` into "no match". It must catch it itself: `tick_errors` would turn it into a `404` first.
+  - [x] Pure `pick(instrument_id, matches)`: `not_found("Instrument", id)` for none; `InstrumentDataError` for two in one market; the refusal of Task 8 for several markets, in `MarketId` order; else the match.
+- [x] **Unit tests** in a new `test/unit/api_server/test_instrument_resolve.py`
+  - [x] `pick`: none, one, two markets (given in reverse, listed in `MarketId` order), two rows in one market, an equity and an index row (ambiguous).
+  - [x] Contract-shaped: `ESZ4`, `ESU4-ESZ4`, `ESA1`. Not: `ES`, `SPY`, `NOPE`, `KXCPI-26SEP`, nor `ESA1` or the product `ES` with `market` `us_equity`.
+- [x] **Integration tests**: the primary lookup with and without `market`, on `instruments_db`.
+  - Note: the null-calendar and no-connection checks of Task 13 share this task's unit test file.
 
 ### Task 13: The fact reads (effort 2)
 
-- [ ] **Create `api_server/instrument_reads.py`** (Data Flow steps 4 and 5)
-  - [ ] Asynchronous, on the caller's tick connection: the `contracts_for` rows, and the first held session per family of `TIME_BAR_RANGE`, from `held_sessions` for a contract and `held_session_bounds(conn, shape_of(entry), family)` for a product.
-  - [ ] Synchronous, on one pooled connection: the calendar facts from `calendar_by_id`, `has_extended_hours` and `session_span`. A null calendar id or no sessions raises `CalendarDataError`.
-  - [ ] Futures: the open instant of each first held session, from `session_bounds` in regular mode. A held session with no calendar row raises `CalendarDataError`.
-  - [ ] Equity and index: the ranges from `available_ranges`, called after the calendar connection is released, because it checks out its own.
-  - [ ] Kalshi: `price_steps`, `market_context` at `COLLECTED_CANDLE_PERIOD`, `tape_facts` and `tape_filtered`.
-- [ ] **Unit test**: a null calendar id raises `CalendarDataError` before any query.
-- [ ] **Integration tests** in `test_instruments.py`: a calendar row with no sessions raises `CalendarDataError`, and so does the open instant of a held session date the calendar has no row for (a Saturday).
+- [x] **Create `api_server/instrument_reads.py`** (Data Flow steps 4 and 5)
+  - [x] Asynchronous, on the caller's tick connection: the `contracts_for` rows, and the first held session per family of `TIME_BAR_RANGE`, from `held_sessions` for a contract and `held_session_bounds(conn, shape_of(entry), family)` for a product.
+  - [x] Synchronous, on one pooled connection: the calendar facts from `calendar_by_id`, `has_extended_hours` and `session_span`. A null calendar id or no sessions raises `CalendarDataError`.
+  - [x] Futures: the open instant of each first held session, from `session_bounds` in regular mode. A held session with no calendar row raises `CalendarDataError`.
+  - [x] Equity and index: the ranges from `available_ranges`, called after the calendar connection is released, because it checks out its own.
+  - [x] Kalshi: `price_steps`, `market_context` at `COLLECTED_CANDLE_PERIOD`, `tape_facts` and `tape_filtered`.
+- [x] **Unit test**: a null calendar id raises `CalendarDataError` before any query.
+- [x] **Integration tests** in `test_instruments.py`: a calendar row with no sessions raises `CalendarDataError`, and so does the open instant of a held session date the calendar has no row for (a Saturday).
 
 **Commit**: `feat: resolve an instrument id and read its facts`
 
