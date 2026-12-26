@@ -152,21 +152,23 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 5: Load one week (effort 3)
 
-- [ ] **Write `scripts/minute_restore.py`** with the weeks and the load of one (D2)
-  - [ ] The list of weeks: 7-day steps of `MINUTE_OHLCV_CHUNK_INTERVAL` from 2004-01-01 00:00 UTC to the one starting 2026-12-03, 1,197 in all, newest first. The last ends at the cutoff, 2026-12-05 00:00 ET, for reading; its chunk is a full week.
-  - [ ] One explicit list of the columns copied: `time`, `symbol`, the four prices, `volume`, `created_at`, `instrument_id`, `off_tape`, and `provider`, which the source query supplies as `eodhd`.
-  - [ ] State of a week, from a `count(*)` with the week's bounds on each side: empty in production is to load, equal is done, anything else raises `MinuteRestoreRefused` naming the week and both counts. A week's count takes under 0.3 s on the backup; grouping the whole table by week takes over a minute, so do not do that.
-  - [ ] Step 1, the chunk: in its own transaction, skipped when `timescaledb_information.chunks` already has the week's range. The slices argument is `{"time": [start, end]}` in microseconds since 1970 UTC. This works on the test cluster's 2.29.1 as well as on 2.32.3.
-  - [ ] Step 2, one transaction on production: binary `COPY` from the mapped source query, count and checksum against the same query on the backup, `compress_chunk`, commit. `COPY (query)` takes no bind parameters, so compose the bounds as literals with `psycopg.sql`, as `measure_off_tape_sweep_chunk.py` does.
-  - [ ] The checksum is a sum over `hashtextextended` of the row as text, so it does not depend on order. Both sides use one expression over the one column list, in its order.
-  - [ ] A named `statement_timeout` for the load connections, 30 minutes. The largest week, near 10 million rows, takes about two.
-- [ ] **Integration tests** in `test/integration/test_minute_restore_load.py`
-  - [ ] A week arrives with every column equal, provider `eodhd`, mapped symbols, and its chunk compressed.
-  - [ ] The bar at 2026-12-04 19:00 ET is copied; one on 2026-12-07 is not.
-  - [ ] A week the source holds in four-hour chunks becomes one 7-day chunk.
-  - [ ] An empty chunk left by a kill during the `COPY`: not created again, and loaded. Make that state by running step 1 alone.
-  - [ ] A complete week is skipped. A week with a different count is refused and left as it was.
-  - [ ] A checksum that differs, a source connection closed during the `COPY`, and an error or timeout in the `COPY`, the checksum and the compression: each leaves the week empty and raises an error that names it, and a second call loads it.
+- [x] **Write `scripts/minute_restore.py`** with the weeks and the load of one (D2)
+  - [x] The list of weeks: 7-day steps of `MINUTE_OHLCV_CHUNK_INTERVAL` from 2004-01-01 00:00 UTC to the one starting 2026-12-03, 1,197 in all, newest first. The last ends at the cutoff, 2026-12-05 00:00 ET, for reading; its chunk is a full week.
+  - [x] One explicit list of the columns copied: `time`, `symbol`, the four prices, `volume`, `created_at`, `instrument_id`, `off_tape`, and `provider`, which the source query supplies as `eodhd`.
+  - [x] State of a week, from a `count(*)` with the week's bounds on each side: empty in production is to load, equal is done, anything else raises `MinuteRestoreRefused` naming the week and both counts. A week's count takes under 0.3 s on the backup; grouping the whole table by week takes over a minute, so do not do that.
+  - [x] Step 1, the chunk: in its own transaction, skipped when `timescaledb_information.chunks` already has the week's range. The slices argument is `{"time": [start, end]}` in microseconds since 1970 UTC. This works on the test cluster's 2.29.1 as well as on 2.32.3.
+  - [x] Step 2, one transaction on production: binary `COPY` from the mapped source query, count and checksum against the same query on the backup, `compress_chunk`, commit. `COPY (query)` takes no bind parameters, so compose the bounds as literals with `psycopg.sql`, as `measure_off_tape_sweep_chunk.py` does.
+  - [x] The checksum is a sum over `hashtextextended` of the row as text, so it does not depend on order. Both sides use one expression over the one column list, in its order.
+  - [x] A named `statement_timeout` for the load connections, 30 minutes. The largest week, near 10 million rows, takes about two.
+- [x] **Integration tests** in `test/integration/test_minute_restore_load.py`
+  - [x] A week arrives with every column equal, provider `eodhd`, mapped symbols, and its chunk compressed.
+  - [x] The bar at 2026-12-04 19:00 ET is copied; one on 2026-12-07 is not.
+  - [x] A week the source holds in four-hour chunks becomes one 7-day chunk.
+  - [x] An empty chunk left by a kill during the `COPY`: not created again, and loaded. Make that state by running step 1 alone.
+  - [x] A complete week is skipped. A week with a different count is refused and left as it was.
+  - [x] A checksum that differs, a source connection closed during the `COPY`, and an error or timeout in the `COPY`, the checksum and the compression: each leaves the week empty and raises an error that names it, and a second call loads it.
+
+- Note: the connection cut during the `COPY` is made by ending the backup session after the first block of a stream made long enough not to have been sent whole.
 
 **Commit**: `feat: load one week of minute bars from the backup`
 
