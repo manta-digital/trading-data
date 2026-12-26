@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-26
+
 ### Added
 - **`GET /api/v1/instruments/{instrument_id}`** says what an instrument is and what is held for it, in one shape for equities, indices, futures and Kalshi markets (#52): the trading calendar and time zone, which end of a bar its stamp is, tick size, multiplier and currency, listing, expiry or settlement, the values served, and the earliest instant held at each granularity. A client can go from an id to its bars without rules of its own per market. `ES` and `GC` each name a futures product and an equity, so they need `?market=cme_futures` or `?market=us_equity`; without it the answer is a `422` that lists both.
 - **Minute volume is checked against daily volume** (#93). A `minute volume vs daily` line in `mt data health` fails when more than 25% of liquid stocks and ETFs in the last collected session are off their daily volume by more than 5%. A repeated closing auction or missing volume now shows at the first health run after the session is collected. While no minute bars are stored for the session the line is `INFO` and does not count.
@@ -24,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`**, needed only for `--source alpaca`. The free plan is enough.
 
 ### Fixed
+- **Recent daily bars are corrected after the provider finalizes them.** A bar was stored once, a few hours after the close, and never changed, so volume on many large stocks stayed too low and some prices were early values. The nightly pass now re-reads the last five completed sessions and rewrites a stored bar within 14 days of the newest one when the provider's values changed. Older bars stay as stored.
 - **`mt data caggs repair-coverage` and `rebuild-coverage` restore every missing row** (#95). They refreshed only what TimescaleDB still had marked as changed, so a window whose rows went missing after that could be reported as refreshed and still be `PENDING`.
 
 ## [0.31.0] - 2026-12-15
