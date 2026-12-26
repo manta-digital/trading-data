@@ -323,23 +323,29 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 14: Dry run and two real weeks (effort 2)
 
-- [ ] **Run `uv run python scripts/cutover_179_minute_restore.py HEAD --dry-run`** as `manta` from the checkout. It reads production and the backup and writes nothing.
-  - [ ] It shows about 133 renames and 15 splits (more if tickers have moved since 2026-12-26), no refusal, 1,197 weeks and 4,630,313,226 rows.
-  - [ ] Production is unchanged: no minute chunk exists, both timers are active, no job is paused.
-- [ ] **Load two real weeks into a throwaway database** on the test cluster, with a scratch script that is not committed: the week of 2026-12-03, which ends at the cutoff, and that of 2004-01-01. The database is created and dropped by the script.
-  - [ ] Both load with equal count and checksum; the first has 4,083,287 rows. A second run skips both.
-- [ ] Write the output of both as a note under this task, and correct the walkthrough's step 1 if the output differs.
+- [x] **Run `uv run python scripts/cutover_179_minute_restore.py HEAD --dry-run`** as `manta` from the checkout. It reads production and the backup and writes nothing.
+  - [x] It shows about 133 renames and 15 splits (more if tickers have moved since 2026-12-26), no refusal, 1,197 weeks and 4,630,313,226 rows.
+  - [x] Production is unchanged: no minute chunk exists, both timers are active, no job is paused.
+- [x] **Load two real weeks into a throwaway database** on the test cluster, with a scratch script that is not committed: the week of 2026-12-03, which ends at the cutoff, and that of 2004-01-01. The database is created and dropped by the script.
+  - [x] Both load with equal count and checksum; the first has 4,083,287 rows. A second run skips both.
+- [x] Write the output of both as a note under this task, and correct the walkthrough's step 1 if the output differs.
+
+- Note: dry run (2026-12-26, exit 0): every condition holds, 1,116 GB free; "133 renames and 15 splits since the backup"; "1,197 weeks left, 4,630,313,226 rows". No minute chunk in production after it, both timers active, no job paused.
+- Note: two real weeks with the real map into a throwaway database: 2004-01-01 with 1,028,854 rows and 2026-12-03 with 4,083,287, last bar 2026-12-05 00:00 UTC (19:00 ET on 2026-12-04), 64 s; both chunks compressed, provider `eodhd`. The second run found both "already there".
+- Note: the start of a stopped backup was tried for real: stopped with `pg_ctl`, started by the script, and it answered.
 
 If a check here fails, fix the code and its test and commit that at once as `fix: {what}`. The note itself goes in the next task's commit.
 
 ### Task 15: API references (effort 1)
 
-- [ ] **`docs/api/reference.md`** and **`docs/api/agents.md`** state the three points of D7 beside the text on closing volume: where the minute history ends; the closing auction, missing through about 2023-06-20 and counted several times after; and the UTC-aligned `1h` and `4h` bars that carry the fault, while `session=regular` bars do not
-  - [ ] Replace the sentences that call the 20:00 bar's volume "not established": three in `reference.md` (§2.9 and two in §3.2) and one in `agents.md`. It is a copy of the closing auction.
-  - [ ] Remove the advice to count closing volume from the 16:00 minute, and to read the stamp bar separately, from both files. The advice is now `1d` for a day's volume.
-- [ ] **Success criteria**
-  - [ ] `grep -rn "not established" docs/api` finds nothing about this bar.
-  - [ ] `uv run python scripts/check_api_docs.py --check` passes, and so does `test/integration/test_api_docs_examples.py`.
+- [x] **`docs/api/reference.md`** and **`docs/api/agents.md`** state the three points of D7 beside the text on closing volume: where the minute history ends; the closing auction, missing through about 2023-06-20 and counted several times after; and the UTC-aligned `1h` and `4h` bars that carry the fault, while `session=regular` bars do not
+  - [x] Replace the sentences that call the 20:00 bar's volume "not established": three in `reference.md` (§2.9 and two in §3.2) and one in `agents.md`. It is a copy of the closing auction.
+  - [x] Remove the advice to count closing volume from the 16:00 minute, and to read the stamp bar separately, from both files. The advice is now `1d` for a day's volume.
+- [x] **Success criteria**
+  - [x] `grep -rn "not established" docs/api` finds nothing about this bar.
+  - [x] `uv run python scripts/check_api_docs.py --check` passes, and so does `test/integration/test_api_docs_examples.py`.
+
+- Note: the text also names what D7 does not: UTC-aligned `5m` and `15m` bars and the post-market bars of `session=extended` are built from the same minutes, so they carry the fault too.
 
 **Commit**: `docs: say what the restored minute volume holds`
 

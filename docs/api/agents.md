@@ -151,16 +151,26 @@ calendar's known holidays is a `422` with `reason: calendar_horizon` and
 `reason: minute_ceiling`, `limit` and `estimate` (narrow the window, or lower `limit`:
 `limit` times the bar width in minutes counts against the same ceiling).
 
-**Closing volume.** The closing auction prints at 16:00:00 ET, so it is in the
-16:00 minute, the first post-market bar: regular-session volume summed from
-session bars does not include it. Some symbols (NYSE Arca and Cboe BZX ETFs
-such as SPY; NYSE stocks on early closes) also carry a single-price bar stamped
-at the extended close (20:00 ET, 17:00 on early closes) at the official closing
-price; what its volume counts is not established. It is in no session bar, and
-`prints=eligible` serves it only when it is not marked off-tape. Count closing
-volume from the 16:00 minute; read the stamp separately where it exists (it may
-overlap), and never use the 15:30 bar. `closing_print: true` identifies the
-stamp bar; `null` means the calendar cannot say, not that it is not one.
+**Where the minute history ends.** Equity `1m` to `4h` bars end at the session
+of 2026-12-04 for now; `1d` and coarser continue. An empty answer after that
+date says nothing about whether the symbol traded.
+
+**Closing volume: use `1d` for a day's volume.** Never add up intraday bars for
+it. Through about 2023-06-20 the closing auction (16:00 ET, 13:00 on early
+closes) is missing from the minute bars. From then to 2026-12-04 it is counted
+several times: in the 16:00 minute, and again at 16:10, 18:30 and 19:00 ET
+(20:00 for NYSE Arca ETFs; all three hours earlier on early closes). UTC-aligned
+`5m` to `4h` bars holding those minutes, and the post-market bars of
+`session=extended`, carry the fault. `session=regular` bars do not contain those
+minutes, and leave the auction out in every year.
+
+**The close-stamp bar.** Some symbols (NYSE Arca and Cboe BZX ETFs such as SPY;
+NYSE stocks on early closes) carry a single-price bar stamped at the extended
+close (20:00 ET, 17:00 on early closes) at the official closing price. Its
+volume is a copy of the closing auction's. It is in no session bar, and
+`prints=eligible` serves it only when it is not marked off-tape.
+`closing_print: true` identifies it; `null` means the calendar cannot say, not
+that it is not one.
 
 **Adjustment dates.** Adjusted intraday bars take the factor of their New York
 date, so post-market minutes after 19:00 ET (past midnight UTC in winter) are
