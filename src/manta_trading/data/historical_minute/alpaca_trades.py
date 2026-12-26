@@ -75,7 +75,8 @@ def volume_by_minute(trades: Iterable[AlpacaTrade]) -> list[MinuteVolumeBar]:
     ]
 
 
-def _parse_trade(raw: dict[str, Any]) -> AlpacaTrade:
+def parse_trade(raw: dict[str, Any]) -> AlpacaTrade:
+    """One trade of a response body. The nanoseconds are cut to microseconds."""
     size = raw["s"]
     if not isinstance(size, int):
         raise ValueError(f"size {size!r} is not a whole number")
@@ -99,7 +100,7 @@ def _parse_page(response: httpx.Response) -> tuple[list[AlpacaTrade], str | None
         raise AlpacaTradesError("Alpaca's response has no trades or no page token key")
     try:
         # null is how Alpaca says that the span holds no trades.
-        trades = [_parse_trade(raw) for raw in body["trades"] or ()]
+        trades = [parse_trade(raw) for raw in body["trades"] or ()]
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise AlpacaTradesError(
             f"Alpaca's response holds a trade that cannot be read: {exc!r}"
@@ -188,5 +189,6 @@ __all__ = [
     "AlpacaTradesClient",
     "AlpacaTradesError",
     "counts_toward_volume",
+    "parse_trade",
     "volume_by_minute",
 ]

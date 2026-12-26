@@ -59,6 +59,8 @@ class MinuteProviderName(StrEnum):
     """
 
     EODHD = "eodhd"
+    ALPACA = "alpaca"
+    """Bars built from Alpaca's trades (slice 180), not fetched as bars."""
 
 
 @dataclass

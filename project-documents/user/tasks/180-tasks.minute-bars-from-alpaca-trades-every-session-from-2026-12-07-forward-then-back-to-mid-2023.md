@@ -105,18 +105,22 @@ usageByModel:
 
 ### Task 2: From trades to bars (effort 2)
 
-- [ ] **Add `MinuteProviderName.ALPACA`** (`alpaca`) in `data/historical_minute/provider.py`. `build_minute_provider` raises for it until Task 22 removes that function.
-- [ ] **Write `data/historical_minute/trade_bars.py`** (D2), pure
-  - [ ] The conditions that may not set a price, and the odd-lot condition, are constants. Volume uses `counts_toward_volume`.
-  - [ ] An accumulator takes trades page by page and keeps only per-minute state for each symbol. A minute keeps separate prices for the three kinds of trade, because a better kind can arrive later.
-  - [ ] The minute is the timestamp cut in UTC, not rounded.
-  - [ ] A bar whose prices come from the third kind has `OffTape.ALL`, every other bar 0.
-- [ ] **Test it** in `test/unit/data/historical_minute/test_trade_bars.py`, with Task 1's fixtures
-  - [ ] Round lot plus an average-price trade outside its range: prices from the round lot, volume from both, mark 0.
-  - [ ] Odd lots only: prices from them, mark 0. Average-price trades only: the bar is stored with all four prices marked.
-  - [ ] Only an official close report: no bar. Canceled or incorrect: not counted. Corrected: counted.
-  - [ ] An extended-hours trade (`T`) sets prices. A trade in the last nanoseconds of a minute stays in it.
-  - [ ] The same trades split over pages at any point give the same bars.
+- [x] **Add `MinuteProviderName.ALPACA`** (`alpaca`) in `data/historical_minute/provider.py`. `build_minute_provider` raises for it until Task 22 removes that function.
+- [x] **Write `data/historical_minute/trade_bars.py`** (D2), pure
+  - [x] The conditions that may not set a price, and the odd-lot condition, are constants. Volume uses `counts_toward_volume`.
+  - [x] An accumulator takes trades page by page and keeps only per-minute state for each symbol. A minute keeps separate prices for the three kinds of trade, because a better kind can arrive later.
+  - [x] The minute is the timestamp cut in UTC, not rounded.
+  - [x] A bar whose prices come from the third kind has `OffTape.ALL`, every other bar 0.
+- [x] **Test it** in `test/unit/data/historical_minute/test_trade_bars.py`, with Task 1's fixtures
+  - [x] Round lot plus an average-price trade outside its range: prices from the round lot, volume from both, mark 0.
+  - [x] Odd lots only: prices from them, mark 0. Average-price trades only: the bar is stored with all four prices marked.
+  - [x] Only an official close report: no bar. Canceled or incorrect: not counted. Corrected: counted.
+  - [x] An extended-hours trade (`T`) sets prices. A trade in the last nanoseconds of a minute stays in it.
+  - [x] The same trades split over pages at any point give the same bars.
+
+**Notes**
+
+> `_parse_trade` is now `parse_trade`, so tests read the fixtures with the client's own parser (`test/alpaca_trades_support.py`).
 
 **Commit**: `feat: build minute bars from trades`
 

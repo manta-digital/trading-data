@@ -61,6 +61,8 @@ def build_minute_provider(
                 api_key=settings.eodhd_api_key,
                 requests_per_minute=requests_per_minute,
             )
+        case MinuteProviderName.ALPACA:
+            raise ValueError("Alpaca's bars are built from trades, not fetched")
 
 
 __all__ = [
