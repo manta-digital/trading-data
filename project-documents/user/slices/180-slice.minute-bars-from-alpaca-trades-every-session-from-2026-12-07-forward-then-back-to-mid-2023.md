@@ -327,10 +327,13 @@ Status: decided
 The rollups' own policies look back 10 days, so older sessions need a refresh of their own.
 
 - Migration 074 adds a procedure and a TimescaleDB job owned by the migration role. The job
-  runs every 10 minutes, first when the migration is applied. It reads the ledger for
+  runs every 10 minutes, first 10 minutes after the migration, so that it does not collide
+  with the setup of throwaway test databases (#96). It reads the ledger for
   published sessions whose rollups are not refreshed. It refreshes the four rollups and then
-  `minute_coverage` over their span, widened to whole buckets, and stamps the ledger rows.
-  It commits after each view.
+  `minute_coverage` over their span, widened to whole buckets, and stamps the ledger rows
+  whose `published_at` is still the one it read. It commits after each view. The span may
+  reach into the current week: a refresh whose window covers that open coverage bucket fills
+  it (probed on TimescaleDB 2.29.1), and each later session refreshes it again.
 - **Repairs come first.** The job holds the minute coverage repair lock
   (`COVERAGE_REPAIR_LOCK_KEYS`) while it works. It does nothing in a run where that lock is
   taken or a refresh policy of one of the five views is paused, and tries again 10 minutes
@@ -359,8 +362,11 @@ Status: decided
   works on the history. The process ends when nothing is left, 30 minutes before the next
   firing, or on `SIGTERM`. It stops between two requests, or by cancelling a running publish
   (D4), so it needs seconds of the unit's `TimeoutStopSec=300`. `TimeoutStartSec` stays
-  `infinity`. `--minute` with `--symbols` or `--list` is refused, because a session is loaded
-  whole.
+  `infinity`. A run that includes the minute pass is refused with `--symbols` or `--list`,
+  because a session is loaded whole; `--daily` alone takes them as before.
+- **How a pass ends.** Provider failure: `PROVIDER_UNAVAILABLE`. No publish lock: `INCOMPLETE`.
+  Refused key: `FAILED`. Each exits 3. A pass stopped by `SIGTERM` or its time limit with a due
+  session left is `INCOMPLETE` and exits 0.
 - **Status.** The `pass_runs` row carries a walk anchor only when a session is due, which the
   ledger says before the run opens. So a weekend does not make symbols stale, and
   `clear_walk_anchor` goes. Indexes and delisted symbols are never due: migration 074
@@ -374,7 +380,7 @@ Status: decided
   | `config/__init__.py`, `deploy/manta-trading.env.example` | field, validator and example line go |
   | `firing_schedule.py` | the weekday rules go, the firing times stay |
   | `daemon/runner.py`, `daemon/daily.py` | the trailing fields go; the loader's result gives anchor and exit status |
-  | `cli/commands/health.py`, `minute_session_mass.py` | a session is judged after the next daily firing |
+  | `cli/commands/health.py`, `minute_session_mass.py` | a session is judged once its minute firing (01:25 UTC) and the daily firing after that (12:35 UTC), which reads the final volume, have finished |
   | `cli/commands/overview.py`, `overview_types.py`, `data.py`, `api_server/app.py` | the argument goes |
 
 - **Releases do not wait for it.** `hold_timers` in `upgrade_production.py`, which the cutover
@@ -400,13 +406,16 @@ Status: decided
     `data/gaps/repair_921.py`;
   - the settings `minute_provider` and `minute_history_start` (`MT_MINUTE_HISTORY_START`), the
     `EODHD_INTRADAY_*` constants, `CallType.INTRADAY`, and the constants only these read.
-- Removed under `scripts/`: slice 921's repair and cutover scripts.
+  - what then has no caller, such as `data/gaps/actionable_gap_selector.py`.
+- Removed under `scripts/`: slice 921's repair and cutover scripts, `probe_eodhd_chunk_size.py`
+  and `capture_eodhd_fixture.py`.
 - A helper that daily, split or index code still uses stays.
 - Tests of removed code are deleted with it: `test_minute.py`, `test_minute_sessions.py`,
   `test_advance_minute_gap.py`, `test_minute_progress_callback.py`,
   `test_resolve_minute_history_start.py`, `test_minute_daemon_integration.py`,
   `test_data_processor.py`, `test_eodhd_provider.py`, `test_provider_seam.py`,
-  `test_repair_921.py`, `test_cutover_921.py` and `test_repair_921_live.py`.
+  `test_repair_921.py`, `test_cutover_921.py`, `test_repair_921_live.py` and
+  `test_actionable_gap_selector.py`.
   `test_921_minute_session_mass_nfr.py` stays: it guards a check that stays.
 - Tests that pin what changes are rewritten:
   - schedule and settings: `test_firing_schedule.py` (its daily-before-minute assertion goes),
@@ -425,8 +434,11 @@ Status: decided
 - `mt data refetch` and `pull` for `1m` rebuild one symbol's sessions from Alpaca, each with a
   publish whose only symbol is that one. It stages, replaces and clears only that symbol's
   rows, and applies D7's check to a session of the history. The session's ledger row keeps its
-  figures; only its refresh stamp is cleared, so that the job runs again. A session the ledger
-  does not list as loaded or replaced is refused with an error that says why.
+  figures; its `published_at` is renewed and its refresh stamp cleared, so that the job runs
+  again. A session the ledger
+  does not list as loaded or replaced is refused with an error that says why, before anything is
+  fetched. Without dates, the command rebuilds every session the ledger lists so. It fetches
+  first, then stages and publishes in one transaction, so a killed run leaves nothing staged.
 - EODHD stays for daily bars, splits, dividends, the symbol list and indexes. Indexes have no
   stored minute bars, so nothing is lost there.
 
@@ -474,12 +486,14 @@ Migration 074:
 
 | Table | Columns |
 |---|---|
-| `minute_session_loads` | `session_date` (key), `status` (`loaded`, `replaced`, `kept`), `provider`, `symbols`, `symbols_kept`, `bars`, `requests`, `out_of_band_before`, `out_of_band_after`, `published_at`, `rollups_refreshed_at` |
+| `minute_session_loads` | `session_date` (key), `status` (`loaded`, `replaced`, `kept`), `provider`, `span_start`, `span_end`, `symbols`, `symbols_kept`, `bars`, `out_of_band_before`, `out_of_band_after`, `published_at`, `rollups_refreshed_at` |
 | `minute_stage_bars` (unlogged) | `session_date`, `instrument_id` and the columns of `minute_ohlcv` |
 | `minute_stage_symbols` (unlogged) | `session_date`, `instrument_id`, `symbol`, `result` |
 
 Sessions published in one transaction share `published_at`; the refresh job treats them as
-one span. A `kept` session needs no refresh.
+one span, from the first `span_start` to the last `span_end`. A `kept` session needs no
+refresh; its `published_at` is when it was decided. The nightly metadata backup leaves out both
+staging tables, which can hold over ten million rows, and keeps the ledger.
 
 ## Integration Points
 

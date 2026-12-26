@@ -1,0 +1,516 @@
+---
+docType: tasks
+slice: minute-bars-from-alpaca-trades-every-session-from-2026-12-07-forward-then-back-to-mid-2023
+project: trading-data
+lld: user/slices/180-slice.minute-bars-from-alpaca-trades-every-session-from-2026-12-07-forward-then-back-to-mid-2023.md
+parent: user/architecture/140-slices.data-quality-operations.md
+dependencies:
+- 178
+- 179
+projectState: Release 0.32.2 is in production. Slice 179's restore of the EODHD minute
+  history through 2026-12-04 is running there. No minute bar is stored from 2026-12-07
+  on, those sessions have UNKNOWN gap rows, and the minute timer is disabled. The
+  minute migration track ends at 073.
+dateCreated: 20261226
+dateUpdated: 20261226
+status: not_started
+turns: 93
+promptTokens: 4575825
+cachedTokens: 3972344
+cacheWriteTokens: 603419
+completionTokens: 87564
+durationSeconds: 764.5
+costUsd: 7.72895
+usageRounds: 1
+pricedRounds: 1
+usageByModel:
+  claude-opus-5-6:
+    rounds: 1
+    costUsd: 7.7289505
+    completionTokens: 87564
+---
+
+# Tasks: Minute Bars From Alpaca Trades
+
+## Context Summary
+
+- Working on slice 180. It delivers:
+  - one-minute bars built from Alpaca's trades, for every session from 2026-12-07 on and then back to 2023-06-20;
+  - a nightly minute pass at 01:25 UTC that loads new sessions and works through the history;
+  - migration 074, a health row, and the removal of the EODHD intraday fetch;
+  - `scripts/cutover_180_alpaca_minutes.py`, one resumable command that releases it and loads the first sessions.
+- The design (`lld` above) is the contract: decisions D1 to D12 and the Test Cases. This file names the decision a task implements and does not repeat it. Read that decision before starting the task.
+- Depends on slice 178 (the volume check, merged) and slice 179 (the `provider` column and the restored history, merged). Building and testing need no production data.
+- Effort: 4/5. One slice branch, created from the target before Task 0 under the Git Rules (not a task).
+- No task here writes to production. The release and the loads run after the code review (Phase 7) and are listed at the end.
+- Next planned slice: none in this plan (181 is deprecated).
+
+**Decided during the breakdown** (the design is updated to match)
+
+- The ledger holds each session's span (`span_start`, `span_end`), so the refresh job does not work the span out again in SQL. It has no `requests` column: after a stopped pass the figure would be wrong. The `pass_runs` detail gives the requests of each pass.
+- A refetch also renews the ledger row's `published_at`. The refresh job stamps a row only if that value is still the one it read, so a refetch made while the job runs is not lost.
+- `mt data refetch` and `pull` for `1m` fetch first, then stage and publish in one transaction. A killed one leaves nothing staged.
+- The refresh job first runs 10 minutes after the migration. On the test cluster a job that starts at once collides with the setup of throwaway databases ([#96](https://github.com/manta-digital/trading-data/issues/96)).
+- The job refreshes the current week's open `minute_coverage` bucket too. Probed on TimescaleDB 2.29.1: a refresh whose window covers the open bucket fills it, unlike the policy. Each later session refreshes that bucket again.
+- Health judges a session after its minute firing (01:25 UTC) and the daily firing that follows it (12:35 UTC) have both finished. At the first daily firing after the close (00:35 UTC) the daily volume is not final, and the volume row would fail every night.
+- The nightly metadata backup leaves out both staging tables, which can hold over ten million rows. It keeps the ledger.
+- Without dates, `mt data refetch 1m` and `pull 1m` rebuild the sessions the ledger lists as `loaded` or `replaced`. With dates, a session in the range that is not listed so is refused by name before anything is fetched.
+- `daemon run` with a symbol scope and without `--daily` runs both granularities today. It is refused as `--minute` is, and the message says to add `--daily`.
+- A pass that ends on a provider failure records `PROVIDER_UNAVAILABLE`, one that could not get the publish lock `INCOMPLETE`, a refused key `FAILED`; each exits 3. One stopped by `SIGTERM` or its time limit records `INCOMPLETE` while a due session is left, and exits 0.
+- What nothing else calls goes with the EODHD fetch: `gaps/actionable_gap_selector.py`, `scripts/probe_eodhd_chunk_size.py` and `scripts/capture_eodhd_fixture.py`. `compute_missing_minute_sessions` stays.
+- The 10-day staleness and refresh windows keep their values; only their explanations change.
+
+**Conventions**
+
+- Run pytest with `MT_TIMESCALE_TEST_URL` exported from `.env`, quotes stripped, and no other `MT_TIMESCALE_*` variable exported. Run the unit and integration tiers separately. The other database URLs in the checkout's `.env` are production: never migrate, load or refetch against them here.
+- Production's backup cron runs the scripts in the main checkout. Work in a separate clone or git worktree, so that the branch is never checked out there.
+- Never run a cutover or install script to see whether it works. Import it, or test its functions.
+- No key in source, logs, fixtures or reports. Fixtures hold response bodies and, where a test needs them, the `x-ratelimit-*` headers; never request headers.
+- Scripts are not a package. Tests load them with `test/script_loader.py`. No two test files share a basename across tiers.
+- Integration tests run the refresh job with `CALL run_job(<id>)` on a connection of their own. They do not wait for the scheduler.
+- Fixed values are named constants with a comment saying where the number comes from, each defined once in `constants.py`. Files stay near 300 lines, functions near 50.
+- New files are fully formatted. Edit existing files by hand and check `git diff` for unrelated changes before each commit. `ruff check` and `uv run --extra dev mypy` report nothing new on touched files.
+- Existing tests: a mechanical update (a changed signature, a moved name, a pinned set, count or text) is made in the task that causes it. A test changes what it asserts only where a named design decision reverses it; note each such test under the task. Tests named below are examples, not a complete list.
+
+## Tasks
+
+### Task 0: Baseline (effort 1)
+
+- [ ] **Record the state before any change**
+  - [ ] Run the unit tier and the integration tier. Independent parts may run at the same time.
+  - [ ] Write the counts and the names of failing tests as a note under this task. Known ones: `test_cutover_267.py::TestVerifyMigrateTarget` (2) without a database URL, `test_migration_051_052.py` (3), and `tuple concurrently updated/deleted` errors in fixture setup, which pass when run again.
+
+### Task 1: Real Alpaca responses as fixtures (effort 2)
+
+- [ ] **Extend `scripts/cut_minute_volume_fixtures.py`** to cut answers of the many-symbol endpoint, `GET /v2/stocks/trades`, into `test/fixtures/alpaca_trades/`. The free key from `.env` is enough.
+  - [ ] One batch of at least three symbols, in two or more pages, with a symbol whose trades cross a page boundary and one without trades.
+  - [ ] Whole minutes that hold: a round lot and an average-price trade outside its range; odd lots only; average-price trades only; an official close report only; a canceled or a corrected trade. Where the day has no such minute, take the trades from another session and say so in the README.
+  - [ ] The HTTP 400 body for a batch with a malformed ticker, and the `x-ratelimit-*` headers of a normal answer.
+- [ ] **Add the fixtures' README**: symbol, session, span and the command that cut each file
+- [ ] **Success criteria**
+  - [ ] Each body is valid JSON with the `trades` object by symbol and `next_page_token`, unchanged from Alpaca apart from being shortened.
+  - [ ] `grep -riE "apca|key-id|secret" test/fixtures/alpaca_trades` finds nothing.
+
+**Commit**: `test: add real Alpaca many-symbol trade responses`
+
+### Task 2: From trades to bars (effort 2)
+
+- [ ] **Add `MinuteProviderName.ALPACA`** (`alpaca`) in `data/historical_minute/provider.py`. `build_minute_provider` raises for it until Task 20 removes that function.
+- [ ] **Write `data/historical_minute/trade_bars.py`** (D2), pure
+  - [ ] The conditions that may not set a price, and the odd-lot condition, are constants. Volume uses `counts_toward_volume`.
+  - [ ] An accumulator takes trades page by page and keeps only per-minute state for each symbol. A minute keeps separate prices for the three kinds of trade, because a better kind can arrive later.
+  - [ ] The minute is the timestamp cut in UTC, not rounded.
+  - [ ] A bar whose prices come from the third kind has `OffTape.ALL`, every other bar 0.
+- [ ] **Test it** in `test/unit/data/historical_minute/test_trade_bars.py`, with Task 1's fixtures
+  - [ ] Round lot plus an average-price trade outside its range: prices from the round lot, volume from both, mark 0.
+  - [ ] Odd lots only: prices from them, mark 0. Average-price trades only: the bar is stored with all four prices marked.
+  - [ ] Only an official close report: no bar. Canceled or incorrect: not counted. Corrected: counted.
+  - [ ] An extended-hours trade (`T`) sets prices. A trade in the last nanoseconds of a minute stays in it.
+  - [ ] The same trades split over pages at any point give the same bars.
+
+**Commit**: `feat: build minute bars from trades`
+
+### Task 3: Ticker spelling (effort 1)
+
+- [ ] **Write `data/historical_minute/alpaca_symbols.py`** (D8): one function from our ticker to Alpaca's, or `None` where there is no valid spelling
+- [ ] **Test it** in `test/unit/data/historical_minute/test_alpaca_symbols.py`
+  - [ ] Every row of D8's table, and a plain ticker, which is unchanged.
+  - [ ] A ticker with digits gives `None`; `X_old2` gives `X`.
+  - [ ] `ALUB-U` and `ALUB-UN` give the same spelling.
+
+**Commit**: `feat: map tickers to Alpaca's spelling`
+
+### Task 4: The client for many symbols (effort 3)
+
+- [ ] **Add `AlpacaTradesClient.fetch_batch(symbols, start, end, on_page)`** (D1) in `alpaca_trades.py`; `fetch` keeps working for the scorecard
+  - [ ] It hands each page over as trades per symbol, within `start <= time < end`, and returns the refused tickers and the number of requests.
+  - [ ] It polls a `should_continue` callable between requests and at least once a second in a 429 wait, and raises its own exception when told to stop. A plain `sleep` would outlast `SIGTERM`.
+  - [ ] HTTP 429 is out of this client's `RetryPolicy`; the shared default in `api/http_retry.py` does not change.
+  - [ ] HTTP 400 naming a ticker of the batch drops it and starts the batch again. A 400 that names none is an error.
+  - [ ] A repeated page token, or more than `ALPACA_MAX_PAGES_PER_BATCH` pages, is an error.
+  - [ ] A refused key (401, 403) has an exception type of its own. No exception or log line holds a header.
+  - [ ] New constants: the symbols per request, the pages per batch, the 60-second wait and the ten 429 answers.
+- [ ] **Test it** in `test/unit/data/historical_minute/test_alpaca_trades_batch.py`, with `httpx.MockTransport`, the fixtures and an injected clock and sleep
+  - [ ] Two pages are followed to the end, and a symbol without trades is in no page.
+  - [ ] One malformed ticker: the other 99 are loaded and the ticker is reported.
+  - [ ] HTTP 429: the client waits for the reset time and repeats the same page; no trade is lost or counted twice. Without the header the wait is 60 seconds. Ten in a row raise.
+  - [ ] An answer that is not JSON, or has no page token key, raises. A repeated token and the page limit raise.
+  - [ ] A stop during a 429 wait ends it within a second of the injected clock.
+  - [ ] Timeouts and 502 to 504 are retried three times. The key appears in no exception text or log record.
+
+**Commit**: `feat: fetch trades for many symbols at a time`
+
+### Task 5: Migration 074, tables and status view (effort 3)
+
+- [ ] **Append `074_minute_session_loads` to `MINUTE_MIGRATIONS`** with the three tables of the design's Database / Storage Schema section
+  - [ ] Status and result values are `StrEnum`s in the new `data/acquisition/alpaca_minutes/ledger.py`, and are checked in SQL rendered from them, as `_fetch_status_check_sql` does. `minute_stage_symbols.result` has `bars`, `no_trades`, `no_spelling` and `refused`.
+  - [ ] `minute_stage_symbols` has the primary key (`session_date`, `instrument_id`), so a second loader on the same session fails and stages nothing twice. `minute_stage_bars` adds `time` to that key.
+  - [ ] Both staging tables are `UNLOGGED`.
+- [ ] **Reissue `data_status`** in the same migration (D10): a minute row of an index or a delisted symbol is never `STALE`. Extend `_build_data_status_view_sql` with a flag, as the earlier variants do, so that migrations 048 to 064 still render as before. The columns do not change.
+- [ ] **Cover what the tables touch**
+  - [ ] Both staging tables go in `SYMBOL_TABLES_NOT_MOVED` with the reason from D4; `test_symbol_table_inventory.py` passes.
+  - [ ] Both go in `EXCLUDED_RUNTIME_TABLES` in `scripts/backup_metadata.sh`, with a comment. `minute_session_loads` stays in the dump.
+  - [ ] Pins: `test_schema_migrations.py` (the count, and the test that names the end of the chain), `test_cold_start.py`, `test_role_privileges.py`.
+- [ ] **Test it** in `test/integration/test_migration_074_session_loads.py`
+  - [ ] A chain stopped before 074 and then run: the tables exist, both staging tables are unlogged, a wrong status is refused.
+  - [ ] The application role can read and write all three.
+  - [ ] Index and delisted symbol after an anchored pass: minutes not `STALE`. Active symbol the pass did not reach: `STALE`.
+  - [ ] In `test_backup_metadata.py`: the staging tables are not in the dump, the ledger is.
+- [ ] **Success criteria**
+  - [ ] `test_data_status_view.py`, `test_data_status_equivalence.py` and `test_migration_056_data_status.py` pass.
+  - [ ] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`. Note the median it prints; it must be under 3.9 s.
+
+**Commit**: `feat: add the minute session ledger and staging tables`
+
+### Task 6: The span of 2026-12-04 (effort 1)
+
+- [ ] **Change `build_session_window`** in `data/quality/minute_volume.py` (D4)
+  - [ ] The session before `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-04) ends at its extended close. Define that date once, beside the constant.
+  - [ ] `SessionWindow` gains `open`, the regular open, read by `read_session_windows`. Task 13 needs it. Update the tests that build a window by hand.
+- [ ] **Test it**: in `test_minute_volume.py`, the three tests that use 2026-12-04 now expect the extended close (note them). Add:
+  - [ ] An early close: the span of a session from 2026-12-07 on ends at 17:00 ET.
+  - [ ] 2026-12-07 starts at the extended close of Friday 2026-12-04, and the two spans do not overlap.
+  - [ ] 2026-12-03 still ends at the next ET midnight.
+
+**Commit**: `feat: end the span of 2026-12-04 at its extended close`
+
+### Task 7: The publish lock (effort 2)
+
+- [ ] **Add `MINUTE_PUBLISH_LOCK_KEY`** (180_000_001) and take it (D4, "One lock")
+  - [ ] `data/locking.py`: `advisory_lock` and `try_advisory_lock` take it shared for granularity `minute`, before the symbol's lock and with a statement of their own. It is not added to the held symbol locks. `try_advisory_lock` yields `False` when a publish holds it. Daily locks do not take it.
+  - [ ] A helper `minute_publish_lock(conn)` takes it exclusively, waiting `DAEMON_LOCK_TIMEOUT`.
+  - [ ] `off_tape_sweep.sweep_chunk` takes it shared after its `SET LOCAL` statements and before `LOCK TABLE`.
+- [ ] **Test it** in `test_locking.py` (unit and integration), `test_off_tape_sweep_locks.py`, `test_off_tape_sweep.py` and `test_move_history_tables.py`
+  - [ ] Two symbol locks on two connections still work at the same time.
+  - [ ] A minute symbol lock with the one-lock assertion on: no error from the shared key.
+  - [ ] Ticker move while a publish holds the key: the move stays pending.
+  - [ ] Off-tape sweep while a publish holds the key: the chunk is skipped and retried at the end.
+  - [ ] The exclusive lock raises after its wait while another connection holds the key shared.
+
+**Commit**: `feat: let a minute publish exclude the other minute writers`
+
+### Task 8: Pulling a session into staging (effort 3)
+
+- [ ] **Extend `data/acquisition/alpaca_minutes/ledger.py`** (Task 5) with the reads and writes of `minute_session_loads` and the staging writes: one transaction for a batch's bars and its symbols' marks, and one function that clears a session's staging without committing
+- [ ] **Write `alpaca_minutes/pull.py`** (D1, D4): `pull_session` takes a connection, the client, a window, the symbols in scope and `should_continue`
+  - [ ] It pulls only symbols that have no mark for the session, so a second call continues where the first stopped.
+  - [ ] Symbols without a spelling are marked `no_spelling` and never requested. Two of our symbols with one spelling are requested once and both get the bars.
+  - [ ] Bars carry provider `alpaca`, the marks of Task 2, and the `instrument_id` and ticker they were pulled under.
+  - [ ] No database transaction is open while a request is made.
+  - [ ] The stop exception and the client's errors pass through; nothing of the batch is staged.
+- [ ] **Test it** in `test/integration/test_alpaca_minutes_pull.py`, with a fake client that returns fixture trades
+  - [ ] Stopped inside the second batch: that batch has no staged rows and is pulled again; the first is not requested again.
+  - [ ] An answer that cannot be read: nothing of the batch is staged, and the error reaches the caller.
+  - [ ] All four results are marked as they should be, with counts.
+  - [ ] Both staging tables emptied together, as after a database crash: the session starts over.
+  - [ ] A second loader on the same batch fails and leaves one set of rows.
+
+**Commit**: `feat: stage a session's bars from Alpaca trades`
+
+### Task 9: Gap rows and acquisition state (effort 2)
+
+- [ ] **Write `alpaca_minutes/gap_rows.py`** (D6, "Gap rows")
+  - [ ] A pure function cuts one row against a list of spans and returns the parts outside them. A part that holds no session is dropped. Parts keep the row's status and attempt fields.
+  - [ ] A database function applies it to every minute row of the given symbols that touches the spans, whatever its status, and writes one `PROVIDER_HOLE` row per session for the symbols without bars. Its bounds are those `compute_missing_minute_sessions` gives for the session.
+  - [ ] Both work inside the caller's transaction, with statements over all symbols, not one per symbol.
+- [ ] **Add the `acquisition_state` write** (D6): the symbol's minute rows are replaced by one, provider `alpaca`, outcome `success` or `empty`
+- [ ] **Test it**: the pure part in `test/unit/data/acquisition/alpaca_minutes/test_gap_rows.py`, the writes in `test/integration/test_alpaca_minutes_gap_rows.py`
+  - [ ] `UNKNOWN` row from 2026-12-07 to 12-24, session 12-15 published: two rows are left, without 12-15.
+  - [ ] `PROVIDER_HOLE` and `FAILED_RETRYABLE` rows over a published session with bars: gone.
+  - [ ] A row that ends or starts inside the span, and a part that holds only a weekend: cut, and dropped.
+  - [ ] A symbol without bars: one `PROVIDER_HOLE` row for that session only. Daily gap rows and other symbols are untouched.
+  - [ ] Symbol with an `eodhd` minute row: one row afterwards, `alpaca`. `reconcile_calendar_gaps` and `data_status` still read one row per symbol.
+
+**Commit**: `feat: cut minute gap rows around a published session`
+
+### Task 10: Publishing a session (effort 3)
+
+- [ ] **Write `alpaca_minutes/publish.py`** with `publish_session` for sessions from 2026-12-07 on (D4, D6)
+  - [ ] One transaction: the publish lock first; stop if the ledger already lists the session; compare staged rows with `instruments`; delete the span's bars of every pulled symbol, named in an array; insert the staged bars; gap rows; `acquisition_state`; the ledger row; clear the staging.
+  - [ ] Staged rows whose instrument now has another ticker are deleted and committed, and nothing is published. The result says which symbols are missing.
+  - [ ] The per-transaction decompression limit is lifted with `SET LOCAL` for this transaction only.
+  - [ ] `published_at` is set on every ledger row, `rollups_refreshed_at` stays empty.
+- [ ] **Test it** in `test/integration/test_alpaca_minutes_publish.py`, on a compressed chunk and with the application role
+  - [ ] After publishing: the bars are the staged ones, the staging rows are gone, the ledger row has the span and counts.
+  - [ ] A lock that cannot be had in time: nothing is written, and the next call publishes from the staged bars.
+  - [ ] The statement cancelled from another thread: rolled back, no ledger row, readers see the old bars, and the next call publishes.
+  - [ ] Symbol renamed between staging and publishing: nothing published, its rows are gone, and after pulling it under the new ticker the session is published.
+  - [ ] Active symbol without trades, with digits, or refused: `PROVIDER_HOLE` for that session only, no open gap, minutes not `STALE`.
+  - [ ] An EODHD bar stamped 20:00 ET on 2026-12-04 is gone once 2026-12-07 is loaded.
+  - [ ] An index's rows and bars outside the span are unchanged.
+
+**Commit**: `feat: publish a staged session`
+
+### Task 11: The refresh job (effort 3)
+
+- [ ] **Add the procedure and its job to migration 074** (D9). 074 is not released yet, so extend it.
+  - [ ] It takes the minute coverage repair lock without waiting, and returns when the lock is taken or a refresh policy of one of the five views is paused.
+  - [ ] It takes the ledger rows `loaded` or `replaced` without a stamp, grouped by `published_at`. For each group it refreshes the four rollups, then `minute_coverage`, over the group's span widened to whole buckets of each view, and commits after each view.
+  - [ ] It stamps only rows whose `published_at` is still the one it read, then releases the lock.
+  - [ ] View names, bucket widths and the lock key are rendered from the existing constants. The job runs every 10 minutes, first 10 minutes after the migration; running the migration's SQL again does not add a second job.
+- [ ] **Correct the comment on `COVERAGE_BUCKET_INTERVAL`** in `constants.py`, which says nothing refreshes an open bucket: a policy does not, an explicit window that covers it does
+- [ ] **Test it** in `test/integration/test_minute_refresh_job.py`
+  - [ ] Session older than 10 days published: the rollups and `minute_coverage` match the minutes after the job has run, and the ledger is stamped. Marked minutes are left out of the hourly volume.
+  - [ ] Two sessions of the current week, with a run after each: coverage holds both.
+  - [ ] Coverage repair lock held, or one policy paused: nothing is refreshed, and the next run does it.
+  - [ ] `published_at` renewed between the read and the stamp: the row stays unstamped and the next run refreshes it.
+  - [ ] A `kept` row is ignored. The application role cannot alter the job.
+
+**Commit**: `feat: refresh the rollups of loaded sessions by a database job`
+
+### Task 12: Which session is next (effort 2)
+
+- [ ] **Write `alpaca_minutes/plan.py`** (D6, D7, D10)
+  - [ ] Constants `ALPACA_LIVE_FIRST_SESSION`, defined as `OVERNIGHT_VOLUME_FIRST_SESSION`, and `ALPACA_MINUTE_FIRST_SESSION` (2023-06-20), with the measurement behind each.
+  - [ ] Due sessions: from the first constant on, extended close at least `ALPACA_TRADES_DELAY` ago, not in the ledger; newest first.
+  - [ ] History: sessions between the two constants and not in the ledger, grouped by database week (Thursday to Wednesday in UTC, from the chunk interval); newest week first.
+  - [ ] Symbols in scope: for a due session every active instrument that is not an index; for the history every instrument, active or delisted, with a daily bar for the session, except indexes.
+- [ ] **Test it**: choice in `test/unit/data/acquisition/alpaca_minutes/test_plan.py`, scopes in `test/integration/test_alpaca_minutes_plan.py`
+  - [ ] A session is due from exactly 15 minutes after its extended close; a weekend and a holiday add none; an early close is due earlier.
+  - [ ] The first history week is 2026-12-03 and 2026-12-04.
+  - [ ] The week that contains 2023-06-20 holds no session before it. A listed session is skipped, whatever its status.
+  - [ ] A symbol without a daily bar is not in a history scope, and a delisted one with a bar is.
+
+**Commit**: `feat: choose the next session to load`
+
+### Task 13: Same company, and better or not (effort 2)
+
+- [ ] **Write `alpaca_minutes/identity.py`** (D7)
+  - [ ] The regular-hours high and low of a symbol's staged bars, marked bars left out, must both be within 1% of the stored daily bar's. The 1% is a constant. A symbol without staged bars, or without an unmarked regular-hours bar, fails.
+  - [ ] The session's judgement: `read_symbol_volumes` and `judge_session_volume` on the stored volumes, then again with the staged sums for the symbols whose bars are taken. Replace only when the share out of band is lower. Too few symbols to judge means keep.
+  - [ ] It returns the symbols taken, the number kept, both shares and the decision, and writes nothing.
+- [ ] **Test it**: the rules in `test/unit/data/acquisition/alpaca_minutes/test_identity.py`, the reads in `test/integration/test_alpaca_minutes_identity.py`
+  - [ ] A high 40% off the daily bar fails, as does one just over 1%; exactly 1% passes.
+  - [ ] `X_old` and `X_old1`, whose ticker now belongs to another company, fail.
+  - [ ] A share equal to the old one, or above it: keep. Below it: replace.
+  - [ ] A split after the session does not change the result, because `read_symbol_volumes` gives volume as traded.
+
+**Commit**: `feat: decide whether a history session is replaced`
+
+### Task 14: Publishing a history week (effort 3)
+
+- [ ] **Add `publish_week` to the publish code** (D4, D7), sharing the lock, ticker comparison, insert, gap rows and ledger code with `publish_session`. Move shared parts to a file of their own if `publish.py` passes 300 lines.
+  - [ ] It runs only when every session of the week that is not in the ledger is fully staged.
+  - [ ] The judgement of each session is made under the lock, in the same transaction.
+  - [ ] Symbols replaced in all the week's sessions are deleted with one statement over the week, unless the week holds a session that is kept, already listed or before 2023-06-20; then, and for all other symbols, session by session.
+  - [ ] Gap rows change only for symbols whose bars are taken. `acquisition_state` is not written.
+  - [ ] All rows of the week share `published_at`. A kept session gets its ledger row and its staging is cleared.
+- [ ] **Test it** in `test/integration/test_alpaca_minutes_history.py`, on compressed chunks
+  - [ ] Stored bars of a symbol without a daily bar, and of one that fails the identity check: both keep their bars and marks.
+  - [ ] A kept session: no bar changed, staging gone, the ledger holds both shares.
+  - [ ] One kept and four replaced sessions: the kept session's bars are identical afterwards.
+  - [ ] 2026-12-04 replaced after 2026-12-07 is loaded: no bar of 2026-12-07 is deleted, and none after 20:00 ET is staged.
+  - [ ] The week of 2023-06-20: earlier sessions in it are untouched.
+  - [ ] A Wednesday whose last hour lies in the next chunk is replaced whole.
+
+**Commit**: `feat: replace the history one week at a time`
+
+### Task 15: The closing print (effort 1)
+
+- [ ] **Change `_extended_closes`** in `market/closing_print.py` (D5): the extended close of a session the ledger lists as `loaded` or `replaced` is left out. One more read, for the same dates; no import of the loader package's pull or publish code.
+- [ ] **Test it** in `test/integration/test_closing_print.py`
+  - [ ] A bar at 20:00 ET, in `1m` and `1h`: false in a loaded and in a replaced session, true in a kept one and in one the ledger does not have.
+
+**Commit**: `feat: no closing print in sessions built from trades`
+
+### Task 16: The off-tape sweep and share (effort 1)
+
+- [ ] **Leave provider `alpaca` out of the sweep** (D2): in `off_tape_store.iter_symbol_frames` and in `write_masks`. `scripts/measure_off_tape_share.py` uses the first; a measurement of trade-built bars must not go empty without saying so, so make the filter a required argument.
+- [ ] **Set the bounds** `OFF_TAPE_SHARE_FLOOR` 0.0017 and `OFF_TAPE_SHARE_CEILING` 0.0126, with the measurement in the comment
+- [ ] **Test it** in `test_off_tape_sweep.py`: a chunk with unmarked EODHD bars and trade-built bars. The EODHD bars get marks, the trade-built marks do not change, and the sweep reports the chunk as done.
+
+**Commit**: `feat: keep the off-tape sweep off trade-built bars`
+
+### Task 17: The loader (effort 3)
+
+- [ ] **Write a stop request** in `data/acquisition/daemon/stop_request.py`: a flag, a deadline, and a context manager that registers a connection. `request()` sets the flag and cancels the registered connection's statement with `cancel_safe`. It must be safe to call from a signal handler.
+- [ ] **Write `alpaca_minutes/loader.py`** (D10) with two entry points, `run_due_sessions` and `run_history`
+  - [ ] Pull a session or week, publish, and when publishing reports missing symbols pull those and publish again.
+  - [ ] Stop when nothing is left, at the deadline, or on request. The deadline is 30 minutes before the next minute firing, a constant. No publish starts after it.
+  - [ ] The result names the outcome, the sessions finished and left, and the requests made. The outcome is a new `StrEnum`, `MinuteLoadOutcome`, in `data/acquisition/state.py`: complete, stopped, provider unavailable, lock busy, key refused.
+  - [ ] A provider error, a lock timeout and a refused key become outcomes; anything else is raised. The staged batches stay in every case.
+  - [ ] `run_due_sessions` reports progress as sessions done and in scope.
+  - [ ] A missing Alpaca key is an error that names the setting, before anything is opened.
+- [ ] **Test it**: outcomes in `test/unit/data/acquisition/alpaca_minutes/test_loader.py`, a whole run in `test/integration/test_alpaca_minutes_loader.py`
+  - [ ] Three due sessions are published newest first, then a history week. A second run finds nothing and makes no request.
+  - [ ] Each error gives its outcome; ten 429 answers and an unreadable page give provider unavailable.
+  - [ ] Running at the deadline: it stops, and the next run continues without repeating a finished batch.
+  - [ ] A stop requested during a publish: rolled back, and the next run publishes from the staged bars.
+
+**Commit**: `feat: add the Alpaca minute loader`
+
+### Task 18: The runner runs the loader (effort 3)
+
+- [ ] **Write `data/acquisition/daemon/minute_exit.py`**: `MINUTE_EXIT_*` and exhaustive tables from `MinuteLoadOutcome` to the exit code and to `PassRunOutcome`, as decided in the Context Summary. `daemon/minute.py` keeps its own mapping until Task 20 deletes the file.
+- [ ] **Change `daemon/runner.py`** (D10)
+  - [ ] The minute cycle asks the ledger whether a session is due, opens the `pass_runs` row with a walk anchor only then, runs the due sessions, closes the row, and then runs the history.
+  - [ ] The history runs only after the due sessions are complete. A failure in it is logged and sets the exit code; the closed row does not change.
+  - [ ] The signal handler calls the stop request of Task 17.
+  - [ ] `clear_walk_anchor` goes from `runner.py`, `pass_run_recorder.py` and `pass_runs.py`. The firing days no longer decide anything here; the constructor argument goes, with its caller in `data.py`.
+  - [ ] The `pass_runs` detail names sessions finished and left, and requests.
+- [ ] **Change `daemon run`** in `cli/commands/data.py`: a symbol scope is refused unless `--daily` is given alone, before a connection is opened. The help says why. `--verbose` prints a line per session.
+- [ ] **Test it**: `test_runner.py`, `test_runner_pass_runs.py`, `test_pass_run_outcome_mappings.py`, `test_stop_when_done_invocations.py`, `test_state.py`, `test_runner_sigterm.py`, `test_daemon_run.py`, `test_daemon_list_drains.py` and every other test that injects `run_minute_cycle`. Tests that assert the trailing fields or an anchor by weekday change what they assert (D10); note them.
+  - [ ] No session due: a row without an anchor, and the history still runs.
+  - [ ] `--stop-when-done` ends after one minute cycle, and `SIGTERM` in a real process ends it within seconds with exit code 0.
+  - [ ] A crash of the due part: `FAILED`, exit 3, and no history.
+  - [ ] `--minute --symbols AAPL`, `--minute --list x` and `--symbols AAPL` alone are refused.
+
+**Commit**: `feat: run the Alpaca loader as the minute pass`
+
+### Task 19: Rebuilding one symbol (effort 2)
+
+- [ ] **Add `publish_symbol` to the publish code and `run_minute_refetch` to the loader package** (D11, last but one point)
+  - [ ] The sessions asked for are checked against the ledger before anything is fetched.
+  - [ ] For each session: fetch, then stage, replace and clear that one symbol's rows in one transaction under the publish lock. A history session passes the identity check first; a symbol that fails keeps its bars, and the output says so.
+  - [ ] The ledger row keeps its figures and status. `published_at` is renewed and `rollups_refreshed_at` cleared.
+- [ ] **Point `_pull_fetch_inner` at it** for `1m`, with the report fields it reads. Provider errors must count as failures there, as `ProviderResponseError` does today.
+  - [ ] Bring the rest of the command in line: the cold-symbol query, the 2004 floor and the texts of the dry run, `--reset`, which has no open minute gap to retry any more, and the help.
+- [ ] **Test it** in `test_data_pull.py` and `test/integration/test_alpaca_minutes_refetch.py`
+  - [ ] Loaded session: that symbol's bars are rebuilt, all others are identical, and after the job has run the rollups match again.
+  - [ ] A session before 2023-06-20, a kept one and one not loaded yet: refused by name, with no request made.
+  - [ ] A process that ends between fetch and publish leaves nothing staged.
+  - [ ] Without dates: only listed sessions are fetched.
+
+**Commit**: `feat: rebuild one symbol's minutes from Alpaca`
+
+### Task 20: Remove the EODHD intraday fetch (effort 3)
+
+The commit of Task 19 is the point to go back to.
+
+- [ ] **Check first** that nothing outside the files to be deleted calls them: `grep` for each module and public name in `src/`, `scripts/` and `test/`
+- [ ] **Delete under `src/`** what D11 lists
+  - [ ] `historical_minute/providers/` and `processor.py`; `daemon/minute.py`, `daemon/minute_sessions.py`, `gaps/repair_921.py`; `gaps/actionable_gap_selector.py` with its export in `gaps/__init__.py`.
+  - [ ] In `provider.py`, all that only these used. `MinuteProviderName` and `RateLimitInfo`, which daily code imports, stay.
+  - [ ] `CallType.INTRADAY`, the `EODHD_INTRADAY_*` constants, `MINUTE_PROVIDER_PUBLICATION_LAG`, `MinutePassOutcome`, `MinuteFailureKind`, the `minute_*` and phase fields of `CycleReport`, the members of `MinutePassPhase` that no code writes, and constants only this code read. `PassRunOutcome.COMPLETE_QUOTA` stays: stored rows and the check in the table have it.
+  - [ ] Functions in `gaps/minute_coverage.py` that nothing calls any more. A helper that daily, split, index or script code still uses stays.
+- [ ] **Delete under `scripts/`**: `repair_921_minute_sessions.py`, `cutover_921_minute_sessions.py`, `probe_eodhd_chunk_size.py`, `capture_eodhd_fixture.py`
+- [ ] **Remove the settings** `minute_provider` and `minute_history_start`. `reject_renamed_settings` gains a table of removed names, and raises with the name while one is in the environment or the env file.
+- [ ] **Delete the tests of removed code** that D11 lists, with `test_actionable_gap_selector.py`. In tests that stay, a helper from a deleted module is replaced: `test_off_tape_marking.py` uses `_insert_minute_bars`.
+- [ ] **Rewrite the comments** that explain values by the EODHD fetch, among them those on the 10-day windows. The values stay.
+- [ ] **Test it**
+  - [ ] `test_settings.py`: each removed setting raises and is named, from the environment and from the env file. A normal environment loads.
+  - [ ] `test_quota.py` and `test_eodhd_retry.py` pass without the intraday call type.
+- [ ] **Success criteria**
+  - [ ] `grep -ri eodhd_intraday src` is empty.
+  - [ ] `import` of every module in `src/` and `scripts/` works. Import only; do not run a script.
+  - [ ] Unit and integration tiers have no failure that Task 0 did not have.
+
+**Commit**: `refactor: remove the EODHD intraday fetch`
+
+### Task 21: Firing time and the judged session (effort 3)
+
+- [ ] **Move the timer** to 01:25 UTC (D10): `mt-minute-pass.timer`, `MINUTE_PASS_FIRING_TIMES_UTC`, the comments of both units and of the other timers that mention 13:05. `TimeoutStartSec` and the command stay.
+- [ ] **Remove `MT_MINUTE_FIRING_DAYS`**, following D10's table
+  - [ ] The field and its validator go, and the name joins the removed settings of Task 20. The line in `deploy/manta-trading.env.example` goes.
+  - [ ] `firing_schedule.py`: the weekday rules and their argument go. `schedule_for` takes only the pass kind.
+  - [ ] `health.py`, `overview.py`, `overview_types.py` and the comment in `api_server/app.py` follow.
+- [ ] **Judge a session later** in `minute_session_mass.py`: after the first minute firing at or after the close, then the first daily firing after that, then `HEALTH_MINUTE_SESSION_COLLECTION_LAG`. The mass, volume, off-tape and value-parity rows share it.
+- [ ] **Test it**: `test_firing_schedule.py` (its daily-before-minute assertion goes), `test_units.py`, `test_constants.py`, `test_settings.py`, `test_data_health.py`, the overview and operations tests D11 names, and `test_921_minute_session_mass_nfr.py`, whose call has lacked an argument since before this slice
+  - [ ] A Tuesday session is not judged at 15:34 UTC on Wednesday and is judged at 15:35. A Friday session is judged on Saturday. Summer time and an early close give the same firing.
+  - [ ] No other timer fires at the same minute.
+  - [ ] The next minute firing in `mt data overview` is 01:25 UTC.
+
+**Commit**: `feat: fire the minute pass every day at 01:25 UTC`
+
+### Task 22: The health row (effort 2)
+
+- [ ] **Write `cli/commands/health_minute_loads.py`** and add the row `minute session loads` to `mt data health` (D10)
+  - [ ] It shows the history's `replaced`, `kept` and `left`.
+  - [ ] It fails when a loaded or replaced session is unstamped 24 hours after `published_at`, and when sessions are left and none has finished for three days. Both limits are constants.
+  - [ ] An empty ledger passes and says that no session is loaded yet; the mass row fails in that case.
+- [ ] **Test it** in `test/unit/cli/commands/test_health_minute_loads.py` and `test/integration/test_health_minute_loads_query.py`
+  - [ ] Each of the two failures, just inside and just outside its limit. A `kept` row without a stamp is no failure.
+  - [ ] All history finished: passes however old the last session is.
+  - [ ] The row count of `mt data health`, and `openapi.json` if the row is served, are updated.
+
+**Commit**: `feat: watch the minute loads in mt data health`
+
+### Task 23: Releases stop the pass (effort 2)
+
+- [ ] **Change `hold_timers` and `release_timers`** in `scripts/upgrade_production.py` (D10)
+  - [ ] After its timer, `mt-minute-pass.service` is stopped with `systemctl stop` if it runs. Other services are waited for as today.
+  - [ ] A stopped service joins the returned list, and `release_timers` starts it with `systemctl start --no-block`. Both signatures stay as they are, because ten cutover scripts call them.
+  - [ ] When a release leaves the timers stopped, the message names the pass too.
+- [ ] **Test it** in `test/unit/test_upgrade_production.py`, with `run` replaced
+  - [ ] Pass running: stopped, then started again at the end, after the timers. Pass not running: neither.
+  - [ ] A failure in the middle: `held` names what was stopped. `test_cutover_176.py`, `test_cutover_301.py` and `test_cutover_304_first_purchase.py` pass.
+  - [ ] The commands used are those `deploy/sudoers.d/manta-ops` allows.
+
+**Commit**: `feat: stop a running minute pass for a release`
+
+### Task 24: The installer (effort 2)
+
+- [ ] **Add `env_remove_keys`** to `deploy/lib/env_add_keys.sh`, on the pattern of the existing editors and written through `_env_commit`
+- [ ] **Change `deploy/install-production.sh`** (D12)
+  - [ ] Copy `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET` from the `.env` of the checkout the script is in, with `env_value.sh` and `env_add_keys`. A key in neither place stops the install before the service's checkout changes. Only names are printed.
+  - [ ] Delete the three removed settings from the service's file.
+  - [ ] `--enable-timer <name>`, which may be given more than once, enables and starts a timer from the script's own unit list, after the reload. Any other name is refused before anything is changed. A timer that is already enabled passes.
+  - [ ] Header, usage and closing message no longer say that nothing is ever enabled.
+- [ ] **Add both keys** to `deploy/manta-trading.env.example`, without values
+- [ ] **Test it**: the editor in `test_provision_tick_lib.py`'s style, the script's parts in `test/unit/deploy/test_install_production.py`, against files in `tmp_path`
+  - [ ] A key already in the service's file keeps its value. A missing key is copied. A key in neither place: an error with its name.
+  - [ ] A removed setting's line goes; the other lines are byte for byte the same. A second run changes nothing.
+  - [ ] No output holds a key's value.
+  - [ ] `shellcheck` reports nothing new on either file.
+
+**Commit**: `feat: install the Alpaca keys and enable a timer by name`
+
+### Task 25: The cutover script (effort 4)
+
+- [ ] **Write `scripts/cutover_180_alpaca_minutes.py`**, with its checks in `scripts/cutover_180_checks.py`, following the design's Migration Plan and reusing `cutover_common.py`, the step runner of slice 172 and `cutover_179_checks.py`
+  - [ ] `argparse` runs before anything else. An installed release, an applied migration and an enabled timer are found and pass, so a rerun resumes.
+  - [ ] **Check:** the newest `*-179-cutover.md` in `user/notes/` says `PASS`; both keys are in the checkout's `.env`; one Alpaca request succeeds; the maintenance URL is production's. The health checks that pass before the first run are kept in `180-health-baseline.json`, which a rerun reads.
+  - [ ] **Release:** `hold_timers`, install, migrate, restart the API. Then, also after a failure, `release_timers` and a start of every enabled acquisition timer that is not active: a killed run leaves them stopped, and the next run did not stop them itself.
+  - [ ] **Timer:** the installer with `--enable-timer mt-minute-pass.timer`, then `systemctl start --no-block mt-minute-pass.service`.
+  - [ ] **Wait:** reads the ledger and the staging marks once a minute and prints the progress. It ends when every session due at the time is loaded and the first history week is in the ledger with its rollups stamped. It fails when the newest pass is `FAILED`, or when no batch has finished for an hour.
+  - [ ] **Verify and report:** the volume check of each loaded session whose daily volume is final; the hourly rollup's volume against the unmarked minutes for one replaced session; no gap row over a loaded session for a symbol with bars; both `caggs` checks, with `repair-coverage` and a second check on exit 1; both API reads of the walkthrough; the timer enabled for 01:25 UTC; the health comparison. The report goes to `user/notes/`.
+- [ ] **Test it** in `test/unit/test_cutover_180.py` and `test/integration/test_cutover_180_checks.py`
+  - [ ] Each condition of the check step refuses with its own message.
+  - [ ] A failed install, and a run killed while the timers are held followed by a rerun: every enabled timer is started, a disabled one is not.
+  - [ ] Timer already enabled on a rerun: the step passes.
+  - [ ] Wait: done, newest pass failed, an hour without a batch, and a rerun when all is loaded.
+  - [ ] The SQL of each verification, on a database with one session loaded and one replaced, passing and failing.
+  - [ ] No output or report holds a key's value.
+
+**Commit**: `feat: add the cutover for minute bars from Alpaca`
+
+### Task 26: API references (effort 1)
+
+- [ ] **`docs/api/reference.md`** and **`docs/api/agents.md`** (D5)
+  - [ ] Minute history is current and updated every night. Sessions from 2026-12-07 on, and those already replaced, add up to daily volume; the history back to 2023-06-20 is being replaced, newest first; the sessions still on EODHD bars have the volume fault.
+  - [ ] An evening's minutes count toward the next session, so `1m` over a calendar day does not add up to `1d`. `prints=all` does over the session's span, `prints=eligible` leaves out minutes without a real price.
+  - [ ] `closing_print` is false in sessions built from trades.
+- [ ] **Success criteria**
+  - [ ] `uv run python scripts/check_api_docs.py --check` and `test/integration/test_api_docs_examples.py` pass.
+
+**Commit**: `docs: describe the minute bars built from trades`
+
+### Task 27: Runbook, architecture, README, CHANGELOG (effort 2)
+
+- [ ] **Runbook 100**, with its Revision Log
+  - [ ] The firing time and the stagger text; when a session is judged; the new bounds of the off-tape row; that the sweep leaves trade-built bars alone.
+  - [ ] A section on the loader: what a pass does, how it stops and resumes, how to read the ledger, the refresh job and its lock, the health row's two failures and what to do, how to rebuild one symbol, and what a release does to a running pass.
+  - [ ] The section on slice 921's repair goes, and `921-cutover.minute-acquisition-correctness.md` opens with a line saying that its scripts were removed. The restore section says the timer runs again.
+- [ ] **Runbook 200**: the metadata dump leaves out the staging tables. After a restore both are empty and the pass pulls those sessions again.
+- [ ] **Architecture 140**: minute bars come from Alpaca's trades; EODHD's bars remain before 2023-06-20 and where a session or symbol was kept. The slice plan's entry 180 names the first session and no longer expects a rule for double prints.
+- [ ] **README**: the settings table (three removed, the Alpaca keys now required for the minute pass), the sources, and where minute history ends
+- [ ] **CHANGELOG**, under Unreleased: what changed for API users, the three removed settings, and `Deploy with scripts/cutover_180_alpaca_minutes.py <tag>`
+- [ ] **Success criteria**
+  - [ ] `grep -rnE "13:05|MT_MINUTE_FIRING_DAYS|MT_MINUTE_PROVIDER|MT_MINUTE_HISTORY_START" README.md deploy docs project-documents/user/runbooks project-documents/user/architecture` finds only text about the past and the code that removes the settings.
+
+No commit here: Task 28 checks these documents and shares its marker.
+
+### Task 28: Full validation (effort 2)
+
+- [ ] `ruff check` and mypy report nothing new on touched files, new files pass `ruff format --check`, and `git diff` against the target shows no unrelated change.
+- [ ] The unit and integration tiers have no failure that Task 0 did not have.
+- [ ] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`, and `grep -ri eodhd_intraday src` is empty.
+- [ ] Each line of the design's Test Cases has a test. List any that is covered in an unexpected place as a note here.
+- [ ] No key in the diff: search `git diff` against the target for the values of both Alpaca keys, without printing them.
+- [ ] Check off the design's Technical Requirements that a test or note already shows. Those about production stay open for Phase 7. Correct the walkthrough where a command or output differs, and remove "The script and the table do not exist yet".
+
+**Commit**: `docs: document the minute bars from Alpaca trades`
+
+## After the code review (Phase 7, not tasks)
+
+Once the Project Manager has asked for the release, the `/release` skill merges, tags, and runs the cutover script the CHANGELOG names. Slice 179's cutover must have reported `PASS` by then; the script checks it. The agent that runs it then does steps 3 to 6 of the walkthrough, comments on #88, #92 and #93, commits the report, and checks off the design's remaining criteria.
