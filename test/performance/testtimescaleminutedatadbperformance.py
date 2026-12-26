@@ -7,6 +7,7 @@ import numpy as np
 import statistics
 
 from dotenv import load_dotenv
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 
@@ -114,11 +115,17 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
             test_data = self.create_performance_test_data(size, symbol)
             
             # Warm up database connection
-            self.db.write_minute_data_bulk(f'{symbol}_WARMUP', test_data.head(100))
+            self.db.write_minute_data_bulk(
+                f'{symbol}_WARMUP',
+                test_data.head(100),
+                provider=MinuteProviderName.EODHD,
+            )
             
             # Run actual performance test
             start_time = time.perf_counter()
-            result = self.db.write_minute_data_bulk(symbol, test_data)
+            result = self.db.write_minute_data_bulk(
+                symbol, test_data, provider=MinuteProviderName.EODHD
+            )
             elapsed_time = time.perf_counter() - start_time
             
             self.assertTrue(result, f"Write should succeed for {size} rows")
@@ -149,7 +156,9 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
         one_day_data = self.create_performance_test_data(390, symbol)
         
         # Write the data
-        self.db.write_minute_data_bulk(symbol, one_day_data)
+        self.db.write_minute_data_bulk(
+            symbol, one_day_data, provider=MinuteProviderName.EODHD
+        )
         
         start_time = one_day_data.index[0]
         end_time = one_day_data.index[-1]
@@ -191,7 +200,9 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
         multi_day_data = self.create_performance_test_data(2000, symbol)  # ~5 days
         
         # Write the data
-        self.db.write_minute_data_bulk(symbol, multi_day_data)
+        self.db.write_minute_data_bulk(
+            symbol, multi_day_data, provider=MinuteProviderName.EODHD
+        )
         
         start_time = multi_day_data.index[0]
         end_time = multi_day_data.index[-1]
@@ -236,7 +247,9 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
         print(f"\nSequential {num_sequential} writes:")
         sequential_start = time.perf_counter()
         results = [
-            self.db.write_minute_data_bulk(symbol, data)
+            self.db.write_minute_data_bulk(
+                symbol, data, provider=MinuteProviderName.EODHD
+            )
             for symbol, data in zip(symbols, datasets)
         ]
         sequential_time = time.perf_counter() - sequential_start
@@ -287,7 +300,9 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
             memory_before = process.memory_info().rss / 1024 / 1024
             
             start_time = time.perf_counter()
-            result = self.db.write_minute_data_bulk(symbol, large_data)
+            result = self.db.write_minute_data_bulk(
+                symbol, large_data, provider=MinuteProviderName.EODHD
+            )
             elapsed_time = time.perf_counter() - start_time
             
             memory_after = process.memory_info().rss / 1024 / 1024
@@ -329,7 +344,9 @@ class TestTimescaleMinuteDataDBPerformance(unittest.TestCase):
         
         # Test optimized performance
         start_time = time.perf_counter()
-        result = optimized_db.write_minute_data_bulk(symbol, test_data)
+        result = optimized_db.write_minute_data_bulk(
+            symbol, test_data, provider=MinuteProviderName.EODHD
+        )
         optimized_time = time.perf_counter() - start_time
         
         self.assertTrue(result, "Optimized write should succeed")

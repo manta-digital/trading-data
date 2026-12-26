@@ -22,6 +22,7 @@ from manta_trading.constants import (
     MINUTE_COVERAGE_VIEW,
     Granularity,
 )
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "off_tape"
@@ -48,7 +49,9 @@ def client(module_migrated_db: str) -> Iterator[TestClient]:
             bars = pd.read_csv(FIXTURE / f"{name}.csv")
             bars["time"] = pd.to_datetime(bars["time"], utc=True)
             frame = bars.set_index("time")[[*PRICES, "volume"]]
-            assert writer.write_minute_data_bulk("SPY", frame)
+            assert writer.write_minute_data_bulk(
+                "SPY", frame, provider=MinuteProviderName.EODHD
+            )
     finally:
         writer.close()
     with psycopg.connect(url, autocommit=True) as conn:

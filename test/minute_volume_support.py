@@ -163,9 +163,9 @@ def seed_market(
         _copy(
             conn,
             "minute_ohlcv",
-            columns,
+            f"{columns}, provider",
             (
-                (opened, r.symbol, 1, 1, 1, 1, r.minute_volume)
+                (opened, r.symbol, 1, 1, 1, 1, r.minute_volume, "eodhd")
                 for r in rows
                 if r.minute_volume is not None
             ),

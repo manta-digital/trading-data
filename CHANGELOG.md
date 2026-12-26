@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_179_minute_restore.py <tag>`.
+
+### Added
+- **The equity minute history is back**, from 2004 through the session of 2026-12-04, with its `5m`, `15m`, `1h` and `4h` rollups. It had been deleted on 2026-12-15. Bars of a ticker that changed hands since are under its `_old` symbol. Later sessions follow from another provider.
+- **Each stored minute bar names its provider** (`minute_ohlcv.provider`, migration 073), so bars of more than one provider can be told apart. The API does not serve it.
+
+### Known issues
+- **Minute volume does not add up to daily volume** (#93). Through about 2023-06-20 the closing auction is missing from the minute bars; from then on it is counted several times, at 16:00, 16:10, 18:30 and 19:00 ET. `5m` to `4h` bars that hold those minutes carry the fault; `session=regular` bars do not contain them. Use `1d` for a day's volume. The API references say so now, and no longer advise counting closing volume from the 16:00 minute.
+
 ## [0.32.1] - 2026-12-26
 
 0.32.0 was tagged but never published: its tests failed on GitHub over colored help output, a test problem only (#98). This is the same release.

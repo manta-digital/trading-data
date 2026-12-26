@@ -26,6 +26,7 @@ from tick_support.roll_seed import ESZ4, seed_september_roll
 from tick_support.rows import insert_definition
 
 from manta_trading.constants import AssetClass
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.kalshi.constants import (
     COLLECTED_CANDLE_PERIOD,
     MarketStatus,
@@ -92,7 +93,9 @@ def seed_minutes(url: str, symbol: str) -> None:
     )
     writer = TimescaleMinuteDataDB(url)
     try:
-        assert writer.write_minute_data_bulk(symbol, frame)
+        assert writer.write_minute_data_bulk(
+            symbol, frame, provider=MinuteProviderName.EODHD
+        )
     finally:
         writer.close()
 

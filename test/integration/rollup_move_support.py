@@ -73,7 +73,7 @@ def seed_bars(
         )
         cur.executemany(
             "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, "
-            "volume) VALUES (%s, %s, 10.0, 11.0, 9.0, 10.5, 100)",
+            "volume, provider) VALUES (%s, %s, 10.0, 11.0, 9.0, 10.5, 100, 'eodhd')",
             [(moment, symbol) for moment in minutes],
         )
 

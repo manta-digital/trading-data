@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import numpy as np
 from dotenv import load_dotenv
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 async def performance_demo():
@@ -63,7 +64,9 @@ async def performance_demo():
         # Test 1: Bulk Write Performance
         print("\n🚀 TEST 1: Bulk Write Performance")
         write_start = time.perf_counter()
-        result = await db.write_minute_data_bulk('DEMO_TEST', test_data)
+        result = await db.write_minute_data_bulk(
+            "DEMO_TEST", test_data, provider=MinuteProviderName.EODHD
+        )
         write_time = time.perf_counter() - write_start
         
         if result:

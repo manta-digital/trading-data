@@ -25,6 +25,7 @@ from manta_trading.constants import (
     Granularity,
     OffTape,
 )
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "off_tape"
@@ -70,14 +71,17 @@ def client(module_migrated_db: str) -> Iterator[TestClient]:
         for name in FIXTURE_DAYS:
             bars = _load(name)
             frame = bars.set_index("time")[[*PRICES, "volume"]]
-            assert writer.write_minute_data_bulk(bars["symbol"].iloc[0], frame)
+            assert writer.write_minute_data_bulk(
+                bars["symbol"].iloc[0], frame, provider=MinuteProviderName.EODHD
+            )
     finally:
         writer.close()
     with psycopg.connect(url, autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close,"
-                " volume, off_tape) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                " volume, off_tape, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'eodhd')",
                 _edge_rows(),
             )
         for granularity in ROLLED_UP:

@@ -92,14 +92,16 @@ def _seed_fixture(conn: psycopg.Connection) -> None:
         # A truncated day: one bar, at the session open.
         truncated = IN_WINDOW_DAYS[0]
         cur.execute(
-            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume) "
-            "VALUES (%s,%s,10,10,10,10,100) ON CONFLICT DO NOTHING",
+            "INSERT INTO minute_ohlcv "
+            "(time, symbol, open, high, low, close, volume, provider) "
+            "VALUES (%s,%s,10,10,10,10,100, 'eodhd') ON CONFLICT DO NOTHING",
             (_open(truncated), SYMBOL),
         )
         # The spillover shape: one bar at 00:00 UTC, none inside the session.
         cur.execute(
-            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume) "
-            "VALUES (%s,%s,10,10,10,10,100) ON CONFLICT DO NOTHING",
+            "INSERT INTO minute_ohlcv "
+            "(time, symbol, open, high, low, close, volume, provider) "
+            "VALUES (%s,%s,10,10,10,10,100, 'eodhd') ON CONFLICT DO NOTHING",
             (datetime(2026, 7, 23, 0, 0, tzinfo=UTC), SYMBOL),
         )
         # A healthy day: bars through the session.
@@ -107,8 +109,8 @@ def _seed_fixture(conn: psycopg.Connection) -> None:
         for minute in range(0, 300, 10):
             cur.execute(
                 "INSERT INTO minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) "
-                "VALUES (%s,%s,10,10,10,10,100) ON CONFLICT DO NOTHING",
+                "(time, symbol, open, high, low, close, volume, provider) "
+                "VALUES (%s,%s,10,10,10,10,100, 'eodhd') ON CONFLICT DO NOTHING",
                 (_open(healthy) + timedelta(minutes=minute), SYMBOL),
             )
 

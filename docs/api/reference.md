@@ -3,7 +3,7 @@ docType: reference
 title: Data Serving API reference
 project: trading-data
 dateCreated: 20260916
-dateUpdated: 20261213
+dateUpdated: 20261226
 status: complete
 ---
 
@@ -370,8 +370,7 @@ The print appears every day for NYSE Arca and Cboe BZX products, on early closes
 for NYSE-listed stocks, and never for NASDAQ stocks, though one ETF the
 provider lists as NASDAQ carries it every day. In the sample measured, 454 of
 483 such bars carried the daily close price. The flag identifies the bar and
-says nothing about its volume; what that volume counts is not established
-(§3.2).
+says nothing about its volume, which is a copy of the closing auction's (§3.2).
 
 ## 3. Endpoints: equity bars and operations
 
@@ -520,25 +519,38 @@ Session modes are `utc` `regular` `extended`.
   minutes exceeds that ceiling (for example `limit=75000` at `1h`); lower
   `limit` or use a coarser granularity.
 
-**The close-stamp bar and closing volume** (`user/notes/174-close-stamp-bar.md`,
-issue #78). Some symbols carry one extra `1m` bar stamped exactly at the
-extended close (20:00 ET, or 17:00 on an early close). It is a single print at
-the official closing price, seen on regular days for every NYSE Arca and Cboe
-BZX ETF sampled (SPY, VOO and others) and on early closes for NYSE stocks too;
-of twelve symbols the provider lists as NASDAQ, eleven never carried it (FOTO did). What its volume counts (1-3% of
-daily volume) is not established. It lies in no phase, so **no session bar
-contains it**. With `session=utc`, `prints=all` `1m` always serves it;
-`prints=eligible` (the default) serves it, and the UTC `1h`/`4h` buckets carry
-it, only on days the off-tape detector leaves it unmarked (414 of 483 sampled;
-SOXL 23 of 68). The closing auction itself executes at 16:00:00 ET, so its
-volume is in the **16:00 minute, the first post-market bar** (100-260 times a
-typical minute for stocks). Regular-session volume summed from session bars
-therefore excludes the closing auction, and the last regular bar's close is
-the 15:59 minute's, not the official close. To count closing volume, read the
-16:00 minute; for a product that carries the stamp, read the stamp separately
-(whether its volume overlaps the 16:00 minute is not established), and never
-use the 15:30 bar. `closing_print` identifies the stamp bar without comparing
-times (§2.9).
+**Where the minute history ends (slice 179).** Equity `1m` to `4h` bars end at
+the session of 2026-12-04 for now. A later window answers with no bars from
+them. `1d` and coarser continue.
+
+**Closing volume: use `1d` for a day's volume.** The provider's 1-minute bars
+do not hold the closing auction (16:00 ET, or 13:00 on an early close) once:
+
+- Through about 2023-06-20 the auction is **missing**, so a day's minutes add up
+  to less than its `1d` volume.
+- From then to 2026-12-04 it is **counted several times**: more than once in the
+  16:00 minute, and again at 16:10, 18:30 and 19:00 ET (20:00 instead of 19:00
+  for NYSE Arca ETFs). On an early close all of these are three hours earlier.
+- Every bar built from those minutes carries the fault: `5m` to `4h` bars with
+  `session=utc`, and the post-market bars of `session=extended`.
+  `session=regular` bars do not contain those minutes. They leave the closing
+  auction out in every year, so they do not add up to `1d` volume either.
+
+No bar gives the auction's own volume. The last regular bar's close is the
+15:59 minute's, not the official close; `1d` has that too.
+
+**The close-stamp bar** (`user/notes/174-close-stamp-bar.md`, issue #78). Some
+symbols carry one extra `1m` bar stamped exactly at the extended close (20:00
+ET, or 17:00 on an early close). It is a single print at the official closing
+price, seen on regular days for every NYSE Arca and Cboe BZX ETF sampled (SPY,
+VOO and others) and on early closes for NYSE stocks too; of twelve symbols the
+provider lists as NASDAQ, eleven never carried it (FOTO did). Its volume (1-3%
+of daily volume) is a copy of the closing auction's, so do not add it to
+anything. It lies in no phase, so **no session bar contains it**. With
+`session=utc`, `prints=all` `1m` always serves it; `prints=eligible` (the
+default) serves it, and the UTC `1h`/`4h` buckets carry it, only on days the
+off-tape detector leaves it unmarked (414 of 483 sampled; SOXL 23 of 68).
+`closing_print` identifies the stamp bar without comparing times (§2.9).
 
 **Adjustment dates (slice 174).** With `adjusted=true`, each intraday bar takes
 the split/dividend factor of its date in the symbol's calendar timezone
@@ -1467,7 +1479,7 @@ curl 'http://127.0.0.1:8137/api/v1/instruments/SPY'
 ```
 
 *Captured 2026-12-26. Truncated: five fields returned, one shown. The minute
-tokens are `null` because no equity minute history is held today.*
+tokens are `null` because no equity minute history was held on that day.*
 
 ```sh
 curl 'http://127.0.0.1:8137/api/v1/instruments/ESZ4'

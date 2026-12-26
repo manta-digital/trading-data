@@ -76,7 +76,7 @@ from cutover_common import (  # noqa: E402
 )
 from psycopg.rows import dict_row  # noqa: E402
 
-from manta_trading.constants import Granularity  # noqa: E402
+from manta_trading.constants import CaggTarget, Granularity  # noqa: E402
 
 MIGRATION_TRACK = "minute"
 MIGRATION_ID = "063_minute_eligible_rollups_next"
@@ -191,6 +191,7 @@ def _repair_one(
     gran: Granularity,
     view: str,
     headroom: float,
+    target: CaggTarget = CaggTarget.NEXT,
 ) -> None:
     # No verify first: repair parity-checks each window and skips the built
     # ones, and a whole-table verify per rollup is four extra raw scans.
@@ -203,7 +204,7 @@ def _repair_one(
         code, _ = _mt(
             "repair",
             "--target",
-            "next",
+            target.value,
             "--order",
             "newest-first",
             "--granularity",

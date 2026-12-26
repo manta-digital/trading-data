@@ -12,7 +12,8 @@ The system runs two independent acquisition pipelines into one TimescaleDB
 instance, and serves the equities side over a read-only HTTP API:
 
 - **Equities** — daily and minute OHLCV from EODHD across an ~33k-symbol US
-  registry (Finnhub enriches IPO dates), with corporate actions,
+  registry (minute bars end at 2026-12-04 for now; Finnhub enriches IPO
+  dates), with corporate actions,
   adjusted-on-read pricing, per-symbol gap tracking and repair, named symbol
   lists, and point-in-time index universes (survivorship-bias-free S&P 500
   membership). See [Typical workflows](#typical-workflows).
@@ -122,7 +123,7 @@ the summary.
 
 | Variable | Default | Description |
 |---|---|---|
-| `MT_MINUTE_PROVIDER` | `eodhd` | Minute data provider |
+| `MT_MINUTE_PROVIDER` | `eodhd` | Minute data provider. Its value is stored on each minute bar (`minute_ohlcv.provider`). |
 | `MT_DAILY_PROVIDER` | `eodhd` | Daily data provider |
 | `MT_EODHD_DAILY_LIMIT` | `100000` | Daily API credit cap |
 

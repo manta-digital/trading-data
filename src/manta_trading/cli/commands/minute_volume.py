@@ -22,7 +22,7 @@ from manta_trading.cli.commands.health import (
     EXIT_UNAVAILABLE,
     EXIT_UNHEALTHY,
 )
-from manta_trading.cli.commands.health_minute_volume import describe_verdict
+from manta_trading.cli.commands.health_minute_volume import verdict_line
 from manta_trading.config import Settings
 from manta_trading.constants import (
     ALPACA_TRADES_DELAY,
@@ -165,10 +165,8 @@ def data_minute_volume(
             verdict = judge_session_volume(
                 read_symbol_volumes(conn, window, today=now.date())
             )
-            passed = verdict.status is VolumeStatus.IN_BAND
-            healthy = healthy and passed
-            label = "OK  " if passed else "FAIL"
-            typer.echo(f"{label} {describe_verdict(window.session, verdict)}")
+            healthy = healthy and verdict.status is VolumeStatus.IN_BAND
+            typer.echo(verdict_line(window.session, verdict))
     raise typer.Exit(EXIT_HEALTHY if healthy else EXIT_UNHEALTHY)
 
 

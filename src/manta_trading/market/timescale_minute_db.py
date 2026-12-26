@@ -27,6 +27,7 @@ from manta_trading.constants import (
 from manta_trading.data.adjustment import adjusted as adjusted_fn
 from manta_trading.data.adjustment import symbol_calendar_zone
 from manta_trading.data.base.symbol_calendar import UnknownSymbolError
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality.off_tape import (
     UnevaluatedBarsError,
     without_unevaluated_flag,
@@ -126,13 +127,17 @@ class TimescaleMinuteDataDB:
             raise RuntimeError("TimescaleMinuteDataDB pool is not initialized")
         return self._pool
 
-    def write_minute_data_bulk(self, symbol: str, data: pd.DataFrame) -> bool:
+    def write_minute_data_bulk(
+        self, symbol: str, data: pd.DataFrame, *, provider: MinuteProviderName
+    ) -> bool:
         """Ultra-high performance bulk write using COPY.
 
         Args:
             symbol: Stock symbol.
             data: DataFrame with DatetimeIndex and columns:
                 open, high, low, close, volume.
+            provider: Where the bars came from; stored on every new row. A bar
+                already stored keeps its own.
 
         Returns:
             True if successful, False otherwise.
@@ -208,8 +213,8 @@ class TimescaleMinuteDataDB:
             )
             insert_sql = """
                 INSERT INTO minute_ohlcv
-                    (time, symbol, open, high, low, close, volume)
-                SELECT time, symbol, open, high, low, close, volume
+                    (time, symbol, open, high, low, close, volume, provider)
+                SELECT time, symbol, open, high, low, close, volume, %s
                 FROM staging_minute_ohlcv
                 ON CONFLICT (symbol, time) DO NOTHING
             """
@@ -219,7 +224,7 @@ class TimescaleMinuteDataDB:
                     cur.execute(staging_create_sql)
                     with cur.copy(staging_copy_sql) as copy:
                         copy.write(csv_data)
-                    cur.execute(insert_sql)
+                    cur.execute(insert_sql, (provider.value,))
                 # Slice 171: marked in the same transaction; a marking
                 # failure raises, rolls back and is a failed write.
                 mark_inserted(conn, symbol, copy_data["time"])

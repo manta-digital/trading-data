@@ -2004,6 +2004,10 @@ behind them are in the slice 178 design, decisions D1 to D3.
 A bar that is already stored keeps its provider. The rollups do not carry the column, and
 the API does not serve it.
 
+Restored history ends at the session of 2026-12-04. The sessions after it are recorded in
+`data_gaps` as `UNKNOWN`, for every listed symbol the minute pass has fetched before (not
+indexes), until slice 180 loads them from another provider.
+
 ## References
 
 - [data-correctness-architecture.md](../reference/data-correctness-architecture.md) — invariants this initiative closes

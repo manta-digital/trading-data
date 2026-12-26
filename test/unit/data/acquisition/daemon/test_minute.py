@@ -38,6 +38,7 @@ from manta_trading.constants import (
     MinutePassPhase,
 )
 from manta_trading.data.gaps.actionable_gap_selector import GapRow
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality.fetch_status import FetchStatus
 
 UTC = timezone.utc
@@ -88,6 +89,7 @@ class _FakeSettings:
     eodhd_api_key = "test-key"
     minute_history_start = None
     minute_firing_days = None  # MT_MINUTE_FIRING_DAYS=daily
+    minute_provider = MinuteProviderName.EODHD
 
 
 class _WeeklySettings(_FakeSettings):
@@ -446,6 +448,7 @@ class _FakeSettings:
     eodhd_api_key = "test-key"
     minute_history_start = None
     minute_firing_days = None  # MT_MINUTE_FIRING_DAYS=daily
+    minute_provider = MinuteProviderName.EODHD
 
 
 class TestDoMinuteSymbolExtensions:
@@ -460,6 +463,8 @@ class TestDoMinuteSymbolExtensions:
         coverage_index: dict | None = None,
         precomputed_ranges: list | None = None,
         update_gaps_result: MagicMock | None = None,
+        settings: _FakeSettings | None = None,
+        mock_insert: MagicMock | None = None,
     ) -> tuple[tuple, MagicMock, MagicMock, MagicMock]:
         """Call _do_minute_symbol with all external deps mocked.
 
@@ -547,7 +552,10 @@ class TestDoMinuteSymbolExtensions:
                 "manta_trading.data.acquisition.daemon.minute.coalesce_data_gaps",
                 mock_coalesce,
             ),
-            patch("manta_trading.data.acquisition.daemon.minute._insert_minute_bars"),
+            patch(
+                "manta_trading.data.acquisition.daemon.minute._insert_minute_bars",
+                mock_insert or MagicMock(),
+            ),
             patch(
                 "manta_trading.data.acquisition.daemon.minute.advisory_lock",
                 return_value=lock_cm,
@@ -565,13 +573,26 @@ class TestDoMinuteSymbolExtensions:
                 "AAPL",
                 pool=pool,
                 http=http,
-                settings=_FakeSettings(),
+                settings=settings or _FakeSettings(),
                 via=FetchEntryPoint.CYCLE,
                 force_reset_terminal=force_reset_terminal,
                 window=window,
                 coverage_index=coverage_index,
             )
         return result, mock_update_gaps, mock_coalesce, mock_compute_missing
+
+    def test_bars_are_inserted_with_the_configured_provider(self) -> None:
+        """Slice 179 D1: the setting, not a constant, names the bars' source."""
+        settings = _FakeSettings()
+        settings.minute_provider = MagicMock(name="configured provider")
+        mock_insert = MagicMock()
+        self._run_do_minute(
+            gaps_sequence=[_gap(_dt(2024, 1, 1), _dt(2024, 1, 31)), None],
+            settings=settings,
+            mock_insert=mock_insert,
+        )
+        mock_insert.assert_called_once()
+        assert mock_insert.call_args.kwargs == {"provider": settings.minute_provider}
 
     def test_force_reset_terminal_true_forwarded_to_initial_update_data_gaps(
         self,
@@ -1183,8 +1204,22 @@ class TestBarToRow:
         copy_cm.return_value.__enter__.return_value.write_row.side_effect = (
             copy_rows.append
         )
-        _insert_minute_bars(conn, "CVR", [self.GOOD, {**self.GOOD, "open": None}])
+        _insert_minute_bars(
+            conn,
+            "CVR",
+            [self.GOOD, {**self.GOOD, "open": None}],
+            provider=MinuteProviderName.EODHD,
+        )
         assert len(copy_rows) == 1
+
+    def test_insert_without_a_provider_is_an_error(self) -> None:
+        """Slice 179 D1: no writer may leave a bar's provider unsaid."""
+        from manta_trading.data.acquisition.daemon.minute import (
+            _insert_minute_bars,
+        )
+
+        with pytest.raises(TypeError, match="provider"):
+            _insert_minute_bars(MagicMock(), "CVR", [self.GOOD])  # type: ignore[call-arg]
 
 
 # ---------------------------------------------------------------------------

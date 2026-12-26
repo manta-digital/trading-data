@@ -9,7 +9,7 @@ interfaces:
 - 180
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: complete
 turns: 57
 promptTokens: 4008511
 cachedTokens: 3718324
@@ -108,8 +108,9 @@ Excluded:
 | `scripts/minute_restore_map.py` | the symbol map and its refusals (D3) |
 | `scripts/minute_restore.py` | the load: one week, and all weeks by four workers (D2) |
 | `scripts/minute_restore_gaps.py` | the gap rows (D5) |
-| `scripts/cutover_179_checks.py` | the verify step's checks and the volume report (D6) |
-| `scripts/cutover_179_minute_restore.py` | the steps, in order, and the report |
+| `scripts/cutover_179_checks.py` | the verify step's checks |
+| `scripts/cutover_179_report.py` | the volume report (D6) and the cutover report |
+| `scripts/cutover_179_minute_restore.py` | the steps, in order |
 
 The restore code runs once, so it stays in `scripts/` and adds no `mt` command.
 
@@ -415,13 +416,13 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
 
 ### Technical Requirements
 
-- [ ] An insert that names no provider fails.
-- [ ] The migration is tested on an empty table and on one with compressed chunks.
-- [ ] The map's rules and refusals are unit-tested without a database.
-- [ ] Load, resume and refusal are tested between two throwaway databases on the test
+- [x] An insert that names no provider fails.
+- [x] The migration is tested on an empty table and on one with compressed chunks.
+- [x] The map's rules and refusals are unit-tested without a database.
+- [x] Load, resume and refusal are tested between two throwaway databases on the test
   cluster. No test reads the backup or the production URL.
-- [ ] A killed run, started again, finishes and loads no week twice.
-- [ ] After success or a handled failure no job is left paused and the daily and Kalshi
+- [x] A killed run, started again, finishes and loads no week twice.
+- [x] After success or a handled failure no job is left paused and the daily and Kalshi
   timers are active. After a kill, the rerun restores both.
 - [ ] `mt-minute-pass.timer` is still disabled at the end.
 - [ ] On the restored database the two reads behind `mt data status` take less than the 7.8 s
@@ -429,33 +430,60 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
   than 2.5 s, a quarter of its 10 s limit. These are architecture 140's bounds.
 - [ ] No check in `mt data health` that passed before the run fails after it, apart from the
   backup growth flag the restore itself raises.
-- [ ] Both API references, runbook 100, architecture 140, README and CHANGELOG are updated.
+- [x] Both API references, runbook 100, architecture 140, README and CHANGELOG are updated.
 
 ### Integration Requirements
 
-- [ ] Slice 180 can write bars with its own provider name without a schema change.
+- [x] Slice 180 can write bars with its own provider name without a schema change.
 
 ### Verification Walkthrough
 
-Draft; the script does not exist yet. Run from the checkout as OS user `manta`.
+Run from the checkout root as OS user `manta`. Step 1 can be run at any time and was run on
+2026-12-26. Steps 2 to 5 run in the `/release` skill once the Project Manager has asked for
+the release: the skill creates and pushes the tag and runs the cutover script the CHANGELOG
+names.
 
 ```bash
-# 1. The plan, without writing.
+# 1. The plan, without writing. Exit 0.
 uv run python scripts/cutover_179_minute_restore.py HEAD --dry-run
 ```
 
-Expected: about 133 renames and 15 splits (more if tickers have moved since), no refusal,
-1,197 weeks to load, 4,630,313,226 rows.
+It counts every week on both sides, so it is quiet for about two minutes. Seen on
+2026-12-26 (blank lines and most of the moves left out):
 
-Steps 2 to 5 run in the `/release` skill once the Project Manager has asked for the release:
-the skill creates and pushes the tag and runs the cutover script the CHANGELOG names.
+```text
+==> step: conditions
+==>   the maintenance URL is the production database (trading)
+==>   mt-minute-pass.timer is off
+==>   the backup answers
+==>   1116.3 GB free on the database volume
+==> step: map
+==>   AAAB -> AAAB_old
+==>   NINE -> NINE_old3, bars before 2026-01-31T00:00:00-05:00
+==>   133 renames and 15 splits since the backup
+==> step: weeks left
+==>   1,197 weeks left, 4,630,313,226 rows
+```
+
+Renames and splits grow as tickers move. Rows and weeks do not change until the restore has
+loaded some. If the backup is down, the script starts it and says so. Afterwards production
+is as before: `systemctl is-active mt-daily-pass.timer mt-kalshi-pass.timer` says `active`
+twice, and `git status --short` shows no new file.
 
 ```bash
 # 2. The restore. Rerun the same command after any failure.
 uv run python scripts/cutover_179_minute_restore.py vX.Y.Z
+```
 
-# 3. Rows and provider.
-psql "$MT_TIMESCALE_DB_URL" -c "SELECT provider, count(*) FROM minute_ohlcv GROUP BY 1"
+Expected: every one of the 12 steps `PASS`, then `PASS` and exit 0. The report is
+`project-documents/user/notes/<date-time>-179-cutover.md`, the volume note
+`<date>-179-minute-volume.md` beside it, with the body for #93 in
+`<date>-179-minute-volume-summary.txt`.
+
+```bash
+# 3. Rows and provider. Reads the whole table. The subshell keeps .env out of yours.
+( set -a; . ./.env; set +a
+  psql "$MT_TIMESCALE_DB_URL" -c "SELECT provider, count(*) FROM minute_ohlcv GROUP BY 1" )
 
 # 4. Bars through the API.
 curl -s 'http://127.0.0.1:8100/api/v1/bars/AAPL?granularity=1h&start=2026-12-04&end=2026-12-04'
@@ -465,9 +493,21 @@ curl -s 'http://127.0.0.1:8100/api/v1/bars/AAPL?granularity=1h&start=2004-01-05&
 uv run mt data minute-volume --from 2026-12-01
 ```
 
-Expected for 2: every step `PASS` and exit 0. For 3: one line, `eodhd`, 4,630,313,226. For
-4: bars from both dates. For 5: `FAIL` and exit 1, near slice 178's figures for that session
-against corrected daily volume: 2,499 symbols with bars, 73.3% out of band, median 1.17.
+Expected for 3: one line, `eodhd`, 4,630,313,226. For 4: `count` above 0 for both dates
+(before the restore it is `0`). For 5: `FAIL` and exit 1, near slice 178's figures for that
+session against corrected daily volume: 2,499 symbols with bars, 73.3% out of band, median
+1.17. Before the restore it prints `FAIL 2026-12-01: no minute bars to compare`.
+
+The same check can be run on the backup now, whose daily volume is not corrected:
+
+```bash
+uv run mt data minute-volume --from 2026-12-01 \
+  --db-url 'postgresql://postgres@/trading?host=/data/restore-20261213/conf/sock&port=5499'
+```
+
+```text
+FAIL 2026-12-01: 75.8% of 2,505 liquid symbols off daily volume by more than 5% (limit 25%); 1,842 above, 56 below; median 1.17; 40 more without bars
+```
 
 ### Test Cases
 

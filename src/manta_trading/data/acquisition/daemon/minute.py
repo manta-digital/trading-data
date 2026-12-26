@@ -69,6 +69,7 @@ from manta_trading.data.gaps.repair_921 import (
     RepairScanTimeout,
     build_truncated_day_index,
 )
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.locking import advisory_lock
 from manta_trading.data.quality.fetch_status import FetchStatus
 from manta_trading.data.quality.off_tape_store import mark_inserted
@@ -1101,7 +1102,12 @@ def _do_minute_symbol(
                     chunk_conn, symbol, "minute", timeout=DAEMON_LOCK_TIMEOUT
                 ):
                     if bars:
-                        _insert_minute_bars(chunk_conn, symbol, bars)
+                        _insert_minute_bars(
+                            chunk_conn,
+                            symbol,
+                            bars,
+                            provider=settings.minute_provider,
+                        )
 
                     _advance_minute_gap(
                         chunk_conn,
@@ -1494,9 +1500,16 @@ def _bar_to_row(symbol: str, bar: dict) -> tuple | None:
 
 
 def _insert_minute_bars(
-    conn: psycopg.Connection, symbol: str, bars: list[dict]
+    conn: psycopg.Connection,
+    symbol: str,
+    bars: list[dict],
+    *,
+    provider: MinuteProviderName,
 ) -> None:
-    """Bulk-insert minute bars via COPY (fastest path for large payloads)."""
+    """Bulk-insert minute bars via COPY (fastest path for large payloads).
+
+    ``provider`` is stored on every new bar; a bar already stored keeps its own.
+    """
     rows: list[tuple] = []
     for bar in bars:
         row = _bar_to_row(symbol, bar)
@@ -1525,10 +1538,15 @@ def _insert_minute_bars(
         ) as copy:
             for row in rows:
                 copy.write_row(row)
-        cur.execute("""
-            INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume)
-            SELECT time, symbol, open, high, low, close, volume FROM _minute_stage
+        cur.execute(
+            """
+            INSERT INTO minute_ohlcv
+                (time, symbol, open, high, low, close, volume, provider)
+            SELECT time, symbol, open, high, low, close, volume, %s
+            FROM _minute_stage
             ON CONFLICT (symbol, time) DO NOTHING
-        """)
+            """,
+            (provider.value,),
+        )
     # Slice 171: same transaction, so no committed bar is ever unevaluated.
     mark_inserted(conn, symbol, [row[0] for row in rows])

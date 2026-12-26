@@ -335,7 +335,7 @@ class TestCaggsVerify:
         assert result.exit_code == 0, result.output
 
     def test_parity_failure_exits_nonzero(self):
-        from manta_trading.cli.commands.data import _EXIT_PARITY_FAILURE
+        from manta_trading.cli.commands.data import EXIT_PARITY_FAILURE
         from manta_trading.constants import Granularity
 
         s = _settings()
@@ -348,7 +348,7 @@ class TestCaggsVerify:
                 result = runner.invoke(
                     app, ["data", "caggs", "verify", "--granularity", "4h"]
                 )
-        assert result.exit_code == _EXIT_PARITY_FAILURE
+        assert result.exit_code == EXIT_PARITY_FAILURE
         assert "PARITY FAILURE" in result.output
 
     def test_detail_flag_reports_per_window(self):
@@ -371,7 +371,7 @@ class TestCaggsVerify:
     def test_json_output_shape_and_exit(self):
         import json
 
-        from manta_trading.cli.commands.data import _EXIT_PARITY_FAILURE
+        from manta_trading.cli.commands.data import EXIT_PARITY_FAILURE
         from manta_trading.constants import Granularity
 
         s = _settings()
@@ -385,7 +385,7 @@ class TestCaggsVerify:
                     app,
                     ["data", "caggs", "verify", "--granularity", "4h", "--json"],
                 )
-        assert result.exit_code == _EXIT_PARITY_FAILURE
+        assert result.exit_code == EXIT_PARITY_FAILURE
         payload = json.loads(result.output)
         assert payload[0]["view"] == "minute_4hour_ohlcv"
         assert payload[0]["in_parity"] is False

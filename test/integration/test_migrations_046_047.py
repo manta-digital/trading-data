@@ -144,8 +144,8 @@ def _seed_minute_fixture(url: str) -> None:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "(time, symbol, open, high, low, close, volume, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'eodhd') "
                 "ON CONFLICT DO NOTHING",
                 rows,
             )
@@ -190,8 +190,8 @@ def _seed_recent_minute_fixture(url: str) -> None:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO minute_ohlcv "
-                "(time, symbol, open, high, low, close, volume) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "(time, symbol, open, high, low, close, volume, provider) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'eodhd') "
                 "ON CONFLICT DO NOTHING",
                 rows,
             )

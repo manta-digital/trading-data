@@ -37,6 +37,7 @@ from manta_trading.constants import (
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.acquisition.state import LastAttemptOutcome
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality.fetch_status import (
     OPEN_FETCH_STATUSES,
     FetchStatus,
@@ -2928,6 +2929,24 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             ALTER TABLE pass_runs
                 ADD CONSTRAINT pass_runs_pass_check
                 CHECK ({_pass_kind_check_sql()});
+        """,
+    },
+    {
+        "id": "073_minute_ohlcv_provider",
+        "description": (
+            "Add minute_ohlcv.provider text NOT NULL: which provider a bar came "
+            "from (slice 179 D1). TimescaleDB refuses a NOT NULL column without "
+            "a default on a compressed hypertable, so the column is added with "
+            "the only provider so far as its default, which also labels every "
+            "existing row. The default is then dropped, so that a writer that "
+            "names no provider fails instead of being recorded as that one. "
+            "Idempotent."
+        ),
+        "sql": f"""
+            ALTER TABLE minute_ohlcv
+                ADD COLUMN IF NOT EXISTS provider text NOT NULL
+                DEFAULT '{MinuteProviderName.EODHD.value}';
+            ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
         """,
     },
 ]
