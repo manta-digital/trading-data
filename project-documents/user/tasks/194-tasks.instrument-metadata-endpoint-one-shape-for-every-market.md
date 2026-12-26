@@ -295,12 +295,12 @@ usageByModel:
 
 ### Task 19: The architecture document (effort 1)
 
-- [ ] **`user/architecture/180-arch.data-serving.md`**, as the design's "Existing tests and text that change" lists
-  - [ ] An "Instruments" entry under Endpoints.
-  - [ ] `404`, `422` and `503` under Error Handling.
-  - [ ] The exception under "What This Does NOT Include", naming each derived value.
-  - [ ] The sentence on API-only fields under "Relationship to trading-engine".
-  - [ ] `dateUpdated`.
+- [x] **`user/architecture/180-arch.data-serving.md`**, as the design's "Existing tests and text that change" lists
+  - [x] An "Instruments" entry under Endpoints.
+  - [x] `404`, `422` and `503` under Error Handling.
+  - [x] The exception under "What This Does NOT Include", naming each derived value.
+  - [x] The sentence on API-only fields under "Relationship to trading-engine".
+  - [x] `dateUpdated`.
 
 **Commit**: `docs: add the instrument metadata route to the API architecture`
 

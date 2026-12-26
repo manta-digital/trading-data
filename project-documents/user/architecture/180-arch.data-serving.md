@@ -10,7 +10,7 @@ relatedSlices: [181, 182, 183, 184, 185, 186, 187, 188, 189, 190]
 riskLevel: low
 archIndex: 180
 dateCreated: 20260512
-dateUpdated: 20261214
+dateUpdated: 20261226
 status: complete
 ---
 
@@ -247,6 +247,10 @@ Two properties distinguish these responses from the equity ones:
 
 **Added by slice 192.** `GET /api/v1/calendars` lists the trading calendars. `GET /api/v1/calendars/{calendar_id}/sessions?start=&end=` returns one row per calendar date with its status and session instants; a range ending past the calendar's known holidays is refused with the `calendar_horizon` `422` that session bars use. Specification: `user/slices/192-slice.trading-calendar-endpoint.md`.
 
+### Instruments
+
+**Added by slice 194.** `GET /api/v1/instruments/{instrument_id}?market=` returns what one instrument is and what is held for it, with the same keys for an equity, an index, a futures contract or product, and a Kalshi market: its market's calendar, bar stamping and adjustment bases, its terms and lifecycle, the values served, and the earliest instant held per granularity. `market_id` and `instrument_id` together identify an instrument; an id that names several needs `market`. The tick database is read only for an id that can be a future. Specification: `user/slices/194-slice.instrument-metadata-endpoint-one-shape-for-every-market.md`.
+
 ## Technical Stack
 
 - **Framework**: FastAPI (new dependency). Async support for concurrent requests. Automatic OpenAPI docs. Pydantic for request/response models.
@@ -332,8 +336,10 @@ FastAPI exception handlers, registered in `app.py`:
 - **404** — symbol not found in the instruments table. **Revised by slice 186 (D5):** an empty result for a *known* symbol is `200` with `count: 0`, not `404` — a weekend must not be indistinguishable from a typo.
   **Revised by slice 191:** `/api/v1/quotes` takes a list, so an unknown symbol is a row with `status: unknown_symbol` inside a `200`, not a `404`. One bad symbol must not fail a watchlist.
   **Extended by slice 192:** `404` also means an unknown calendar id.
-- **422** — invalid query params (FastAPI/Pydantic raises this automatically for type errors); also, per slice 186 (D4), a window exceeding the range cap or a `start` after its `end`; and, per slice 192, a calendar sessions range outside the sessions the calendar holds.
+  **Extended by slice 194:** and an instrument id that no market holds, or that the `market` asked for does not hold.
+- **422** — invalid query params (FastAPI/Pydantic raises this automatically for type errors); also, per slice 186 (D4), a window exceeding the range cap or a `start` after its `end`; and, per slice 192, a calendar sessions range outside the sessions the calendar holds; and, per slice 194, an instrument id that names instruments in several markets, sent without `market` (`reason: ambiguous_instrument`, with the candidates in `markets`).
 - **500** — unhandled DB error. Error detail is logged server-side but response body returns a sanitized message only — no SQL leaks to clients.
+- **503** — added by slice 231: the tick database is not configured, unreachable, or has migrations pending. Sent by the futures routes, and since slice 194 by the instruments route for an id that can be a future; every other route is unaffected.
 - **504** — added by slice 186 (D10): the DB cancelled a query on `statement_timeout`. Distinguished from `500` because it is not a server fault and a narrower window is a reasonable retry. **`statement_timeout` bounds a statement, not a request** — a route that issues many statements can exceed the budget many times over without any of them being cancelled. Slice 186 D12b measured a 95-second request under a 20-second budget for exactly this reason. Request-level latency is not enforced anywhere; treat the timeout as a guard against one runaway scan, not as a latency ceiling.
 
 All error responses raised by this codebase use a consistent shape: `{"error": "<message>"}`. The one deliberate exception is FastAPI's own `RequestValidationError` body (`{"detail": [{"loc": …, "msg": …}]}`), kept native because it carries per-field structure a flattened string would lose (slice 186 D6).
@@ -367,7 +373,7 @@ The ceiling bounds rows, not bytes, and the two paths differ there: a ceiling-si
 **Amendment 2026-09-12 — an unserved surface is a sequencing note, not a boundary.** The tick exclusion above states the rule this initiative actually follows: a data surface is absent from the API because its storage has not landed, and it is added once that storage exists. Kalshi (initiative 260) and the slice-922 operator surfaces both landed without anyone asking the question, leaving 585M+ rows of collected Kalshi data (`kalshi.trades` 345.1M, `kalshi.candlesticks` 239.8M, measured on production 2026-09-12) reachable only by CLI or direct SQL. Slices 188-190 close that gap.
 
 The standing consequence, which belongs here rather than in any one slice: **every initiative that lands a new data surface must answer explicitly whether it belongs on the API, as part of its design.** Answering "no" is fine and is a decision; not answering is how 260 shipped a complete initiative with no HTTP access. This applies to 200 (event infrastructure), 220 (futures tick), and 240 (flat-file import) as they land.
-- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status. Exception (slice 193): equity bars carry `closing_print`, and equity session bars and futures time bars `period_end`, derived per row from the row's stamp, its width and stored calendar instants. Rows whose period is the stamp plus the bar width carry no period field; the response states the stamp convention once, in `stamp`.
+- **Aggregation or computation** — the API serves stored data. Indicator computation, regime classification, and strategy results come from trading-engine's API, not this one. Exception (slice 191): `/api/v1/quotes` returns a split-adjusted previous close and the change from it (`change`, `change_pct`), computed in `api_server/quote_rows.py` from rows `market/latest_quotes.py` reads. Indicators and other derived series stay out. Exception (slice 192): the calendar sessions route derives each date's `status` from the presence of a session row and the stored holiday status. Exception (slice 193): equity bars carry `closing_print`, and equity session bars and futures time bars `period_end`, derived per row from the row's stamp, its width and stored calendar instants. Rows whose period is the stamp plus the bar width carry no period field; the response states the stamp convention once, in `stamp`. Exception (slice 194): the instruments route derives a futures contract's multiplier from its stored unit quantity, a futures product's terms from those its outrights share, a Kalshi market's tick size from its price steps, a calendar's `held_through` from two stored bounds, `served_from` from the coverage ranges and ledgers, and the listing and delisting instants from stored dates.
 
 ## Relationship to trading-engine
 
@@ -376,7 +382,7 @@ trading-engine can consume data two ways:
 1. **Direct DB connection** — Python process, imports psycopg3, runs the same queries. No API needed. This is the default for backtesting (avoids HTTP overhead for bulk data pulls).
 2. **Via this API** — useful if the engine runs on a different host, or for standardization. The `IDataClient` protocol in the engine concept can have both `TimescaleDataClient` and `ApiDataClient` implementations.
 
-Both paths return the same stored data. Fields the API derives per row (slice 193: `period_end`, `closing_print`) are on the API path only. The API is primarily for non-Python consumers (trading-ui) and convenience.
+Both paths return the same stored data. Fields the API derives are on the API path only: per row, `period_end` and `closing_print` (slice 193); per instrument, the values the instruments route derives (slice 194, listed under "What This Does NOT Include"). The API is primarily for non-Python consumers (trading-ui) and convenience.
 
 ## Sequencing
 
