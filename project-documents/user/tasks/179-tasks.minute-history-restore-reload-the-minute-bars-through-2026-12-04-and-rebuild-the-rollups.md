@@ -194,21 +194,23 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 7: The gap rows (effort 2)
 
-- [ ] **Write `scripts/minute_restore_gaps.py`** (D5)
-  - [ ] Raise `MinuteRestoreRefused` when `minute_ohlcv` holds a bar at or after the cutoff.
-  - [ ] Candidates: symbols with `eodhd_type` other than `INDEX`, no `delisted_date`, and a minute `acquisition_state` row of provider `eodhd` that has an outcome.
-  - [ ] The window runs from the cutoff to the close of the last completed session: the newest one whose close plus `LATE_BAR_GRACE_PERIOD` has passed. Where the symbol has an `UNKNOWN` or `FAILED_RETRYABLE` row across the cutoff, it starts after that row's end.
-  - [ ] Ranges from `compute_missing_minute_sessions` with an empty coverage index, written with `update_data_gaps` as `UNKNOWN` and `precomputed_ranges`, then `last_attempt_ts` put back. One transaction per symbol under its advisory lock, outcome passed through unchanged: see `_rewrite` in `data/gaps/calendar_reconcile.py`.
-  - [ ] A check after the write: every session from 2026-12-07 to the end of the window, inside each candidate's lifecycle (`clamp_to_lifecycle`), is under a gap row of any status. It reads `trading_sessions` and `data_gaps` with its own query and raises `MinuteRestoreRefused` with the count and the first symbols that are not covered.
-  - [ ] Return how many symbols and rows were written, and print progress every 1,000 symbols.
-- [ ] **Integration tests** in `test/integration/test_minute_restore_gaps.py`
-  - [ ] A plain symbol gets one row from the 2026-12-07 open to the last completed session's close. `last_attempt_ts` and the outcome are unchanged.
-  - [ ] A `PROVIDER_HOLE` row over 2026-12-07 to 12-11: it stays, and the new row starts on the 14th.
-  - [ ] An `UNKNOWN` row from 2020 to 2026-12-11: unchanged, and the new row starts on the 14th.
-  - [ ] A delisted symbol, an index, and a symbol with no outcome: nothing written.
-  - [ ] A second run leaves the same rows. After one more session completes, the row ends at that session.
-  - [ ] A bar after the cutoff: refused, nothing written.
-  - [ ] The check passes on all of the above, and fails when one written row is deleted.
+- [x] **Write `scripts/minute_restore_gaps.py`** (D5)
+  - [x] Raise `MinuteRestoreRefused` when `minute_ohlcv` holds a bar at or after the cutoff.
+  - [x] Candidates: symbols with `eodhd_type` other than `INDEX`, no `delisted_date`, and a minute `acquisition_state` row of provider `eodhd` that has an outcome.
+  - [x] The window runs from the cutoff to the close of the last completed session: the newest one whose close plus `LATE_BAR_GRACE_PERIOD` has passed. Where the symbol has an `UNKNOWN` or `FAILED_RETRYABLE` row across the cutoff, it starts after that row's end.
+  - [x] Ranges from `compute_missing_minute_sessions` with an empty coverage index, written with `update_data_gaps` as `UNKNOWN` and `precomputed_ranges`, then `last_attempt_ts` put back. One transaction per symbol under its advisory lock, outcome passed through unchanged: see `_rewrite` in `data/gaps/calendar_reconcile.py`.
+  - [x] A check after the write: every session from 2026-12-07 to the end of the window, inside each candidate's lifecycle (`clamp_to_lifecycle`), is under a gap row of any status. It reads `trading_sessions` and `data_gaps` with its own query and raises `MinuteRestoreRefused` with the count and the first symbols that are not covered.
+  - [x] Return how many symbols and rows were written, and print progress every 1,000 symbols.
+- [x] **Integration tests** in `test/integration/test_minute_restore_gaps.py`
+  - [x] A plain symbol gets one row from the 2026-12-07 open to the last completed session's close. `last_attempt_ts` and the outcome are unchanged.
+  - [x] A `PROVIDER_HOLE` row over 2026-12-07 to 12-11: it stays, and the new row starts on the 14th.
+  - [x] An `UNKNOWN` row from 2020 to 2026-12-11: unchanged, and the new row starts on the 14th.
+  - [x] A delisted symbol, an index, and a symbol with no outcome: nothing written.
+  - [x] A second run leaves the same rows. After one more session completes, the row ends at that session.
+  - [x] A bar after the cutoff: refused, nothing written.
+  - [x] The check passes on all of the above, and fails when one written row is deleted.
+
+- Note: 12 of the 10,983 candidates have no first date in `instruments`. No lifecycle can be made for them, so the writer and the check both leave them out, as the minute pass does.
 
 **Commit**: `feat: record the sessions after the restored history as gaps`
 
