@@ -7,14 +7,21 @@ and a rerun sees from the bar counts what is left. Nothing else records progress
 
 from __future__ import annotations
 
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as wall_time
 from typing import Any
 
 import psycopg
+from cutover_172_build import jobs, set_scheduled
 from minute_restore_map import MinuteRestoreRefused, SymbolMap, mapped_symbol
 from psycopg import sql
-from psycopg.rows import tuple_row
+from psycopg.rows import dict_row, tuple_row
 
 from manta_trading.constants import (
     MINUTE_OHLCV_CHUNK_INTERVAL,
@@ -29,10 +36,16 @@ FIRST_WEEK = datetime(2004, 1, 1, tzinfo=UTC)
 LAST_SESSION = date(2026, 12, 4)
 #: Bars before this instant are restored: the midnight ET that ends that session.
 CUTOFF = datetime.combine(
-    LAST_SESSION + timedelta(days=1), time(0), tzinfo=OFF_TAPE_DAY_TZ
+    LAST_SESSION + timedelta(days=1), wall_time(0), tzinfo=OFF_TAPE_DAY_TZ
 )
 #: The largest week, near 10 million rows, takes about two minutes.
 LOAD_STATEMENT_TIMEOUT = timedelta(minutes=30)
+#: Four load about 375,000 rows/s, one about 120,000 (measured 2026-12-26).
+LOAD_WORKERS = 4
+#: The last weekly base backup took 51 minutes.
+BASE_BACKUP_MAX_WAIT = timedelta(hours=6)
+BASE_BACKUP_POLL = timedelta(seconds=30)
+_BASE_BACKUP_QUERY = "SELECT pid FROM pg_stat_progress_basebackup"
 
 #: The columns copied, in the order the checksum reads them. The backup has no
 #: ``provider``; the source query supplies it.
@@ -256,3 +269,124 @@ def _fingerprint(
 
 def _compress(production: psycopg.Connection[Any], chunk: str) -> None:
     production.execute("SELECT compress_chunk(%s::regclass)", (chunk,))
+
+
+def wait_for_base_backup(
+    production: psycopg.Connection[Any],
+    *,
+    clock: Callable[[], float],
+    sleep: Callable[[float], object],
+    stopped: Callable[[], bool] = lambda: False,
+) -> None:
+    """Wait until no base backup runs, or until the run is stopped.
+
+    A running base backup stores all the write-ahead log the load writes, about
+    2.8 GB for each recent week.
+    """
+    began = clock()
+    while production.execute(_BASE_BACKUP_QUERY).fetchone() is not None:
+        if clock() - began >= BASE_BACKUP_MAX_WAIT.total_seconds():
+            raise MinuteRestoreRefused(
+                f"a base backup is still running after {BASE_BACKUP_MAX_WAIT}"
+            )
+        sleep(BASE_BACKUP_POLL.total_seconds())
+        if stopped():
+            return
+
+
+class _Loader:
+    """What the workers share: the weeks left, the results and the errors."""
+
+    def __init__(
+        self,
+        backup: str,
+        production: str,
+        symbols: SymbolMap,
+        weeks: Iterable[Week],
+        say: Callable[[str], None],
+    ) -> None:
+        self._backup, self._production = backup, production
+        self._symbols = symbols
+        self._weeks = deque(weeks)
+        self._total = len(self._weeks)
+        self._say = say
+        self._lock = threading.Lock()
+        self._began = time.monotonic()
+        self.stop = threading.Event()
+        self.errors: list[Exception] = []
+        self.results: list[WeekResult] = []
+
+    def work(self) -> None:
+        """Load weeks until none is left or a worker has failed."""
+        try:
+            with (
+                connect(self._backup, read_only=True) as backup,
+                connect(self._production, read_only=False) as production,
+            ):
+                while (week := self._next(production)) is not None:
+                    self._finished(load_week(backup, production, self._symbols, week))
+        except Exception as exc:
+            with self._lock:
+                self.errors.append(exc)
+            self.stop.set()
+            raise
+
+    def _next(self, production: psycopg.Connection[Any]) -> Week | None:
+        wait_for_base_backup(
+            production,
+            clock=time.monotonic,
+            sleep=self.stop.wait,
+            stopped=self.stop.is_set,
+        )
+        with self._lock:
+            if self.stop.is_set() or not self._weeks:
+                return None
+            return self._weeks.popleft()
+
+    def _finished(self, result: WeekResult) -> None:
+        with self._lock:
+            self.results.append(result)
+            loaded = sum(r.rows for r in self.results if r.loaded)
+            rate = loaded / (time.monotonic() - self._began)
+            what = "loaded" if result.loaded else "already there"
+            self._say(
+                f"{result.week}: {result.rows:,} rows {what}; "
+                f"{len(self.results):,} of {self._total:,} weeks, "
+                f"{loaded:,} rows loaded, {rate:,.0f} rows/s"
+            )
+
+
+def load_history(
+    backup: str,
+    production: str,
+    symbols: SymbolMap,
+    weeks: Iterable[Week],
+    say: Callable[[str], None],
+) -> list[WeekResult]:
+    """Load the weeks in the given order with :data:`LOAD_WORKERS` workers.
+
+    The raw table's compression job is paused meanwhile, so that it cannot take
+    a chunk that was created and not yet loaded. When a worker fails, the others
+    finish the week they are on and the first error is raised.
+    """
+    loader = _Loader(backup, production, symbols, weeks, say)
+    try:
+        _schedule_compression(production, False)
+        with ThreadPoolExecutor(LOAD_WORKERS) as pool:
+            try:
+                wait([pool.submit(loader.work) for _ in range(LOAD_WORKERS)])
+            finally:
+                # Also on Ctrl-C: leaving the pool waits for the workers.
+                loader.stop.set()
+    finally:
+        _schedule_compression(production, True)
+    if loader.errors:
+        raise loader.errors[0]
+    return loader.results
+
+
+def _schedule_compression(production: str, scheduled: bool) -> None:
+    """Pause or resume the raw table's job, on a connection of its own: one held
+    through the load could be gone when the job has to be resumed."""
+    with psycopg.connect(production, autocommit=True, row_factory=dict_row) as conn:
+        set_scheduled(conn, jobs(conn, MINUTE_OHLCV_TABLE), scheduled)

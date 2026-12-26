@@ -127,9 +127,12 @@ def test_an_empty_chunk_left_by_a_kill_is_used(
 
     used: list[str] = []
     compress = restore._compress
-    monkeypatch.setattr(
-        restore, "_compress", lambda c, chunk: (used.append(chunk), compress(c, chunk))
-    )
+
+    def compress_and_note(conn: Any, chunk: str) -> None:
+        used.append(chunk)
+        compress(conn, chunk)
+
+    monkeypatch.setattr(restore, "_compress", compress_and_note)
     assert pair.load().loaded
     assert used == [left]
     assert len(pair.chunks()) == 1

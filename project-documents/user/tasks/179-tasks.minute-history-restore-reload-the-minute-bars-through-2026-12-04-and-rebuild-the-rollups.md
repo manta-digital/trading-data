@@ -174,19 +174,21 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 6: Load every week (effort 3)
 
-- [ ] **Add the run over all weeks to `scripts/minute_restore.py`**
-  - [ ] Four worker threads, each with its own two connections, take weeks from one newest-first list.
-  - [ ] A failure in one worker stops the others after the week they are on, then the first error is raised with the week's name.
-  - [ ] Before each week a worker waits while `pg_stat_progress_basebackup` has a row, polling every 30 seconds, and raises `MinuteRestoreRefused` after six hours. The clock and the sleep are arguments, for the tests.
-  - [ ] Pause the raw table's compression job for the run and resume it in a `finally`: `jobs` and `set_scheduled` in `cutover_172_build.py`, with `MINUTE_OHLCV_TABLE` as the name.
-  - [ ] One progress line per finished week: the week, its rows, weeks and rows done, and the rate.
-- [ ] **Integration tests** in `test/integration/test_minute_restore_run.py`
-  - [ ] Six weeks load with four workers. Two transactions are open at once: hold two workers inside their `COPY` with a barrier, and show both reach it.
-  - [ ] The order in which weeks are taken is newest first.
-  - [ ] One worker fails: the weeks the others were on are complete, no further week starts, and a second run finishes without loading any week twice.
-  - [ ] A base backup starts while a worker is inside its `COPY`: that week completes, and the next does not start until the backup is gone. Make the backup's row with a patched query.
-  - [ ] The compression job is paused during the load and scheduled after it, on success and on failure.
-- [ ] **Unit tests** of the base-backup wait in `test/unit/test_minute_restore.py`: no row, a row that goes away, and a row that is still there after six hours.
+- [x] **Add the run over all weeks to `scripts/minute_restore.py`**
+  - [x] Four worker threads, each with its own two connections, take weeks from one newest-first list.
+  - [x] A failure in one worker stops the others after the week they are on, then the first error is raised with the week's name.
+  - [x] Before each week a worker waits while `pg_stat_progress_basebackup` has a row, polling every 30 seconds, and raises `MinuteRestoreRefused` after six hours. The clock and the sleep are arguments, for the tests.
+  - [x] Pause the raw table's compression job for the run and resume it in a `finally`: `jobs` and `set_scheduled` in `cutover_172_build.py`, with `MINUTE_OHLCV_TABLE` as the name.
+  - [x] One progress line per finished week: the week, its rows, weeks and rows done, and the rate.
+- [x] **Integration tests** in `test/integration/test_minute_restore_run.py`
+  - [x] Six weeks load with four workers. Two transactions are open at once: hold two workers inside their `COPY` with a barrier, and show both reach it.
+  - [x] The order in which weeks are taken is newest first.
+  - [x] One worker fails: the weeks the others were on are complete, no further week starts, and a second run finishes without loading any week twice.
+  - [x] A base backup starts while a worker is inside its `COPY`: that week completes, and the next does not start until the backup is gone. Make the backup's row with a patched query.
+  - [x] The compression job is paused during the load and scheduled after it, on success and on failure.
+- [x] **Unit tests** of the base-backup wait in `test/unit/test_minute_restore.py`: no row, a row that goes away, and a row that is still there after six hours.
+
+- Note: Task 4's integration file is renamed `test_minute_restore_map_sql.py`: two test files of one name cannot be collected in one run.
 
 **Commit**: `feat: load the minute history with four workers`
 
