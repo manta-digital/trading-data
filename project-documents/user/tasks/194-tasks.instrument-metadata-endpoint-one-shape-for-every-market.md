@@ -97,23 +97,23 @@ usageByModel:
 
 ### Task 2: Models and enums (effort 1)
 
-- [ ] **Create `api_server/models/instruments.py`**: the models of API Contracts and the enums, all `StrEnum`.
-  - [ ] `MarketId`, declared in this order, because the ambiguity refusal lists markets in it: `us_equity`, `index`, `cme_futures`, `kalshi`.
-  - [ ] `AdjustmentBasis` (`raw`, `split_dividend`), `Continuity` (`adjusted`, `rolling`, `expiring`), `EndKind` (`delisting`, `settlement`, `result`), `EventKind` (`listing`, `activation`, `expiry`, `trading_open`, `trading_close`), `ValueType` (`float64`).
-  - [ ] Models for the calendar, market, terms, end of life, event, lifecycle, field and the whole response. No field has a default, so every key is always present and required. `terms` and the end's `price` are `str | None`; `bar_stamping` is the existing `BarStamp`; `served_from` is `dict[str, datetime | None]`.
-  - [ ] Every field has a description that states what `null` means.
-- [ ] **Unit tests** in a new `test/unit/api_server/test_instrument_models.py`: a full response built by hand serializes to the SPY example of the design, key for key (with the five equity fields of D6, which the example shortens), with instants ending in `Z`; leaving out any field raises.
+- [x] **Create `api_server/models/instruments.py`**: the models of API Contracts and the enums, all `StrEnum`.
+  - [x] `MarketId`, declared in this order, because the ambiguity refusal lists markets in it: `us_equity`, `index`, `cme_futures`, `kalshi`.
+  - [x] `AdjustmentBasis` (`raw`, `split_dividend`), `Continuity` (`adjusted`, `rolling`, `expiring`), `EndKind` (`delisting`, `settlement`, `result`), `EventKind` (`listing`, `activation`, `expiry`, `trading_open`, `trading_close`), `ValueType` (`float64`).
+  - [x] Models for the calendar, market, terms, end of life, event, lifecycle, field and the whole response. No field has a default, so every key is always present and required. `terms` and the end's `price` are `str | None`; `bar_stamping` is the existing `BarStamp`; `served_from` is `dict[str, datetime | None]`.
+  - [x] Every field has a description that states what `null` means.
+- [x] **Unit tests** in a new `test/unit/api_server/test_instrument_models.py`: a full response built by hand serializes to the SPY example of the design, key for key (with the five equity fields of D6, which the example shortens), with instants ending in `Z`; leaving out any field raises.
 
 ### Task 3: Market profiles (effort 1)
 
-- [ ] **Create `api_server/instrument_profiles.py`**: constants only.
-  - [ ] A frozen `MarketProfile` and one per `MarketId`: `BarStamp`, adjustment bases, continuity, bar tokens, whether it has `ticks`, and fields. Values are those of D3, D5 and D6. Bar tokens are `Granularity` members; the `ticks` token is one named constant.
-  - [ ] The map from `AssetClass` to `MarketId`, the units whose quantity is a money multiplier (`IPNT`, `TRYOZ`), and Kalshi's time zone (`UTC`) and currency (`USD`).
-- [ ] **Unit tests** in a new `test/unit/api_server/test_instrument_profiles.py`
-  - [ ] Every `MarketId` has a profile and every `AssetClass` a market.
-  - [ ] Each profile's stamp equals the `stamp` default of that market's bar response: `BarsResponse`, `FuturesBarsResponse`, `CandlesResponse`.
-  - [ ] For each market, the `served_from` tokens equal the D5 keys and the field names and price flags equal the D6 lists, both written out in the test. Equities have no `ticks`.
-  - [ ] Each Kalshi `yes_bid_` and `yes_ask_` field name plus `_dollars` is a name in `CANDLE_COLUMNS` (`data/kalshi/candle_repository.py`).
+- [x] **Create `api_server/instrument_profiles.py`**: constants only.
+  - [x] A frozen `MarketProfile` and one per `MarketId`: `BarStamp`, adjustment bases, continuity, bar tokens, whether it has `ticks`, and fields. Values are those of D3, D5 and D6. Bar tokens are `Granularity` members; the `ticks` token is one named constant.
+  - [x] The map from `AssetClass` to `MarketId`, the units whose quantity is a money multiplier (`IPNT`, `TRYOZ`), and Kalshi's time zone (`UTC`) and currency (`USD`).
+- [x] **Unit tests** in a new `test/unit/api_server/test_instrument_profiles.py`
+  - [x] Every `MarketId` has a profile and every `AssetClass` a market.
+  - [x] Each profile's stamp equals the `stamp` default of that market's bar response: `BarsResponse`, `FuturesBarsResponse`, `CandlesResponse`.
+  - [x] For each market, the `served_from` tokens equal the D5 keys and the field names and price flags equal the D6 lists, both written out in the test. Equities have no `ticks`.
+  - [x] Each Kalshi `yes_bid_` and `yes_ask_` field name plus `_dollars` is a name in `CANDLE_COLUMNS` (`data/kalshi/candle_repository.py`).
 
 **Commit**: `feat: add the instrument metadata models and market profiles`
 
