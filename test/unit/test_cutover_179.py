@@ -130,6 +130,10 @@ class Host:
         self.event(name)
         return self.exit_codes.get(name, 0), ""
 
+    def check(self) -> str:
+        self.event("check bars")
+        return "equal"
+
     def health_output(self) -> str:
         return "log line\n" + json.dumps({"healthy": False, "checks": self.health})
 
@@ -165,6 +169,7 @@ class Host:
             "_record_gaps": self.record_gaps,
             "_connect": MagicMock(),
             "_mt": self.mt,
+            "_checks": lambda: [("bars", self.check)],
         }
 
     @contextmanager
@@ -372,6 +377,12 @@ def test_a_pause_that_fails_partway_is_undone(host: Host, view: str) -> None:
 def test_a_pending_coverage_window_is_left_to_the_verify_step(host: Host) -> None:
     host.exit_codes["rebuild-coverage"] = 1
     assert host.run() == 0
+
+
+def test_a_failed_check_fails_the_run(host: Host) -> None:
+    host.failing["check bars"] = cut.checks.CheckFailed("one bar is missing")
+    assert host.run() == 1
+    assert host.events[-3:] == ["check bars", *RELEASE]
 
 
 def test_a_dry_run_only_reads(host: Host, capsys: pytest.CaptureFixture[str]) -> None:

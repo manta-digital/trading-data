@@ -278,11 +278,13 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 11: Verify the bars and the gap rows (effort 2)
 
-- [ ] **Write the two comparisons in `scripts/cutover_179_checks.py`** and add the verify step. The judging functions are pure; their inputs are read in the script. The step runs every check, then fails naming all that failed.
-  - [ ] **Bars**: the count per symbol equals the backup's under the map, the total equals the backup's, none is at or after the cutoff, and every provider is `eodhd`. Read production's instruments, for the map, and its counts in one `REPEATABLE READ` transaction, because the daily pass is running again and may move a ticker.
-  - [ ] **Gap rows**: minute rows of `data_gaps` that end by the cutoff equal the backup's, with the map applied, on symbol, start, end, status and attempt count. Split tickers and their twins are left out. This held on 2026-12-26. Same transaction rule. Later rows are checked by the gap step itself (Task 7).
-- [ ] **Integration tests** in `test/integration/test_minute_restore_verify.py`: equal; one bar missing; one bar under the wrong symbol; a gap row changed on a plain ticker; and on a split one, which passes.
-- [ ] **Unit test** in `test/unit/test_cutover_179_checks.py`: two failing checks are both named.
+- [x] **Write the two comparisons in `scripts/cutover_179_checks.py`** and add the verify step. The judging functions are pure; their inputs are read in the script. The step runs every check, then fails naming all that failed.
+  - [x] **Bars**: the count per symbol equals the backup's under the map, the total equals the backup's, none is at or after the cutoff, and every provider is `eodhd`. Read production's instruments, for the map, and its counts in one `REPEATABLE READ` transaction, because the daily pass is running again and may move a ticker.
+  - [x] **Gap rows**: minute rows of `data_gaps` that end by the cutoff equal the backup's, with the map applied, on symbol, start, end, status and attempt count. Split tickers and their twins are left out. This held on 2026-12-26. Same transaction rule. Later rows are checked by the gap step itself (Task 7).
+- [x] **Integration tests** in `test/integration/test_minute_restore_verify.py`: equal; one bar missing; one bar under the wrong symbol; a gap row changed on a plain ticker; and on a split one, which passes.
+- [x] **Unit test** in `test/unit/test_cutover_179_checks.py`: two failing checks are both named.
+
+- Note: the readers sit beside the judging functions in `cutover_179_checks.py`; the script supplies the two connections. On the real databases the gap comparison passes (91,114 rows, 2 s) and the count per symbol on the backup takes 5 minutes.
 
 **Commit**: `feat: compare the restored bars and gap rows with the backup`
 

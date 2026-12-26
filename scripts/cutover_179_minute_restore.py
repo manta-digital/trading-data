@@ -25,6 +25,7 @@ Steps
                 the daily timer is released
   9. rollups    4h, 1h, 15m and 5m rebuilt, newest first
  10. coverage   ``minute_coverage`` rebuilt
+ 11. verify     the restored data against the backup and through what reads it
 
 However the run ends, both timers are started again if they are enabled.
 ``--dry-run`` checks the conditions of a run, prints the map and the weeks left,
@@ -41,6 +42,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
@@ -48,6 +50,7 @@ if str(SCRIPTS) not in sys.path:
 
 import cutover_172_build as build  # noqa: E402
 import cutover_176_checks as checks_176  # noqa: E402
+import cutover_179_checks as checks  # noqa: E402
 import minute_restore as restore  # noqa: E402
 import psycopg  # noqa: E402
 from cutover_172_eligible_rollups import (  # noqa: E402
@@ -93,6 +96,8 @@ from manta_trading.constants import (  # noqa: E402
 from manta_trading.market.maintenance.cagg_repair import (  # noqa: E402
     REPAIR_RUN_ORDER,
 )
+
+Connection = psycopg.Connection[Any]
 
 MIGRATION_TRACK = "minute"
 MIGRATION_ID = "073_minute_ohlcv_provider"
@@ -204,12 +209,17 @@ def _resume_paused_jobs() -> list[int]:
         return build.set_scheduled(conn, paused, True)
 
 
-def _read_map() -> SymbolMap:
+def _with_both[T](read: Callable[[Connection, Connection], T]) -> T:
+    """``read`` on read-only connections to the backup and to production."""
     with (
         restore.connect(BACKUP_CONNINFO, read_only=True) as backup,
         restore.connect(_maintenance_url(), read_only=True) as production,
     ):
-        return read_map(backup, production)
+        return read(backup, production)
+
+
+def _read_map() -> SymbolMap:
+    return _with_both(read_map)
 
 
 def _weeks_left() -> list[tuple[restore.Week, int]]:
@@ -414,6 +424,20 @@ def step_coverage(ctx: RestoreContext, step: Step) -> None:
     step.note(f"{MINUTE_COVERAGE_VIEW}: rebuilt{pending}")
 
 
+def step_verify(ctx: RestoreContext, step: Step) -> None:
+    try:
+        checks.run_checks(_checks(), step.note)
+    except checks.CheckFailed as exc:
+        raise StepFailed(str(exc)) from exc
+
+
+def _checks() -> list[tuple[str, checks.Check]]:
+    return [
+        ("bars", lambda: _with_both(checks.compare_bars)),
+        ("gap rows", lambda: _with_both(checks.compare_gap_rows)),
+    ]
+
+
 def step_weeks_left(ctx: RestoreContext, step: Step) -> None:
     """Only in a dry run: the load step counts for itself."""
     left = _weeks_left()
@@ -432,6 +456,7 @@ STEPS: list[tuple[str, Action]] = [
     ("gaps", step_gaps),
     ("rollups", step_rollups),
     ("coverage", step_coverage),
+    ("verify", step_verify),
 ]
 #: What a dry run does instead: no step of it writes or asks for the ref.
 DRY_RUN_STEPS: list[tuple[str, Action]] = [
