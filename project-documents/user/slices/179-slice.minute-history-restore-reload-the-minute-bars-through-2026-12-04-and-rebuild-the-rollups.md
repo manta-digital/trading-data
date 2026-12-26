@@ -91,8 +91,10 @@ Excluded:
 - `caggs repair`, `caggs verify`, `caggs rebuild-coverage` and `caggs repair-coverage`
   (slices 163, 169, 172, 175).
 - `cutover_common.py`, the job pausing and free-space measurement in
-  `cutover_172_build.py`, and the timer hold in `cutover_172_eligible_rollups.py`, which
-  takes the units to hold. The hold in `cutover_common.py` is Kalshi's only.
+  `cutover_172_build.py`, and the step runner and one-view repair in
+  `cutover_172_eligible_rollups.py`; the repair gains a `target` argument. The
+  existing timer holds do not fit: each takes a fixed list and restarts only what the same
+  run stopped. The script has its own (D3).
 - `update_data_gaps` and `compute_missing_minute_sessions`.
 
 ## Architecture
@@ -103,7 +105,10 @@ Excluded:
 |---|---|
 | `src/manta_trading/market/schema/migrations/minute.py` | migration `073_minute_ohlcv_provider` |
 | `src/manta_trading/market/timescale_minute_db.py`, `data/acquisition/daemon/minute.py` | the two insert paths, `write_minute_data_bulk` and `_insert_minute_bars`, each with a required `provider` argument; the daemon passes `settings.minute_provider` |
-| `scripts/minute_restore.py` | the symbol map (D3), the load of one week (D2), the gap rows (D5) |
+| `scripts/minute_restore_map.py` | the symbol map and its refusals (D3) |
+| `scripts/minute_restore.py` | the load: one week, and all weeks by four workers (D2) |
+| `scripts/minute_restore_gaps.py` | the gap rows (D5) |
+| `scripts/cutover_179_checks.py` | the verify step's checks and the volume report (D6) |
 | `scripts/cutover_179_minute_restore.py` | the steps, in order, and the report |
 
 The restore code runs once, so it stays in `scripts/` and adds no `mt` command.
@@ -114,7 +119,7 @@ The restore code runs once, so it stays in `scripts/` and adds no `mt` command.
 backup minute_ohlcv ─ COPY OUT, symbol mapped, provider added ─ COPY IN ─ minute_ohlcv
       (1,197 weeks, 4 at a time, newest first)                               │
 minute_ohlcv ─ 4h, 1h, 15m, 5m rollups (one after another) ─ minute_coverage ┘
-trading_sessions after 2026-12-04 ─ data_gaps
+trading_sessions after 2026-12-04 ─ data_gaps (right after the load)
 ```
 
 ### State Management
@@ -124,6 +129,10 @@ No progress file. Each step reads the database to see what is left, so a rerun r
 - a week is done when production holds as many bars in it as the backup will supply;
 - a rollup window is done when its bar count equals the raw count (existing rule);
 - the gap step writes the same rows again.
+
+The one file kept is the list of `mt data health` checks that passed before the first run
+(`user/notes/179-health-baseline.json`). It is written once and never replaced, because a
+rerun's own reading would accept what the first run broke.
 
 ## Technical Decisions
 
@@ -140,7 +149,9 @@ Status: decided
 - With no default, a writer that names no provider fails instead of being recorded as
   EODHD.
 - These must name a provider in the same change: 22 test files that insert minute bars in
-  SQL, 27 calls of the two insert functions in 10 test files (some are the same files), and
+  SQL, four that build the table name (`coverage_fixtures.py`, `minute_volume_support.py`,
+  `test_169_coverage_freshness_probe_nfr.py`, the seed loop in `test/load/conftest.py`), the
+  root's `test_timescale_performance_demo.py`, 27 calls of the two insert functions in 10 test files (some are the same files), and
   the `COPY` in `scripts/measure_off_tape_sweep_chunk.py`. `test_schema_migrations.py` pins
   the last migration id and moves to 073.
 - The rollups do not carry it. Slice 180 replaces sessions whole and can read the source
@@ -210,7 +221,7 @@ of that last kind today; all 19 pass on the dates.
 A move made during the load would miss the weeks not yet copied. `mt-daily-pass.timer`,
 whose pass makes the moves, is therefore stopped at the start of the run and any running
 minute, daily or Kalshi pass is waited out before the migration. Kalshi's timer is released once
-the release is installed, the daily one after the last week is loaded. Both are
+the release is installed, the daily one after the gap rows are written. Both are
 persistent, so a firing missed meanwhile runs on release.
 
 The timers' normal state is "enabled means active". At release the script starts each of
@@ -236,6 +247,9 @@ Status: decided
 minute`. Each view's jobs are paused for its own rebuild and resumed before the next one
 starts. This is the sequence slice 172 used on the same history.
 
+- **Off-tape marks first.** The step refuses while any loaded bar has no `off_tape` mark
+  (`require_sweep_complete`, as slice 172 did): the parity checks compare counts, not values.
+  The backup has no unmarked bar (checked 2026-12-26, all chunks).
 - **One at a time.** A 14-day refresh is built in memory, and a 70-day one passed 119 GB
   on this host. Several at once could exhaust it.
 - **4h first**, because `minute_coverage` reads it and `repair` requires its refresh to be
@@ -258,10 +272,19 @@ from 2026-12-07 to the last completed one, for every instrument with `eodhd_type
 `INDEX`, no `delisted_date`, and a minute `acquisition_state` row that has an outcome:
 10,983 today.
 
+- The step runs before the daily timer is released. The daily pass moves tickers and their
+  gap rows, and could do so between the reading of the symbols and the write.
+- It then checks that every session of every symbol it names is under a gap row.
+- The step stops if any bar is stored after the cutoff. Every later session is then
+  missing, so `compute_missing_minute_sessions` gets an empty coverage index and does not
+  depend on the freshness of the 4h rollup.
 - For each symbol, `compute_missing_minute_sessions` gives the missing ranges and
   `update_data_gaps` writes them as `precomputed_ranges`, in one transaction under the
   symbol's advisory lock, as `calendar_reconcile` does.
 - Sessions already under a `PROVIDER_HOLE` or `RETRY_EXHAUSTED` row keep it.
+- Five symbols have an `UNKNOWN` row from 2020-01-02 to 2026-12-11. The writer replaces only
+  rows inside its window, so for a symbol with an open row across the cutoff the window
+  starts at that row's end. The row stays as it is and no session is recorded twice.
 - `last_attempt_ts` and the outcome are put back afterwards: no fetch was made.
 - The minute pass would fetch these rows from EODHD, so `mt-minute-pass.timer` must stay
   disabled until slice 180. The script never starts it, and stops if it is enabled, at the
@@ -326,9 +349,9 @@ Steps of `cutover_179_minute_restore.py <ref>`, each skipped when already done:
 | hold | the daily and Kalshi timers stopped, running passes waited out (D3) |
 | install, migrate, serve | the release and migration 073, as earlier cutovers; Kalshi timer released |
 | map | D3, with its checks |
-| load | D2; daily timer released |
+| load | D2 |
+| gaps | D5; daily timer released |
 | rollups, coverage | D4 |
-| gaps | D5 |
 | verify | below |
 | report | D6 |
 
@@ -338,9 +361,16 @@ The verify step:
 - `mt data caggs verify --granularity all`; on failure `caggs repair` for the views it
   names, then `verify` once more;
 - `mt data caggs rebuild-coverage --family minute --verify`; on exit 1 `mt data caggs
-  repair-coverage --family minute`, then `--verify` once more;
+  repair-coverage --family minute`, then `--verify` once more. The coverage step itself
+  passes on exit 1 (a window still pending) and leaves it to this repair: a rebuild skips
+  windows that hold rows, so a rerun of it could not finish them;
 - the time of the two reads behind `mt data status`, and of the coverage freshness probe;
-- three moved tickers through the API.
+- through the API: `SATS_old` and `BCOM_old`, the only two renamed tickers that had minute
+  bars, `NINE_old3`, a split one, and `AAPL` at 5m, 15m, 1h and 4h on 2004-01-05 and
+  2026-12-04 (`SPY`'s minute bars start in 2013);
+- `mt data health`: no check in the baseline (State Management) fails now. The growth flag
+  of a `backup` row is left out: the restore writes far more than the alarm's 5 GiB a day,
+  so it is raised, correctly, and clears a day after the writing ends.
 
 A check that still fails fails the run.
 
@@ -376,7 +406,7 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
   2026-12-04, every one with provider `eodhd`.
 - [ ] Every week's count and checksum equal the backup's, with the map applied.
 - [ ] No bars remain under a renamed ticker's old symbol unless the ticker's present
-  holder had them; `ANT_old`, `NINE_old3` and one later move are checked through the API.
+  holder had them; `SATS_old`, `BCOM_old` and `NINE_old3` are checked through the API.
 - [ ] `caggs verify --granularity all` and `rebuild-coverage --family minute --verify` exit 0.
 - [ ] Minute gap rows through 2026-12-04 equal the backup's, apart from split tickers.
 - [ ] `/api/v1/bars` returns 5m, 15m, 1h and 4h bars for 2004 and for 2026-12-04.
@@ -397,7 +427,8 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
 - [ ] On the restored database the two reads behind `mt data status` take less than the 7.8 s
   scan slice 167 removed (2.6 s when last recorded), and the coverage freshness probe less
   than 2.5 s, a quarter of its 10 s limit. These are architecture 140's bounds.
-- [ ] No check in `mt data health` that passed before the run fails after it.
+- [ ] No check in `mt data health` that passed before the run fails after it, apart from the
+  backup growth flag the restore itself raises.
 - [ ] Both API references, runbook 100, architecture 140, README and CHANGELOG are updated.
 
 ### Integration Requirements
@@ -427,8 +458,8 @@ uv run python scripts/cutover_179_minute_restore.py vX.Y.Z
 psql "$MT_TIMESCALE_DB_URL" -c "SELECT provider, count(*) FROM minute_ohlcv GROUP BY 1"
 
 # 4. Bars through the API.
-curl -s 'http://127.0.0.1:8100/api/v1/bars/SPY?granularity=1h&start=2026-12-04&end=2026-12-04'
-curl -s 'http://127.0.0.1:8100/api/v1/bars/SPY?granularity=1h&start=2004-01-05&end=2004-01-05'
+curl -s 'http://127.0.0.1:8100/api/v1/bars/AAPL?granularity=1h&start=2026-12-04&end=2026-12-04'
+curl -s 'http://127.0.0.1:8100/api/v1/bars/AAPL?granularity=1h&start=2004-01-05&end=2004-01-05'
 
 # 5. The volume check on one known session.
 uv run mt data minute-volume --from 2026-12-01
@@ -467,6 +498,8 @@ against corrected daily volume: 2,499 symbols with bars, 73.3% out of band, medi
   the counts per symbol match the backup's.
 - `caggs verify` fails once: the named views are repaired and verified again.
 - Symbol with a `PROVIDER_HOLE` row over 2026-12-07 to 12-11: no second row over them.
+- Symbol with an `UNKNOWN` row from 2020 to 2026-12-11: the row is unchanged and the new row
+  starts at the next session.
 - Delisted symbol, or one never fetched: no gap row added.
 - Insert of a bar that already exists: the stored bar keeps its provider.
 
