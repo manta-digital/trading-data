@@ -1,22 +1,16 @@
 """Helpers for the minute restore tests (slice 179): instruments and minute bars
 in the stand-ins for the backup (``restore_source_db``) and for production
-(``migrated_db``), and the restore's scripts loaded by path."""
+(``migrated_db``)."""
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import psycopg
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 CREATED_AT = datetime(2026, 11, 3, 4, 5, 6, tzinfo=UTC)
 """A ``created_at`` no default would give."""
@@ -25,20 +19,6 @@ BAR_COLUMNS = (
     "time, symbol, open, high, low, close, volume, created_at, instrument_id, off_tape"
 )
 """The columns both databases have."""
-
-
-def load_script(name: str) -> ModuleType:
-    """Import ``scripts/<name>.py`` by path: the scripts are not a package."""
-    if name in sys.modules:
-        return sys.modules[name]
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 @dataclass(frozen=True)

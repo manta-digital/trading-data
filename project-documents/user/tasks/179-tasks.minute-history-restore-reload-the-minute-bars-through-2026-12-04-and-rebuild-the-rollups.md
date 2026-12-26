@@ -128,21 +128,25 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 4: The symbol map (effort 2)
 
-- [ ] **Write `scripts/minute_restore_map.py`** (D3)
-  - [ ] `MinuteRestoreRefused`, a subclass of `cutover_172_build.BuildRefused`, so that `run_steps` in `cutover_172_eligible_rollups.py` records it as a failed step. The other restore modules use it too.
-  - [ ] A pure function takes both databases' instruments (id, symbol, `first_data_date`, `delisted_date`) and the bar dates of backup symbols without an instrument, and returns the renames and the splits. A split carries its boundary: the midnight ET that ends the twin's `delisted_date`.
-  - [ ] It raises `MinuteRestoreRefused`, naming every offending symbol, in the three cases D3 lists. Recognise the twin's symbol with the helper in `data/universe/symbol_list_diff.py`, not a second pattern.
-  - [ ] A reader for its inputs. The bar dates of symbols without an instrument come from the backup's `minute_coverage`, which holds all 471; do not scan the raw table for them.
-  - [ ] A function that turns the map into the SQL expression and join that give each backup bar its production symbol. The load, the counts and the gap comparison all use this one.
-- [ ] **Unit tests** in `test/unit/test_minute_restore_map.py`, without a database
-  - [ ] Rename, split, and a symbol that needs neither.
-  - [ ] Split with no twin, and with two: refused.
-  - [ ] A renamed symbol that is not `<symbol>_old*`: refused.
-  - [ ] A backup symbol without an instrument that has one in production: refused when the dates do not contain its bars, accepted when they do. One with no instrument in either: accepted.
-  - [ ] A twin that was already in the backup is not taken as a split's twin.
-- [ ] **Integration tests** of the SQL in `test/integration/test_minute_restore_map.py`
-  - [ ] Every bar of a renamed ticker takes the `_old` symbol, and the new holder of the ticker gets none.
-  - [ ] Split: the bar at 19:59 ET on the cutoff day goes to the twin, and the next session's stays.
+- [x] **Write `scripts/minute_restore_map.py`** (D3)
+  - [x] `MinuteRestoreRefused`, a subclass of `cutover_172_build.BuildRefused`, so that `run_steps` in `cutover_172_eligible_rollups.py` records it as a failed step. The other restore modules use it too.
+  - [x] A pure function takes both databases' instruments (id, symbol, `first_data_date`, `delisted_date`) and the bar dates of backup symbols without an instrument, and returns the renames and the splits. A split carries its boundary: the midnight ET that ends the twin's `delisted_date`.
+  - [x] It raises `MinuteRestoreRefused`, naming every offending symbol, in the three cases D3 lists. Recognise the twin's symbol with the helper in `data/universe/symbol_list_diff.py`, not a second pattern.
+  - [x] A reader for its inputs. The bar dates of symbols without an instrument come from the backup's `minute_coverage`, which holds all 471; do not scan the raw table for them.
+  - [x] A function that turns the map into the SQL expression and join that give each backup bar its production symbol. The load, the counts and the gap comparison all use this one.
+- [x] **Unit tests** in `test/unit/test_minute_restore_map.py`, without a database
+  - [x] Rename, split, and a symbol that needs neither.
+  - [x] Split with no twin, and with two: refused.
+  - [x] A renamed symbol that is not `<symbol>_old*`: refused.
+  - [x] A backup symbol without an instrument that has one in production: refused when the dates do not contain its bars, accepted when they do. One with no instrument in either: accepted.
+  - [x] A twin that was already in the backup is not taken as a split's twin.
+- [x] **Integration tests** of the SQL in `test/integration/test_minute_restore_map.py`
+  - [x] Every bar of a renamed ticker takes the `_old` symbol, and the new holder of the ticker gets none.
+  - [x] Split: the bar at 19:59 ET on the cutoff day goes to the twin, and the next session's stays.
+
+- Note: read on production and the backup (read-only): 133 renames, 15 splits, no refusal, 471 symbols without an instrument, in 0.5 s.
+- Note: a fourth refusal, not in D3: a backup instrument that is gone from production. None is today; without it such bars would keep a symbol another company may hold.
+- Note: the scripts are loaded through a shared `test/script_loader.py`, because both test tiers use them.
 
 **Commit**: `feat: map the backup's symbols to production's`
 
