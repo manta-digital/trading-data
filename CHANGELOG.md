@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.32.0] - 2026-12-26
+## [0.32.1] - 2026-12-26
+
+0.32.0 was tagged but never published: its tests failed on GitHub over colored help output, a test problem only (#98). This is the same release.
 
 ### Added
 - **`GET /api/v1/instruments/{instrument_id}`** says what an instrument is and what is held for it, in one shape for equities, indices, futures and Kalshi markets (#52): the trading calendar and time zone, which end of a bar its stamp is, tick size, multiplier and currency, listing, expiry or settlement, the values served, and the earliest instant held at each granularity. A client can go from an id to its bars without rules of its own per market. `ES` and `GC` each name a futures product and an equity, so they need `?market=cme_futures` or `?market=us_equity`; without it the answer is a `422` that lists both.
