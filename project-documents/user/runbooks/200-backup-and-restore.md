@@ -439,6 +439,10 @@ older than 9 days dropped:
 | `root_used_bytes` | used bytes of `/` (`root_fs`); `-` on `17/tick` |
 | `data_used_bytes` | used bytes of the backup filesystem **outside** the backup root (`data_fs`), so the weekly base does not flag; `-` on `17/tick` |
 
+Until 2026-12-26 the second column held the WAL position. Both live files had it
+set to `-` when the new sampler was deployed; a file restored from before that
+date needs the same, or folder sizes are compared with WAL positions.
+
 The check takes each metric's growth over the last 24 hours and compares it with
 the median of the seven 24-hour windows before that (fewer while history is
 short). All values are scaled to 24 hours by elapsed time, so a gap in samples

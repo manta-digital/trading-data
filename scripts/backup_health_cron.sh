@@ -12,8 +12,8 @@
 # command line). With --sample-filesystems it also records the size of the pg_wal
 # folder and the used bytes of / and of --backup-root's filesystem outside the
 # backup root. The folder's size, not the WAL written: written WAL is recycled,
-# and reading the folder needs pg_monitor, which the tick role lacks (its pg_wal
-# is on the backup filesystem, so production's sample covers it). A sample
+# and reading the folder needs pg_monitor, which the tick role lacks (the tick
+# cluster's pg_wal is on the backup filesystem, which production's sample covers). A sample
 # that fails at any step appends nothing and is a growth failure. A missing URL
 # is a stale failure: no sample is taken, and the checker, which needs no URL,
 # still runs. So is a checker that prints no summary.
