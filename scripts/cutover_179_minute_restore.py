@@ -23,6 +23,8 @@ Steps
   7. load       the weeks production does not hold, newest first
   8. gaps       the sessions after the restored history recorded as missing;
                 the daily timer is released
+  9. rollups    4h, 1h, 15m and 5m rebuilt, newest first
+ 10. coverage   ``minute_coverage`` rebuilt
 
 However the run ends, both timers are started again if they are enabled.
 ``--dry-run`` checks the conditions of a run, prints the map and the weeks left,
@@ -35,7 +37,7 @@ import argparse
 import json
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,6 +57,8 @@ from cutover_172_eligible_rollups import (  # noqa: E402
     _connect,
     _installed_commit,
     _maintenance_url,
+    _mt,
+    _repair_one,
     run_steps,
 )
 from cutover_176_symbol_list import _health_output  # noqa: E402
@@ -83,6 +87,8 @@ from manta_trading.constants import (  # noqa: E402
     GRANULARITY_SOURCE,
     MINUTE_COVERAGE_VIEW,
     MINUTE_OHLCV_TABLE,
+    CaggTarget,
+    Granularity,
 )
 from manta_trading.market.maintenance.cagg_repair import (  # noqa: E402
     REPAIR_RUN_ORDER,
@@ -128,6 +134,10 @@ PAUSED_RELATIONS = (
     *(view for _, view in ROLLUPS),
     MINUTE_COVERAGE_VIEW,
 )
+
+#: ``rebuild-coverage``: a window is still pending. The verify step repairs it;
+#: another rebuild could not, because it skips windows that hold rows.
+_COVERAGE_PENDING = 1
 
 HEALTH_BASELINE = "179-health-baseline.json"
 
@@ -371,6 +381,39 @@ def step_gaps(ctx: RestoreContext, step: Step) -> None:
     release(DAILY_TIMER)
 
 
+def step_rollups(ctx: RestoreContext, step: Step) -> None:
+    with _connect() as conn:
+        # The repair compares counts, not values, so it could not see a rollup
+        # that was built from unmarked bars.
+        build.require_sweep_complete(conn)
+    step.note("every loaded bar has an off-tape mark")
+    repair_rollups(step, ROLLUPS)
+
+
+def repair_rollups(step: Step, rollups: Iterable[tuple[Granularity, str]]) -> None:
+    """Rebuild the windows out of parity, one view at a time: a single refresh
+    can take more than 100 GB of memory."""
+    headroom = build.headroom_gb(_maintenance_url())
+    for granularity, view in rollups:
+        with _connect() as conn:
+            _repair_one(conn, step, granularity, view, headroom, CaggTarget.CURRENT)
+
+
+def step_coverage(ctx: RestoreContext, step: Step) -> None:
+    with _connect() as conn:
+        view_jobs = build.jobs(conn, MINUTE_COVERAGE_VIEW)
+        try:
+            build.set_scheduled(conn, view_jobs, False)
+            code, _ = _mt("rebuild-coverage", "--family", "minute", as_owner=True)
+        finally:
+            ids = build.set_scheduled(conn, view_jobs, True)
+            step.note(f"{MINUTE_COVERAGE_VIEW}: resumed job(s) {ids}")
+    if code not in (0, _COVERAGE_PENDING):
+        raise StepFailed(f"rebuild-coverage exited {code}")
+    pending = "; a window is pending" if code == _COVERAGE_PENDING else ""
+    step.note(f"{MINUTE_COVERAGE_VIEW}: rebuilt{pending}")
+
+
 def step_weeks_left(ctx: RestoreContext, step: Step) -> None:
     """Only in a dry run: the load step counts for itself."""
     left = _weeks_left()
@@ -387,6 +430,8 @@ STEPS: list[tuple[str, Action]] = [
     ("map", step_map),
     ("load", step_load),
     ("gaps", step_gaps),
+    ("rollups", step_rollups),
+    ("coverage", step_coverage),
 ]
 #: What a dry run does instead: no step of it writes or asks for the ref.
 DRY_RUN_STEPS: list[tuple[str, Action]] = [

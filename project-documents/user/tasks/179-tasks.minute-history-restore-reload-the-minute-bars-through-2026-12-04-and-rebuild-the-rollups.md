@@ -262,15 +262,17 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 10: The rollups and coverage steps (effort 2)
 
-- [ ] **Give `_repair_one` in `cutover_172_eligible_rollups.py` a `target` argument**, default `next`, so that script behaves as before. It already pauses one view's jobs, repairs newest first and resumes in a `finally`; the 179 script calls it with `current` instead of copying it.
-- [ ] **Add the steps to the cutover script**
-  - [ ] **rollups**: first `require_sweep_complete` (`cutover_172_build.py`), then `_repair_one` for each granularity of `REPAIR_RUN_ORDER` (4h, 1h, 15m, 5m), with the measured free space. The views are the current ones, from `GRANULARITY_SOURCE`; `BUILD_ORDER` names the removed `_next` ones.
-  - [ ] **coverage**: pause the jobs of `MINUTE_COVERAGE_VIEW`, run `rebuild-coverage --family minute` as the owner (`as_owner=True`), and resume them in a `finally`. Exit 0 and exit 1 pass; any other exit fails the step. `step_coverage` of the 172 script does not fit: it targets `next` and fails on exit 1.
-- [ ] **Unit tests** in `test_cutover_179.py`
-  - [ ] The order of the views, and that every command targets the current ones; each pause is followed by its resume before the next pause, also when the repair fails or the pause itself fails partway.
-  - [ ] A loaded bar without an off-tape mark: the run stops before any repair.
-  - [ ] Coverage exit 1 goes on to the next step; exit 3 stops the run.
-  - [ ] `test_cutover_172.py` passes unchanged.
+- [x] **Give `_repair_one` in `cutover_172_eligible_rollups.py` a `target` argument**, default `next`, so that script behaves as before. It already pauses one view's jobs, repairs newest first and resumes in a `finally`; the 179 script calls it with `current` instead of copying it.
+- [x] **Add the steps to the cutover script**
+  - [x] **rollups**: first `require_sweep_complete` (`cutover_172_build.py`), then `_repair_one` for each granularity of `REPAIR_RUN_ORDER` (4h, 1h, 15m, 5m), with the measured free space. The views are the current ones, from `GRANULARITY_SOURCE`; `BUILD_ORDER` names the removed `_next` ones.
+  - [x] **coverage**: pause the jobs of `MINUTE_COVERAGE_VIEW`, run `rebuild-coverage --family minute` as the owner (`as_owner=True`), and resume them in a `finally`. Exit 0 and exit 1 pass; any other exit fails the step. `step_coverage` of the 172 script does not fit: it targets `next` and fails on exit 1.
+- [x] **Unit tests** in `test_cutover_179.py`
+  - [x] The order of the views, and that every command targets the current ones; each pause is followed by its resume before the next pause, also when the repair fails or the pause itself fails partway.
+  - [x] A loaded bar without an off-tape mark: the run stops before any repair.
+  - [x] Coverage exit 1 goes on to the next step; exit 3 stops the run.
+  - [x] `test_cutover_172.py` passes unchanged.
+
+- Note: a coverage command that crashes also exits 1. The step goes on, and the verify step finds the coverage missing.
 
 **Commit**: `feat: rebuild the rollups and coverage after the restore`
 

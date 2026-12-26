@@ -17,6 +17,7 @@ import pytest
 from script_loader import load_script
 
 cut: Any = load_script("cutover_179_minute_restore")
+cut_172: Any = load_script("cutover_172_eligible_rollups")
 
 MINUTE, DAILY, KALSHI = cut.MINUTE_TIMER, cut.DAILY_TIMER, cut.KALSHI_TIMER
 
@@ -43,6 +44,11 @@ class Host:
         self.installed = "older"
         self.paused_jobs: list[int] = []
         self.weeks_left = [(week, 100) for week in cut.restore.all_weeks()[:3]]
+        self.unmarked_bars = False
+        self.commands: list[tuple[str, ...]] = []
+        """Every ``mt data caggs`` command."""
+        self.exit_codes: dict[str, int] = {}
+        """Command event to its exit code."""
         self.on_event: dict[str, Callable[[], None]] = {}
         """Event to what changes on the host while it happens."""
         self.failing: dict[str, Exception] = {}
@@ -102,6 +108,28 @@ class Host:
         self.event("record gaps")
         return cut.GapReport(10_983, 11_000, datetime(2026, 12, 24, 18, tzinfo=UTC))
 
+    def jobs(self, _conn: Any, view: str) -> list[Any]:
+        return [SimpleNamespace(job_id=len(view), view=view)]
+
+    def set_scheduled(self, _conn: Any, jobs: list[Any], scheduled: bool) -> Any:
+        for job in jobs:
+            self.event(f"{'resume' if scheduled else 'pause'} {job.view}")
+        return [job.job_id for job in jobs]
+
+    def require_sweep_complete(self, _conn: Any) -> None:
+        if self.unmarked_bars:
+            raise cut.build.BuildRefused("3 minute chunk(s) still hold")
+
+    def mt(self, *args: str, as_owner: bool = False) -> tuple[int, str]:
+        self.commands.append(args)
+        name = args[0]
+        if name == "repair":
+            name += f" {args[args.index('--granularity') + 1]}"
+        elif name == "rebuild-coverage":
+            assert as_owner, "it refreshes, which needs the owner's URL"
+        self.event(name)
+        return self.exit_codes.get(name, 0), ""
+
     def health_output(self) -> str:
         return "log line\n" + json.dumps({"healthy": False, "checks": self.health})
 
@@ -135,6 +163,8 @@ class Host:
             "_weeks_left": lambda: self.weeks_left,
             "_load": self.load,
             "_record_gaps": self.record_gaps,
+            "_connect": MagicMock(),
+            "_mt": self.mt,
         }
 
     @contextmanager
@@ -142,7 +172,14 @@ class Host:
         with pytest.MonkeyPatch.context() as patch:
             for name, stand_in in self.seams().items():
                 patch.setattr(cut, name, stand_in)
-            patch.setattr(cut.build, "headroom_gb", lambda _url: self.free_gb)
+            patch.setattr(cut_172, "_mt", self.mt)
+            for name, stand_in in {
+                "headroom_gb": lambda _url: self.free_gb,
+                "jobs": self.jobs,
+                "set_scheduled": self.set_scheduled,
+                "require_sweep_complete": self.require_sweep_complete,
+            }.items():
+                patch.setattr(cut.build, name, stand_in)
             yield
 
     def run(self, *args: str) -> int:
@@ -169,13 +206,30 @@ HOLD = [
 SERVE = ["restart serve", "serve answers", f"start {KALSHI}"]
 RELEASE = [f"start {DAILY}", f"start {KALSHI}"]
 BEFORE_MAP = [*HOLD, "install", f"migrate {cut.MIGRATION_ID}", *SERVE]
+REBUILD = [
+    "pause minute_4hour_ohlcv",
+    "repair 4h",
+    "resume minute_4hour_ohlcv",
+    "pause minute_hourly_ohlcv",
+    "repair 1h",
+    "resume minute_hourly_ohlcv",
+    "pause minute_15min_ohlcv",
+    "repair 15m",
+    "resume minute_15min_ohlcv",
+    "pause minute_5min_ohlcv",
+    "repair 5m",
+    "resume minute_5min_ohlcv",
+    "pause minute_coverage",
+    "rebuild-coverage",
+    "resume minute_coverage",
+]
 LOAD = ["map", "load 3 weeks", "record gaps", f"start {DAILY}"]
 
 
 def test_the_release_steps_run_in_order(host: Host) -> None:
     assert host.run() == 0
-    before_rollups = [*BEFORE_MAP, *LOAD]
-    assert host.events[: len(before_rollups)] == before_rollups
+    before_verify = [*BEFORE_MAP, *LOAD, *REBUILD]
+    assert host.events[: len(before_verify)] == before_verify
     assert host.active == {DAILY, KALSHI}
 
 
@@ -280,6 +334,44 @@ def test_a_minute_timer_enabled_during_the_load_stops_the_gap_step(
     host.on_event["load 3 weeks"] = lambda: host.enabled.add(MINUTE)
     assert host.run() == 1
     assert "record gaps" not in host.events
+
+
+def test_every_rebuild_is_of_the_current_views(host: Host) -> None:
+    assert host.run() == 0
+    repairs = [args for args in host.commands if args[0] == "repair"]
+    assert len(repairs) == 4
+    for args in repairs:
+        assert args[args.index("--target") + 1] == "current"
+        assert args[args.index("--assume-headroom-gb") + 1] == "1100.0"
+    # The current view is the default of the coverage command.
+    assert ("rebuild-coverage", "--family", "minute") in host.commands
+
+
+def test_an_unmarked_bar_stops_the_run_before_any_repair(host: Host) -> None:
+    host.unmarked_bars = True
+    assert host.run() == 1
+    assert host.commands == []
+
+
+@pytest.mark.parametrize("command", ["repair 1h", "rebuild-coverage"])
+def test_a_failed_rebuild_resumes_its_jobs_and_stops(host: Host, command: str) -> None:
+    host.exit_codes[command] = 3
+    assert host.run() == 1
+    at = REBUILD.index(command)
+    ran = host.events[len(BEFORE_MAP) + len(LOAD) :]
+    assert ran == [*REBUILD[: at + 2], *RELEASE]
+
+
+@pytest.mark.parametrize("view", ["minute_4hour_ohlcv", "minute_coverage"])
+def test_a_pause_that_fails_partway_is_undone(host: Host, view: str) -> None:
+    host.failing[f"pause {view}"] = cut.psycopg.OperationalError("connection lost")
+    assert host.run() == 1
+    assert host.events[-4:] == [f"pause {view}", f"resume {view}", *RELEASE]
+
+
+def test_a_pending_coverage_window_is_left_to_the_verify_step(host: Host) -> None:
+    host.exit_codes["rebuild-coverage"] = 1
+    assert host.run() == 0
 
 
 def test_a_dry_run_only_reads(host: Host, capsys: pytest.CaptureFixture[str]) -> None:
