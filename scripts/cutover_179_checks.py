@@ -24,6 +24,7 @@ from minute_restore_map import SymbolMap, mapped_symbol, read_map
 from psycopg import sql
 from psycopg.rows import class_row
 
+from manta_trading.cli.commands.data import EXIT_COVERAGE_PENDING, EXIT_PARITY_FAILURE
 from manta_trading.cli.commands.health_backup import CHECK_PREFIX, PROBLEM_SEPARATOR
 from manta_trading.constants import (
     BACKUP_GROWTH_FLAG,
@@ -205,10 +206,9 @@ def judge_gap_rows(
 Command = Callable[..., tuple[int, str]]
 
 _VERIFY_ROLLUPS = ("verify", "--granularity", "all", "--json")
-_ROLLUP_OUT_OF_PARITY = 2
-_VERIFY_COVERAGE = ("rebuild-coverage", "--family", "minute", "--verify")
+REBUILD_COVERAGE = ("rebuild-coverage", "--family", "minute")
+_VERIFY_COVERAGE = (*REBUILD_COVERAGE, "--verify")
 _REPAIR_COVERAGE = ("repair-coverage", "--family", "minute")
-_COVERAGE_PENDING = 1
 
 
 def check_rollups(caggs: Command, repair: Callable[[list[str]], None]) -> str:
@@ -217,7 +217,7 @@ def check_rollups(caggs: Command, repair: Callable[[list[str]], None]) -> str:
     code, output = caggs(*_VERIFY_ROLLUPS)
     if code == 0:
         return "every rollup at parity"
-    if code != _ROLLUP_OUT_OF_PARITY:
+    if code != EXIT_PARITY_FAILURE:
         raise CheckFailed(f"caggs verify exited {code}")
     failing = [str(r["view"]) for r in json_list(output) if not r["in_parity"]]
     repair(failing)
@@ -233,7 +233,7 @@ def check_coverage(caggs: Command) -> str:
     code, _ = caggs(*_VERIFY_COVERAGE)
     if code == 0:
         return "every window matches the 4h rollup"
-    if code != _COVERAGE_PENDING:
+    if code != EXIT_COVERAGE_PENDING:
         raise CheckFailed(f"rebuild-coverage --verify exited {code}")
     code, _ = caggs(*_REPAIR_COVERAGE)
     if code != 0:

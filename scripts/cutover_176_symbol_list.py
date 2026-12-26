@@ -80,13 +80,16 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers, release_timers  # noqa: E402
 
+from manta_trading.cli.commands.data import (  # noqa: E402
+    EXIT_COVERAGE_PENDING,
+    EXIT_PARITY_FAILURE,
+)
+
 MIGRATION_TRACK = "minute"
 LAST_MIGRATION = "072_pass_kind_symbols"
 DAILY_UNIT = "mt-daily-pass.service"
 HEALTH_CHECK = "symbol list"
 CHECKOUT_ENV = Path(".env")
-PARITY_FAILED = 2  # caggs verify's exit code when a view is out of parity
-COVERAGE_PENDING = 1  # rebuild-coverage --verify's exit code for a PENDING window
 COVERAGE_FAMILIES = ("daily", "minute")
 BARS_START = "2002-01-01"  # before every bar either symbol holds
 
@@ -207,7 +210,7 @@ def step_pending(ctx: SymbolListContext, step: Step) -> None:
 
 def step_parity(ctx: SymbolListContext, step: Step) -> None:
     code, _ = _mt("verify")
-    if code == PARITY_FAILED:
+    if code == EXIT_PARITY_FAILURE:
         ctx.repaired.append("caggs repair")
         if _mt("repair")[0] != 0 or _mt("verify")[0] != 0:
             raise StepFailed("caggs verify still fails after caggs repair")
@@ -216,7 +219,7 @@ def step_parity(ctx: SymbolListContext, step: Step) -> None:
     step.note("caggs verify: at parity")
     for family in COVERAGE_FAMILIES:
         code, _ = _mt("rebuild-coverage", "--family", family, "--verify")
-        if code == COVERAGE_PENDING:
+        if code == EXIT_COVERAGE_PENDING:
             ctx.repaired.append(f"repair-coverage {family}")
             repaired, _ = _mt("repair-coverage", "--family", family)
             code, _ = _mt("rebuild-coverage", "--family", family, "--verify")

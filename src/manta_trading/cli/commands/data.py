@@ -3492,7 +3492,7 @@ _CAGG_MAINTENANCE_STANDING_RULE: str = (
     "repair-coverage --family F` (slice 175)."
 )
 
-_EXIT_PARITY_FAILURE: int = 2
+EXIT_PARITY_FAILURE: int = 2
 """caggs verify exit code when any cagg is out of parity (script detector)."""
 
 _TARGET_HELP: str = (
@@ -3637,7 +3637,7 @@ def caggs_verify(
                 "rows": report_rows,
             })
         print_result(payload, json_mode=True)
-        raise typer.Exit(_EXIT_PARITY_FAILURE if any_failure else 0)
+        raise typer.Exit(EXIT_PARITY_FAILURE if any_failure else 0)
 
     for r in reports:
         interval = (
@@ -3690,7 +3690,7 @@ def caggs_verify(
             "Parity failure detected — run `mt data caggs repair`.",
             json_mode=False,
         )
-    raise typer.Exit(_EXIT_PARITY_FAILURE if any_failure else 0)
+    raise typer.Exit(EXIT_PARITY_FAILURE if any_failure else 0)
 
 
 _EXIT_REPAIR_PREFLIGHT: int = 1
@@ -3861,7 +3861,7 @@ def caggs_repair(
 # ---------------------------------------------------------------------------
 
 
-_EXIT_COVERAGE_PENDING: int = 1
+EXIT_COVERAGE_PENDING: int = 1
 """Coverage commands: at least one judged window is PENDING (slice 175)."""
 
 _EXIT_COVERAGE_REFUSED: int = 2
@@ -4009,7 +4009,7 @@ def caggs_rebuild_coverage(
             print_error(f"coverage parity could not run: {exc}", json_mode=json_output)
             raise typer.Exit(_EXIT_COVERAGE_CANNOT_RUN) from None
         print_parity(verified, json_output=json_output)
-        raise typer.Exit(0 if verified.ok else _EXIT_COVERAGE_PENDING)
+        raise typer.Exit(0 if verified.ok else EXIT_COVERAGE_PENDING)
 
     span = (
         timedelta(days=subwindow_days) if subwindow_days > 0 else REBUILD_SUBWINDOW
@@ -4114,7 +4114,7 @@ def caggs_rebuild_coverage(
 def _exit_if_pending(parity: CoverageParity | None) -> None:
     """Exit 1 when a rebuild's own parity check left a window PENDING."""
     if parity is not None and not parity.ok:
-        raise typer.Exit(_EXIT_COVERAGE_PENDING)
+        raise typer.Exit(EXIT_COVERAGE_PENDING)
 
 
 # ---------------------------------------------------------------------------
@@ -4239,4 +4239,4 @@ def caggs_repair_coverage(
         json_mode=False,
     )
     print_parity(after, json_output=False)
-    raise typer.Exit(0 if after.ok else _EXIT_COVERAGE_PENDING)
+    raise typer.Exit(0 if after.ok else EXIT_COVERAGE_PENDING)

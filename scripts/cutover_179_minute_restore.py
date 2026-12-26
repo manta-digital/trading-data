@@ -91,7 +91,10 @@ from minute_restore_gaps import GapReport, record_later_sessions  # noqa: E402
 from minute_restore_map import SymbolMap, SymbolMove, read_map  # noqa: E402
 from psycopg.conninfo import make_conninfo  # noqa: E402
 
-from manta_trading.cli.commands.data import _DEFAULT_HEALTH_FILTER  # noqa: E402
+from manta_trading.cli.commands.data import (  # noqa: E402
+    _DEFAULT_HEALTH_FILTER,
+    EXIT_COVERAGE_PENDING,
+)
 from manta_trading.constants import (  # noqa: E402
     GRANULARITY_SOURCE,
     MINUTE_COVERAGE_VIEW,
@@ -146,10 +149,6 @@ PAUSED_RELATIONS = (
     *(view for _, view in ROLLUPS),
     MINUTE_COVERAGE_VIEW,
 )
-
-#: ``rebuild-coverage``: a window is still pending. The verify step repairs it;
-#: another rebuild could not, because it skips windows that hold rows.
-_COVERAGE_PENDING = 1
 
 HEALTH_BASELINE = "179-health-baseline.json"
 
@@ -426,13 +425,15 @@ def step_coverage(ctx: RestoreContext, step: Step) -> None:
         view_jobs = build.jobs(conn, MINUTE_COVERAGE_VIEW)
         try:
             build.set_scheduled(conn, view_jobs, False)
-            code, _ = _mt("rebuild-coverage", "--family", "minute", as_owner=True)
+            code, _ = _mt(*checks.REBUILD_COVERAGE, as_owner=True)
         finally:
             ids = build.set_scheduled(conn, view_jobs, True)
             step.note(f"{MINUTE_COVERAGE_VIEW}: resumed job(s) {ids}")
-    if code not in (0, _COVERAGE_PENDING):
+    # A pending window passes. The verify step repairs it; another rebuild could
+    # not, because it skips windows that hold rows.
+    if code not in (0, EXIT_COVERAGE_PENDING):
         raise StepFailed(f"rebuild-coverage exited {code}")
-    pending = "; a window is pending" if code == _COVERAGE_PENDING else ""
+    pending = "; a window is pending" if code == EXIT_COVERAGE_PENDING else ""
     step.note(f"{MINUTE_COVERAGE_VIEW}: rebuilt{pending}")
 
 
