@@ -132,17 +132,17 @@ usageByModel:
 
 ### Task 6: Contract reads (effort 1)
 
-- [ ] **`data/tick/get_plan.py`**
-  - [ ] Rename `_held` to `held_sessions` (its only caller is `contract_plan`).
-  - [ ] Add `resolve_contract(conn, symbol) -> ContractTarget`, from `_candidates` with no range, `_one` and `_entry_for`. `contract_plan` keeps its behavior.
-- [ ] **Integration tests** in `test/integration/api_server/test_instruments.py`, on `instruments_tick_db`: an outright and a spread resolve with their product; an unknown symbol raises `ContractNotFound`; `ESM5` raises `ContractAmbiguous` naming both expirations; `held_sessions` returns the first and last session per family and `None` when nothing is held.
-- [ ] The existing tests of `contract_plan` pass unchanged.
+- [x] **`data/tick/get_plan.py`**
+  - [x] Rename `_held` to `held_sessions` (its only caller is `contract_plan`).
+  - [x] Add `resolve_contract(conn, symbol) -> ContractTarget`, from `_candidates` with no range, `_one` and `_entry_for`. `contract_plan` keeps its behavior.
+- [x] **Integration tests** in `test/integration/api_server/test_instruments.py`, on `instruments_tick_db`: an outright and a spread resolve with their product; an unknown symbol raises `ContractNotFound`; `ESM5` raises `ContractAmbiguous` naming both expirations; `held_sessions` returns the first and last session per family and `None` when nothing is held.
+- [x] The existing tests of `contract_plan` pass unchanged.
 
 ### Task 7: The conditional tick checkout (effort 1)
 
-- [ ] **`api_server/tick_access.py`**: move the body of `tick_connection` into an async context manager `tick_checkout(app)`, add it to `__all__`, and let `tick_connection` use it. The connection goes back on every exit.
-- [ ] **Unit tests** in `test_tick_access.py`, with the existing `_Pool` and `tick_access.missing_migrations` patched, as the test beside it does: the connection is returned after a normal exit, after an exception in the body and after a cancellation.
-- [ ] `test_tick_pool.py` and the futures route tests pass unchanged.
+- [x] **`api_server/tick_access.py`**: move the body of `tick_connection` into an async context manager `tick_checkout(app)`, add it to `__all__`, and let `tick_connection` use it. The connection goes back on every exit.
+- [x] **Unit tests** in `test_tick_access.py`, with the existing `_Pool` and `tick_access.missing_migrations` patched, as the test beside it does: the connection is returned after a normal exit, after an exception in the body and after a cancellation.
+- [x] `test_tick_pool.py` and the futures route tests pass unchanged.
 
 **Commit**: `refactor: expose contract resolution and the tick checkout`
 

@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from manta_trading.api_server import tick_access
 from manta_trading.api_server.app import create_app
-from manta_trading.api_server.tick_access import tick_errors
+from manta_trading.api_server.tick_access import tick_checkout, tick_errors
 from manta_trading.data.tick.active_contract import RollRangeTooLong
 from manta_trading.data.tick.constants import TICK_ROLL_MAX_SESSIONS
 from manta_trading.data.tick.get_plan import ContractAmbiguous, ContractNotFound
@@ -139,5 +139,36 @@ async def test_a_failed_migration_check_returns_the_connection(
 
     with pytest.raises(type(error)):
         await tick_access._checkout(app)
+
+    assert pool.returned == [pool.conn]
+
+
+@pytest.mark.parametrize(
+    "error", [None, asyncio.CancelledError(), RuntimeError("in the body")]
+)
+async def test_a_checkout_returns_the_connection_on_every_exit(
+    error: BaseException | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = _Pool()
+    app = create_app()
+    app.state.tick_pool = pool
+
+    async def migrated(_conn: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(tick_access, "missing_migrations", migrated)
+
+    async def use() -> None:
+        async with tick_checkout(app) as conn:
+            assert conn is pool.conn
+            assert pool.returned == []
+            if error is not None:
+                raise error
+
+    if error is None:
+        await use()
+    else:
+        with pytest.raises(type(error)):
+            await use()
 
     assert pool.returned == [pool.conn]
