@@ -371,6 +371,13 @@ def test_every_rebuild_is_of_the_current_views(host: Host) -> None:
     assert ("rebuild-coverage", "--family", "minute") in host.commands
 
 
+def test_a_refused_map_stops_the_run_before_anything_is_loaded(host: Host) -> None:
+    host.failing["map"] = cut.restore.MinuteRestoreRefused("1 symbol(s) cannot be")
+    assert host.run() == 1
+    assert host.events == [*BEFORE_MAP, "map", *RELEASE]
+    assert "FAIL: 1 symbol(s) cannot be" in host.note("179-cutover.md")
+
+
 def test_an_unmarked_bar_stops_the_run_before_any_repair(host: Host) -> None:
     host.unmarked_bars = True
     assert host.run() == 1

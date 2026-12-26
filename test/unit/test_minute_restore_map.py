@@ -18,10 +18,6 @@ APAC_SPLIT = Instrument(585, "APAC", date(2024, 4, 3), None)
 APAC_TWIN = Instrument(32152, "APAC_old2", date(2021, 9, 14), date(2024, 4, 2))
 
 
-def test_refusal_is_a_failed_step_of_the_step_runner() -> None:
-    assert issubclass(Refused, load_script("cutover_172_build").BuildRefused)
-
-
 def test_rename_split_and_neither() -> None:
     ant = Instrument(1, "ANT", date(2002, 3, 12), date(2006, 6, 8))
     ibm = Instrument(2, "IBM", date(1962, 1, 2), None)

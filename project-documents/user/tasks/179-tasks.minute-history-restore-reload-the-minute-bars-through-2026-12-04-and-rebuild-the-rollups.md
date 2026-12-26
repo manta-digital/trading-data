@@ -351,25 +351,31 @@ If a check here fails, fix the code and its test and commit that at once as `fix
 
 ### Task 16: Runbook, architecture, README, CHANGELOG (effort 1)
 
-- [ ] **Runbook 100**: a section on the restore after the rollup swap's (slice 173)
-  - [ ] The command, its steps, that a rerun resumes, and what each kind of stop means: a refusal of the map, a week with a different count, a base backup that did not end, the minute timer enabled.
-  - [ ] `mt-minute-pass.timer` stays disabled until slice 180, and `mt data status` shows these symbols as `GAPS` or `FAILED`.
-  - [ ] The backup growth flag rises during the restore and clears by itself.
-  - [ ] How to start the backup database after a reboot, and that it is kept until slice 180 is done.
-  - [ ] The Revision Log and `dateUpdated`.
-- [ ] **Architecture 140**: the section "Minute bar provider (slice 179)" and the Scope amendment are already there. Check them against the code, and add that sessions after 2026-12-04 are recorded as `UNKNOWN` gaps until slice 180 loads them.
-- [ ] **README**: equity minute bars end at 2026-12-04 for now, where the data is introduced; `MT_MINUTE_PROVIDER`'s row says that its value is stored on each bar.
-- [ ] **CHANGELOG**, under Unreleased: the minute history and rollups are back through 2026-12-04, each bar names its provider, the known volume faults, and `Deploy with scripts/cutover_179_minute_restore.py <tag>`.
+- [x] **Runbook 100**: a section on the restore after the rollup swap's (slice 173)
+  - [x] The command, its steps, that a rerun resumes, and what each kind of stop means: a refusal of the map, a week with a different count, a base backup that did not end, the minute timer enabled.
+  - [x] `mt-minute-pass.timer` stays disabled until slice 180, and `mt data status` shows these symbols as `GAPS` or `FAILED`.
+  - [x] The backup growth flag rises during the restore and clears by itself.
+  - [x] How to start the backup database after a reboot, and that it is kept until slice 180 is done.
+  - [x] The Revision Log and `dateUpdated`.
+- [x] **Architecture 140**: the section "Minute bar provider (slice 179)" and the Scope amendment are already there. Check them against the code, and add that sessions after 2026-12-04 are recorded as `UNKNOWN` gaps until slice 180 loads them.
+- [x] **README**: equity minute bars end at 2026-12-04 for now, where the data is introduced; `MT_MINUTE_PROVIDER`'s row says that its value is stored on each bar.
+- [x] **CHANGELOG**, under Unreleased: the minute history and rollups are back through 2026-12-04, each bar names its provider, the known volume faults, and `Deploy with scripts/cutover_179_minute_restore.py <tag>`.
 
 No commit here: Task 17 checks these documents and shares its marker.
 
 ### Task 17: Full validation (effort 1)
 
-- [ ] `ruff check` and mypy report nothing new on touched files, new files pass `ruff format --check`, and `git diff` against the target shows no unrelated change.
-- [ ] `test/unit/` passes, and so do the new integration files and the files of Task 0, apart from failures noted there. Independent parts may run at the same time.
-- [ ] Each line of the design's Test Cases has a test. List any that is covered in an unexpected place as a note here.
-- [ ] Check off the design's Technical Requirements that a test or note already shows. Those about production stay open for Phase 7.
-- [ ] Replace the walkthrough's opening "Draft; the script does not exist yet".
+- [x] `ruff check` and mypy report nothing new on touched files, new files pass `ruff format --check`, and `git diff` against the target shows no unrelated change.
+- [x] `test/unit/` passes, and so do the new integration files and the files of Task 0, apart from failures noted there. Independent parts may run at the same time.
+- [x] Each line of the design's Test Cases has a test. List any that is covered in an unexpected place as a note here.
+- [x] Check off the design's Technical Requirements that a test or note already shows. Those about production stay open for Phase 7.
+- [x] Replace the walkthrough's opening "Draft; the script does not exist yet".
+
+- Note: ruff and mypy: the same findings as at the base (261 ruff lines, 12 mypy errors in the legacy files); the 20 new files are formatted.
+- Note: unit tier without a test database: 6,558 passed, 2 failed and 40 errors, all of them in the notes of Task 0; the 40 pass with the test database. Files of Task 0: 289 passed, 8 skipped, 2 failed (`test_migration_051_052.py`, in the baseline). New integration files: 54 passed.
+- Note: `test_minute_restore_map.py` had a test that failed in the full unit tier only, because older cutover tests load `cutover_172_build` a second time. It is now a test of the behavior it stood for, in `test_cutover_179.py`: a refused map stops the run.
+- Note: test cases in unexpected places: "stored bar keeps its provider" is in `test_off_tape_marking.py`; "backup stops during a `COPY`" is `end_the_backup` in `test_minute_restore_load.py`, and the restart of the backup by the rerun is in `test_cutover_179.py`; "`caggs verify` fails once" is in `test_cutover_179_checks.py`.
+- Note: open in the design: the functional criteria, the disabled minute timer, the read times and the health comparison. They need the production run.
 
 **Commit**: `docs: document the minute history restore`
 

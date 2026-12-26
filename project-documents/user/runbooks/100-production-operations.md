@@ -4,7 +4,7 @@ project: trading-data
 scope: project-wide
 host: <prod_host>
 dateCreated: 20260427
-dateUpdated: 20261224
+dateUpdated: 20261226
 status: current
 supersedes: the by-hand dev-checkout runbook (slice 916 made the /opt + systemd target real; see git history of this file)
 ---
@@ -685,6 +685,85 @@ leftover `_prev` after a committed rename is harmless to readers.
 | `out of parity: <view>` (verify) | A swapped-in rollup is under-materialized | `mt data caggs repair --granularity <g>`, then rerun |
 | `mt data health: value parity: …` | A rollup row differs from the eligible 1m recompute; the bucket and columns are named | file an issue with the line; do not release the timers by hand |
 | `timers stay HELD` | A failure past the swap's start | rerun after the fix; never start the timers by hand while the swap is partial |
+
+### Minute history restore: `scripts/cutover_179_minute_restore.py` (slice 179)
+
+Releases migration 073 (each minute bar names its provider) and puts the equity
+minute bars deleted on 2026-12-15 back, through the session of 2026-12-04, from
+the backup of 2026-12-13. Then it rebuilds the four intraday rollups and
+`minute_coverage`, which were emptied with them.
+
+**The one command**, as `manta` from the dev checkout at the release ref:
+
+```bash
+cd ~/source/repos/manta/trading-data && git fetch && git checkout vX.Y.Z
+uv run python scripts/cutover_179_minute_restore.py vX.Y.Z --dry-run   # what is left; writes nothing
+uv run python scripts/cutover_179_minute_restore.py vX.Y.Z
+```
+
+Steps, in order:
+
+1. **preflight** — the ref is on origin, the maintenance URL is production, the
+   backup answers (started if it is down), 300 GB are free, the minute timer is
+   off. The health checks that pass now are written to
+   `project-documents/user/notes/179-health-baseline.json`, once.
+2. **hold** — the daily and Kalshi timers are stopped and running passes waited out.
+3. **install**, **migrate** (073), **serve** — then the Kalshi timer starts again.
+4. **map** — the symbols production has renamed or split since the backup.
+5. **load** — 1,197 weeks, newest first, four at a time. Each week is compared
+   with the backup by count and checksum and compressed before it is committed.
+6. **gaps** — the sessions after 2026-12-04 are recorded as `UNKNOWN` gaps; then
+   the daily timer starts again.
+7. **rollups** (4h, 1h, 15m, 5m) and **coverage**.
+8. **verify** — bars and gap rows against the backup, rollup parity, coverage,
+   read times, the API and `mt data health`.
+9. **report** — `mt data minute-volume`'s verdict on every session since
+   2020-01-02, in `notes/<date>-179-minute-volume.md`. Every session is expected
+   to fail; that does not fail the run. The body for a comment on #93 is in the
+   `-summary.txt` beside it.
+
+**After a failure, a kill or a reboot:** run the same command again. It looks at
+the data to see what is left: loaded weeks, rebuilt rollup windows and gap rows
+are skipped, and jobs a killed run left paused are resumed. A run that ends by
+itself always starts both timers; only a killed one leaves them stopped, until
+the rerun.
+
+**Reading the result:** `notes/<date-time>-179-cutover.md`, the output in the
+`.log` beside it. Exit 0 only when every step passed.
+
+| Report line | Meaning | Action |
+|---|---|---|
+| `N symbol(s) cannot be mapped: …` | A ticker moved in a way the rules do not cover: renamed to something other than `_old`, or split without exactly one twin. Nothing was written. | look at the named instruments; correct the instrument, or the rule in `scripts/minute_restore_map.py`, then rerun |
+| `week …: production holds N bars and the backup supplies M` | Something else wrote minute bars, or a ticker's bars were moved | find the writer before anything else; the script never overwrites a week |
+| `week …: the bars that arrived differ from the backup's` | The checksum differs. The week was rolled back. | rerun; if it repeats, stop and file an issue |
+| `a minute bar is stored at …, after the restored history` | Something wrote a bar after 2026-12-04, so the later sessions cannot all be recorded as missing | find the writer, as above |
+| `a base backup is still running after 6:00:00` | The load waits for a base backup, because the backup would store everything the load writes | see why the backup does not end (`mt data health`), then rerun |
+| `mt-minute-pass.timer is enabled or active` | The minute pass would fetch the later sessions from EODHD, whose bars are wrong from 2026-12-07 (#93) | `sudo systemctl disable --now mt-minute-pass.timer`, then rerun |
+| `the backup does not start` | See its log, `/data/restore-20261213/conf/server.log` | fix the cause, then rerun |
+| `N check(s) failed: …` (verify) | The step ran every check; each failure is named | fix the cause, then rerun |
+
+**Until slice 180 loads the sessions after 2026-12-04:**
+
+- `mt-minute-pass.timer` stays disabled.
+- `mt data status` shows the affected symbols as `GAPS` or `FAILED`. Expected.
+
+**The backup growth flag** (`GROWTH-ANOMALY` on a `backup` health row) rises
+during the restore, because it writes far more than the flag's daily limit. It
+clears by itself a day after the writing ends. Any other flag on the row is real.
+
+**The backup database** is its own cluster in `/data/restore-20261213`, read-only,
+reached only through a socket. A reboot stops it. The script starts it; by hand,
+as `manta`:
+
+```bash
+/usr/lib/postgresql/17/bin/pg_ctl -w -D /data/restore-20261213/pgdata \
+  -o "-c config_file=/data/restore-20261213/conf/postgresql.conf" \
+  -l /data/restore-20261213/conf/server.log start
+psql -h /data/restore-20261213/conf/sock -p 5499 -U postgres -d trading
+```
+
+Keep it, and `/data/backup/keep-20261213-pre-minute-delete`, until slice 180 is
+done.
 
 ## Running the acquisition passes
 
@@ -1417,6 +1496,8 @@ runs unchanged against a newer additive schema.
 
 ## Revision Log
 
+- 2026-12-26 (slice 179): the minute history restore,
+  `scripts/cutover_179_minute_restore.py`, and the backup database it reads.
 - 2026-12-24 (slice 178): the `minute volume vs daily` health line, and what to run when
   it fails.
 - 2026-11-14: the cutover no longer takes `--gate-issue`; the invoice
