@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261224
+dateUpdated: 20261226
 status: in_progress
 ---
 
@@ -35,6 +35,10 @@ default) for stored data. One operator. Local execution.
 *(Amended 2026-12-23, slice 178.)* A second provider may be read as a
 comparison source when nothing it returns is stored. Slice 178 reads Alpaca
 equity trades this way, to check minute volume against daily volume.
+
+*(Amended 2026-12-26, slice 179.)* Stored minute bars may come from more than one
+provider, because no single one is correct for all of history (slice plan entries 179 and
+180). Each bar has one provider, named in `minute_ohlcv.provider`. Daily bars keep one.
 
 Tick data and futures are out of scope here — they re-use the same
 mechanisms under initiative 200.
@@ -906,11 +910,12 @@ Algorithm:
    in-memory snapshot before step 4 consults it. Carry-forward at
    step 4 then sees `UNKNOWN` rather than the terminal status,
    preserving the operator's intent to re-attempt.
-3. **Delete intersecting rows**. `DELETE FROM data_gaps WHERE symbol
-   = X AND granularity = G AND gap_start <= to_ts AND gap_end >=
-   from_ts`. Naturally handles partial-fill splitting: a 30-day gap
-   whose middle 10 days got filled has its original row deleted, and
-   step 5 inserts the head and tail as two new rows.
+3. **Delete contained rows**. `DELETE FROM data_gaps WHERE symbol
+   = X AND granularity = G AND gap_start >= from_ts AND gap_end <=
+   to_ts`, except `PROVIDER_HOLE` and `RETRY_EXHAUSTED` rows. Handles
+   partial-fill splitting: a 30-day gap whose middle 10 days got filled
+   has its original row deleted, and step 5 inserts the head and tail as
+   two new rows.
 4. **Compute new ranges**. `new_gaps = compute_missing_ranges(symbol,
    granularity, from_ts, to_ts)`.
 5. **Insert with carried-forward attempt_count**. For each `new_gap`:
@@ -1675,8 +1680,8 @@ operator-scale:
 - Light-trading-day detection beyond gap detection. (Sessions with
   any positive bar count are present; sub-session quality is audit
   territory if needed at all.)
-- Multi-provider hole-filling. (Single provider per granularity for
-  now. Adding a secondary is a separate slice when justified.)
+- Multi-provider hole-filling. (A second minute provider replaces whole
+  sessions, slice 180; it does not fill holes inside another's.)
 - Threshold-based session presence. (Replaced by zero-bar test:
   any positive bar count = session present.)
 
@@ -1989,6 +1994,15 @@ later canceled or marked incorrect.
 
 The thresholds are in `constants.py` (`MINUTE_VOLUME_*`, `SCORECARD_*`). The measurements
 behind them are in the slice 178 design, decisions D1 to D3.
+
+## Minute bar provider (slice 179)
+
+*(Architecture amendment, 2026-12-26 — slice 179.)*
+
+`minute_ohlcv.provider text NOT NULL` (migration 073) names the source of each bar, a
+`MinuteProviderName` value. It has no default, so a writer that names no provider fails.
+A bar that is already stored keeps its provider. The rollups do not carry the column, and
+the API does not serve it.
 
 ## References
 
