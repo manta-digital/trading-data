@@ -108,8 +108,9 @@ Excluded:
 | `scripts/minute_restore_map.py` | the symbol map and its refusals (D3) |
 | `scripts/minute_restore.py` | the load: one week, and all weeks by four workers (D2) |
 | `scripts/minute_restore_gaps.py` | the gap rows (D5) |
-| `scripts/cutover_179_checks.py` | the verify step's checks and the volume report (D6) |
-| `scripts/cutover_179_minute_restore.py` | the steps, in order, and the report |
+| `scripts/cutover_179_checks.py` | the verify step's checks |
+| `scripts/cutover_179_report.py` | the volume report (D6) and the cutover report |
+| `scripts/cutover_179_minute_restore.py` | the steps, in order |
 
 The restore code runs once, so it stays in `scripts/` and adds no `mt` command.
 

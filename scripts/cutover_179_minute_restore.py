@@ -26,8 +26,11 @@ Steps
   9. rollups    4h, 1h, 15m and 5m rebuilt, newest first
  10. coverage   ``minute_coverage`` rebuilt
  11. verify     the restored data against the backup and through what reads it
+ 12. report     every restored session's minute volume against its daily volume;
+                a session that fails the comparison does not fail the step
 
-However the run ends, both timers are started again if they are enabled.
+However the run ends, both timers are started again if they are enabled, and a
+report of the steps is written to ``project-documents/user/notes/``.
 ``--dry-run`` checks the conditions of a run, prints the map and the weeks left,
 and writes nothing. The backup is still started if it is down.
 """
@@ -41,7 +44,7 @@ import sys
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +55,7 @@ if str(SCRIPTS) not in sys.path:
 import cutover_172_build as build  # noqa: E402
 import cutover_176_checks as checks_176  # noqa: E402
 import cutover_179_checks as checks  # noqa: E402
+import cutover_179_report as report  # noqa: E402
 import minute_restore as restore  # noqa: E402
 import psycopg  # noqa: E402
 from cutover_172_eligible_rollups import (  # noqa: E402
@@ -95,6 +99,7 @@ from manta_trading.constants import (  # noqa: E402
     CaggTarget,
     Granularity,
 )
+from manta_trading.data.quality.minute_volume import open_read_only  # noqa: E402
 from manta_trading.market.maintenance.cagg_repair import (  # noqa: E402
     REPAIR_RUN_ORDER,
 )
@@ -237,6 +242,11 @@ def _load(symbols: SymbolMap, weeks: list[restore.Week]) -> list[restore.WeekRes
 def _record_gaps() -> GapReport:
     with restore.connect(_maintenance_url(), read_only=False) as conn:
         return record_later_sessions(conn, now=datetime.now(UTC), say=_say_indented)
+
+
+def _judge_volume(today: date) -> list[report.JudgedSession]:
+    with open_read_only(_maintenance_url()) as conn:
+        return report.judge_sessions(conn, today=today)
 
 
 def _say_indented(line: str) -> None:
@@ -385,10 +395,10 @@ def step_load(ctx: RestoreContext, step: Step) -> None:
 def step_gaps(ctx: RestoreContext, step: Step) -> None:
     # Again: the load takes hours, and the minute pass would fetch these rows.
     require_minute_timer_off()
-    report = _record_gaps()
+    gaps = _record_gaps()
     step.note(
-        f"{report.rows:,} gap rows for {report.symbols:,} symbols, "
-        f"through {report.through.isoformat()}"
+        f"{gaps.rows:,} gap rows for {gaps.symbols:,} symbols, "
+        f"through {gaps.through.isoformat()}"
     )
     release(DAILY_TIMER)
 
@@ -465,6 +475,22 @@ def _check_health() -> str:
     return checks.judge_health(baseline, _health_output())
 
 
+def step_report(ctx: RestoreContext, step: Step) -> None:
+    """Write how each session compares. Failing ones are the finding (D6)."""
+    today = datetime.now().astimezone().date()
+    try:
+        judged = _judge_volume(today)
+    except report.ReportFailed as exc:
+        raise StepFailed(str(exc)) from exc
+    note = NOTES_DIR / f"{today}-179-minute-volume.md"
+    summary = NOTES_DIR / f"{today}-179-minute-volume-summary.txt"
+    note.write_text(report.volume_note(judged, today))
+    summary.write_text(report.volume_summary(judged))
+    passed = sum(session.passed for session in judged)
+    step.note(f"{passed:,} of {len(judged):,} sessions pass; see {note}")
+    step.note(f"summary for issue 93: {summary}")
+
+
 def step_weeks_left(ctx: RestoreContext, step: Step) -> None:
     """Only in a dry run: the load step counts for itself."""
     left = _weeks_left()
@@ -484,6 +510,7 @@ STEPS: list[tuple[str, Action]] = [
     ("rollups", step_rollups),
     ("coverage", step_coverage),
     ("verify", step_verify),
+    ("report", step_report),
 ]
 #: What a dry run does instead: no step of it writes or asks for the ref.
 DRY_RUN_STEPS: list[tuple[str, Action]] = [
@@ -506,7 +533,8 @@ def main(argv: list[str] | None = None) -> int:
     steps: list[Step] = []
     if args.dry_run:
         return 0 if run_steps(ctx, DRY_RUN_STEPS, steps) else 1  # type: ignore[arg-type]
-    stamp = datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S")
+    started = datetime.now().astimezone()
+    stamp = started.strftime("%Y-%m-%d-%H%M%S")
     start_log(NOTES_DIR / f"{stamp}-179-cutover.log")
     ok = False
     try:
@@ -514,6 +542,11 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         # Also after an unexpected error or Ctrl-C.
         ok = release_all() and ok
+        note = NOTES_DIR / f"{stamp}-179-cutover.md"
+        note.write_text(
+            report.cutover_note(ctx.ref, ctx.commit, ok, steps, started.date())
+        )
+        say(f"report written to {note}")
     say("PASS" if ok else "FAIL; run the same command again to continue")
     return 0 if ok else 1
 

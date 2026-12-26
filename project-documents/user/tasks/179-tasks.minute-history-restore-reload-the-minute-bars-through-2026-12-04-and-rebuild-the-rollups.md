@@ -307,14 +307,17 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 13: The report step (effort 2)
 
-- [ ] **Add the volume report to `scripts/cutover_179_checks.py`** and the step (D6)
-  - [ ] Every session from 2020-01-02 to 2026-12-04 with `read_session_windows`, `read_symbol_volumes`, `judge_session_volume` and `describe_verdict`, on an `open_read_only` connection.
-  - [ ] One line per session in `user/notes/<date>-179-minute-volume.md`, with front matter like the other notes, after a summary by year: sessions, how many pass and fail, and the range of the median ratio and of the share out of band.
-  - [ ] The summary also goes to `<date>-179-minute-volume-summary.txt` beside it, the body for the comment on #93. The script prints its path and does not post it.
-  - [ ] A session that fails the band does not fail the step. A session that cannot be read does.
-- [ ] **The cutover report** (`user/notes/<date-time>-179-cutover.md`): every step's outcome and notes, the map's counts, rows and weeks loaded, and the measured times. The time is in the name, so a rerun does not overwrite it. Write it in the script's `finally`, after the timers are released.
-- [ ] **Unit tests**: the summary from a few verdicts in two years; the exit code stays 0 with failing sessions; the cutover report is written when a step fails.
-- [ ] **Integration test**: two sessions seeded with `test/minute_volume_support.py` give the lines `mt data minute-volume` gives for them.
+- [x] **Add the volume report to `scripts/cutover_179_checks.py`** and the step (D6)
+  - [x] Every session from 2020-01-02 to 2026-12-04 with `read_session_windows`, `read_symbol_volumes`, `judge_session_volume` and `describe_verdict`, on an `open_read_only` connection.
+  - [x] One line per session in `user/notes/<date>-179-minute-volume.md`, with front matter like the other notes, after a summary by year: sessions, how many pass and fail, and the range of the median ratio and of the share out of band.
+  - [x] The summary also goes to `<date>-179-minute-volume-summary.txt` beside it, the body for the comment on #93. The script prints its path and does not post it.
+  - [x] A session that fails the band does not fail the step. A session that cannot be read does.
+- [x] **The cutover report** (`user/notes/<date-time>-179-cutover.md`): every step's outcome and notes, the map's counts, rows and weeks loaded, and the measured times. The time is in the name, so a rerun does not overwrite it. Write it in the script's `finally`, after the timers are released.
+- [x] **Unit tests**: the summary from a few verdicts in two years; the exit code stays 0 with failing sessions; the cutover report is written when a step fails.
+- [x] **Integration test**: two sessions seeded with `test/minute_volume_support.py` give the lines `mt data minute-volume` gives for them.
+
+- Note: the reports are in their own module, `scripts/cutover_179_report.py`; `cutover_179_checks.py` is already about 400 lines. The label and text of a session are `verdict_line`, which `mt data minute-volume` now prints too.
+- Note: judged on the backup, all 1,741 sessions read (9 minutes) and none passes, as D6 expects.
 
 **Commit**: `feat: report the minute volume of the restored sessions`
 

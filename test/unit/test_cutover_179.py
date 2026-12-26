@@ -7,7 +7,8 @@ import json
 import subprocess
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -16,10 +17,13 @@ from unittest.mock import MagicMock
 import pytest
 from script_loader import load_script
 
+from manta_trading.data.quality.minute_volume import SessionVerdict, VolumeStatus
+
 cut: Any = load_script("cutover_179_minute_restore")
 cut_172: Any = load_script("cutover_172_eligible_rollups")
 
 MINUTE, DAILY, KALSHI = cut.MINUTE_TIMER, cut.DAILY_TIMER, cut.KALSHI_TIMER
+ONE = Decimal(1)
 
 
 MOVES = cut.SymbolMap(
@@ -134,6 +138,15 @@ class Host:
         self.event("check bars")
         return "equal"
 
+    def judge_volume(self, _today: date) -> list[Any]:
+        self.event("judge volume")
+        return [
+            cut.report.JudgedSession(
+                day, SessionVerdict(VolumeStatus.OUT_OF_BAND, 1_000, 600, 100, 0, ONE)
+            )
+            for day in (date(2026, 12, 3), date(2026, 12, 4))
+        ]
+
     def health_output(self) -> str:
         return "log line\n" + json.dumps({"healthy": False, "checks": self.health})
 
@@ -169,6 +182,7 @@ class Host:
             "_record_gaps": self.record_gaps,
             "_connect": MagicMock(),
             "_mt": self.mt,
+            "_judge_volume": self.judge_volume,
             "_checks": lambda _step: [("bars", self.check)],
         }
 
@@ -190,6 +204,11 @@ class Host:
     def run(self, *args: str) -> int:
         with self.patched():
             return int(cut.main(list(args) or ["v0.33.0"]))
+
+    def note(self, ending: str) -> str:
+        """The text of the one note whose name ends so."""
+        (path,) = self.notes.glob(f"*-{ending}")
+        return path.read_text()
 
     def baseline(self) -> list[str]:
         names: list[str] = json.loads((self.notes / cut.HEALTH_BASELINE).read_text())
@@ -383,6 +402,52 @@ def test_a_failed_check_fails_the_run(host: Host) -> None:
     host.failing["check bars"] = cut.checks.CheckFailed("one bar is missing")
     assert host.run() == 1
     assert host.events[-3:] == ["check bars", *RELEASE]
+
+
+def test_sessions_that_fail_the_comparison_do_not_fail_the_run(
+    host: Host, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert host.run() == 0
+    assert "| 2026 | 2 | 0 | 2 |" in host.note("179-minute-volume.md")
+    assert "| 2026 | 2 | 0 | 2 |" in host.note("179-minute-volume-summary.txt")
+    assert "179-minute-volume-summary.txt" in capsys.readouterr().out
+
+
+def test_a_session_that_cannot_be_read_fails_the_run(host: Host) -> None:
+    host.failing["judge volume"] = cut.report.ReportFailed("session 2026-12-03: gone")
+    assert host.run() == 1
+    assert "FAIL: session 2026-12-03: gone" in host.note("179-cutover.md")
+
+
+def test_the_cutover_note_tells_what_every_step_saw(host: Host) -> None:
+    assert host.run() == 0
+    note = host.note("179-cutover.md")
+    assert "Release v0.33.0 (abc123def456): PASS." in note
+    for seen in ("1 renames and 1 splits", "loaded 3 weeks, 300 rows", "bars: equal"):
+        assert seen in note
+
+
+@pytest.mark.parametrize(
+    "error", [subprocess.CalledProcessError(1, "x"), KeyboardInterrupt()]
+)
+def test_the_cutover_note_is_written_after_the_timers_when_a_step_fails(
+    host: Host, error: BaseException
+) -> None:
+    host.failing["load 3 weeks"] = error  # type: ignore[assignment]
+    notes_at_release: list[Path] = []
+    host.on_event[f"start {DAILY}"] = lambda: notes_at_release.extend(
+        host.notes.glob("*-179-cutover.md")
+    )
+    if isinstance(error, KeyboardInterrupt):
+        with pytest.raises(KeyboardInterrupt):
+            host.run()
+    else:
+        assert host.run() == 1
+    assert notes_at_release == []
+    note = host.note("179-cutover.md")
+    assert "FAIL." in note
+    assert "- **map**: PASS" in note
+    assert "- **load**: PASS" not in note
 
 
 def test_the_verify_step_repairs_only_the_views_it_is_given(host: Host) -> None:

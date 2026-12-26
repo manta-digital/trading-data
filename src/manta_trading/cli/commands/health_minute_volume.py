@@ -5,7 +5,7 @@ Judges the session ``minute session mass`` judges, by the rule in
 informational: whether bars are there is ``minute session mass``'s question, so
 the row starts judging on its own once the pass collects again.
 
-:func:`describe_verdict` is the text ``mt data minute-volume`` prints as well.
+:func:`verdict_line` is what ``mt data minute-volume`` prints for a session.
 """
 
 from __future__ import annotations
@@ -66,6 +66,12 @@ def describe_verdict(session: date, verdict: SessionVerdict) -> str:
                 f"median {verdict.median_ratio:.2f}; "
                 f"{verdict.without_bars:,} more without bars"
             )
+
+
+def verdict_line(session: date, verdict: SessionVerdict) -> str:
+    """:func:`describe_verdict` after a label that says whether it passed."""
+    label = "OK  " if verdict.status is VolumeStatus.IN_BAND else "FAIL"
+    return f"{label} {describe_verdict(session, verdict)}"
 
 
 def check_minute_volume(session: date, verdict: SessionVerdict) -> HealthCheck:
@@ -130,4 +136,5 @@ __all__ = [
     "check_minute_volume",
     "describe_verdict",
     "gather_minute_volume",
+    "verdict_line",
 ]
