@@ -872,3 +872,61 @@ Reviewer: haiku-xhigh, run 2
 - Finding-shaped matches — inside fences: not computed
 - Finding-shaped matches — in findings section: not computed
 - Finding-shaped matches — surviving validation: not computed
+
+## Resolution
+
+Task numbers are those after the revision. Tasks 0 to 17 kept theirs. Of the reviewed file, Tasks 18 to 21 became 18 to 24; 22, 23 and 24 became 25, 26 and 27; 25 became 28 and 29; 26, 27 and 28 became 30, 31 and 32.
+
+- Finding 1 (outcome of a 429 or unreadable answer): fixed. D1 and the two Test Cases now say provider failure, as D10 and Task 17 do.
+- Finding 2 (`cancel_safe`): rejected. It is psycopg's own `Connection.cancel_safe`, present in the installed 3.3.3, not a project helper. Task 17 now says "psycopg's".
+- Finding 3 (load test and CI): fixed. Task 5 says that it stays a check by hand, like every load test here; CI runs only the unit tier.
+- Finding 4 (commit markers): rejected. The task breakdown guide asks for a marker after each task with its tests by default, and each point here is tested.
+- Finding 5 (`test_data_status_view_sql.py`): fixed. Task 5 names the test, and the view's comment, which must state the exemption and the new anchor rule.
+- Finding 6 (client errors without an outcome): fixed. Every client error except a refused key is a provider failure; stated in D1, D10, Tasks 4 and 17, and tested in Task 17.
+- Finding 7 (removed settings in the checkout's `.env`): fixed. The cutover's check step names such a line and refuses (Task 28 and the Migration Plan).
+- Finding 8 (an earlier run's failed pass): fixed. Only a pass that failed after this run started it counts; tested in Task 29.
+- Finding 9 (provider of loaded sessions): fixed. Task 29 checks for `alpaca` bars and for no other provider after the span's first minute, which can hold one EODHD bar of a symbol delisted since.
+- Finding 10 (task sizes): fixed by splitting the five tasks named: the symbol-scope refusal, the `pull` command, the settings removal and the cutover's wait and checks are tasks of their own. The two merges were not made; each pair is separate components or documents.
+- Finding 11 (grep criterion): fixed. Tasks 30 and 31 name the operations example, the overview example and the passages in `140-arch`, and both architecture files. The criterion allows past entries.
+- Finding 12 (`reject_renamed_settings`): fixed. Task 23 adds a guard of its own with an exact match and message; the Kalshi check is untouched.
+- Finding 13 (staging mark of a renamed symbol): fixed. D4 and Task 10 clear both staging tables for it.
+- Finding 14 (anchored pass in Task 5): fixed. The test inserts the ended, anchored `pass_runs` row itself.
+- Finding 15 (callers in Task 16): fixed. `write_masks` always skips trade-built bars and needs no argument, so the insert path is covered; `iter_symbol_frames` gets the argument and both callers are named.
+- Finding 16 (origin of the database week): fixed. 1970-01-01, in D4 and Task 12, with a test against the real chunk range.
+- Finding 17 (exception to the one-statement delete): fixed. Added to D4.
+- Finding 18 (first history week all kept): fixed. Only `loaded` and `replaced` sessions need a stamp; changed in Task 29, the Migration Plan and the walkthrough, and tested.
+- Finding 19 (rerun does not start the pass): fixed. The start is made in every run; stated in Task 28 and the Migration Plan, and tested.
+- Finding 20 (number and size of tasks): fixed by the splits under Finding 10. The merges and fewer commits were rejected, as under Findings 4 and 10.
+- Finding 21 (tests for 2026-12-04): fixed. Task 6 names the one test that changes.
+- Finding 22 (count of cutover scripts): fixed. Task 26 no longer gives a number.
+- Finding 23 (`test_upgrade_production.py` is new): no change; the task writes the test there.
+- Finding 24 (week origin): fixed with Finding 16.
+- Finding 25 (`last_attempt_outcome`): fixed in Task 9.
+- Finding 26 (`.env_sample`): no change, being a note. The line is a comment and is not read as a setting.
+- Finding 27 (two sets of exit codes): no change; it lasts only from Task 19 to Task 22 on the branch.
+- Finding 28 (`fetch_batch` async): no change; it follows `fetch` beside it.
+- Finding 29 (callers in Task 16): fixed with Finding 15.
+- Finding 30 (anchored pass in Task 5): fixed with Finding 14.
+- Finding 31 (decisions not in the design): fixed. The heading now claims an update only where the design said otherwise.
+- Finding 32 (weekday rules in `test_firing_schedule.py`): no change; Task 23 removes the rules and the convention on existing tests covers it.
+- Finding 33 (shared basenames): fixed. The convention now speaks of new test files.
+- Finding 34 (slice 179 not yet `PASS`): no change; the cutover checks it.
+- Finding 35 (session count): fixed. 14, in the Migration Plan.
+- Finding 36 (database log growth): no change; the design accepts it, and the growth alarm watches it.
+- Finding 37 (importing scripts): no change; the conventions name the loader.
+- Finding 38 (pass): no change.
+- Finding 39 (`fetch_batch` async): no change, as Finding 28.
+- Finding 40 (Task 6 tests and new field): the count is fixed with Finding 21; the rest is left to the task.
+- Finding 41 (sentence about the week of 2023-06-20): fixed in Task 12.
+- Finding 42 (low side of the 1% rule): no change; the task's rule names both sides.
+- Finding 43 (lock sentence): fixed in Task 11.
+- Finding 44 (second `run_minute_refetch`): no change; Task 21 points the command at the new one and Task 22 deletes the old.
+- Finding 45 (replacement for `_insert_minute_bars`): no change; `write_minute_data_bulk` is the only insert path left.
+- Finding 46 (three-hour lag): no change; the lag is the existing constant for "finished".
+- Finding 47 (wait of about a day): no change; a rerun continues from the ledger.
+- Finding 48 (`cutover_179_checks.py`): fixed. Task 29 names the three functions that fit.
+- Finding 49 (timer starting a new pass): no change; it is systemd's behaviour.
+- Finding 50 (`test_locking.py`): fixed with Finding 33.
+- Finding 51 (which architecture file): fixed with Finding 11.
+- Finding 52 (pass): no change.
+- Finding 53 (pass): no change.

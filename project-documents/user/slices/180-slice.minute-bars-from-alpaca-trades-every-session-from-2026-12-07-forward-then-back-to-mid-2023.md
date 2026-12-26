@@ -128,11 +128,12 @@ Status: decided
   minute, so the limit is met all the time.
 - **HTTP 429** is taken out of this client's `RetryPolicy`, and the shared helper stays as it
   is. The client waits until `x-ratelimit-reset` (epoch seconds), or 60 seconds without that
-  header, and repeats the page. Ten 429 answers in a row to one page end the pass as
-  incomplete. `SIGTERM` interrupts the wait.
+  header, and repeats the page. Ten 429 answers in a row to one page end the pass as a
+  provider failure (D10). `SIGTERM` interrupts the wait.
 - **Other failures** keep the policy's values: 10 seconds to connect, 30 to read, and three
-  retries after 1, 2 and 4 seconds for timeouts and 502 to 504. Then the pass ends as
-  incomplete and the next one resumes. So does an answer that cannot be read. A refused key
+  retries after 1, 2 and 4 seconds for timeouts and 502 to 504. Then the pass ends as a
+  provider failure and the next one resumes. So it does after an answer that cannot be read,
+  a repeated page token, the page limit, or an HTTP 400 that names no ticker. A refused key
   (401, 403) ends the pass as failed.
 - One malformed ticker makes Alpaca refuse the whole batch (HTTP 400, `invalid symbol: X`).
   The client drops the ticker it names, reports it, and repeats the batch.
@@ -207,7 +208,8 @@ Status: decided
 - The delete names its symbols in an array. Measured on a compressed week, that costs no more
   time or database log than deleting the whole span; a subquery costs twice the log. In a
   history week, symbols replaced in all its sessions are deleted with one statement over the
-  whole week, the others session by session.
+  whole week, the others session by session. If the week holds a session that is kept, already
+  in the ledger or before 2023-06-20, every symbol is deleted session by session.
 - The application's role can do this on compressed chunks once the per-transaction
   decompression limit is lifted for that transaction. `SIGTERM` cancels the running statement
   and rolls the publish back; the staged bars stay and the next pass publishes them.
@@ -226,13 +228,13 @@ Status: decided
   `DAEMON_LOCK_TIMEOUT` (30 seconds); after that the pass ends as incomplete. A ticker move
   that meets a running publish stays pending, as it does today for a locked symbol.
 - **From 2026-12-07 on, one session is published at a time. The history is published one
-  database week (one chunk, Thursday to Wednesday in UTC) at a time**, because replacing
-  single sessions in a compressed week writes three to four times as much database log and
+  database week (one chunk, Thursday to Wednesday in UTC, counted from 1970-01-01) at a
+  time**, because replacing single sessions in a compressed week writes three to four times as much database log and
   would trip slice 925's growth alarm.
 - **Ticker moves.** Staged rows carry the `instrument_id` and the ticker they were pulled
   under. Under the lock, publishing first compares them with `instruments`. Rows whose
-  instrument now has another ticker are deleted and nothing is published; the loader pulls
-  the symbols that are missing and tries again. `move_history` does not know the staging
+  instrument now has another ticker are deleted from both staging tables and nothing is published;
+  the loader pulls the symbols that are missing and tries again. `move_history` does not know the staging
   tables. They are listed in `SYMBOL_TABLES_NOT_MOVED` with this reason.
 - Compression is left to the existing policy, which repacks a partly unpacked chunk by
   itself (measured).
@@ -364,9 +366,9 @@ Status: decided
   (D4), so it needs seconds of the unit's `TimeoutStopSec=300`. `TimeoutStartSec` stays
   `infinity`. A run that includes the minute pass is refused with `--symbols` or `--list`,
   because a session is loaded whole; `--daily` alone takes them as before.
-- **How a pass ends.** Provider failure: `PROVIDER_UNAVAILABLE`. No publish lock: `INCOMPLETE`.
-  Refused key: `FAILED`. Each exits 3. A pass stopped by `SIGTERM` or its time limit with a due
-  session left is `INCOMPLETE` and exits 0.
+- **How a pass ends.** Provider failure (D1): `PROVIDER_UNAVAILABLE`. No publish lock:
+  `INCOMPLETE`. Refused key or unexpected error: `FAILED`. Each exits 3. A pass
+  stopped by `SIGTERM` or its time limit with a due session left is `INCOMPLETE` and exits 0.
 - **Status.** The `pass_runs` row carries a walk anchor only when a session is due, which the
   ledger says before the run opens. So a weekend does not make symbols stale, and
   `clear_walk_anchor` goes. Indexes and delisted symbols are never due: migration 074
@@ -461,18 +463,19 @@ Status: decided
 `scripts/cutover_180_alpaca_minutes.py vX.Y.Z` does all of it, and a rerun resumes. The
 CHANGELOG names it, so the `/release` skill runs it.
 
-1. **Check:** slice 179's cutover reported `PASS`, both keys are set, one Alpaca request
-   succeeds.
+1. **Check:** slice 179's cutover reported `PASS`, both keys are set, the checkout's `.env`
+   holds none of the three removed settings (D10), one Alpaca request succeeds.
 2. **Release:** hold the timers, install, migrate, restart the API, release the timers. They
    are released when a step fails, too: the other passes do not need migration 074.
 3. **Timer:** enable it, and start the pass with
-   `sudo systemctl start --no-block mt-minute-pass.service`.
+   `sudo systemctl start --no-block mt-minute-pass.service`, also in a rerun that finds the
+   timer enabled.
 4. **Wait:** read the ledger and the finished marks once a minute, and print the progress,
-   until every completed session from 2026-12-07 on is loaded and the first history week is
-   published or kept, with its rollups refreshed. The step fails when the newest pass failed
-   or when no batch has finished for an hour. There is no other time limit. On 2026-12-26 that
-   is 16 sessions, about a day at D1's rate. The script holds nothing meanwhile: the pass and
-   its timer go on without it, and a rerun continues from the ledger.
+   until every completed session from 2026-12-07 on is loaded and each session of the first
+   history week is replaced, with its rollups refreshed, or kept. The step fails when the newest
+   pass failed after this run started it, or when no batch has finished for an hour. There is no
+   other time limit. On 2026-12-26 that is 14 sessions and the history week, about a day at D1's
+   rate. The script holds nothing meanwhile: the pass and its timer go on without it, and a rerun continues from the ledger.
 5. **Verify and report:** the checks of the walkthrough, `mt data caggs verify` and
    `mt data caggs rebuild-coverage --family minute --verify` (on exit 1, `repair-coverage`,
    then the check again), written to `user/notes/`.
@@ -581,8 +584,8 @@ uv run mt data minute-volume --from 2026-12-03
 ```
 
 Expected for 3: `loaded` for sessions from 2026-12-07 on. Below them `replaced`, with the
-second share under the first, or `kept`, with the second share equal or above. For 4:
-2026-12-08, whose daily volume is final by then, gives `PASS` and exit 0. 2026-12-03 shows
+second share under the first, or `kept`, with the second share equal or above and
+`rollups` false. For 4: 2026-12-08, whose daily volume is final by then, gives `PASS` and exit 0. 2026-12-03 shows
 the share out of band that the ledger holds: `out_of_band_after` if it was replaced,
 `out_of_band_before` if it was kept.
 
@@ -612,9 +615,9 @@ Expected for 5: `count` above 0 both times. For 6: `enabled`; a next firing at 0
 - Batch refused for one malformed ticker: the other 99 are loaded and the ticker is reported.
 - HTTP 429: the client waits and repeats the same page; no trade is lost or counted twice.
 - HTTP 429 without a reset header: the wait is 60 seconds. Ten in a row: the pass ends as
-  incomplete.
-- Answer that is not JSON or has no page token key: the pass ends as incomplete, nothing of
-  the batch is staged.
+  a provider failure.
+- Answer that is not JSON or has no page token key: the pass ends as a provider
+  failure, nothing of the batch is staged.
 - A page token that repeats, or a batch over its page limit: the pull stops with an error.
 - Pass stopped inside a batch: that batch has no staged rows and is pulled again, finished
   ones are not.
