@@ -114,6 +114,7 @@ No commit here: the insert paths fail until Task 2.
 - Note: same results as the baseline plus the new tests. Setup errors with the known `tuple concurrently updated/deleted` passed when run again.
 - Note: `test_coverage_rebuild_sweep.py` also stops its chain at 063 and seeds through `coverage_fixtures.py`. Both it and the 063 test add the column with `add_provider_column` there.
 - Note: load: a test passed in each changed file. In `conftest.py` the session-mass seed loads, but the tests on it fail with `select_judged_session() missing firing_weekdays`, a call this slice does not touch. `test/performance` and `testtimescaleminutedatadbintegration.py` skip every test, as before: their setup reads an attribute the class no longer has. Their calls are changed but not exercised.
+- Note (close-out): run again: `test_174_session_bars_nfr.py` 1 passed; the four probe tests of `test_169_coverage_freshness_probe_nfr.py` passed, which also load the changed seed in `conftest.py`. As committed, `test/performance` still skips all 6. With its setup replaced by a throwaway database, in a scratch script, its bulk write test passes and stores 85,300 bars as `eodhd`.
 
 **Commit**: `feat: record the provider of every minute bar`
 
@@ -147,6 +148,7 @@ No commit here: the insert paths fail until Task 2.
 - Note: read on production and the backup (read-only): 133 renames, 15 splits, no refusal, 471 symbols without an instrument, in 0.5 s.
 - Note: a fourth refusal, not in D3: a backup instrument that is gone from production. None is today; without it such bars would keep a symbol another company may hold.
 - Note: the scripts are loaded through a shared `test/script_loader.py`, because both test tiers use them.
+- Note (close-out): the gap comparison does not use the SQL form. `judge_gap_rows` applies the same map's renames in Python and leaves the splits out (Task 11), so no gap row needs a boundary date. Accepted as it is.
 
 **Commit**: `feat: map the backup's symbols to production's`
 
@@ -211,6 +213,7 @@ No commit here: the insert paths fail until Task 2.
   - [x] The check passes on all of the above, and fails when one written row is deleted.
 
 - Note: 12 of the 10,983 candidates have no first date in `instruments`. No lifecycle can be made for them, so the writer and the check both leave them out, as the minute pass does.
+- Note (close-out): the check states the lifecycle rule in its own SQL and does not call `clamp_to_lifecycle`, so that it does not share a fault with the writer. The start date is the same one.
 
 **Commit**: `feat: record the sessions after the restored history as gaps`
 
@@ -333,6 +336,7 @@ No commit here: the insert paths fail until Task 2.
 - Note: dry run (2026-12-26, exit 0): every condition holds, 1,116 GB free; "133 renames and 15 splits since the backup"; "1,197 weeks left, 4,630,313,226 rows". No minute chunk in production after it, both timers active, no job paused.
 - Note: two real weeks with the real map into a throwaway database: 2004-01-01 with 1,028,854 rows and 2026-12-03 with 4,083,287, last bar 2026-12-05 00:00 UTC (19:00 ET on 2026-12-04), 64 s; both chunks compressed, provider `eodhd`. The second run found both "already there".
 - Note: the start of a stopped backup was tried for real: stopped with `pg_ctl`, started by the script, and it answered.
+- Note (close-out): both run again on the finished branch. Dry run: 133 renames, 15 splits, 1,197 weeks, 4,630,313,226 rows; production still has no minute chunk and no paused job. Two weeks: 1,028,854 and 4,083,287 rows in 70 s, both compressed; the second run found both already there.
 
 If a check here fails, fix the code and its test and commit that at once as `fix: {what}`. The note itself goes in the next task's commit.
 
@@ -346,6 +350,7 @@ If a check here fails, fix the code and its test and commit that at once as `fix
   - [x] `uv run python scripts/check_api_docs.py --check` passes, and so does `test/integration/test_api_docs_examples.py`.
 
 - Note: the text also names what D7 does not: UTC-aligned `5m` and `15m` bars and the post-market bars of `session=extended` are built from the same minutes, so they carry the fault too.
+- Note (close-out): `check_api_docs.py --check` run again: consistent with `openapi.json`. `grep "not established" docs/api` finds nothing. `test_api_docs_examples.py` passes.
 
 **Commit**: `docs: say what the restored minute volume holds`
 
@@ -360,6 +365,8 @@ If a check here fails, fix the code and its test and commit that at once as `fix
 - [x] **Architecture 140**: the section "Minute bar provider (slice 179)" and the Scope amendment are already there. Check them against the code, and add that sessions after 2026-12-04 are recorded as `UNKNOWN` gaps until slice 180 loads them.
 - [x] **README**: equity minute bars end at 2026-12-04 for now, where the data is introduced; `MT_MINUTE_PROVIDER`'s row says that its value is stored on each bar.
 - [x] **CHANGELOG**, under Unreleased: the minute history and rollups are back through 2026-12-04, each bar names its provider, the known volume faults, and `Deploy with scripts/cutover_179_minute_restore.py <tag>`.
+
+- Note (close-out): `GAPS` or `FAILED` checked read-only against production: of the 10,971 symbols that get a gap row, 10,966 are `OK` now and turn to `GAPS`, 5 are `FAILED` already, none is `STALE`. The growth check looks at the last 24 hours only (`growth_tsv.py`), so its flag clears a day after the load.
 
 No commit here: Task 17 checks these documents and shares its marker.
 
@@ -376,6 +383,7 @@ No commit here: Task 17 checks these documents and shares its marker.
 - Note: `test_minute_restore_map.py` had a test that failed in the full unit tier only, because older cutover tests load `cutover_172_build` a second time. It is now a test of the behavior it stood for, in `test_cutover_179.py`: a refused map stops the run.
 - Note: test cases in unexpected places: "stored bar keeps its provider" is in `test_off_tape_marking.py`; "backup stops during a `COPY`" is `end_the_backup` in `test_minute_restore_load.py`, and the restart of the backup by the rerun is in `test_cutover_179.py`; "`caggs verify` fails once" is in `test_cutover_179_checks.py`.
 - Note: open in the design: the functional criteria, the disabled minute timer, the read times and the health comparison. They need the production run.
+- Note (close-out): run again on the finished branch. Unit tier: 6,558 passed, 2 failed, 40 errors, the same names as in Task 0; the 40 pass with the test database. Files of Task 0: 289 passed, 8 skipped, 2 failed (`test_migration_051_052.py`, in the baseline). New integration files and the API examples: 70 passed. Ruff and mypy on the changed files: the same findings as on `main`; the 20 new files are clean and formatted.
 
 **Commit**: `docs: document the minute history restore`
 
