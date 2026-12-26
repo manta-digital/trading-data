@@ -213,7 +213,9 @@ def test_a_kalshi_market_is_what_its_routes_say(
         "trading_close": _instant(market["lifecycle"]["close_time"]),
     }
     candles = _get(
-        instruments_client, f"/kalshi/markets/{ticker}/candlesticks", granularity="1d"
+        instruments_client,
+        f"/kalshi/markets/{ticker}/candlesticks",
+        period_minutes=1440,
     )
     trades = _get(instruments_client, f"/kalshi/markets/{ticker}/trades")
     served = {k: _instant(v) for k, v in body["served_from"].items()}
@@ -354,23 +356,30 @@ def test_an_unknown_market_is_a_validation_error(
 # -- from an id to its bars --------------------------------------------------------
 
 
-def _bars_request(body: dict[str, Any]) -> tuple[str, dict[str, str]]:
-    """What a client that knows only this response asks for."""
+def _bars_request(body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The daily bars a client that knows only this response asks for, from the
+    first instant served."""
     instrument_id = body["instrument_id"]
     start = _instant(body["served_from"]["1d"])
-    by_market = {
-        "us_equity": (f"/bars/{instrument_id}", {"start": str(start.date())}),
+    by_market: dict[str, tuple[str, dict[str, Any]]] = {
+        "us_equity": (
+            f"/bars/{instrument_id}",
+            {
+                "granularity": "1d",
+                "start": str(start.date()),
+                "end": str(seed.DAILY_DAYS[-1]),
+            },
+        ),
         "cme_futures": (
             f"/futures/contracts/{instrument_id}/bars",
-            {"from": start.isoformat()},
+            {"granularity": "1d", "from": start.isoformat()},
         ),
         "kalshi": (
             f"/kalshi/markets/{instrument_id}/candlesticks",
-            {"start": start.isoformat()},
+            {"period_minutes": 1440, "start": start.isoformat()},
         ),
     }
-    path, params = by_market[body["market"]["market_id"]]
-    return path, {"granularity": "1d", **params}
+    return by_market[body["market"]["market_id"]]
 
 
 @pytest.mark.parametrize("instrument_id", [seed.LISTED, "ESZ4", seed.KALSHI_ACTIVE])
@@ -390,8 +399,6 @@ def test_the_response_alone_leads_to_the_bars(
             end=str(start + timedelta(days=1)),
         )
         assert any(day["status"] == "open" for day in sessions["sessions"])
-    if body["market"]["market_id"] == MarketId.US_EQUITY:
-        params["end"] = str(seed.DAILY_DAYS[-1])
     bars = _get(instruments_client, path, **params)
     if body["market"]["market_id"] == MarketId.US_EQUITY:
         assert bars["count"] == len(seed.DAILY_DAYS)

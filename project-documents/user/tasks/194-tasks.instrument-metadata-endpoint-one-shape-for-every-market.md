@@ -266,16 +266,18 @@ usageByModel:
 
 ### Task 17: The API reference (effort 2)
 
-- [ ] **Capture examples** from a local server on this checkout, which reads the production databases named in `.env`; every request only reads.
-  - [ ] In a throwaway script outside the repo: start `.venv/bin/mt serve --host 127.0.0.1 --port 8137` in the background from the checkout root, `trap` its kill on exit, wait for `/api/v1/health` for at most 30 seconds, then request `SPY`, bare `ES`, `ES?market=cme_futures`, `ESZ4` and `KXSPOTIFYALBUMW-26JUN25-ICE`.
-  - [ ] Afterwards `ss -ltn 'sport = :8137'` shows no listener. If one remains, `ss -ltnp` names its PID; kill it.
-- [ ] **`docs/api/reference.md`**
-  - [ ] Section 3.10: the field table, the D3 to D6 tables, the captured examples with their dates, the errors.
-  - [ ] It says that `market_id` and `instrument_id` together identify an instrument, that `ES` and `GC` need `market`, and that `served_from` is a lower bound, for equities as of the last coverage refresh.
-  - [ ] The mapping from the canonical field names to each route's wire names, with each route's encoding, and which fields belong to `ticks`.
-  - [ ] The repeated-contract-symbol `422`: its date advice is for the bars route.
-  - [ ] §2.7: the `404`, `422` and `503` rows include this route (`503` no longer says "Futures routes only"), and the two-`422`-shapes table names the ambiguous id. §8 gains `served_from`.
-- [ ] `scripts/check_api_docs.py --check` exits 0; `test_api_docs.py` and `test_api_docs_examples.py` pass.
+- [x] **Capture examples** from a local server on this checkout, which reads the production databases named in `.env`; every request only reads.
+  - [x] In a throwaway script outside the repo: start `.venv/bin/mt serve --host 127.0.0.1 --port 8137` in the background from the checkout root, `trap` its kill on exit, wait for `/api/v1/health` for at most 30 seconds, then request `SPY`, bare `ES`, `ES?market=cme_futures`, `ESZ4` and `KXSPOTIFYALBUMW-26JUN25-ICE`.
+  - [x] Afterwards `ss -ltn 'sport = :8137'` shows no listener. If one remains, `ss -ltnp` names its PID; kill it.
+- [x] **`docs/api/reference.md`**
+  - [x] Section 3.10: the field table, the D3 to D6 tables, the captured examples with their dates, the errors.
+  - [x] It says that `market_id` and `instrument_id` together identify an instrument, that `ES` and `GC` need `market`, and that `served_from` is a lower bound, for equities as of the last coverage refresh.
+  - [x] The mapping from the canonical field names to each route's wire names, with each route's encoding, and which fields belong to `ticks`.
+  - [x] The repeated-contract-symbol `422`: its date advice is for the bars route.
+  - [x] §2.7: the `404`, `422` and `503` rows include this route (`503` no longer says "Futures routes only"), and the two-`422`-shapes table names the ambiguous id. §8 gains `served_from`.
+- [x] `scripts/check_api_docs.py --check` exits 0; `test_api_docs.py` and `test_api_docs_examples.py` pass.
+  - Note: `test_overview_shape` hit the known migration setup race in the full run and passes alone.
+  - Note: the reference states the `503` rule as "an id that can be futures", with the form of a contract symbol, so a client can tell which ids need the tick database.
 
 **Commit**: `docs: specify the instrument metadata route in the API reference`
 
