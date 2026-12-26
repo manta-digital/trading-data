@@ -126,11 +126,11 @@ usageByModel:
 
 ### Task 3: Ticker spelling (effort 1)
 
-- [ ] **Write `data/historical_minute/alpaca_symbols.py`** (D8): one function from our ticker to Alpaca's, or `None` where there is no valid spelling
-- [ ] **Test it** in `test/unit/data/historical_minute/test_alpaca_symbols.py`
-  - [ ] Every row of D8's table, and a plain ticker, which is unchanged.
-  - [ ] A ticker with digits gives `None`; `X_old2` gives `X`.
-  - [ ] `ALUB-U` and `ALUB-UN` give the same spelling.
+- [x] **Write `data/historical_minute/alpaca_symbols.py`** (D8): one function from our ticker to Alpaca's, or `None` where there is no valid spelling
+- [x] **Test it** in `test/unit/data/historical_minute/test_alpaca_symbols.py`
+  - [x] Every row of D8's table, and a plain ticker, which is unchanged.
+  - [x] A ticker with digits gives `None`; `X_old2` gives `X`.
+  - [x] `ALUB-U` and `ALUB-UN` give the same spelling.
 
 **Commit**: `feat: map tickers to Alpaca's spelling`
 
