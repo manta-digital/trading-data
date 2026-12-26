@@ -290,16 +290,18 @@ No commit here: the insert paths fail until Task 2.
 
 ### Task 12: Verify the rollups, coverage, times, API and health (effort 2)
 
-- [ ] **Add the other checks** to `scripts/cutover_179_checks.py` and the verify step
-  - [ ] **Rollups**: `caggs verify --granularity all --json`; on exit 2 (out of parity) run Task 10's repair for each view it names, then verify once more. Read the names with `json_list` in `cutover_172_build.py`.
-  - [ ] **Coverage**: `rebuild-coverage --family minute --verify`; on exit 1 `repair-coverage --family minute`, then `--verify` once more.
-  - [ ] **Times**: `fetch_status_rows_with_freshness` with the command's default health filter plus `fetch_all_health_counts_with_freshness` take under 7.8 s together; `max(last_bucket)` on `minute_coverage` and `max(time)` on `minute_ohlcv` each take under 2.5 s. Each is the median of three.
-  - [ ] **API**: 1m bars exist for `SATS_old`, `BCOM_old` and `NINE_old3` on the day of their last stored bar, and none for `BCOM` and `NINE` on the same days. `AAPL` has bars at 5m, 15m, 1h and 4h on 2004-01-05 and 2026-12-04.
-  - [ ] **Health**: no check named in the baseline file of Task 8 fails now. Leave out a `backup` row whose only problem is `GROWTH-ANOMALY`, and say so in the output.
-- [ ] **Unit tests** in `test/unit/test_cutover_179_checks.py`: each check passing and failing
-  - [ ] `caggs verify` fails once: only the named views are repaired, then it is verified again. It fails twice: the step fails.
-  - [ ] Coverage the same way.
-  - [ ] Health: a new failure fails; an old one does not; the growth flag alone does not; `GROWTH-ANOMALY` with `BACKUP-STALE` does. Use the real detail text from `summarise_flag` in `health_backup.py`.
+- [x] **Add the other checks** to `scripts/cutover_179_checks.py` and the verify step
+  - [x] **Rollups**: `caggs verify --granularity all --json`; on exit 2 (out of parity) run Task 10's repair for each view it names, then verify once more. Read the names with `json_list` in `cutover_172_build.py`.
+  - [x] **Coverage**: `rebuild-coverage --family minute --verify`; on exit 1 `repair-coverage --family minute`, then `--verify` once more.
+  - [x] **Times**: `fetch_status_rows_with_freshness` with the command's default health filter plus `fetch_all_health_counts_with_freshness` take under 7.8 s together; `max(last_bucket)` on `minute_coverage` and `max(time)` on `minute_ohlcv` each take under 2.5 s. Each is the median of three.
+  - [x] **API**: 1m bars exist for `SATS_old`, `BCOM_old` and `NINE_old3` on the day of their last stored bar, and none for `BCOM` and `NINE` on the same days. `AAPL` has bars at 5m, 15m, 1h and 4h on 2004-01-05 and 2026-12-04.
+  - [x] **Health**: no check named in the baseline file of Task 8 fails now. Leave out a `backup` row whose only problem is `GROWTH-ANOMALY`, and say so in the output.
+- [x] **Unit tests** in `test/unit/test_cutover_179_checks.py`: each check passing and failing
+  - [x] `caggs verify` fails once: only the named views are repaired, then it is verified again. It fails twice: the step fails.
+  - [x] Coverage the same way.
+  - [x] Health: a new failure fails; an old one does not; the growth flag alone does not; `GROWTH-ANOMALY` with `BACKUP-STALE` does. Use the real detail text from `summarise_flag` in `health_backup.py`.
+
+- Note: a check that is in the baseline and is no longer reported fails too. Run read-only against production, which holds no minute bars yet, the times and health checks work; the API check fails there as it should.
 
 **Commit**: `feat: verify the restored rollups, coverage and serving`
 

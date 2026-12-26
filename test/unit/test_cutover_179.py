@@ -169,7 +169,7 @@ class Host:
             "_record_gaps": self.record_gaps,
             "_connect": MagicMock(),
             "_mt": self.mt,
-            "_checks": lambda: [("bars", self.check)],
+            "_checks": lambda _step: [("bars", self.check)],
         }
 
     @contextmanager
@@ -383,6 +383,12 @@ def test_a_failed_check_fails_the_run(host: Host) -> None:
     host.failing["check bars"] = cut.checks.CheckFailed("one bar is missing")
     assert host.run() == 1
     assert host.events[-3:] == ["check bars", *RELEASE]
+
+
+def test_the_verify_step_repairs_only_the_views_it_is_given(host: Host) -> None:
+    with host.patched():
+        cut._repair(cut.Step("verify"), ["minute_5min_ohlcv"])
+    assert host.events == REBUILD[9:12]
 
 
 def test_a_dry_run_only_reads(host: Host, capsys: pytest.CaptureFixture[str]) -> None:

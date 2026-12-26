@@ -11,20 +11,32 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
+from statistics import median
 from typing import Any
 
 import psycopg
-from cutover_172_build import BuildRefused
+from cutover_172_build import BuildRefused, json_list
 from cutover_172_eligible_rollups import StepFailed
-from cutover_176_checks import CheckFailed
+from cutover_176_checks import CheckFailed, health_checks
 from minute_restore import CUTOFF, LAST_SESSION
 from minute_restore_map import SymbolMap, mapped_symbol, read_map
 from psycopg import sql
 from psycopg.rows import class_row
 
-from manta_trading.constants import MINUTE_OHLCV_TABLE, CycleGranularity
+from manta_trading.cli.commands.health_backup import CHECK_PREFIX, PROBLEM_SEPARATOR
+from manta_trading.constants import (
+    BACKUP_GROWTH_FLAG,
+    MINUTE_COVERAGE_VIEW,
+    MINUTE_OHLCV_TABLE,
+    CycleGranularity,
+)
 from manta_trading.data.historical_minute.provider import MinuteProviderName
+from manta_trading.data.maintenance.status_coverage import CONTENT_EDGE_COLUMN
+from manta_trading.data.maintenance.status_queries import (
+    fetch_all_health_counts_with_freshness,
+    fetch_status_rows_with_freshness,
+)
 
 _NAMES_SHOWN = 10
 
@@ -184,4 +196,199 @@ def judge_gap_rows(
     return (
         f"{len(held):,} rows through {LAST_SESSION} equal the backup's, "
         f"{len(symbols.splits)} split tickers left out"
+    )
+
+
+# --- rollups and coverage -----------------------------------------------------
+
+#: ``mt data caggs <args>``: its exit code and its output.
+Command = Callable[..., tuple[int, str]]
+
+_VERIFY_ROLLUPS = ("verify", "--granularity", "all", "--json")
+_ROLLUP_OUT_OF_PARITY = 2
+_VERIFY_COVERAGE = ("rebuild-coverage", "--family", "minute", "--verify")
+_REPAIR_COVERAGE = ("repair-coverage", "--family", "minute")
+_COVERAGE_PENDING = 1
+
+
+def check_rollups(caggs: Command, repair: Callable[[list[str]], None]) -> str:
+    """Every rollup counts the bars of the raw table. ``repair`` gets the views
+    that do not, once."""
+    code, output = caggs(*_VERIFY_ROLLUPS)
+    if code == 0:
+        return "every rollup at parity"
+    if code != _ROLLUP_OUT_OF_PARITY:
+        raise CheckFailed(f"caggs verify exited {code}")
+    failing = [str(r["view"]) for r in json_list(output) if not r["in_parity"]]
+    repair(failing)
+    code, _ = caggs(*_VERIFY_ROLLUPS)
+    if code != 0:
+        raise CheckFailed(
+            f"caggs verify exited {code} after the repair of {', '.join(failing)}"
+        )
+    return f"every rollup at parity after a repair of {', '.join(failing)}"
+
+
+def check_coverage(caggs: Command) -> str:
+    code, _ = caggs(*_VERIFY_COVERAGE)
+    if code == 0:
+        return "every window matches the 4h rollup"
+    if code != _COVERAGE_PENDING:
+        raise CheckFailed(f"rebuild-coverage --verify exited {code}")
+    code, _ = caggs(*_REPAIR_COVERAGE)
+    if code != 0:
+        raise CheckFailed(f"repair-coverage exited {code}")
+    code, _ = caggs(*_VERIFY_COVERAGE)
+    if code != 0:
+        raise CheckFailed(f"rebuild-coverage --verify exited {code} after the repair")
+    return "every window matches the 4h rollup after a repair"
+
+
+# --- times --------------------------------------------------------------------
+
+#: Architecture 140's bounds: the scan slice 167 removed, and a quarter of the
+#: freshness probe's statement timeout.
+STATUS_LIMIT = timedelta(seconds=7.8)
+PROBE_LIMIT = timedelta(seconds=2.5)
+_TIMES_MEASURED = 3
+
+
+@dataclass(frozen=True)
+class TimedRead:
+    name: str
+    limit: timedelta
+    read: Callable[[], object]
+
+
+def status_reads(
+    conn: psycopg.Connection[Any], health_filter: list[str]
+) -> list[TimedRead]:
+    """What ``mt data status --detail`` reads, and the two sides of the
+    coverage freshness probe."""
+
+    def status() -> None:
+        fetch_status_rows_with_freshness(conn, symbol=None, health_filter=health_filter)
+        fetch_all_health_counts_with_freshness(conn)
+
+    def newest(relation: str, column: str) -> TimedRead:
+        query = sql.SQL("SELECT max({}) FROM {}").format(
+            sql.Identifier(column), sql.Identifier(relation)
+        )
+        return TimedRead(
+            f"max({column}) of {relation}",
+            PROBE_LIMIT,
+            lambda: conn.execute(query).fetchone(),
+        )
+
+    return [
+        TimedRead("mt data status", STATUS_LIMIT, status),
+        newest(MINUTE_COVERAGE_VIEW, CONTENT_EDGE_COLUMN),
+        newest(MINUTE_OHLCV_TABLE, "time"),
+    ]
+
+
+def check_times(reads: Iterable[TimedRead], clock: Callable[[], float]) -> str:
+    """Each read's median of three stays under its limit."""
+    seen: list[str] = []
+    slow: list[str] = []
+    for timed in reads:
+        taken: list[float] = []
+        for _ in range(_TIMES_MEASURED):
+            began = clock()
+            timed.read()
+            taken.append(clock() - began)
+        limit = timed.limit.total_seconds()
+        seen.append(f"{timed.name} {median(taken):.2f} s (limit {limit} s)")
+        if median(taken) >= limit:
+            slow.append(timed.name)
+    if slow:
+        raise CheckFailed(f"too slow: {', '.join(slow)}; {', '.join(seen)}")
+    return ", ".join(seen)
+
+
+# --- API ----------------------------------------------------------------------
+
+#: A moved ticker, and the symbol its bars must be gone from, if one is listed.
+MOVED_TICKERS = (("SATS_old", None), ("BCOM_old", "BCOM"), ("NINE_old3", "NINE"))
+ROLLED_TICKER = "AAPL"
+ROLLED_DAYS = (date(2004, 1, 5), LAST_SESSION)
+ROLLED_GRANULARITIES = ("5m", "15m", "1h", "4h")
+
+
+def last_bar_day(conn: psycopg.Connection[Any], symbol: str) -> date:
+    """The UTC day of the symbol's last stored bar: the API's days are UTC."""
+    query = sql.SQL("SELECT max(time) FROM {} WHERE symbol = %s")
+    row = conn.execute(
+        query.format(sql.Identifier(MINUTE_OHLCV_TABLE)), (symbol,)
+    ).fetchone()
+    if row is None or row[0] is None:
+        raise CheckFailed(f"no bar of {symbol} is stored")
+    last: datetime = row[0]
+    return last.astimezone(UTC).date()
+
+
+def check_api(get: Callable[[str], Any], last_day: Callable[[str], date]) -> str:
+    """Through mt-serve: moved tickers answer under their new symbol only, and
+    every rollup answers at both ends of the history."""
+
+    def bars(symbol: str, granularity: str, day: date) -> int:
+        answer = get(
+            f"/api/v1/bars/{symbol}?granularity={granularity}&start={day}&end={day}"
+        )
+        return len(answer["bars"])
+
+    problems: list[str] = []
+    for moved, holder in MOVED_TICKERS:
+        day = last_day(moved)
+        if not bars(moved, "1m", day):
+            problems.append(f"no 1m bars of {moved} on {day}")
+        if holder is not None and bars(holder, "1m", day):
+            problems.append(f"{holder} still has the 1m bars of {moved} on {day}")
+    for day in ROLLED_DAYS:
+        for granularity in ROLLED_GRANULARITIES:
+            if not bars(ROLLED_TICKER, granularity, day):
+                problems.append(f"no {granularity} bars of {ROLLED_TICKER} on {day}")
+    if problems:
+        raise CheckFailed("; ".join(problems))
+    return (
+        f"{', '.join(moved for moved, _ in MOVED_TICKERS)} and every rollup of "
+        f"{ROLLED_TICKER} answer"
+    )
+
+
+# --- health -------------------------------------------------------------------
+
+
+def judge_health(baseline: Iterable[str], health_json: str) -> str:
+    """No check that passed before the first run fails now.
+
+    A backup row whose only problem is the growth flag is left out: the restore
+    writes far more than the alarm's daily limit, and the flag clears by itself.
+    """
+    now = {row["name"]: row for row in health_checks(health_json)}
+    names = list(baseline)
+    left_out: list[str] = []
+    problems: list[str] = []
+    for name in names:
+        row = now.get(name)
+        if row is None:
+            problems.append(f"{name}: no longer reported")
+        elif not row["ok"]:
+            if _only_growth(name, row["detail"]):
+                left_out.append(name)
+            else:
+                problems.append(f"{name}: {row['detail']}")
+    if problems:
+        raise CheckFailed("; ".join(problems))
+    note = f"; left out for {BACKUP_GROWTH_FLAG}: {', '.join(left_out)}"
+    return (
+        f"{len(names) - len(left_out)} checks that passed before still pass"
+        f"{note if left_out else ''}"
+    )
+
+
+def _only_growth(name: str, detail: str) -> bool:
+    return name.startswith(CHECK_PREFIX) and all(
+        problem.startswith(BACKUP_GROWTH_FLAG)
+        for problem in detail.split(PROBLEM_SEPARATOR)
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -125,3 +126,14 @@ def test_a_changed_gap_row_of_a_split_ticker_passes(urls: tuple[str, str]) -> No
         urls[1], "UPDATE data_gaps SET attempt_count = 3 WHERE symbol = 'REUSED_old'"
     )
     compare(urls, checks.compare_gap_rows)
+
+
+def test_the_timed_reads_and_the_last_day_read_the_database(
+    urls: tuple[str, str],
+) -> None:
+    with restore.connect(urls[1], read_only=True) as production:
+        reads = checks.status_reads(production, ["GAPS", "STALE", "FAILED"])
+        said = checks.check_times(reads, time.monotonic)
+        assert checks.last_bar_day(production, "REUSED") == FIRST_NEW
+    assert "max(last_bucket) of minute_coverage" in said
+    assert "max(time) of minute_ohlcv" in said

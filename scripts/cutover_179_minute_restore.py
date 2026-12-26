@@ -38,6 +38,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -64,7 +65,7 @@ from cutover_172_eligible_rollups import (  # noqa: E402
     _repair_one,
     run_steps,
 )
-from cutover_176_symbol_list import _health_output  # noqa: E402
+from cutover_176_symbol_list import _health_output, _http_json  # noqa: E402
 from cutover_common import (  # noqa: E402
     ENV_FILE,
     INSTALL_DIR,
@@ -86,6 +87,7 @@ from minute_restore_gaps import GapReport, record_later_sessions  # noqa: E402
 from minute_restore_map import SymbolMap, SymbolMove, read_map  # noqa: E402
 from psycopg.conninfo import make_conninfo  # noqa: E402
 
+from manta_trading.cli.commands.data import _DEFAULT_HEALTH_FILTER  # noqa: E402
 from manta_trading.constants import (  # noqa: E402
     GRANULARITY_SOURCE,
     MINUTE_COVERAGE_VIEW,
@@ -426,16 +428,41 @@ def step_coverage(ctx: RestoreContext, step: Step) -> None:
 
 def step_verify(ctx: RestoreContext, step: Step) -> None:
     try:
-        checks.run_checks(_checks(), step.note)
+        checks.run_checks(_checks(step), step.note)
     except checks.CheckFailed as exc:
         raise StepFailed(str(exc)) from exc
 
 
-def _checks() -> list[tuple[str, checks.Check]]:
+def _checks(step: Step) -> list[tuple[str, checks.Check]]:
     return [
         ("bars", lambda: _with_both(checks.compare_bars)),
         ("gap rows", lambda: _with_both(checks.compare_gap_rows)),
+        ("rollups", lambda: checks.check_rollups(_mt, lambda v: _repair(step, v))),
+        ("coverage", lambda: checks.check_coverage(_mt)),
+        ("times", _check_times),
+        ("API", _check_api),
+        ("health", _check_health),
     ]
+
+
+def _repair(step: Step, views: list[str]) -> None:
+    repair_rollups(step, [(g, view) for g, view in ROLLUPS if view in views])
+
+
+def _check_times() -> str:
+    health = _DEFAULT_HEALTH_FILTER.split(",")
+    with restore.connect(_maintenance_url(), read_only=True) as conn:
+        return checks.check_times(checks.status_reads(conn, health), time.monotonic)
+
+
+def _check_api() -> str:
+    with restore.connect(_maintenance_url(), read_only=True) as conn:
+        return checks.check_api(_http_json, lambda s: checks.last_bar_day(conn, s))
+
+
+def _check_health() -> str:
+    baseline = json.loads((NOTES_DIR / HEALTH_BASELINE).read_text())
+    return checks.judge_health(baseline, _health_output())
 
 
 def step_weeks_left(ctx: RestoreContext, step: Step) -> None:
