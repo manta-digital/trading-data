@@ -1004,7 +1004,7 @@ the client's rate budget — `HISTORICAL_PHASE_MINUTES` (30) of it: **30,000
 requests authenticated, 9,000 public** — so a firing never runs the phase
 longer than about half an hour and the whole pass stays under ~40 minutes
 during the drain. Each firing, in order: (0) **the archive walk, once** —
-`GET /historical/markets` newest-first into the catalog, millions of settled
+`GET /historical/markets` newest-created first, to its end, into the catalog: settled
 markets the live catalog never saw, the cursor saved after every page so the
 cap or an abort resumes it; **the first firing after install runs hours**,
 and a timer firing that lands while it runs exits 1 on the run lock —

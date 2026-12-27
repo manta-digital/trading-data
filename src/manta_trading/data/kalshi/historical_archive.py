@@ -1,10 +1,13 @@
 """The historical phase's archive walk (slice 267, Decision 9).
 
-Catalog before tape: ``GET /historical/markets`` is paged newest-first —
-the archive's own order, there is no settlement window to ask for — and
-every page goes through 262's ``CatalogSync.ingest_markets`` (parents
-resolved, upsert), so no archived trade is classified before its market is
-known. The cursor is saved after every page and cleared when the walk is
+Catalog before tape: ``GET /historical/markets`` is paged newest-**created**
+first — the archive's own order (measured 2026-12-27; there is no settlement
+window to ask for) — and every page's markets that can have traded in range
+go through 262's ``CatalogSync.ingest_markets`` (parents resolved, upsert),
+so no archived trade is classified before its market is known. A market
+created long ago may settle at any later time, so no page proves that the
+ones after it are out of range: the walk ends only where the archive does.
+The cursor is saved after every page and cleared when the walk is
 done, so the cap or an abort resumes it; the historical row's watermark,
 seeded only after the walk by the trades step, is the done marker.
 """
@@ -16,7 +19,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from manta_trading.data.kalshi.constants import (
-    HISTORICAL_ARCHIVE_STOP_MARGIN,
+    HISTORICAL_ARCHIVE_SETTLED_MARGIN,
     HISTORICAL_TRADES_FLOOR,
     KALSHI_MVE_FILTER,
     MARKETS_PAGE_LIMIT,
@@ -33,9 +36,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Decision 9's stop rule: a market settled before this instant cannot have
-#: traded after the floor, so a page of them ends the walk.
-ARCHIVE_STOP_BEFORE = HISTORICAL_TRADES_FLOOR - HISTORICAL_ARCHIVE_STOP_MARGIN
+#: A market settled before this instant cannot have traded after the floor, so
+#: the walk leaves it out of the catalog.
+ARCHIVE_SETTLED_FROM = HISTORICAL_TRADES_FLOOR - HISTORICAL_ARCHIVE_SETTLED_MARGIN
 
 
 async def walk_archive(core: HistoricalSync) -> bool:
@@ -99,15 +102,18 @@ async def walk_archive(core: HistoricalSync) -> bool:
         result.archive_pages += 1
         result.archive_markets_fetched += len(page.markets)
         parent_requests = adapter.requests
-        written = await sync.ingest_markets(SyncPhase.MARKETS, page.markets)
+        written = await sync.ingest_markets(
+            SyncPhase.MARKETS, settled_in_range(page.markets)
+        )
         result.requests += adapter.requests - parent_requests
         result.archive_markets_written += written
-        done = not page.cursor or _settled_before_stop(page.markets)
+        done = not page.cursor
         cursor = None if done else page.cursor
         async with core.trades.transaction():
             await core.trades.set_cursor(cursor)
         logger.info(
-            "kalshi historical archive page %d: markets %d written %d oldest %s",
+            "kalshi historical archive page %d: markets %d written %d "
+            "oldest created %s",
             result.archive_pages,
             len(page.markets),
             written,
@@ -126,15 +132,16 @@ async def walk_archive(core: HistoricalSync) -> bool:
             return True
 
 
-def _settled_before_stop(markets: Sequence[Market]) -> bool:
-    """Every market on the page settled before the stop instant (an empty
-    page decides nothing — the cursor does)."""
-    return bool(markets) and all(
-        m.settlement_ts is not None and m.settlement_ts < ARCHIVE_STOP_BEFORE
+def settled_in_range(markets: Sequence[Market]) -> list[Market]:
+    """The markets that can have traded since the floor. One without a
+    settlement instant is kept: nothing says that it is out of range."""
+    return [
+        m
         for m in markets
-    )
+        if m.settlement_ts is None or m.settlement_ts >= ARCHIVE_SETTLED_FROM
+    ]
 
 
 def _oldest(markets: Sequence[Market]) -> str:
-    stamps = [m.settlement_ts for m in markets if m.settlement_ts is not None]
+    stamps = [m.created_time for m in markets if m.created_time is not None]
     return min(stamps).isoformat() if stamps else "-"

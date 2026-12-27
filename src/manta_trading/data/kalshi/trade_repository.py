@@ -31,6 +31,7 @@ from manta_trading.data.kalshi.constants import Surface
 from manta_trading.data.kalshi.models import Trade
 from manta_trading.data.kalshi.repository import CatalogRepository
 from manta_trading.data.kalshi.selection import (
+    CATALOG_JOIN,
     CATALOG_TABLES,
     CollectionRule,
     selection_sql,
@@ -213,6 +214,7 @@ class TradeRepository:
         # filtered categories. The repository is the one carrier of the set —
         # sync reads it back through the property for its start log line.
         self._trades_excluded = trades_excluded
+        self._rule = rule
         # The statement is rule- and filter-dependent, both fixed for the
         # run: render it once, bind a page's nine arrays per call.
         self._statement, self._rule_params = _write_page_statement(
@@ -336,6 +338,25 @@ class TradeRepository:
     # ------------------------------------------------------------------
     # Writes (Data Flow step 4)
     # ------------------------------------------------------------------
+
+    async def tape_tickers(self, tickers: Sequence[str]) -> list[str]:
+        """Which of these stored markets have trades this repository would
+        store: traded, selected by the rule, not kept out by the tape filter."""
+        selection = selection_sql(self._rule, "ever")
+        tape_filter = trades_filter_sql(self._trades_excluded)
+        cursor = await self._conn.execute(
+            sql.SQL(
+                "SELECT m.ticker {catalog} WHERE m.ticker = ANY(%(tickers)s) "
+                "AND {selected} AND NOT {filtered} AND COALESCE(m.volume_fp, 0) > 0 "
+                "ORDER BY m.ticker"
+            ).format(
+                catalog=CATALOG_JOIN,
+                selected=selection.predicate,
+                filtered=tape_filter.predicate,
+            ),
+            {**selection.params, **tape_filter.params, "tickers": list(tickers)},
+        )
+        return [row[0] for row in await cursor.fetchall()]
 
     async def write_page(self, rows: Sequence[Trade]) -> PageCounts:
         """Classify and store one page in one statement (Decision 5).
