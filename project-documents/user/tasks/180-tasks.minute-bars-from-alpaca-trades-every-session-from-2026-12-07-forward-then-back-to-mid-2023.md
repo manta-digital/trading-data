@@ -13,7 +13,7 @@ projectState: Release 0.32.2 is in production. Slice 179's restore of the EODHD 
   minute migration track ends at 073.
 dateCreated: 20261226
 dateUpdated: 20261226
-status: in_progress
+status: complete
 turns: 93
 promptTokens: 4575825
 cachedTokens: 3972344
