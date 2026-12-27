@@ -19,6 +19,7 @@ handling are all the shipping implementations.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -31,6 +32,7 @@ from manta_trading.data.acquisition.daemon.daily import (
     daily_pass_boundary,
     pending_daily_symbols,
 )
+from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 
 
 class SimulationEnded(Exception):
@@ -207,4 +209,47 @@ class RecordingDailyCycle:
             # Flip the flag the real SIGTERM handler flips. The cycle's own
             # `should_continue()` poll on the next symbol is what actually stops
             # the pass, exactly as in production.
-            self.runner._should_exit = True
+            self.runner.stop.request()
+
+
+class FakeRecorder:
+    """A ``PassRunRecorder`` that keeps what a pass asked it to write, in order."""
+
+    def __init__(self) -> None:
+        self.opened: list[tuple[PassKind, datetime | None]] = []
+        self.progressed: list[tuple[Any, str | None, int | None, int | None]] = []
+        self.closed: list[tuple[Any, PassRunOutcome, int | None, str | None]] = []
+        self._next_id = 0
+
+    def open(
+        self, kind: PassKind, *, walk_anchor_at: datetime | None = None
+    ) -> uuid.UUID:
+        self.opened.append((kind, walk_anchor_at))
+        self._next_id += 1
+        return uuid.UUID(int=self._next_id)
+
+    def progress(
+        self,
+        run_id: Any,
+        *,
+        phase: str | None = None,
+        done: int | None = None,
+        total: int | None = None,
+    ) -> None:
+        self.progressed.append((run_id, phase, done, total))
+
+    def close(
+        self,
+        run_id: Any,
+        *,
+        outcome: PassRunOutcome,
+        exit_code: int | None = None,
+        detail: str | None = None,
+    ) -> None:
+        self.closed.append((run_id, outcome, exit_code, detail))
+
+    def opened_kinds(self) -> list[PassKind]:
+        return [k for k, _ in self.opened]
+
+    def closed_outcomes(self) -> list[PassRunOutcome]:
+        return [o for _, o, _, _ in self.closed]

@@ -125,7 +125,7 @@ aggregate serving this grain is behind its source and the bars may be
 incomplete. It is always `false` for `1m` and `1d`, which are raw — by
 construction, not by luck.
 
-**Spikes in minute bars.** The provider's minute bars include off-tape trades
+**Spikes in minute bars.** EODHD's minute bars (see below) include off-tape trades
 (late-reported, average-price, prior-reference) that appear as tall isolated
 wicks, mostly outside 09:30–16:00 ET. The default, `prints=eligible`, clamps
 them into each bar's eligible range and drops minutes whose four prices are
@@ -134,7 +134,9 @@ minutes, so a bucket of only off-tape minutes is absent too. `1d` and coarser
 are end-of-day bars, served unchanged. **Changed in slice 173:** the default
 was `prints=all`, and `5m`+ bars carried raw highs and lows. `prints=all`
 (raw, stored bars) is served at `1m` only; at any other grain it is a `422`.
-The response's `prints` says which you got.
+The response's `prints` says which you got. In minutes built from trades an
+off-tape trade counts in the volume and sets no price; only a minute without any
+other trade is marked.
 
 **Bars that start at the open: `session`.** By default intraday buckets are
 UTC-aligned, so an equity `1h` bar straddles 09:30 ET. Pass `session=regular`
@@ -151,26 +153,33 @@ calendar's known holidays is a `422` with `reason: calendar_horizon` and
 `reason: minute_ceiling`, `limit` and `estimate` (narrow the window, or lower `limit`:
 `limit` times the bar width in minutes counts against the same ceiling).
 
-**Where the minute history ends.** Equity `1m` to `4h` bars end at the session
-of 2026-12-04 for now; `1d` and coarser continue. An empty answer after that
-date says nothing about whether the symbol traded.
+**Where the minute bars come from.** Equity `1m` to `4h` bars are current: every
+night the session that has just ended is added. Sessions from 2026-12-07 on are
+built from trades. Those from 2023-06-20 to 2026-12-04 are being replaced by
+trade-built ones, newest first. Sessions not replaced yet, a few that stay as they
+are, and everything before 2023-06-20 are EODHD's bars, whose volume is wrong. No
+field says which source a bar has.
 
-**Closing volume: use `1d` for a day's volume.** Never add up intraday bars for
-it. Through about 2023-06-20 the closing auction (16:00 ET, 13:00 on early
-closes) is missing from the minute bars. From then to 2026-12-04 it is counted
-several times: in the 16:00 minute, and again at 16:10, 18:30 and 19:00 ET
-(20:00 for NYSE Arca ETFs; all three hours earlier on early closes). UTC-aligned
-`5m` to `4h` bars holding those minutes, and the post-market bars of
-`session=extended`, carry the fault. `session=regular` bars do not contain those
-minutes, and leave the auction out in every year.
+**Closing volume: use `1d` for a day's volume.** Do not add up a calendar day's
+intraday bars for it: an evening's trades (from the extended close, 20:00 ET, on)
+count toward the **next** session. From one session's extended close to the next
+one's, trade-built `1m` bars with `prints=all` add up to `1d` volume;
+`prints=eligible` and `5m` to `4h` leave out minutes without a real price, about
+1-2% of the volume. In EODHD's bars the closing auction (16:00 ET, 13:00 on early
+closes) is missing through about 2023-06-20 and counted several times after it: in
+the 16:00 minute, and again at 16:10, 18:30 and 19:00 ET (20:00 for NYSE Arca
+ETFs; all three hours earlier on early closes). UTC-aligned `5m` to `4h` bars
+holding those minutes, and the post-market bars of `session=extended`, carry the
+fault. `session=regular` bars end before the auction and leave it out in every
+year and for every source.
 
-**The close-stamp bar.** Some symbols (NYSE Arca and Cboe BZX ETFs such as SPY;
-NYSE stocks on early closes) carry a single-price bar stamped at the extended
-close (20:00 ET, 17:00 on early closes) at the official closing price. Its
-volume is a copy of the closing auction's. It is in no session bar, and
+**The close-stamp bar.** In EODHD's sessions some symbols (NYSE Arca and Cboe BZX
+ETFs such as SPY; NYSE stocks on early closes) carry a single-price bar stamped at
+the extended close (20:00 ET, 17:00 on early closes) at the official closing
+price. Its volume is a copy of the closing auction's. It is in no session bar, and
 `prints=eligible` serves it only when it is not marked off-tape.
-`closing_print: true` identifies it; `null` means the calendar cannot say, not
-that it is not one.
+`closing_print: true` identifies it (never in a session built from trades); `null`
+means the calendar cannot say, not that it is not one.
 
 **Adjustment dates.** Adjusted intraday bars take the factor of their New York
 date, so post-market minutes after 19:00 ET (past midnight UTC in winter) are

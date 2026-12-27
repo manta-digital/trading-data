@@ -92,6 +92,7 @@ There is no persistent daemon process — acquisition passes are one-shot.
 Confirm none is running, and stop the API server:
 
 ```bash
+sudo systemctl stop mt-minute-pass.timer mt-minute-pass.service   # runs most of the day; step 9 starts it again
 pgrep -af "mt data daemon run"   # must print nothing; if it prints, wait for that pass to finish
 pgrep -af "mt serve"             # note the PID, then:
 pkill -f "mt serve"

@@ -146,7 +146,7 @@ class RechunkError(RuntimeError):
     """A window cycle failed; the failing window is identified in the message."""
 
 
-def _window_start(ts: datetime, interval: timedelta) -> datetime:
+def window_start(ts: datetime, interval: timedelta) -> datetime:
     """Epoch-aligned window start containing ``ts`` (TimescaleDB grid)."""
     epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
     seconds = int((ts - epoch).total_seconds())
@@ -170,7 +170,7 @@ def _load_windows(
 
     grouped: dict[datetime, list[dict]] = {}
     for r in rows:
-        grouped.setdefault(_window_start(r["range_start"], interval), []).append(r)
+        grouped.setdefault(window_start(r["range_start"], interval), []).append(r)
 
     windows: list[Window] = []
     for ws in sorted(grouped):

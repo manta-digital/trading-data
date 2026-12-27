@@ -42,9 +42,8 @@ _logger = get_logger(__name__)
 _BASE_URL = "https://eodhd.com/api"
 _REQUEST_TIMEOUT_S = 60.0  # /eod can return many years; allow generous read
 
-# EODHD intraday paid plan: 1000 req/min ceiling. Daily endpoints share
-# the same daily quota; the per-minute limit is well above what the daily
-# daemon will hit in practice.
+# EODHD paid plan: 1000 req/min ceiling, well above what the daily daemon will
+# hit in practice.
 _REQUESTS_PER_MINUTE = 1000
 
 # "compact" / "full" map to the slice-122 IDailyDataProvider contract.

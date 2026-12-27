@@ -13,6 +13,9 @@ issues: [19, 20, 22]
 
 # 921 cutover — minute acquisition correctness
 
+*Slice 180 removed the scripts this page names, `cutover_921_minute_sessions.py` and
+`repair_921_minute_sessions.py`, with the EODHD minute fetch. It is a record only.*
+
 Post-merge operations for slice 921. These steps were Tasks 7.7–7.10 of the
 slice; they can only run after the branch is merged and tagged on `main`, so
 they left the task file to let the review gate run before anything is

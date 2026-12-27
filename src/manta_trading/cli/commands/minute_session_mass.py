@@ -28,10 +28,10 @@ from manta_trading.constants import (
     HEALTH_MINUTE_SESSION_MIN_SYMBOLS,
     HEALTH_MINUTE_SESSION_STATEMENT_TIMEOUT,
     HEALTH_MINUTE_SESSION_SYMBOL_MIN_BARS,
-    MINUTE_PASS_FIRING_TIMES_UTC,
     Granularity,
 )
-from manta_trading.firing_schedule import next_minute_firing_at
+from manta_trading.data.acquisition.pass_runs import PassKind
+from manta_trading.firing_schedule import next_firing_at, schedule_for
 
 #: How many recent sessions to consider as judging candidates. Enough to cover
 #: a long holiday stretch (Thanksgiving week, a Christmas/New-Year run) without
@@ -63,44 +63,26 @@ class SessionMass:
     symbols_meeting_min_bars: int
 
 
-def collecting_firing_finished_at(
-    session: TradingSessionBounds,
-    *,
-    firing_weekdays: tuple[int, ...] | None,
-    firing_times: tuple = MINUTE_PASS_FIRING_TIMES_UTC,
-    lag: timedelta = HEALTH_MINUTE_SESSION_COLLECTION_LAG,
-) -> datetime:
-    """When the firing that collects ``session`` has finished.
+def collected_at(session: TradingSessionBounds) -> datetime:
+    """When everything a verdict on ``session`` needs has been collected.
 
-    The first firing that runs at or after the session close, plus the
-    collection lag. With ``firing_weekdays`` None (``MT_MINUTE_FIRING_DAYS=daily``)
-    a regular 20:00 UTC close and an early 17:00 close alike resolve to 16:05
-    UTC the next day; with ``(5,)`` (``Sat``) every session of the week
-    resolves to Saturday 16:05 UTC, the one firing after EODHD publishes
-    Friday.
-
-    Firing times come from ``MINUTE_PASS_FIRING_TIMES_UTC``, the constant the
-    timer drift guard asserts against ``mt-minute-pass.timer``; the weekdays
-    come from the caller's ``Settings.minute_firing_days``, the same value the
-    pass itself reads — the check and the pass are not allowed to disagree.
+    Its bars come with the first minute firing at or after its close. The first
+    daily firing after that reads its final daily volume, against which the bars
+    are checked. The collection lag gives that firing the time to finish.
     """
-    return (
-        next_minute_firing_at(
-            session.session_close_utc, times=firing_times, weekdays=firing_weekdays
-        )
-        + lag
-    )
+    minutes = next_firing_at(session.session_close_utc, schedule_for(PassKind.MINUTE))
+    daily = next_firing_at(minutes, schedule_for(PassKind.DAILY))
+    return daily + HEALTH_MINUTE_SESSION_COLLECTION_LAG
 
 
 def select_judged_session(
     candidates: list[TradingSessionBounds],
     *,
     now: datetime,
-    firing_weekdays: tuple[int, ...] | None,
 ) -> TradingSessionBounds | None:
-    """Return the newest session whose collecting firing has finished.
+    """Return the newest session whose collecting firings have finished.
 
-    Pure: takes ``now`` and the candidates, does no I/O, so the 16:04/16:05
+    Pure: takes ``now`` and the candidates, does no I/O, so the 15:34/15:35
     boundary is directly testable.
 
     Weekends and holidays need no special case — they are not
@@ -110,11 +92,7 @@ def select_judged_session(
     long holiday stretch). The caller MUST treat None as an explicit non-OK
     verdict: a silent pass here is the exact silence this slice exists to end.
     """
-    finished = [
-        s
-        for s in candidates
-        if collecting_firing_finished_at(s, firing_weekdays=firing_weekdays) <= now
-    ]
+    finished = [s for s in candidates if collected_at(s) <= now]
     if not finished:
         return None
     return max(finished, key=lambda s: s.session_close_utc)
@@ -244,7 +222,7 @@ def check_minute_session_mass(
             False,
             f"{NO_JUDGED_SESSION} — no trading_sessions row for "
             f"calendar {HEALTH_MINUTE_SESSION_CALENDAR} whose collecting "
-            "firing has finished",
+            "firings have finished",
         )
     if mass is None:
         return False, "session mass could not be measured"

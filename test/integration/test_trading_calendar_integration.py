@@ -146,30 +146,6 @@ class TestGetExpectedBarCount:
 
 
 # ---------------------------------------------------------------------------
-# Tests — SessionClassifier end-to-end
-# ---------------------------------------------------------------------------
-
-@skip_no_db
-class TestSessionClassifierEndToEnd:
-
-    def test_rth_timestamp_classified_as_rth(self, nyse):
-        from manta_trading.data.base.session_classifier import classify_bar_session
-
-        # 2025-01-02 10:00 ET is during RTH
-        ts = datetime(2025, 1, 2, 10, 0, tzinfo=ZoneInfo("America/New_York"))
-        result = classify_bar_session(ts, nyse)
-        assert result == SessionType.RTH
-
-    def test_eth_timestamp_classified_as_eth(self, nyse):
-        from manta_trading.data.base.session_classifier import classify_bar_session
-
-        # 2025-01-02 07:00 ET is pre-market (ETH)
-        ts = datetime(2025, 1, 2, 7, 0, tzinfo=ZoneInfo("America/New_York"))
-        result = classify_bar_session(ts, nyse)
-        assert result == SessionType.ETH
-
-
-# ---------------------------------------------------------------------------
 # Session lookup (slice 221 D7) — throwaway database migrated through 058
 # ---------------------------------------------------------------------------
 

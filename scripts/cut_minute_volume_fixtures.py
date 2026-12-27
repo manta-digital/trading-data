@@ -1,7 +1,7 @@
-"""Cut the minute-volume fixtures of slice 178 (design D8).
+"""Cut the minute-volume fixtures of slice 178 (design D8) and slice 180.
 
-Three kinds of file, all written to ``test/fixtures/minute_volume/`` and
-described in the README there:
+By default three kinds of file, all written to ``test/fixtures/minute_volume/``
+and described in the README there:
 
 - ``market_<session>.csv``: every liquid stock and ETF of one session, from a
   database that still holds that session's minute bars. 2026-12-04 is
@@ -19,6 +19,11 @@ Manual, developer-run. The database is read-only. Alpaca's credentials come from
 
     uv run python scripts/cut_minute_volume_fixtures.py --db-url "$RESTORE" \
         --eodhd-dir /data/eodhd-final-pull/eod
+
+With ``--many-symbols`` it cuts only the answers of Alpaca's many-symbol endpoint
+into ``test/fixtures/alpaca_trades/``, and needs no database::
+
+    uv run python scripts/cut_minute_volume_fixtures.py --many-symbols
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import itertools
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -43,7 +49,9 @@ from manta_trading.config import Settings
 from manta_trading.data.adjustment.k_factor import Split, compute_k_factor
 from manta_trading.data.universe.eodhd_classification import EodhdType
 
-OUT = Path(__file__).resolve().parents[1] / "test" / "fixtures" / "minute_volume"
+FIXTURES = Path(__file__).resolve().parents[1] / "test" / "fixtures"
+OUT = FIXTURES / "minute_volume"
+MANY_OUT = FIXTURES / "alpaca_trades"
 
 ET = ZoneInfo("America/New_York")
 CALENDAR = "NYSE"
@@ -64,6 +72,20 @@ ALPACA_SYMBOL = "TC"
 ALPACA_SESSION = date(2026, 12, 8)
 ALPACA_PAGE_LIMIT = 100
 ALPACA_TIMEOUT_SECONDS = 30.0
+
+MANY_URL = "https://data.alpaca.markets/v2/stocks/trades"
+#: SIF's trades fill more than one page; UUU has none in the span.
+MANY_SYMBOLS = ("SIF", "TC", "UG", "UUU")
+MANY_START = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)
+MANY_END = datetime(2026, 12, 8, 16, 5, tzinfo=UTC)
+#: Whole minutes that the batch does not hold, by file name.
+MANY_MINUTES = {
+    "official_close_only": ("ACU", datetime(2026, 12, 8, 23, 30, tzinfo=UTC)),
+    "canceled_trade": ("MKL", datetime(2026, 12, 8, 20, 42, tzinfo=UTC)),
+}
+#: No ticker has digits, so Alpaca refuses the batch and names this one.
+MALFORMED_SYMBOLS = ("AAPL", "BAD123X", "MSFT")
+RATE_LIMIT_PREFIX = "x-ratelimit-"
 
 MARKET_COLUMNS = ("symbol", "minute_volume", "daily_volume", "splits")
 BARS_COLUMNS = ("time", "open", "volume")
@@ -254,31 +276,108 @@ def _cut_alpaca(conn: Conn, credentials: Credentials) -> None:
     print(f"{stem}N.json: {len(pages)} pages")
 
 
-def _checked_inputs(eodhd_dir: Path) -> Credentials:
-    """Everything the run needs, or exit naming what is missing."""
+def _get_many(
+    client: httpx.Client,
+    symbols: Sequence[str],
+    start: datetime,
+    end: datetime,
+    *,
+    limit: int,
+    page_token: str | None = None,
+) -> httpx.Response:
+    params: dict[str, str | int] = {
+        "symbols": ",".join(symbols),
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "feed": "sip",
+        "limit": limit,
+    }
+    if page_token is not None:
+        params["page_token"] = page_token
+    return client.get(MANY_URL, params=params)
+
+
+def _write_many(name: str, content: bytes) -> None:
+    (MANY_OUT / name).write_bytes(content)
+    print(f"{name}: {len(content)} bytes")
+
+
+def _cut_many_symbols(credentials: Credentials) -> None:
+    """Answers of the many-symbol endpoint, as sent (slice 180)."""
+    MANY_OUT.mkdir(parents=True, exist_ok=True)
+    for old in MANY_OUT.glob("*.json"):
+        old.unlink()
+    headers = {
+        "APCA-API-KEY-ID": credentials.key,
+        "APCA-API-SECRET-KEY": credentials.secret,
+    }
+    with httpx.Client(headers=headers, timeout=ALPACA_TIMEOUT_SECONDS) as client:
+        token: str | None = None
+        for number in itertools.count(1):
+            page = _get_many(
+                client,
+                MANY_SYMBOLS,
+                MANY_START,
+                MANY_END,
+                limit=ALPACA_PAGE_LIMIT,
+                page_token=token,
+            )
+            page.raise_for_status()
+            _write_many(f"batch_page{number}.json", page.content)
+            token = page.json()["next_page_token"]
+            if token is None:
+                break
+        limits = {
+            name: value
+            for name, value in page.headers.items()
+            if name.startswith(RATE_LIMIT_PREFIX)
+        }
+        _write_many("rate_limit_headers.json", json.dumps(limits, indent=2).encode())
+        for name, (symbol, minute) in MANY_MINUTES.items():
+            last = minute + timedelta(minutes=1) - timedelta(microseconds=1)
+            answer = _get_many(client, [symbol], minute, last, limit=10_000)
+            answer.raise_for_status()
+            _write_many(f"minute_{name}.json", answer.content)
+        refused = _get_many(client, MALFORMED_SYMBOLS, MANY_START, MANY_END, limit=1)
+        if refused.status_code != httpx.codes.BAD_REQUEST:
+            raise RuntimeError(f"expected HTTP 400, got {refused.status_code}")
+        _write_many("malformed_ticker.json", refused.content)
+
+
+def _checked_credentials() -> Credentials:
+    """Alpaca's credentials, or exit naming what is missing."""
     settings = Settings()
-    missing: list[str] = []
-    if not settings.alpaca_api_key:
-        missing.append("MT_ALPACA_API_KEY is not set")
-    if not settings.alpaca_api_secret:
-        missing.append("MT_ALPACA_API_SECRET is not set")
-    if not eodhd_dir.is_dir():
-        missing.append(f"--eodhd-dir {eodhd_dir} is not a directory")
-    if missing or not settings.alpaca_api_key or not settings.alpaca_api_secret:
-        raise SystemExit("; ".join(missing))
+    if not settings.alpaca_api_key or not settings.alpaca_api_secret:
+        raise SystemExit("MT_ALPACA_API_KEY and MT_ALPACA_API_SECRET must be set")
     return Credentials(settings.alpaca_api_key, settings.alpaca_api_secret)
+
+
+def _checked_inputs(eodhd_dir: Path) -> Credentials:
+    """Everything the full run needs, or exit naming what is missing."""
+    if not eodhd_dir.is_dir():
+        raise SystemExit(f"--eodhd-dir {eodhd_dir} is not a directory")
+    return _checked_credentials()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--db-url", required=True, help="database to read, read-only")
+    parser.add_argument("--db-url", help="database to read, read-only")
     parser.add_argument(
         "--eodhd-dir",
-        required=True,
         type=Path,
         help="directory of EODHD daily bars, one <symbol>.json.gz each",
     )
+    parser.add_argument(
+        "--many-symbols",
+        action="store_true",
+        help="cut only the many-symbol answers; needs no database",
+    )
     args = parser.parse_args()
+    if args.many_symbols:
+        _cut_many_symbols(_checked_credentials())
+        return
+    if args.db_url is None or args.eodhd_dir is None:
+        parser.error("--db-url and --eodhd-dir are required without --many-symbols")
     credentials = _checked_inputs(args.eodhd_dir)
     with psycopg.connect(args.db_url) as conn:
         conn.read_only = True

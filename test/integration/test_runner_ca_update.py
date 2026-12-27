@@ -39,7 +39,6 @@ _DAEMON_CMD = [
     "AAPL",
     "--stop-when-done",
     "--daily",
-    "--no-minute",
 ]
 _DAEMON_TIMEOUT = 300
 

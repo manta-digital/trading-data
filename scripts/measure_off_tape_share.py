@@ -106,7 +106,11 @@ def measure(
     by_symbol = dict(tuple(closes.groupby("symbol")))
     empty = closes.iloc[0:0]
     tally = Tally()
-    for bars in iter_symbol_frames(conn, et_day_start(start), et_day_start(end)):
+    # Trade-built bars too, or a week of them would measure as empty.
+    frames = iter_symbol_frames(
+        conn, et_day_start(start), et_day_start(end), trade_built=True
+    )
+    for bars in frames:
         symbol = bars["symbol"].iloc[0]
         own = by_symbol.get(symbol, empty)
         began = time.perf_counter()

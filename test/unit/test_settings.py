@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from manta_trading.config import ENV_FILE, Settings
+from manta_trading.config import (
+    ENV_FILE,
+    REMOVED_SETTINGS,
+    RemovedSettingError,
+    Settings,
+)
 from manta_trading.config.databento_plans import DatabentoPlan
 from manta_trading.constants import API_MAX_BARS_PER_REQUEST, API_SERVING_SESSION
 from manta_trading.data.tick.constants import (
@@ -46,11 +51,6 @@ class TestSettingsDefaults:
         s = Settings(_env_file=None)
         assert s.alpaca_api_key is None
         assert s.alpaca_api_secret is None
-
-    def test_minute_provider_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("MT_MINUTE_PROVIDER", raising=False)
-        s = Settings(_env_file=None)
-        assert s.minute_provider == "eodhd"
 
     def test_db_url_default_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("MT_MARKET_DB_URL", raising=False)
@@ -127,11 +127,6 @@ class TestSettingsEnvOverride:
         monkeypatch.setenv("MT_EODHD_API_KEY", "eodhd-test-key")
         s = Settings()
         assert s.eodhd_api_key == "eodhd-test-key"
-
-    def test_minute_provider_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("MT_MINUTE_PROVIDER", "eodhd")
-        s = Settings()
-        assert s.minute_provider == "eodhd"
 
     def test_corporate_actions_provider_override(
         self, monkeypatch: pytest.MonkeyPatch
@@ -332,3 +327,48 @@ class TestTickDatabentoPlan:
             Settings(_env_file=None)
         assert "MT_TICK_DATABENTO_PLAN" in str(info.value)
         assert "standard" in str(info.value)
+
+
+REMOVED = ("MT_MINUTE_FIRING_DAYS", "MT_MINUTE_HISTORY_START", "MT_MINUTE_PROVIDER")
+
+
+class TestRemovedSettings:
+    """Slice 180: a setting that is gone raises instead of having no effect."""
+
+    @pytest.fixture(autouse=True)
+    def _none_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for name in REMOVED:
+            monkeypatch.delenv(name, raising=False)
+
+    def test_the_table_names_them(self) -> None:
+        assert set(REMOVED_SETTINGS) == set(REMOVED)
+
+    @pytest.mark.parametrize("name", REMOVED)
+    def test_one_in_the_environment(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        monkeypatch.setenv(name, "")
+        with pytest.raises(RemovedSettingError, match=f"{name} .*Delete"):
+            Settings(_env_file=None)
+
+    @pytest.mark.parametrize("name", REMOVED)
+    def test_one_in_the_env_file(self, tmp_path: Path, name: str) -> None:
+        env_file = tmp_path / "service.env"
+        env_file.write_text(f"MT_LOG_LEVEL=INFO\n{name.lower()}=daily\n")
+        with pytest.raises(RemovedSettingError, match=name.lower()):
+            Settings(_env_file=env_file)
+
+    def test_several_are_all_named(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv(REMOVED[0], "Sat")
+        env_file = tmp_path / "service.env"
+        env_file.write_text(f"{REMOVED[1]}=2004-01-01\n")
+        with pytest.raises(RemovedSettingError) as raised:
+            Settings(_env_file=env_file)
+        assert REMOVED[0] in str(raised.value) and REMOVED[1] in str(raised.value)
+
+    def test_only_the_exact_name_counts(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("MT_MINUTE_PROVIDER_NOTE", "x")
+        monkeypatch.setenv("OLD_MT_MINUTE_PROVIDER", "x")
+        Settings(_env_file=None)

@@ -18,7 +18,9 @@ from manta_trading.constants import (
     MINUTE_COVERAGE_VIEW,
 )
 from manta_trading.data.quality.fetch_status import FetchStatus
+from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.market.schema.migrations.minute import (
+    MINUTE_MIGRATIONS,
     _build_data_status_view_sql,
     _composite_lag_literal,
     _data_status_doc_comment,
@@ -192,6 +194,57 @@ class TestDataStatusViewSqlWithoutTradingSessions:
 
     def test_does_not_contain_session_close_utc(self, sql: str) -> None:
         assert "session_close_utc" not in sql
+
+
+_MIGRATION_SQL = {
+    migration["id"]: migration.get("sql") for migration in MINUTE_MIGRATIONS
+}
+
+
+class TestDataStatusViewSqlNeverDue:
+    """Slice-180 variant (migration 074): symbols the minute pass never asks for."""
+
+    def _render(self, *, exempt: bool, daily: bool = True) -> str:
+        return _build_data_status_view_sql(
+            include_daily_branch=daily,
+            include_trading_sessions_cte=True,
+            cagg_backed_bars_summary=True,
+            exempt_symbols_never_due=exempt,
+        )
+
+    def test_the_exemption_is_for_minutes_of_indexes_and_delisted(self) -> None:
+        sql = self._render(exempt=True)
+        assert (
+            "(g.granularity = ''minute'' AND (i.delisted_at_eodhd "
+            f"OR i.eodhd_type = ''{EodhdType.INDEX.value}'')) AS is_never_due"
+        ) in sql
+        assert "WHEN NOT s.is_never_due AND (ast.last_attempt_ts IS NULL" in sql
+
+    def test_the_other_rules_and_the_columns_do_not_change(self) -> None:
+        old, new = self._render(exempt=False), self._render(exempt=True)
+        assert "is_never_due" not in old
+        marker = "WHEN COALESCE(gc.gap_count, 0) > 0"
+        assert new[new.index(marker) :] == old[old.index(marker) :]
+        start, end = "SELECT s.symbol", "THEN ''FAILED''"
+        assert (
+            new[new.index(start) : new.index(end)]
+            == old[old.index(start) : old.index(end)]
+        )
+
+    @pytest.mark.parametrize("daily", [True, False])
+    def test_which_migration_installs_which_variant(self, daily: bool) -> None:
+        old = self._render(exempt=False, daily=daily)
+        new = self._render(exempt=True, daily=daily)
+        for migration_id, sql in _MIGRATION_SQL.items():
+            if sql is not None:
+                assert (new in sql) == (migration_id == "074_minute_session_loads")
+        slice_922 = _MIGRATION_SQL["056_data_status_open_gaps_and_walk_anchor"]
+        assert slice_922 is not None and old in slice_922
+
+    def test_the_comment_states_it(self) -> None:
+        comment = _data_status_doc_comment()
+        assert "index or a delisted symbol is never STALE" in comment
+        assert "writes an anchor only when a session is due" in comment
 
 
 class TestDataStatusDocCommentCaggLag:

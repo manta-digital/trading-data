@@ -25,6 +25,7 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     compute_missing_ranges,
 )
 from manta_trading.data.quality.fetch_status import FetchStatus
+from manta_trading.providers.types import ProviderType
 
 if TYPE_CHECKING:
     import psycopg
@@ -55,6 +56,7 @@ def update_data_gaps(
     force_reset_terminal: bool = False,
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
+    provider: str = ProviderType.EODHD,
 ) -> UpdateResult:
     """Synchronize data_gaps and acquisition_state for one (symbol, granularity) window.
 
@@ -79,8 +81,8 @@ def update_data_gaps(
                                   acquisition_state.last_attempt_outcome.
         precomputed_ranges:       Minute-path only (slice 162). When provided,
                                   insert exactly these GapRanges instead of the
-                                  single-span short-circuit — the caller (the
-                                  minute daemon) has already computed the
+                                  single-span short-circuit — the caller has
+                                  already computed the
                                   coverage-aware missing sessions via
                                   compute_missing_minute_sessions. When None
                                   (daily path, and any caller that doesn't pass
@@ -88,6 +90,7 @@ def update_data_gaps(
                                   non-None fetch_status_for_unfilled: with no
                                   status there is nothing to insert the ranges
                                   as, so the combination is a caller error.
+        provider:                 Whose acquisition_state row records the outcome.
 
     Returns:
         UpdateResult with counts of inserted, promoted, and reset rows.
@@ -118,6 +121,7 @@ def update_data_gaps(
         force_reset_terminal=force_reset_terminal,
         outcome=outcome,
         precomputed_ranges=precomputed_ranges,
+        provider=provider,
     )
 
 
@@ -132,6 +136,7 @@ def _do_update(
     force_reset_terminal: bool,
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
+    provider: str,
 ) -> UpdateResult:
     terminal_rows_reset = 0
 
@@ -161,8 +166,8 @@ def _do_update(
 
     # Step 4 — recompute gap ranges.
     # For daily granularity: compare stored bars against trading sessions
-    # (compute_missing_ranges). For minute granularity, the caller (the minute
-    # daemon) precomputes coverage-aware missing sessions via
+    # (compute_missing_ranges). For minute granularity, the caller
+    # precomputes coverage-aware missing sessions via
     # compute_missing_minute_sessions (slice 162) and passes them as
     # precomputed_ranges — recomputing here would repeat the same universe-wide
     # scan per symbol. Absent precomputed_ranges, minute falls back to the
@@ -193,13 +198,10 @@ def _do_update(
     # Slice 921 Decision 4: attempt_count moves only on a classified provider
     # response. The DAILY callers (daily.py:619 and :757) invoke this function
     # AFTER their fetch, so their increment is backed by an answer and must not
-    # move. The MINUTE daemon invokes it as a pure seed BEFORE any fetch
-    # (minute.py:431), so incrementing there counts retries the provider was
-    # never asked to supply — the path that promoted 7,755 rows to
-    # RETRY_EXHAUSTED on production 2026-09-07. The minute path therefore
-    # carries the prior count forward unchanged; a real fetch still increments
-    # it and can still promote, via _advance_minute_gap (minute.py:777-786),
-    # which slice 921 gates behind an actual provider answer.
+    # move. The MINUTE callers only record which sessions have no bars, without
+    # having asked a provider, so incrementing there would count retries that
+    # never happened (7,755 rows were promoted to RETRY_EXHAUSTED that way on
+    # production 2026-09-07). They carry the prior count forward unchanged.
     seed_consumes_retry = granularity != _MINUTE_GRANULARITY
 
     if fetch_status_for_unfilled is not None:
@@ -239,7 +241,7 @@ def _do_update(
             gaps_inserted += 1
 
     # Step 7 — update acquisition_state
-    _update_acquisition_state(conn, symbol, granularity, outcome, now_utc)
+    _update_acquisition_state(conn, symbol, granularity, provider, outcome, now_utc)
 
     return UpdateResult(
         gaps_inserted=gaps_inserted,
@@ -327,8 +329,7 @@ def _delete_intersecting(
 
     The behavior is deliberately left alone (it is shared with the daily
     path); callers that care must widen their window to contain the
-    straddling row. ``scripts/repair_921_minute_sessions.py`` does exactly
-    that.
+    straddling row.
 
     Terminal rows (PROVIDER_HOLE, RETRY_EXHAUSTED) survive: they are the
     pipeline's recorded judgement that the provider has nothing for that
@@ -365,6 +366,7 @@ def _update_acquisition_state(
     conn: "psycopg.Connection[object]",
     symbol: str,
     granularity: str,
+    provider: str,
     outcome: LastAttemptOutcome,
     now_utc: datetime,
 ) -> None:
@@ -374,11 +376,11 @@ def _update_acquisition_state(
             """
             INSERT INTO acquisition_state
                 (symbol, granularity, provider, last_attempt_ts, last_attempt_outcome)
-            VALUES (%s, %s, 'eodhd', %s, %s)
+            VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (symbol, granularity, provider) DO UPDATE SET
                 last_attempt_ts      = EXCLUDED.last_attempt_ts,
                 last_attempt_outcome = EXCLUDED.last_attempt_outcome,
                 updated_at           = NOW()
             """,
-            (symbol, granularity, now_utc, str(outcome)),
+            (symbol, granularity, provider, now_utc, str(outcome)),
         )

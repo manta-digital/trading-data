@@ -33,6 +33,7 @@ from manta_trading.constants import (
 from manta_trading.data.historical_minute.alpaca_trades import (
     AlpacaTradesClient,
     AlpacaTradesError,
+    build_trades_client,
 )
 from manta_trading.data.historical_minute.data_structures import MinuteVolumeBar
 from manta_trading.data.quality.minute_scorecard import (
@@ -240,11 +241,12 @@ def _alpaca_client(
     settings: Settings, windows: Iterable[SessionWindow], now: datetime
 ) -> AlpacaTradesClient:
     """The client, once it is known that Alpaca can answer for every session."""
-    key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
-    if not key:
-        raise _CannotRunError("MT_ALPACA_API_KEY is not set")
-    if not secret:
-        raise _CannotRunError("MT_ALPACA_API_SECRET is not set")
+    try:
+        client = build_trades_client(
+            settings.alpaca_api_key, settings.alpaca_api_secret
+        )
+    except AlpacaTradesError as exc:
+        raise _CannotRunError(str(exc)) from exc
     for window in windows:
         available = window.end + ALPACA_TRADES_DELAY
         if now < available:
@@ -252,10 +254,7 @@ def _alpaca_client(
                 f"session {window.session}: Alpaca serves all of its trades from "
                 f"{available:%Y-%m-%d %H:%M} UTC"
             )
-    try:
-        return AlpacaTradesClient(key, secret)
-    except AlpacaTradesError as exc:
-        raise _CannotRunError(str(exc)) from exc
+    return client
 
 
 def _score(

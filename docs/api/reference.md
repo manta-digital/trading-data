@@ -349,6 +349,9 @@ everything that happened in it: that is `is_stale` for equity bars (§2.6),
 **`closing_print` (equity bars only).** Some symbols carry a bar stamped exactly
 at the session's extended close (20:00 ET, or 17:00 on an early close). No
 minute of trading carries that stamp: it is a single print at the closing price.
+Minutes built from trades have no such print. At the extended close of a session
+built from them, `closing_print` is `false`, and the bar there holds overnight
+trades like any other minute.
 
 | Value | Meaning |
 |---|---|
@@ -458,12 +461,14 @@ row ceiling is a `422` with `reason: row_ceiling`.
 Print modes are `all` `eligible`.
 <!-- from: manta_trading.constants.PrintMode -->
 
-**Off-tape prints and `prints`.** The provider's 1-minute bars
-include trades that the consolidated tape's rules keep out of a bar's high,
+**Off-tape prints and `prints`.** EODHD's 1-minute bars (see "Where the minute
+bars come from" below) include trades that the consolidated tape's rules keep out of a bar's high,
 low and last price: late-reported, average-price and prior-reference-price
 trades. They show up as tall isolated wicks, mostly before 09:30 and after
 16:00 ET. Every stored minute bar carries a mark saying which of its open,
-high, low and close are such prints; stored prices are never changed.
+high, low and close are such prints; stored prices are never changed. In minutes
+built from trades such a trade sets no price, but its volume counts. Only a
+minute that has no other trades is marked, on all four prices.
 
 - **Client-visible change (slice 173):** `prints` defaults to `eligible` at
   every grain. It used to default to `all`, and `5m` and coarser served raw
@@ -480,7 +485,7 @@ high, low and close are such prints; stored prices are never changed.
 - `prints=all` serves the stored bars exactly, at `1m` only. Any other
   granularity answers `422` with `prints=all is served at 1m only; roll up
   the 1m bars`.
-- The detector judges each price against the closes of the ten bars on each
+- For EODHD's bars the detector judges each price against the closes of the ten bars on each
   side. A print close to the market (on SPY, within about 0.3%) stays
   unmarked, so `eligible` removes the spikes, not every off-tape trade.
 
@@ -519,28 +524,50 @@ Session modes are `utc` `regular` `extended`.
   minutes exceeds that ceiling (for example `limit=75000` at `1h`); lower
   `limit` or use a coarser granularity.
 
-**Where the minute history ends (slice 179).** Equity `1m` to `4h` bars end at
-the session of 2026-12-04 for now. A later window answers with no bars from
-them. `1d` and coarser continue.
+**Where the minute bars come from (slice 180).** Equity `1m` to `4h` bars are
+current. Every night the session that has just ended is added, built from
+Alpaca's trades of all exchanges. Older sessions came from EODHD as ready-made
+bars:
 
-**Closing volume: use `1d` for a day's volume.** The provider's 1-minute bars
-do not hold the closing auction (16:00 ET, or 13:00 on an early close) once:
+| Sessions | Source | Volume |
+|---|---|---|
+| from 2026-12-07 | trades | adds up to `1d` |
+| 2023-06-20 to 2026-12-04 | being replaced from trades, newest first | a replaced session adds up to `1d`; the others have EODHD's fault |
+| before 2023-06-20 | EODHD | EODHD's fault |
+
+A few sessions, and in replaced sessions a few symbols, keep EODHD's bars for
+good, because the trades did not fit better. No field of the response says which
+source a bar has.
+
+**A day's volume: `1d`, or the minutes from close to close.** An evening's trades
+count toward the **next** session, as they do in `1d`. A session's minutes
+therefore begin at the extended close of the session before (20:00 ET, or 17:00
+on an early close) and end at its own. Over that span the volumes of
+trade-built minutes add up to the `1d` volume; over a calendar day they do not.
+
+- `prints=all` has all of the volume. `prints=eligible`, and with it `5m` to
+  `4h`, leaves out the minutes without a real price, about 1-2% of the volume.
+- The overnight minutes (20:00 to 04:00 ET) are in `session=utc` bars only.
+- The closing auction (16:00 ET, or 13:00 on an early close) is in the 16:00
+  minute, once. `session=regular` ends before that minute, so it leaves the
+  auction out for every source.
+
+**EODHD's closing volume.** Its bars do not hold the closing auction once:
 
 - Through about 2023-06-20 the auction is **missing**, so a day's minutes add up
   to less than its `1d` volume.
-- From then to 2026-12-04 it is **counted several times**: more than once in the
-  16:00 minute, and again at 16:10, 18:30 and 19:00 ET (20:00 instead of 19:00
-  for NYSE Arca ETFs). On an early close all of these are three hours earlier.
+- From then on it is **counted several times**: more than once in the 16:00
+  minute, and again at 16:10, 18:30 and 19:00 ET (20:00 instead of 19:00 for NYSE
+  Arca ETFs). On an early close all of these are three hours earlier.
 - Every bar built from those minutes carries the fault: `5m` to `4h` bars with
-  `session=utc`, and the post-market bars of `session=extended`.
-  `session=regular` bars do not contain those minutes. They leave the closing
-  auction out in every year, so they do not add up to `1d` volume either.
+  `session=utc`, and the post-market bars of `session=extended`. `session=regular`
+  bars do not contain those minutes.
 
 No bar gives the auction's own volume. The last regular bar's close is the
 15:59 minute's, not the official close; `1d` has that too.
 
-**The close-stamp bar** (`user/notes/174-close-stamp-bar.md`, issue #78). Some
-symbols carry one extra `1m` bar stamped exactly at the extended close (20:00
+**The close-stamp bar** (`user/notes/174-close-stamp-bar.md`, issue #78). In
+EODHD's sessions some symbols carry one extra `1m` bar stamped exactly at the extended close (20:00
 ET, or 17:00 on an early close). It is a single print at the official closing
 price, seen on regular days for every NYSE Arca and Cboe BZX ETF sampled (SPY,
 VOO and others) and on early closes for NYSE stocks too; of twelve symbols the
@@ -2185,9 +2212,9 @@ curl 'http://127.0.0.1:8137/api/v1/overview'
 {
   "now": "2026-09-16T15:02:16.633499Z",
   "passes": [
-    {"pass":"minute","cadence":"13:05","running":[],
-     "last_run":{"started_at":"2026-09-16T13:05:13.494622Z","ended_at":"2026-09-16T14:32:33.033501Z","outcome":"COMPLETE_QUOTA","exit_code":0,"detail":"trailing skipped (not a firing day) · backfill 3592 symbols"},
-     "next_firing":"2026-09-17T13:05:00Z"}
+    {"pass":"minute","cadence":"01:25","running":[],
+     "last_run":{"started_at":"2026-09-16T01:25:13.494622Z","ended_at":"2026-09-16T02:51:33.033501Z","outcome":"COMPLETE","exit_code":0,"detail":"1 sessions finished · 0 left · 1764 requests"},
+     "next_firing":"2026-09-17T01:25:00Z"}
   ],
   "sources": [
     {"name":"minute bars","newest":"2026-09-12T00:00:00Z"},
@@ -2199,7 +2226,8 @@ curl 'http://127.0.0.1:8137/api/v1/overview'
 ```
 
 *Captured 2026-09-16, before `unavailable` and the `futures ticks` source
-existed. Truncated: five passes and four sources returned, one and two shown.*
+existed. Truncated: five passes and four sources returned, one and two shown. The
+minute pass is written as it runs since slice 180.*
 Since 2026-10-13 each source also carries `"unavailable":null`, and a fifth
 follows: `{"name":"futures ticks","newest":"2024-12-31T21:59:59.257498Z","unavailable":null}`.
 

@@ -23,10 +23,10 @@ Derived from a real prod incident on 2026-07-25 (slice 163 Phase D). Full eviden
 Pausing a cagg refresh job is not a self-contained action. Two properties of this system
 make a paused job leak into unrelated subsystems:
 
-1. **The minute daemon's coverage index reads a cagg, not raw.**
-   `build_minute_coverage_index` queries `minute_4hour_ohlcv`
-   (`src/manta_trading/data/gaps/minute_coverage.py`). A stale 4h cagg makes the daemon
-   believe recent sessions are missing and re-seed gap rows for them **every cycle**.
+1. **Coverage reads a cagg, not raw.** `minute_coverage`, and through it `mt data
+   status` and the accounting, reads `minute_4hour_ohlcv`. A stale 4h cagg makes recent
+   sessions read as missing. The job that refreshes the rollups of newly published
+   sessions (slice 180) also waits as long as a policy is paused.
 
 2. **Refresh jobs only look back `start_offset`.** All four minute refresh jobs use
    `start_offset => '1 day'`. Resuming a job that was paused longer than that heals only

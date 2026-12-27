@@ -54,7 +54,6 @@ def _run_daemon(extra_args: list[str], config_path: Path) -> subprocess.Complete
             "--list",
             _LIST_NAME,
             "--daily",
-            "--no-minute",
             "--config",
             str(config_path),
             *extra_args,

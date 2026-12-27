@@ -77,7 +77,6 @@ class OverviewFacts:
     sources: list[SourceFreshness] = field(default_factory=list)
     credits: CreditUsage | None = None
     credits_error: str | None = None
-    minute_firing_days: tuple[int, ...] | None = None
 
 
 # ---------------------------------------------------------------------------

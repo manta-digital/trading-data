@@ -78,7 +78,6 @@ def test_sigterm_returns_0_between_symbols():
         bucket=bucket,
         conn_factory=conn_factory,
         run_daily_cycle=fake_run_daily_cycle,
-        run_minute_cycle=lambda **kw: None,
     )
 
     exit_code: dict[str, int] = {}

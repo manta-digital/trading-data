@@ -176,7 +176,6 @@ def read_source_freshness(
 
 def gather_db_facts(
     conn: psycopg.Connection[Any],
-    settings: Any,
     *,
     now: datetime | None = None,
     hostname: str | None = None,
@@ -188,18 +187,11 @@ def gather_db_facts(
     ``credits``/``credits_error`` at their defaults: this function never
     touches the credit path, which is what makes it safe for a route that must
     not depend on a third party's response time.
-
-    ``settings.minute_firing_days`` is read as a plain attribute, not through a
-    ``getattr`` default. ``Settings`` always defines it, and ``weekdays=None``
-    means *daily* to ``FiringSchedule`` — so a default here would turn a rename
-    into a plausible wrong cadence instead of a loud failure (922 re-review
-    F004).
     """
     at = now or datetime.now(UTC)
     facts = OverviewFacts(
         at,
         hostname if hostname is not None else socket.gethostname(),
-        minute_firing_days=settings.minute_firing_days,
     )
     repo = PassRunRepository(lambda: _borrowed(conn))
     missing = _MissingPassRuns()
@@ -233,7 +225,7 @@ def gather(
     the overview's job is to report, so a provider that will not answer becomes
     a line saying so rather than a failed command.
     """
-    facts = gather_db_facts(conn, settings, now=now, hostname=hostname)
+    facts = gather_db_facts(conn, now=now, hostname=hostname)
 
     # One policy for "report the credit position, never raise", shared with
     # GET /api/v1/credits (189 code review F003). The unset-key case, the
@@ -315,7 +307,7 @@ def build_overview(
 
 
 def _pass_line(kind: PassKind, facts: OverviewFacts, *, pid_alive: Any) -> PassLine:
-    schedule = schedule_for(kind, facts.minute_firing_days)
+    schedule = schedule_for(kind)
     # A manual pass has no next firing; any other schedule must produce one,
     # so next_firing_at raising there is a real error, not a blank cell.
     next_firing = None if schedule.is_manual else next_firing_at(facts.now, schedule)

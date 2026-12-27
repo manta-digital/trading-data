@@ -4,6 +4,10 @@ The one marking routine: both minute insert paths call :func:`mark_inserted`
 and the history sweep calls :func:`write_masks`. Everything runs on the
 caller's connection inside the caller's transaction and never commits, so a
 failure rolls back the bars it was marking.
+
+Bars built from Alpaca's trades get their marks from the trades' sale conditions
+(slice 180 D2). The detector here would mark real exchange trades among them, so
+:func:`write_masks` never touches them.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import pandas as pd
 import psycopg
 
 from manta_trading.constants import OFF_TAPE_DAY_TZ
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality.off_tape import et_days_of, mark_symbol_days
 from manta_trading.logging import get_logger
 
@@ -31,7 +36,8 @@ _RANGE_COLUMNS = ["symbol", "time", "open", "high", "low", "close"]
 _READ_RANGE = """
 SELECT symbol, time, open::float8, high::float8, low::float8, close::float8
 FROM minute_ohlcv
-WHERE time >= %s AND time < %s
+WHERE time >= %(start)s AND time < %(end)s
+  AND (%(trade_built)s OR provider <> %(trades_provider)s)
 ORDER BY symbol, time
 """
 _MASK_TABLE = "_off_tape_masks"
@@ -74,16 +80,27 @@ def iter_symbol_frames(
     start: datetime,
     end: datetime,
     *,
+    trade_built: bool,
     batch: int = 200_000,
 ) -> Iterator[pd.DataFrame]:
     """One frame per symbol of every bar in ``[start, end)``, streamed.
+
+    ``trade_built`` says whether bars built from Alpaca's trades are read too.
 
     Server-side cursor ordered by ``(symbol, time)``, so memory holds about
     one batch plus one symbol. Needs an open transaction (named cursor).
     """
     pending: list[tuple[object, ...]] = []
     with conn.cursor(name="off_tape_frames") as cursor:
-        cursor.execute(_READ_RANGE, (start, end))
+        cursor.execute(
+            _READ_RANGE,
+            {
+                "start": start,
+                "end": end,
+                "trade_built": trade_built,
+                "trades_provider": MinuteProviderName.ALPACA,
+            },
+        )
         while rows := cursor.fetchmany(batch):
             pending.extend(rows)
             last = pending[-1][0]
@@ -105,6 +122,8 @@ def _frames(rows: list[tuple[object, ...]]) -> Iterator[pd.DataFrame]:
 def write_masks(conn: psycopg.Connection[Any], masks: pd.DataFrame) -> int:
     """Set ``off_tape`` from ``masks`` (``symbol, time, mask``); rows updated.
 
+    Trade-built bars are left as they are, and are not counted.
+
     COPY into a temp table, then one ``UPDATE ... FROM``. The temp table is
     dropped afterwards so the helper can run more than once per transaction.
     """
@@ -123,8 +142,12 @@ def write_masks(conn: psycopg.Connection[Any], masks: pd.DataFrame) -> int:
         cur.execute(
             f"UPDATE minute_ohlcv AS m SET off_tape = t.mask FROM {_MASK_TABLE} t"
             " WHERE m.symbol = t.symbol AND m.time = t.time"
-            " AND m.time >= %s AND m.time <= %s",
-            (masks["time"].min().to_pydatetime(), masks["time"].max().to_pydatetime()),
+            " AND m.time >= %s AND m.time <= %s AND m.provider <> %s",
+            (
+                masks["time"].min().to_pydatetime(),
+                masks["time"].max().to_pydatetime(),
+                MinuteProviderName.ALPACA,
+            ),
         )
         updated = cur.rowcount
         cur.execute(f"DROP TABLE pg_temp.{_MASK_TABLE}")

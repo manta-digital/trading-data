@@ -36,7 +36,7 @@ from manta_trading.market.maintenance.rechunk import PreflightError
 
 _VIEW = "minute_4hour_ohlcv"
 _MAT = "_materialized_hypertable_6"
-# The cagg feeding the daemon coverage index. Equal to _VIEW today (the 4h
+# The cagg feeding minute_coverage. Equal to _VIEW today (the 4h
 # cagg); named separately so the cross-granularity guard tests read clearly and
 # survive the source constant changing.
 _COVERAGE_VIEW = "minute_4hour_ohlcv"
@@ -187,9 +187,8 @@ class TestPreflight:
     def test_paused_coverage_index_cagg_refuses_for_other_target(self):
         """Repairing 1h while the 4h coverage cagg's refresh is paused refuses.
 
-        Regression for the 2026-07-25 prod incident: a paused coverage cagg
-        makes the minute daemon re-seed and re-pull recent sessions every cycle
-        for the sweep's whole duration.
+        Regression for the 2026-07-25 prod incident: while it is paused, recent
+        sessions read as missing.
         """
         conn = _FakeConn(
             jobs=[_job(1002, _REFRESH, scheduled=False, view=_OTHER_VIEW)],
@@ -197,7 +196,7 @@ class TestPreflight:
                 _job(1003, _REFRESH, scheduled=False, view=_COVERAGE_VIEW)
             ],
         )
-        with pytest.raises(PreflightError, match="coverage index"):
+        with pytest.raises(PreflightError, match="minute_coverage"):
             preflight(
                 conn,
                 _OTHER_VIEW,
@@ -554,12 +553,12 @@ class TestTargetAndOrder:
 
     def test_next_4h_is_not_the_coverage_index_view(self):
         """Repairing minute_4hour_ohlcv_next must not count as repairing the
-        coverage index: a paused CURRENT 4h refresh still refuses."""
+        coverage view: a paused CURRENT 4h refresh still refuses."""
         conn = _FakeConn(
             jobs=[_job(1103, _REFRESH, scheduled=False, view=_NEXT_4H)],
             coverage_jobs=[_job(1003, _REFRESH, scheduled=False, view=_COVERAGE_VIEW)],
         )
-        with pytest.raises(PreflightError, match="coverage index"):
+        with pytest.raises(PreflightError, match="minute_coverage"):
             preflight(
                 conn,
                 _NEXT_4H,

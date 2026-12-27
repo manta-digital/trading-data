@@ -39,7 +39,7 @@ from manta_trading.constants import (
     target_view_name,
 )
 from manta_trading.logging import get_logger
-from manta_trading.market.maintenance.rechunk import _window_start
+from manta_trading.market.maintenance.rechunk import window_start
 
 logger = get_logger(__name__)
 
@@ -152,7 +152,7 @@ def _epoch_grid_windows(
     window's bounds match the chunk boundaries the repair sweep creates. A range
     that straddles a grid line yields two windows (adjacency, journal)."""
     windows: list[tuple[datetime, datetime]] = []
-    start = _window_start(raw_min, interval)
+    start = window_start(raw_min, interval)
     while start <= raw_max:
         windows.append((start, start + interval))
         start = start + interval

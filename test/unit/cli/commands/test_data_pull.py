@@ -2,12 +2,27 @@
 
 from __future__ import annotations
 
+from datetime import date
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from manta_trading.cli.app import app
+from manta_trading.constants import PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS
+from manta_trading.data.acquisition.alpaca_minutes.rebuild import (
+    NoMinuteSymbolError,
+    RebuildRefusedError,
+    RebuildReport,
+    SymbolRebuild,
+)
+from manta_trading.data.acquisition.outcomes import ProviderResponseError
+from manta_trading.data.historical_minute.alpaca_trades import (
+    AlpacaKeyRefusedError,
+    AlpacaTradesError,
+)
 
 runner = CliRunner()
 
@@ -15,6 +30,8 @@ runner = CliRunner()
 def _settings(*, timescale_url: str | None = "postgresql://ts/db"):
     s = MagicMock()
     s.timescale_db_url = timescale_url
+    s.alpaca_api_key = "key"
+    s.alpaca_api_secret = "not-a-secret"
     return s
 
 
@@ -259,54 +276,111 @@ class TestDataPullUniverseDelistedFilter:
         assert "--universe" in result.output
 
 
+class TestDataPullMinuteReset:
+    def test_reset_is_refused(self):
+        with _patch_app(_settings()):
+            result = runner.invoke(
+                app, ["data", "pull", "1m", "--symbol", "AAPL", "--reset", "--yes"]
+            )
+        assert result.exit_code == 1
+        assert "--reset is for 1d only" in result.output
+
+
+def _run_pull(granularity, side_effect, symbols, *, first=date(2026, 6, 1)):
+    """The pull loop with ``side_effect`` in place of the granularity's refetch."""
+    from manta_trading.cli.commands.data import _pull_fetch_inner
+
+    target = {
+        "1d": "manta_trading.data.acquisition.daemon.daily.run_daily_refetch",
+        "1m": "manta_trading.cli.commands._minute_pull.run_minute_refetch",
+    }[granularity]
+    with (
+        patch("psycopg.connect", return_value=MagicMock()),
+        patch(target, side_effect=side_effect) as refetch,
+    ):
+        _pull_fetch_inner(
+            symbols=symbols,
+            granularity=granularity,
+            start=first,
+            end=None,
+            settings=_settings(),
+            json_output=False,
+            verbose=True,
+        )
+    return refetch
+
+
+def _provider_error(granularity):
+    if granularity == "1d":
+        return ProviderResponseError("quota exhausted (HTTP 402)")
+    return httpx.ConnectTimeout("no answer")
+
+
+def _good_report(granularity):
+    if granularity == "1d":
+        return MagicMock(success_count=1, partial_count=0, empty_count=0)
+    return RebuildReport({date(2026, 12, 8): SymbolRebuild.REBUILT}, requests=1)
+
+
+@pytest.mark.parametrize("granularity", ["1d", "1m"])
 class TestPullFetchLoopProviderErrors:
     """A non-retriable provider answer for one symbol is skipped and counted;
     a streak aborts the run (issue #19 follow-up: the 2026-08-31 universe pull
     died with a traceback on the first HTTP 402)."""
 
-    def _run(self, side_effect, symbols):
-        from datetime import date
-
-        from manta_trading.cli.commands.data import _pull_fetch_inner
-
-        conn = MagicMock()
-        conn.__enter__ = lambda s: s
-        conn.__exit__ = MagicMock(return_value=False)
-        with (
-            patch("psycopg.connect", return_value=conn),
-            patch(
-                "manta_trading.data.acquisition.daemon.minute.run_minute_refetch",
-                side_effect=side_effect,
-            ) as mock_refetch,
-        ):
-            _pull_fetch_inner(
-                symbols=symbols,
-                granularity="1m",
-                start=date(2026, 6, 1),
-                end=None,
-                settings=_settings(),
-                json_output=False,
-                verbose=True,
-            )
-        return mock_refetch
-
-    def test_one_provider_error_is_skipped_and_the_loop_continues(self, capsys):
-        from manta_trading.data.acquisition.outcomes import ProviderResponseError
-
-        ok = MagicMock(success_count=1, partial_count=0, empty_count=0)
-        mock = self._run([ProviderResponseError("HTTP 403"), ok], ["BAD", "GOOD"])
+    def test_one_provider_error_is_skipped_and_the_loop_continues(
+        self, granularity, capsys
+    ):
+        answers = [_provider_error(granularity), _good_report(granularity)]
+        mock = _run_pull(granularity, answers, ["BAD", "GOOD"])
         out = capsys.readouterr().out
         assert mock.call_count == 2
         assert "BAD" in out and "provider-error" in out
         assert "1 fetched, 1 failed" in out
 
-    def test_consecutive_provider_errors_abort_the_run(self, capsys):
-        from manta_trading.constants import PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS
-        from manta_trading.data.acquisition.outcomes import ProviderResponseError
-
+    def test_consecutive_provider_errors_abort_the_run(self, granularity, capsys):
         symbols = [f"S{i}" for i in range(PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS + 3)]
-        mock = self._run(ProviderResponseError("quota exhausted (HTTP 402)"), symbols)
+        mock = _run_pull(granularity, _provider_error(granularity), symbols)
         captured = capsys.readouterr()
         assert mock.call_count == PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS
         assert "aborting" in (captured.out + captured.err)
         assert f"{PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS} failed" in captured.out
+
+
+class TestMinutePullLoop:
+    def test_an_alpaca_error_is_a_provider_error(self, capsys):
+        answers = [AlpacaTradesError("HTTP 422"), _good_report("1m")]
+        _run_pull("1m", answers, ["BAD", "GOOD"])
+        assert "AlpacaTradesError: HTTP 422" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RebuildRefusedError("2026-12-04: kept the bars it had"),
+            AlpacaKeyRefusedError("Alpaca refused the key"),
+        ],
+    )
+    def test_what_ends_the_run_at_once(self, error, capsys):
+        with pytest.raises(typer.Exit) as raised:
+            _run_pull("1m", [error], ["AAPL", "MSFT"])
+        assert raised.value.exit_code == 1
+        captured = capsys.readouterr()
+        assert str(error) in captured.out + captured.err
+
+    def test_a_symbol_without_minute_bars_is_a_failure_of_that_symbol(self, capsys):
+        answers = [NoMinuteSymbolError("SPX is not"), _good_report("1m")]
+        _run_pull("1m", answers, ["SPX", "AAPL"])
+        assert "1 fetched, 1 failed" in capsys.readouterr().out
+
+    def test_without_dates_no_symbol_is_skipped_as_current(self, capsys):
+        mock = _run_pull("1m", [_good_report("1m")], ["AAPL"], first=None)
+        assert mock.call_args.kwargs["first"] is None
+        assert "already current" not in capsys.readouterr().out
+
+    def test_a_missing_key_is_named(self):
+        settings = _settings()
+        settings.alpaca_api_key = None
+        with _patch_app(settings):
+            result = runner.invoke(app, ["data", "pull", "1m", "--symbol", "AAPL"])
+        assert result.exit_code == 1
+        assert "MT_ALPACA_API_KEY" in result.output

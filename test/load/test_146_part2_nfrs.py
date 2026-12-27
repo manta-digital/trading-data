@@ -17,6 +17,7 @@ import contextlib
 import os
 import time
 from datetime import datetime, timezone
+from typing import Any
 from unittest.mock import MagicMock
 
 import psutil
@@ -57,12 +58,12 @@ def _make_conn_factory(fetchone_result: object) -> MagicMock:
 
 
 def _make_runner(
-    scope: tuple[str, ...],
+    scope: str | tuple[str, ...],
     granularities: frozenset[str],
     terminate_when_drained: bool,
     fixed_now: datetime,
     daily_fn: object,
-    minute_fn: object,
+    minute_fn: Any,
 ) -> object:
     """Construct a Runner with injected mocks; stub signal handlers."""
     from manta_trading.data.acquisition.daemon.runner import Runner, RunnerConfig
@@ -110,11 +111,6 @@ def test_single_symbol_fast_path_wall_clock_under_120s() -> None:
     ) -> CycleReport:
         return fake_report
 
-    def fast_minute_cycle(
-        *, symbols: list[str] | None, should_continue: object
-    ) -> CycleReport:
-        return fake_report
-
     fixed_now = datetime.now(_UTC).replace(hour=12, minute=0, second=0, microsecond=0)
     runner = _make_runner(
         scope=("SPY",),
@@ -122,7 +118,7 @@ def test_single_symbol_fast_path_wall_clock_under_120s() -> None:
         terminate_when_drained=True,
         fixed_now=fixed_now,
         daily_fn=fast_daily_cycle,
-        minute_fn=fast_minute_cycle,
+        minute_fn=None,
     )
 
     t0 = time.perf_counter()
@@ -143,6 +139,7 @@ def test_memory_rss_increase_under_200mb_one_pass() -> None:
     pass exercises the hot path allocations without steady-state accumulation.
     """
     from manta_trading.data.acquisition.daemon.daily import CycleReport
+    from manta_trading.data.acquisition.daemon.runner import SCOPE_ALL_ACTIVE
 
     fake_report = CycleReport(success_count=500)
 
@@ -151,16 +148,12 @@ def test_memory_rss_increase_under_200mb_one_pass() -> None:
     ) -> CycleReport:
         return fake_report
 
-    def noop_minute(
-        *, symbols: list[str] | None, should_continue: object
-    ) -> CycleReport:
-        return fake_report
+    def noop_minute(_stop: object) -> int:
+        return 0
 
     fixed_now = datetime.now(_UTC).replace(hour=12, minute=0, second=0, microsecond=0)
-    # Large explicit scope to exercise memory behaviour across many symbols.
-    large_scope = tuple(f"SYM{i:04d}" for i in range(500))
     runner = _make_runner(
-        scope=large_scope,
+        scope=SCOPE_ALL_ACTIVE,
         granularities=frozenset({"daily", "minute"}),
         terminate_when_drained=True,
         fixed_now=fixed_now,

@@ -25,7 +25,7 @@ from manta_trading.constants import (
     DAILY_CYCLE_START_OFFSET,
     CycleGranularity,
 )
-from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import MINUTE_EXIT_OK
 from manta_trading.data.acquisition.daemon.runner import Runner, RunnerConfig
 from manta_trading.data.acquisition.quota import QuotaBucket
 
@@ -60,7 +60,7 @@ def _runner(
         bucket=QuotaBucket(now=lambda: 0.0, sleep=lambda _s: None),
         conn_factory=conn_factory,
         run_daily_cycle=daily,
-        run_minute_cycle=MagicMock(return_value=CycleReport()),
+        run_minute_cycle=MagicMock(return_value=MINUTE_EXIT_OK),
         run_ca_update=MagicMock(),
         clock=clock,
         sleep=sleep,

@@ -7,9 +7,8 @@ itself spend one. It also throttles and retries, which is right for a fetch
 worth waiting for and wrong for a status line.
 
 ``apiRequests`` is credits **used**, not remaining — the field name suggests a
-count of requests, but on a plan where an ``/intraday`` call costs five it
-tracks credits. The overview prints it as used against the plan's daily
-allowance.
+count of requests, but a bulk call costs a hundred, so it tracks credits. The
+overview prints it as used against the plan's daily allowance.
 """
 
 from __future__ import annotations

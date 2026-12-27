@@ -115,7 +115,6 @@ def _seed_pass_runs(url: str, count: int) -> None:
 def _settings() -> MagicMock:
     settings = MagicMock()
     settings.eodhd_api_key = "load-test-key"
-    settings.minute_firing_days = (5,)
     settings.tick_db_url = None  # the 230 tick line: not configured, no connect
     return settings
 

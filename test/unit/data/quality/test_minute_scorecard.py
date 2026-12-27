@@ -33,6 +33,7 @@ def _window(session: date) -> SessionWindow:
     early = 3 if session == EARLY_CLOSE else 0
     return build_session_window(
         session,
+        open=_et(session, 9, 30),
         close=_et(session, 16 - early),
         extended_open=_et(session, 4),
         extended_close=_et(session, 20 - early),

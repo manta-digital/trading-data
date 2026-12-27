@@ -20,6 +20,7 @@ from manta_trading.api.http_retry import RetryPolicy
 from manta_trading.cli.app import app
 from manta_trading.cli.commands import minute_volume as mod
 from manta_trading.constants import OFF_TAPE_DAY_TZ
+from manta_trading.data.historical_minute import alpaca_trades
 from manta_trading.data.historical_minute.alpaca_trades import AlpacaTradesClient
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
@@ -47,6 +48,7 @@ def _window(session: date) -> SessionWindow:
 
     return build_session_window(
         session,
+        open=at(session, 9),
         close=at(session, 16),
         extended_open=at(session, 4),
         extended_close=at(session, 20),
@@ -203,7 +205,7 @@ def alpaca() -> Iterator[MagicMock]:
         policy=RetryPolicy(retries=1, backoff_seconds=[0.0]),
         transport=httpx.MockTransport(handler),
     )
-    with patch.object(mod, "AlpacaTradesClient", client):
+    with patch.object(alpaca_trades, "AlpacaTradesClient", client):
         yield handler
 
 

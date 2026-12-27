@@ -3,11 +3,13 @@
 One chunk per transaction, oldest first, single process (design "Sweep"):
 
     SET LOCAL lock_timeout, statement_timeout
+      -> share the minute publish lock (waits for a session being published)
       -> LOCK the chunk and every chunk its widened read touches
          (inserts wait, reads continue)
       -> raw checksum -> read the chunk's bars widened to whole ET days
       -> masks per symbol-day -> decompress_chunk (if compressed)
-      -> UPDATE every row of the chunk -> raw checksum -> compress_chunk
+      -> UPDATE every row of the chunk, trade-built bars excepted
+      -> raw checksum -> compress_chunk
       -> COMMIT
 
 The locks come first so no insert lands anywhere the sweep reads between the
@@ -55,6 +57,7 @@ from manta_trading.constants import (
     OFF_TAPE_SWEEP_STATEMENT_TIMEOUT,
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunRepository
+from manta_trading.data.locking import minute_writer_lock
 from manta_trading.data.quality.off_tape import mark_symbol_days
 from manta_trading.data.quality.off_tape_store import (
     et_day_start,
@@ -183,10 +186,11 @@ def context_chunks(chunks: list[Chunk], chunk: Chunk) -> list[Chunk]:
 
 
 def chunk_masks(conn: psycopg.Connection[Any], chunk: Chunk) -> pd.DataFrame:
-    """Masks (``symbol, time, mask``) for every row inside ``chunk``."""
+    """Masks (``symbol, time, mask``) for every row inside ``chunk``, bars built
+    from trades left out: those are marked when they are built (slice 180 D2)."""
     start, end = _widened(chunk)
     parts: list[pd.DataFrame] = []
-    for bars in iter_symbol_frames(conn, start, end):
+    for bars in iter_symbol_frames(conn, start, end, trade_built=False):
         bars["mask"] = mark_symbol_days(bars)
         inside = (bars["time"] >= chunk.start) & (bars["time"] < chunk.end)
         parts.append(bars.loc[inside, ["symbol", "time", "mask"]])
@@ -209,6 +213,7 @@ def sweep_chunk(
         conn.execute(
             f"SET LOCAL statement_timeout = '{OFF_TAPE_SWEEP_STATEMENT_TIMEOUT}'"
         )
+        minute_writer_lock(conn)
         conn.execute(f"LOCK TABLE {locked} IN EXCLUSIVE MODE")
         before = _checksum(conn, chunk)
         masks = chunk_masks(conn, chunk)

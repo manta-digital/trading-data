@@ -35,6 +35,7 @@ from manta_trading.constants import (
     MINUTE_VOLUME_RATIO_MAX,
     MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
+    OVERNIGHT_VOLUME_LAST_SESSION_BEFORE,
 )
 from manta_trading.data.adjustment.k_factor import Split, compute_k_factor
 from manta_trading.data.kalshi.constants import DB_CONNECT_TIMEOUT_SECONDS
@@ -59,6 +60,7 @@ class SessionWindow:
     """Start of the span; a bar at this time is inside."""
     end: datetime
     """End of the span; a bar at this time belongs to the next session."""
+    open: datetime
     close: datetime
     extended_open: datetime
     extended_close: datetime
@@ -76,6 +78,7 @@ def _bound(session: date, name: str, value: datetime | None) -> datetime:
 def build_session_window(
     session: date,
     *,
+    open: datetime | None,
     close: datetime | None,
     extended_open: datetime | None,
     extended_close: datetime | None,
@@ -85,12 +88,15 @@ def build_session_window(
 
     Before ``OVERNIGHT_VOLUME_FIRST_SESSION`` the span is the ET calendar day;
     from it on, the previous session's extended close to this session's. The
-    previous *session's*, so Monday takes in Sunday night's trades.
+    previous *session's*, so Monday takes in Sunday night's trades. The session
+    before it ends at its extended close: its evening is the next one's (180 D4).
     """
     own_extended_close = _bound(session, "extended close", extended_close)
     if session < OVERNIGHT_VOLUME_FIRST_SESSION:
         start = et_day_start(session).astimezone(UTC)
         end = et_day_start(session + timedelta(days=1)).astimezone(UTC)
+        if session == OVERNIGHT_VOLUME_LAST_SESSION_BEFORE:
+            end = own_extended_close
     else:
         start = _bound(
             session, "the previous session's extended close", previous_extended_close
@@ -100,6 +106,7 @@ def build_session_window(
         session=session,
         start=start,
         end=end,
+        open=_bound(session, "session open", open),
         close=_bound(session, "session close", close),
         extended_open=_bound(session, "extended open", extended_open),
         extended_close=own_extended_close,
@@ -108,12 +115,14 @@ def build_session_window(
 
 _SESSION_BOUNDS = """
 SELECT session_date
+     , session_open_utc
      , session_close_utc
      , extended_open_utc
      , extended_close_utc
      , previous_extended_close_utc
 FROM (
     SELECT session_date
+         , session_open_utc
          , session_close_utc
          , extended_open_utc
          , extended_close_utc
@@ -142,14 +151,20 @@ def read_session_windows(
     return [
         build_session_window(
             session,
+            open=open_,
             close=close,
             extended_open=extended_open,
             extended_close=extended_close,
             previous_extended_close=previous_extended_close,
         )
-        for session, close, extended_open, extended_close, previous_extended_close in (
-            rows
-        )
+        for (
+            session,
+            open_,
+            close,
+            extended_open,
+            extended_close,
+            previous_extended_close,
+        ) in rows
     ]
 
 

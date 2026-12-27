@@ -283,11 +283,10 @@ target_end   = most_recent_completed_session_close_utc(exchange)
 ```
 
 `history_months` is configured per-granularity — `unbounded` for daily.
-Minute history is full-to-`EODHD_INTRADAY_HORIZON` (2004-01-01) by default,
-not a month-count; narrowable per-deployment via `MT_MINUTE_HISTORY_START`
-(see slice 162 §History window — the earlier `MINUTE_HISTORY_MONTHS = 24`
-NFR was a dead AlphaVantage workaround, never implemented, and has been
-removed from this doc).
+Minutes are not driven by this window *(amended 2026-12-26, slice 180)*: they are
+loaded a session at a time from Alpaca's trades, back to
+`ALPACA_MINUTE_FIRST_SESSION` (2023-06-20), and the ledger says what is left. Older
+sessions keep EODHD's bars, back to 2004. No setting narrows the history.
 
 `most_recent_completed_session_close_utc(exchange)` returns the close
 timestamp of the most recent session whose
@@ -336,9 +335,10 @@ elif last_attempt_ts IS NULL
 ```
 
 Why it changed: the fixed thresholds were written when the minute pass
-collected daily. Once `MT_MINUTE_FIRING_DAYS` moved it to one collecting
-firing a week (slice 921), a one-day minute threshold called every minute
-symbol `STALE` six days out of seven. A signal that is always on carries no
+collected daily. From slice 921 to slice 180 it had one collecting firing a
+week, and a one-day minute threshold called every minute symbol `STALE` six
+days out of seven. The pass runs nightly again, and the rule stays: a night
+without a session, such as a weekend's, attempts no symbol and sets no anchor. A signal that is always on carries no
 information, and the operator learns to ignore the column.
 
 The anchor comes from `pass_runs.walk_anchor_at` (migration 055), written
@@ -643,8 +643,7 @@ run forever:**
 - Token-bucket throttling against `EODHD_PER_MINUTE_BURST` (1000
   credits/min, short-window ceiling) and `EODHD_DAILY_QUOTA` (100k
   credits/day rolling).
-- Quota accounting per call type: `EODHD_INTRADAY_CALL_COST = 5`,
-  `EODHD_EOD_CALL_COST = 1`, `EODHD_BULK_EOD_BASE_COST = 100`.
+- Quota accounting per call type: `EODHD_EOD_CALL_COST = 1`, `EODHD_BULK_EOD_BASE_COST = 100`.
 - Graceful shutdown on SIGTERM: finishes the current symbol, exits
   cleanly.
 - Per-cycle progress logging: symbols processed, credits spent
@@ -1258,14 +1257,9 @@ MAX_RETRY_COUNT          = 5      -- transient_failure retries before
 
 DAILY_HISTORY_MONTHS  = unbounded  -- full provider history
 
--- Minute history has no month-count constant. Effective floor =
--- max(EODHD_INTRADAY_HORIZON, MT_MINUTE_HISTORY_START, per-symbol
--- first_listing_date/first_data_date) — full history to 2004 by default,
--- narrowable per-deployment via the MT_MINUTE_HISTORY_START env var
--- (slice 162 §History window).
--- Slice 180 removes both names with the EODHD minute fetch. Minutes are
--- built from ALPACA_MINUTE_FIRST_SESSION (2023-06-20) on; older sessions
--- keep the bars they have.
+-- Minute history has no month-count constant and no setting (slice 180).
+-- Minutes are built from ALPACA_MINUTE_FIRST_SESSION (2023-06-20) on;
+-- older sessions keep EODHD's bars, back to 2004.
 
 LATE_BAR_GRACE_PERIOD = 30 minutes  -- absorbs vendors that publish
                                     -- last bars of a session shortly
@@ -1541,7 +1535,6 @@ CAGG_FRESHNESS_PROBE_STATEMENT_TIMEOUT = 10s
 
 EODHD_DAILY_QUOTA           = 100_000  -- credits/day rolling cap
 EODHD_PER_MINUTE_BURST      = 1_000    -- credits/min short-window ceiling
-EODHD_INTRADAY_CALL_COST    = 5        -- credits per /intraday call
 EODHD_EOD_CALL_COST         = 1        -- credits per /eod call
 EODHD_BULK_EOD_BASE_COST    = 100      -- credits per /eod-bulk-last-day call
                                        -- (full exchange; +1/symbol if symbols
@@ -2009,7 +2002,7 @@ collected session, and `mt data minute-volume` to any session.
   is wrong. A provider whose bars do not add up fails; it does not get its own band.
 - **Completeness stays with `minute session mass`.** This rule judges quality only. A
   liquid symbol without bars is counted in the detail and does not affect the verdict. A
-  session without any minute bars is informational in health, and a failure in
+  session without any minute bars is informational in this row, and a failure in
   `mt data minute-volume`, where the caller asked for it by name.
 
 `mt data minute-scorecard` looks at five symbols closely and does not judge. Its minutes
@@ -2032,7 +2025,7 @@ the API does not serve it.
 
 Restored history ends at the session of 2026-12-04. The sessions after it are recorded in
 `data_gaps` as `UNKNOWN`, for every listed symbol the minute pass has fetched before (not
-indexes), until slice 180 loads them from another provider.
+indexes), until slice 180's pass loads them from Alpaca's trades.
 
 ## Minute bars from trades (slice 180)
 
@@ -2060,8 +2053,8 @@ EODHD delivered them.
   has paused a policy. The application's role has no right to refresh.
 - **The nightly pass** fires at 01:25 UTC every day, loads what is due and then continues the
   history until 30 minutes before the next firing. It can be stopped at any time.
-- **The walk anchor** is set by a pass that has a session to load. `MT_MINUTE_FIRING_DAYS` and
-  the weekly firing described under "Health rules" are gone.
+- **The walk anchor** is set by a pass that has a session to load. The weekly firing of slice
+  921 and its setting are gone.
 - Trades are not kept.
 
 ## References

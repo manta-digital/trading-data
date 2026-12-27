@@ -67,60 +67,27 @@ class LastAttemptOutcome(StrEnum):
     TRANSIENT_FAILURE = "transient_failure"
 
 
-class MinutePassOutcome(StrEnum):
-    """How a whole minute pass ended (slice 921).
+class MinuteLoadOutcome(StrEnum):
+    """How a run of the Alpaca minute loader ended (slice 180 D10).
 
-    Distinct from :class:`LastAttemptOutcome`, which describes ONE symbol's
-    fetch and is persisted in ``acquisition_state``. This describes the PASS,
-    is never stored, and exists so the process exit code can be produced by a
-    lookup rather than reconstructed from counts or log text (Decision 7).
-
-    These strings appear nowhere else in the codebase — journal lines, the
-    exit mapping and the tests all reference the members.
+    Never stored: ``daemon/minute_exit.py`` maps it to the exit code and to the
+    outcome of the ``pass_runs`` row.
     """
 
     COMPLETE = "complete"
-    """Both phases walked the universe without aborting."""
+    """Nothing is left to load."""
 
-    QUOTA_EXHAUSTED = "quota_exhausted"
-    """The provider reported the daily allowance spent (EODHD HTTP 402). Not
-    a fault when it happens after the trailing phase — spending the remaining
-    allowance on backfill is the designed steady state."""
+    STOPPED = "stopped"
+    """Asked to stop, or out of time. The next run goes on from there."""
 
     PROVIDER_UNAVAILABLE = "provider_unavailable"
-    """MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES symbols in a row failed
-    for a provider-side reason. Always a fault: further requests spend credits
-    to learn the same thing."""
+    """Alpaca did not answer, or not with something that can be used."""
 
-class MinuteFailureKind(StrEnum):
-    """Why one symbol failed, when it did (slice 921 Task 4.2).
+    LOCK_BUSY = "lock_busy"
+    """Another minute writer kept its lock. The staged bars wait for the next run."""
 
-    ``_process_minute_symbol`` collapses five different ``except`` handlers to
-    the same ``TRANSIENT_FAILURE`` outcome, and 5xx/429 do not raise at all —
-    ``classify_outcome`` returns ``TRANSIENT_FAILURE`` for them, so the symbol
-    returns *normally*. Either way the cycle could not tell a provider outage
-    from a Postgres pool exhaustion, and a breaker built on the outcome enum
-    would abort with PROVIDER_UNAVAILABLE on a database fault.
-
-    The kind therefore travels as its own value on both paths — the normal
-    return AND the handlers — rather than being inferred from the outcome or
-    an exception message.
-    """
-
-    NONE = "none"
-    """The symbol reached a classified provider response (including 404 and an
-    empty body). Resets the consecutive-failure counter."""
-
-    PROVIDER = "provider"
-    """The provider did not answer: 5xx, 429, a timeout, a connection reset,
-    an unreadable body. Increments the breaker."""
-
-    PROVIDER_QUOTA = "provider_quota"
-    """The provider reported the allowance spent (HTTP 402). Ends the pass."""
-
-    DATABASE = "database"
-    """A lock timeout, pool exhaustion, or other local/database fault. Never
-    increments the breaker — it is not evidence about the provider."""
+    KEY_REFUSED = "key_refused"
+    """Alpaca refuses the key."""
 
 
 # ---------------------------------------------------------------------------
