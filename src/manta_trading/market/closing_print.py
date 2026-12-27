@@ -3,6 +3,8 @@
 A ``utc`` bar covers its UTC grid bucket, ``[timestamp, timestamp + width)``.
 The one exception is the bar stamped at a session's extended close: no minute
 of trading carries that stamp, so it is the closing print, a single instant.
+A session whose bars were built from trades has no such bar: there the minute
+holds ordinary overnight trades (slice 180 D5).
 
 ``closing_print`` is three-valued. It is ``None`` when the calendar cannot say
 (the bar is outside the held sessions or past the holiday bound, or the symbol
@@ -24,6 +26,10 @@ from manta_trading.constants import (
     GRANULARITY_BAR_MINUTES,
     Granularity,
     SessionMode,
+)
+from manta_trading.data.acquisition.alpaca_minutes.ledger import (
+    PUBLISHED_STATUSES,
+    read_session_statuses,
 )
 from manta_trading.data.base.symbol_calendar import symbol_calendar_or_none
 from manta_trading.market.calendar_days import has_extended_hours, session_span
@@ -104,18 +110,16 @@ def _extended_closes(
     calendar_id: str,
     stamps: pd.DatetimeIndex,
 ) -> list[datetime]:
-    """The extended closes a stamp could sit on. A session's print is stamped
-    on the same or the next UTC date, so the read starts a day before the first
-    stamp."""
-    sessions = session_bounds(
-        conn,
-        calendar_id,
-        stamps.min().date() - timedelta(days=1),
-        stamps.max().date(),
-        SessionMode.EXTENDED,
-    )
+    """The extended closes a closing print could sit on. A session's print is
+    stamped on the same or the next UTC date, so the read starts a day before the
+    first stamp. Sessions built from trades have none."""
+    first, last = stamps.min().date() - timedelta(days=1), stamps.max().date()
+    sessions = session_bounds(conn, calendar_id, first, last, SessionMode.EXTENDED)
+    loads = read_session_statuses(conn, first, last)
     closes: list[datetime] = []
     for session in sessions:
+        if loads.get(session.session_date) in PUBLISHED_STATUSES:
+            continue
         if session.extended_close is None:
             raise MissingExtendedBoundsError(
                 f"{symbol}: no extended close for session {session.session_date}"

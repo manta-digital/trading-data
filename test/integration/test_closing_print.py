@@ -120,6 +120,34 @@ def test_a_print_whose_session_is_the_day_before_the_frame(
     assert got == [True, False]
 
 
+@pytest.fixture
+def ledger_status(conn: psycopg.Connection[Any], status: str | None) -> Iterator[None]:
+    """The session of ``WINTER_CLOSE`` in the minute loader's ledger, or not."""
+    if status is not None:
+        conn.execute(
+            "INSERT INTO minute_session_loads (session_date, status, provider,"
+            " span_start, span_end, symbols, symbols_kept, bars, published_at)"
+            " VALUES ('2026-01-14', %s, 'alpaca', '2026-01-14 05:00+00',"
+            " '2026-01-15 05:00+00', 1, 0, 1, now())",
+            (status,),
+        )
+    yield
+    conn.execute("DELETE FROM minute_session_loads")
+
+
+@pytest.mark.parametrize("granularity", [Granularity.M1, Granularity.H1])
+@pytest.mark.parametrize(
+    ("status", "mark"),
+    [("loaded", False), ("replaced", False), ("kept", True), (None, True)],
+)
+@pytest.mark.usefixtures("ledger_status")
+def test_a_session_built_from_trades_has_no_print(
+    conn: psycopg.Connection[Any], granularity: Granularity, mark: bool
+) -> None:
+    next_session = "2026-01-16 01:00"
+    assert _marked(conn, granularity, WINTER_CLOSE, next_session) == [mark, True]
+
+
 @pytest.mark.parametrize(
     ("stamp", "mark"),
     [

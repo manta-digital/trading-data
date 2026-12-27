@@ -389,9 +389,13 @@ usageByModel:
 
 ### Task 15: The closing print (effort 1)
 
-- [ ] **Change `_extended_closes`** in `market/closing_print.py` (D5): the extended close of a session the ledger lists as `loaded` or `replaced` is left out. One more read, for the same dates; no import of the loader package's pull or publish code.
-- [ ] **Test it** in `test/integration/test_closing_print.py`
-  - [ ] A bar at 20:00 ET, in `1m` and `1h`: false in a loaded and in a replaced session, true in a kept one and in one the ledger does not have.
+- [x] **Change `_extended_closes`** in `market/closing_print.py` (D5): the extended close of a session the ledger lists as `loaded` or `replaced` is left out. One more read, for the same dates; no import of the loader package's pull or publish code.
+- [x] **Test it** in `test/integration/test_closing_print.py`
+  - [x] A bar at 20:00 ET, in `1m` and `1h`: false in a loaded and in a replaced session, true in a kept one and in one the ledger does not have.
+
+**Notes**
+
+> The ledger is read with `read_session_statuses`. Its module imports neither the pull nor the publish code, so the API server loads nothing of the loader beyond it.
 
 **Commit**: `feat: no closing print in sessions built from trades`
 
