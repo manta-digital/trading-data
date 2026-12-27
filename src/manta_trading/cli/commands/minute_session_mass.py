@@ -63,11 +63,16 @@ class SessionMass:
     symbols_meeting_min_bars: int
 
 
-def collecting_firing_finished_at(session: TradingSessionBounds) -> datetime:
-    """When the firing that collects ``session`` has finished: the first minute
-    firing at or after its close, plus the collection lag."""
-    firing = next_firing_at(session.session_close_utc, schedule_for(PassKind.MINUTE))
-    return firing + HEALTH_MINUTE_SESSION_COLLECTION_LAG
+def collected_at(session: TradingSessionBounds) -> datetime:
+    """When everything a verdict on ``session`` needs has been collected.
+
+    Its bars come with the first minute firing at or after its close. The first
+    daily firing after that reads its final daily volume, against which the bars
+    are checked. The collection lag gives that firing the time to finish.
+    """
+    minutes = next_firing_at(session.session_close_utc, schedule_for(PassKind.MINUTE))
+    daily = next_firing_at(minutes, schedule_for(PassKind.DAILY))
+    return daily + HEALTH_MINUTE_SESSION_COLLECTION_LAG
 
 
 def select_judged_session(
@@ -75,9 +80,9 @@ def select_judged_session(
     *,
     now: datetime,
 ) -> TradingSessionBounds | None:
-    """Return the newest session whose collecting firing has finished.
+    """Return the newest session whose collecting firings have finished.
 
-    Pure: takes ``now`` and the candidates, does no I/O, so the 16:04/16:05
+    Pure: takes ``now`` and the candidates, does no I/O, so the 15:34/15:35
     boundary is directly testable.
 
     Weekends and holidays need no special case — they are not
@@ -87,7 +92,7 @@ def select_judged_session(
     long holiday stretch). The caller MUST treat None as an explicit non-OK
     verdict: a silent pass here is the exact silence this slice exists to end.
     """
-    finished = [s for s in candidates if collecting_firing_finished_at(s) <= now]
+    finished = [s for s in candidates if collected_at(s) <= now]
     if not finished:
         return None
     return max(finished, key=lambda s: s.session_close_utc)
@@ -217,7 +222,7 @@ def check_minute_session_mass(
             False,
             f"{NO_JUDGED_SESSION} — no trading_sessions row for "
             f"calendar {HEALTH_MINUTE_SESSION_CALENDAR} whose collecting "
-            "firing has finished",
+            "firings have finished",
         )
     if mass is None:
         return False, "session mass could not be measured"

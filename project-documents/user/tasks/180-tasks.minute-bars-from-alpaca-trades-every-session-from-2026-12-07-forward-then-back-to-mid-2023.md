@@ -577,12 +577,16 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 24: Firing time and the judged session (effort 2)
 
-- [ ] **Move the timer** to 01:25 UTC (D10): `mt-minute-pass.timer`, `MINUTE_PASS_FIRING_TIMES_UTC`, the comments of both units and of the other timers that mention 13:05. `TimeoutStartSec` and the command stay.
-- [ ] **Judge a session later** in `minute_session_mass.py`: after the first minute firing at or after the close, then the first daily firing after that, then `HEALTH_MINUTE_SESSION_COLLECTION_LAG`. The mass, volume, off-tape and value-parity rows share it.
-- [ ] **Test it**: `test_firing_schedule.py` (its daily-before-minute assertion goes), `test_units.py`, `test_constants.py` and `test_data_health.py`
-  - [ ] A Tuesday session is not judged at 15:34 UTC on Wednesday and is judged at 15:35. A Friday session is judged on Saturday. Summer time and an early close give the same firing.
-  - [ ] No other timer fires at the same minute.
-  - [ ] The next minute firing in `mt data overview` is 01:25 UTC.
+- [x] **Move the timer** to 01:25 UTC (D10): `mt-minute-pass.timer`, `MINUTE_PASS_FIRING_TIMES_UTC`, the comments of both units and of the other timers that mention 13:05. `TimeoutStartSec` and the command stay.
+- [x] **Judge a session later** in `minute_session_mass.py`: after the first minute firing at or after the close, then the first daily firing after that, then `HEALTH_MINUTE_SESSION_COLLECTION_LAG`. The mass, volume, off-tape and value-parity rows share it.
+- [x] **Test it**: `test_firing_schedule.py` (its daily-before-minute assertion goes), `test_units.py`, `test_constants.py` and `test_data_health.py`
+  - [x] A Tuesday session is not judged at 15:34 UTC on Wednesday and is judged at 15:35. A Friday session is judged on Saturday. Summer time and an early close give the same firing.
+  - [x] No other timer fires at the same minute.
+  - [x] The next minute firing in `mt data overview` is 01:25 UTC.
+
+**Notes**
+
+> A session is judged from 15:35 UTC on the next day: the daily firing at 12:35 plus the three hours of `HEALTH_MINUTE_SESSION_COLLECTION_LAG`.
 
 **Commit**: `feat: fire the minute pass every day at 01:25 UTC`
 

@@ -28,7 +28,7 @@ from manta_trading.cli.commands.minute_session_mass import (
     SessionMass,
     TradingSessionBounds,
     check_minute_session_mass,
-    collecting_firing_finished_at,
+    collected_at,
     fetch_candidate_sessions,
     fetch_session_mass,
     select_judged_session,
@@ -275,11 +275,12 @@ def _session(
 
 
 class TestJudgedSessionSelection:
-    """A session is judged only once the firing that collects it has finished."""
+    """A session is judged once its minute firing (01:25 UTC) and the daily firing
+    after that (12:35 UTC) have had three hours to finish."""
 
     FRIDAY = _session("2026-12-11", (14, 30), (21, 0))
     TUESDAY = _session("2026-12-15", (14, 30), (21, 0))
-    JUDGED_FROM = datetime(2026, 12, 16, 16, 5, tzinfo=UTC)
+    JUDGED_FROM = datetime(2026, 12, 16, 15, 35, tzinfo=UTC)
     """The Wednesday after: when Tuesday's session is judged."""
 
     def test_the_boundary(self) -> None:
@@ -303,7 +304,7 @@ class TestJudgedSessionSelection:
         self, opened: tuple[int, int], closed: tuple[int, int]
     ) -> None:
         session = _session("2026-12-15", opened, closed)
-        assert collecting_firing_finished_at(session) == self.JUDGED_FROM
+        assert collected_at(session) == self.JUDGED_FROM
 
     def test_a_holiday_gap_keeps_the_last_traded_session(self) -> None:
         """Weekends and holidays are no calendar rows, so no candidates."""

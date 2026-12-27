@@ -393,7 +393,7 @@ def test_minute_session_statement_timeout_type_and_value() -> None:
 def test_minute_pass_firing_times_type_and_values() -> None:
     assert isinstance(MINUTE_PASS_FIRING_TIMES_UTC, tuple)
     assert all(isinstance(t, time) for t in MINUTE_PASS_FIRING_TIMES_UTC)
-    assert MINUTE_PASS_FIRING_TIMES_UTC == (time(13, 5),)
+    assert MINUTE_PASS_FIRING_TIMES_UTC == (time(1, 25),)
 
 
 def test_minute_raw_staleness_limit_covers_a_week_and_a_holiday() -> None:

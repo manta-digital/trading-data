@@ -141,11 +141,11 @@ calendar gives one unambiguous judged session per day. A symbol on another
 calendar is still collected; it is simply not what this check measures."""
 
 HEALTH_MINUTE_SESSION_COLLECTION_LAG: timedelta = timedelta(hours=3)
-"""Grace after the collecting firing before its session is judged.
+"""Grace after the last firing a session's checks need before it is judged.
 
-A session is only judged once the pass that collects it has had time to
-finish. Sized from the measured pass duration plus headroom; with the 13:05
-UTC firing this puts a regular 20:00 close's verdict at 16:05 the next day.
+That is the first daily firing after its minute firing: it reads the session's
+final daily volume, which the minutes are compared with. With the firings at 01:25
+and 12:35 UTC, every session is judged from 15:35 UTC the next day (180 D10).
 Matches HEALTH_KALSHI_PHASE_STALE_AFTER's three-hour convention."""
 
 HEALTH_MINUTE_SESSION_MIN_BARS_PER_MINUTE: int = 2_500
@@ -189,7 +189,7 @@ one place used to make the overview print the label twice, with no test
 failing: a user-visible label doing the work of logical structure, which the
 project rules name as fragile (922 review F007)."""
 
-MINUTE_PASS_FIRING_TIMES_UTC: tuple[time, ...] = (time(13, 5),)
+MINUTE_PASS_FIRING_TIMES_UTC: tuple[time, ...] = (time(1, 25),)
 """When the minute acquisition pass fires, as UTC times of day.
 
 Single source of truth, read by BOTH the health check (to know when a
@@ -197,6 +197,10 @@ session's collecting firing has finished) and the timer drift guard (to assert
 deploy/systemd/mt-minute-pass.timer still says the same thing). The check and
 the timer disagreeing is exactly how a stale verdict becomes invisible, so
 they are not allowed to hold separate copies of these times.
+
+01:25 is after the extended close in winter (01:00 UTC) plus the delay of the free
+Alpaca plan (``ALPACA_TRADES_DELAY``), and clear of the hourly passes at :20 and
+:50 (180 D10).
 """
 
 
@@ -227,7 +231,7 @@ ACCOUNTING_PASS_FIRING_TIMES_UTC: tuple[time, ...] = (time(16, 30),)
 """When the minute-accounting pass fires, as UTC times of day (slice 922).
 
 Must match ``deploy/systemd/mt-accounting-pass.timer``; a drift test asserts
-it. After the 13:05 minute firing has had time to finish, so the universe
+it. After the 12:35 daily firing has had time to finish, so the universe
 line the overview prints reflects the day's collection rather than
 yesterday's.
 """

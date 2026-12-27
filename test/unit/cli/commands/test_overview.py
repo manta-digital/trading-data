@@ -22,7 +22,7 @@ network.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Any, cast
 
 import pytest
@@ -407,7 +407,7 @@ class TestCadenceAndNextFiring:
     def test_each_kind_gets_its_cadence(self) -> None:
         overview = build_overview(_facts())
         cadences = {line.kind: line.cadence for line in overview.passes}
-        assert cadences[PassKind.MINUTE] == "13:05"
+        assert cadences[PassKind.MINUTE] == "01:25"
         assert cadences[PassKind.DAILY] == "00:35, 12:35"
         assert cadences[PassKind.KALSHI] == "hourly :20"
         assert cadences[PassKind.HEALTH] == "hourly :50"
@@ -419,6 +419,11 @@ class TestCadenceAndNextFiring:
                 continue
             assert line.next_firing is not None
             assert line.next_firing >= NOW
+
+    def test_the_next_minute_firing(self) -> None:
+        line = _line(build_overview(_facts()), PassKind.MINUTE)
+        assert line.next_firing is not None
+        assert line.next_firing.time() == time(1, 25)
 
     def test_tick_is_manual_with_no_next_firing(self) -> None:
         line = _line(build_overview(_facts()), PassKind.TICK)

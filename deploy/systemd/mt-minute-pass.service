@@ -14,12 +14,12 @@ EnvironmentFile=/etc/manta-trading.env
 # The venv entry point directly — uv is a deploy-time tool, not a runtime
 # dependency; `uv run` at service start could resolve/sync at the wrong moment.
 ExecStart=/opt/manta-trading/.venv/bin/mt data daemon run --minute --stop-when-done
-# A pass legitimately runs for a long time (gate wait up to 30 min, then the
-# fetch itself). The 90s DefaultTimeoutStartSec would kill it mid-pass.
+# After the sessions that are due, a pass loads history until shortly before the
+# next firing. The 90s DefaultTimeoutStartSec would kill it mid-pass.
 TimeoutStartSec=infinity
-# The runner traps SIGTERM and exits between symbols, but its sleeps are capped
-# at 60s (runner.py), so worst-case clean-stop latency is that cap plus the
-# in-flight symbol. The 90s default would SIGKILL a shutdown that is working.
+# On SIGTERM the pass stops between two requests, or cancels a running publish,
+# which takes seconds. The runner's sleeps are capped at 60s (runner.py), so the
+# 90s default is too close to what a clean stop can take.
 TimeoutStopSec=300
 # Journald is the log sink — no application-level log files.
 StandardOutput=journal
