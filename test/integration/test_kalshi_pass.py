@@ -628,16 +628,15 @@ async def _seed_four_phases(
     kalshi_db: str, kalshi_conn: psycopg.AsyncConnection[Any]
 ) -> tuple[FakeCatalogSource, Any]:
     """The Task 8.1 fixtures: an archive page of markets the catalog does not
-    know (settled before the floor minus the margin), three hours of archived
+    know (settled inside those hours, after their trades), three hours of archived
     tape below the seeded live floor with trades for them, one behind-cutoff
     market with candles, and the live trades row seeded at that floor."""
     source = _pass_source()
     source.add_live(MarketStatusFilter.OPEN, _traded_live("A"))
     cutoff = source.cutoff.trades_created_ts
     source.trades.add_trades(make_trade("A", cutoff + timedelta(minutes=10)))
-    before_stop = FLOOR - timedelta(days=2)
     source.historical.add_archive_page(
-        _archived("ARC1", before_stop), _archived("ARC2", before_stop - timedelta(1))
+        _archived("ARC1", LIVE_FLOOR), _archived("ARC2", FLOOR + timedelta(hours=2))
     )
     source.historical.add_trades(
         make_trade("ARC1", FLOOR + timedelta(minutes=30)),
@@ -737,7 +736,7 @@ class TestFourPhasePass:
             )
         assert status is not None
         assert status.coverage_from == FLOOR
-        assert status.before_coverage == 2  # ARC1, ARC2 closed before the floor
+        assert status.partial_history == 2  # ARC1, ARC2 opened before the floor
         assert (
             status.before_coverage
             + status.short_of_close
