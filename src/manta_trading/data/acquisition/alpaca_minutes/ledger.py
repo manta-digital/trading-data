@@ -139,6 +139,22 @@ def write_session_load(conn: psycopg.Connection[Any], load: SessionLoad) -> None
     )
 
 
+def renew_session_load(conn: psycopg.Connection[Any], session: date) -> None:
+    """Have the refresh job run again for a session whose stored bars changed.
+
+    What the row says about the load stays. Raises :class:`LookupError` if the
+    session is not listed with bars from Alpaca.
+    """
+    renewed = conn.execute(
+        "UPDATE minute_session_loads"
+        " SET published_at = now(), rollups_refreshed_at = NULL"
+        " WHERE session_date = %s AND status = ANY(%s)",
+        (session, list(PUBLISHED_STATUSES)),
+    ).rowcount
+    if renewed != 1:
+        raise LookupError(f"session {session} is not listed as published")
+
+
 # ---------------------------------------------------------------------------
 # Staging
 # ---------------------------------------------------------------------------
@@ -244,6 +260,7 @@ __all__ = [
     "read_session_statuses",
     "read_staged_instruments",
     "read_staged_results",
+    "renew_session_load",
     "stage_symbols",
     "write_session_load",
 ]

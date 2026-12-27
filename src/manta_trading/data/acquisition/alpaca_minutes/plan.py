@@ -148,12 +148,28 @@ def read_scope(conn: psycopg.Connection[Any], session: date) -> list[LoaderSymbo
     return [LoaderSymbol(*row) for row in conn.execute(query, params)]
 
 
+def read_instrument(conn: psycopg.Connection[Any], ticker: str) -> LoaderSymbol | None:
+    """The instrument that :func:`read_scope` would choose for ``ticker``.
+
+    A delisted one counts for every session: it may have been listed then. ``None``
+    for an unknown ticker and for an index.
+    """
+    row = conn.execute(
+        "SELECT instrument_id, symbol FROM instruments"
+        " WHERE symbol = %s AND eodhd_type <> %s"
+        " ORDER BY delisted_at_eodhd, instrument_id DESC LIMIT 1",
+        (ticker, EodhdType.INDEX),
+    ).fetchone()
+    return None if row is None else LoaderSymbol(*row)
+
+
 __all__ = [
     "HistoryWeek",
     "choose_due_sessions",
     "choose_history_weeks",
     "read_due_sessions",
     "read_history_weeks",
+    "read_instrument",
     "read_scope",
     "week_start",
 ]

@@ -484,15 +484,27 @@ usageByModel:
 
 ### Task 20: Rebuilding one symbol (effort 2)
 
-- [ ] **Add `publish_symbol` to the publish code and `run_minute_refetch` to the loader package** (D11, last but one point)
-  - [ ] The sessions asked for are checked against the ledger before anything is fetched.
-  - [ ] For each session: fetch, then stage, replace and clear that one symbol's rows in one transaction under the publish lock. A history session passes the identity check first; a symbol that fails keeps its bars, and the result says so.
-  - [ ] The ledger row keeps its figures and status. `published_at` is renewed and `rollups_refreshed_at` cleared.
-- [ ] **Test it** in `test/integration/test_alpaca_minutes_refetch.py`
-  - [ ] Loaded session: that symbol's bars are rebuilt, all others are identical, and after the job has run the rollups match again.
-  - [ ] A session before 2023-06-20, a kept one and one not loaded yet: refused by name, with no request made.
-  - [ ] A process that ends between fetch and publish leaves nothing staged.
-  - [ ] Without dates: only listed sessions are fetched.
+- [x] **Add `publish_symbol` to the publish code and `run_minute_refetch` to the loader package** (D11, last but one point)
+  - [x] The sessions asked for are checked against the ledger before anything is fetched.
+  - [x] For each session: fetch, then stage, replace and clear that one symbol's rows in one transaction under the publish lock. A history session passes the identity check first; a symbol that fails keeps its bars, and the result says so.
+  - [x] The ledger row keeps its figures and status. `published_at` is renewed and `rollups_refreshed_at` cleared.
+- [x] **Test it** in `test/integration/test_alpaca_minutes_refetch.py`
+  - [x] Loaded session: that symbol's bars are rebuilt, all others are identical, and after the job has run the rollups match again.
+  - [x] A session before 2023-06-20, a kept one and one not loaded yet: refused by name, with no request made.
+  - [x] A process that ends between fetch and publish leaves nothing staged.
+  - [x] Without dates: only listed sessions are fetched.
+
+**Notes**
+
+> `publish_symbol` is in the new `alpaca_minutes/rebuild.py` with `run_minute_refetch`: `publish.py` has no room left.
+>
+> A symbol for which Alpaca gives no bars keeps the stored ones, and the result says `no_bars`: a ticker that is no longer listed must not lose its past.
+>
+> The identity check applies to sessions before 2026-12-07 only, as D11 says.
+>
+> With one date given, an open end is the last session whose trades can be fetched, and an open start is 2023-06-20. Every session of the range that is not published is refused before any request; five are named per reason, the others counted.
+>
+> The code has no `mt data refetch`: `mt data pull` is the only command, and Task 21 changes that one.
 
 **Commit**: `feat: rebuild one symbol's minutes from Alpaca`
 
