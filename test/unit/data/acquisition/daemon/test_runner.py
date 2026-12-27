@@ -12,6 +12,10 @@ from manta_trading.constants import (
     DAILY_CYCLE_START_OFFSET,
 )
 from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import (
+    MINUTE_EXIT_OK,
+    MINUTE_EXIT_PASS_INCOMPLETE,
+)
 from manta_trading.data.acquisition.daemon.runner import (
     QUOTA_BUCKET_VAR,
     Runner,
@@ -23,6 +27,7 @@ from manta_trading.data.acquisition.daemon.runner import (
     minute_cycle_due,
     sleep_until_next_due_event,
 )
+from manta_trading.data.acquisition.daemon.stop_request import StopRequest
 from manta_trading.data.acquisition.quota import QuotaBucket
 
 UTC = timezone.utc
@@ -263,7 +268,7 @@ def _make_runner(
     # auto-create it as a truthy attribute — silently reporting every scope as
     # drained (912 review F003).
     daily_func = daily_func or MagicMock(return_value=CycleReport())
-    minute_func = minute_func or MagicMock(return_value=CycleReport())
+    minute_func = minute_func or MagicMock(return_value=MINUTE_EXIT_OK)
     ca_func = ca_func or MagicMock()
     # Simulate ca_update_due returning False so the loop doesn't try
     # to call ca_func; tests opt in by reaching past the grace period.
@@ -379,7 +384,7 @@ def test_runner_sigterm_flag_breaks_loop():
 
     def force_exit_after_first_call(*args, **kwargs):
         # As the very first cycle starts, simulate SIGTERM arriving.
-        runner._should_exit = True
+        runner.stop.request()
 
     daily_func.side_effect = force_exit_after_first_call
     after_grace = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
@@ -435,7 +440,7 @@ def test_runner_should_continue_passes_through_to_cycle():
     cb = captured["should_continue"]
     assert callable(cb)
     assert cb() is True
-    runner._should_exit = True
+    runner.stop.request()
     assert cb() is False
 
 
@@ -499,103 +504,55 @@ def test_runner_explicit_symbols_passed_to_cycle():
 
 
 # ---------------------------------------------------------------------------
-# Slice 921 — a minute pass's outcome reaches the process exit code
+# A minute cycle's exit code reaches the process (slices 921 and 180)
 # ---------------------------------------------------------------------------
 
 
-def _minute_report(outcome, *, trailing_completed: bool) -> CycleReport:
-    report = CycleReport()
-    report.minute_pass_outcome = outcome
-    report.minute_trailing_completed = trailing_completed
-    return report
-
-
-def test_a_trailing_phase_quota_abort_exits_three():
-    """The allowance ran out before the current session was collected."""
-    from manta_trading.data.acquisition.state import MinutePassOutcome
-
-    minute_func = MagicMock(
-        return_value=_minute_report(
-            MinutePassOutcome.QUOTA_EXHAUSTED, trailing_completed=False
-        )
-    )
+@pytest.mark.parametrize("code", [MINUTE_EXIT_OK, MINUTE_EXIT_PASS_INCOMPLETE])
+def test_the_minute_cycles_exit_code_is_the_processs(code: int) -> None:
     runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
+        granularities=frozenset({"minute"}), minute_func=MagicMock(return_value=code)
     )
-    assert runner.start() == 3
-
-
-def test_a_post_trailing_quota_abort_exits_zero():
-    """The designed steady state — the session is collected and the rest of
-    the allowance went to backfill."""
-    from manta_trading.data.acquisition.state import MinutePassOutcome
-
-    minute_func = MagicMock(
-        return_value=_minute_report(
-            MinutePassOutcome.QUOTA_EXHAUSTED, trailing_completed=True
-        )
-    )
-    runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
-    )
-    assert runner.start() == 0
-
-
-def test_provider_unavailable_exits_three():
-    from manta_trading.data.acquisition.state import MinutePassOutcome
-
-    minute_func = MagicMock(
-        return_value=_minute_report(
-            MinutePassOutcome.PROVIDER_UNAVAILABLE, trailing_completed=True
-        )
-    )
-    runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
-    )
-    assert runner.start() == 3
-
-
-def test_a_complete_minute_pass_exits_zero():
-    from manta_trading.data.acquisition.state import MinutePassOutcome
-
-    minute_func = MagicMock(
-        return_value=_minute_report(MinutePassOutcome.COMPLETE, trailing_completed=True)
-    )
-    runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
-    )
-    assert runner.start() == 0
-
-
-def test_an_aborted_pass_still_stamps_the_cycle_end():
-    """The stamp is an in-process busy-loop guard only — slice 912 derives
-    remaining work from acquisition_state, so withholding it on an abort would
-    spin the loop rather than preserve any information."""
-    from manta_trading.data.acquisition.state import MinutePassOutcome
-
-    minute_func = MagicMock(
-        return_value=_minute_report(
-            MinutePassOutcome.PROVIDER_UNAVAILABLE, trailing_completed=False
-        )
-    )
-    runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
-    )
-    runner.start()
+    assert runner.start() == code
+    minute_func.assert_called_once_with(runner.stop)
+    # The stamp is written after a failure too, or the loop would spin.
     assert runner._state.last_minute_cycle_end_utc is not None
 
 
-def test_a_raised_minute_cycle_still_stamps_and_exits_pass_incomplete():
-    """A crash is logged by the loop's handler and, since it collected no
-    session, exits PASS_INCOMPLETE rather than the old silent 0 (#22 review
-    F004). The cycle-end stamp is still written so the loop cannot spin."""
-    from manta_trading.data.acquisition.daemon.minute import (
-        MINUTE_EXIT_PASS_INCOMPLETE,
-    )
+def test_the_worst_code_survives_a_later_clean_cycle() -> None:
+    """The --forever rule: a session missed once stays missed."""
+    clock = _FrozenClock(_today_at(12))
+    codes = iter([MINUTE_EXIT_PASS_INCOMPLETE, MINUTE_EXIT_OK])
 
-    minute_func = MagicMock(side_effect=RuntimeError("boom"))
-    runner, _, minute_func, _ = _make_runner(
-        granularities=frozenset({"minute"}), minute_func=minute_func
+    def cycle(stop: StopRequest) -> int:
+        code = next(codes)
+        if code == MINUTE_EXIT_OK:
+            stop.request()
+        return code
+
+    def sleep(seconds: float) -> None:
+        clock.t += timedelta(seconds=seconds)
+
+    runner, _, _, _ = _make_runner(
+        granularities=frozenset({"minute"}),
+        minute_func=MagicMock(side_effect=cycle),
+        terminate_when_drained=False,
+    )
+    runner._clock, runner._sleep = clock.now, sleep
+    assert runner.start() == MINUTE_EXIT_PASS_INCOMPLETE
+    assert next(codes, None) is None
+
+
+def test_a_raised_minute_cycle_still_stamps_and_exits_pass_incomplete() -> None:
+    """A crash collected no session, so it must not exit 0 (#22 review F004)."""
+    runner, _, _, _ = _make_runner(
+        granularities=frozenset({"minute"}),
+        minute_func=MagicMock(side_effect=RuntimeError("boom")),
     )
     assert runner.start() == MINUTE_EXIT_PASS_INCOMPLETE
     assert runner._state.last_minute_cycle_end_utc is not None
+
+
+def test_minutes_are_not_run_for_a_scope() -> None:
+    with pytest.raises(ValueError, match="whole sessions"):
+        _make_runner(scope=("AAPL",), granularities=frozenset({"minute"}))

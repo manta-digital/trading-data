@@ -459,18 +459,26 @@ usageByModel:
 
 ### Task 19: The runner runs the loader (effort 3)
 
-- [ ] **Write `data/acquisition/daemon/minute_exit.py`**: `MINUTE_EXIT_*` and exhaustive tables from `MinuteLoadOutcome` to the exit code and to `PassRunOutcome`, as decided in the Context Summary. `daemon/minute.py` keeps its own mapping until Task 22 deletes the file.
-- [ ] **Change `daemon/runner.py`** (D10)
-  - [ ] The minute cycle asks the ledger whether a session is due, opens the `pass_runs` row with a walk anchor only then, runs the due sessions, closes the row, and then runs the history.
-  - [ ] The history runs only after the due sessions are complete. A failure in it is logged and sets the exit code; the closed row does not change.
-  - [ ] The signal handler calls the stop request of Task 17.
-  - [ ] `clear_walk_anchor` goes from `runner.py`, `pass_run_recorder.py` and `pass_runs.py`. The firing days no longer decide anything here; the constructor argument goes, with its caller in `data.py`.
-  - [ ] The `pass_runs` detail names sessions finished and left, and requests.
-  - [ ] `daemon run --verbose` prints a line per session.
-- [ ] **Test it**: `test_runner.py`, `test_runner_pass_runs.py`, `test_pass_run_outcome_mappings.py`, `test_stop_when_done_invocations.py`, `test_state.py`, `test_runner_sigterm.py` and every other test that injects `run_minute_cycle`. Tests that assert the trailing fields or an anchor by weekday change what they assert (D10); note them.
-  - [ ] No session due: a row without an anchor, and the history still runs.
-  - [ ] `--stop-when-done` ends after one minute cycle, and `SIGTERM` in a real process ends it within seconds with exit code 0.
-  - [ ] A crash of the due part: `FAILED`, exit 3, and no history.
+- [x] **Write `data/acquisition/daemon/minute_exit.py`**: `MINUTE_EXIT_*` and exhaustive tables from `MinuteLoadOutcome` to the exit code and to `PassRunOutcome`, as decided in the Context Summary. `daemon/minute.py` keeps its own mapping until Task 22 deletes the file.
+- [x] **Change `daemon/runner.py`** (D10)
+  - [x] The minute cycle asks the ledger whether a session is due, opens the `pass_runs` row with a walk anchor only then, runs the due sessions, closes the row, and then runs the history.
+  - [x] The history runs only after the due sessions are complete. A failure in it is logged and sets the exit code; the closed row does not change.
+  - [x] The signal handler calls the stop request of Task 17.
+  - [x] `clear_walk_anchor` goes from `runner.py`, `pass_run_recorder.py` and `pass_runs.py`. The firing days no longer decide anything here; the constructor argument goes, with its caller in `data.py`.
+  - [x] The `pass_runs` detail names sessions finished and left, and requests.
+  - [x] `daemon run --verbose` prints a line per session.
+- [x] **Test it**: `test_runner.py`, `test_runner_pass_runs.py`, `test_pass_run_outcome_mappings.py`, `test_stop_when_done_invocations.py`, `test_state.py`, `test_runner_sigterm.py` and every other test that injects `run_minute_cycle`. Tests that assert the trailing fields or an anchor by weekday change what they assert (D10); note them.
+  - [x] No session due: a row without an anchor, and the history still runs.
+  - [x] `--stop-when-done` ends after one minute cycle, and `SIGTERM` in a real process ends it within seconds with exit code 0.
+  - [x] A crash of the due part: `FAILED`, exit 3, and no history.
+
+**Notes**
+
+> The minute cycle is its own class, `MinutePass` in `daemon/minute_pass.py`: it opens the connection, writes its `pass_runs` row, runs the due sessions and then the history, and returns the exit code. The runner calls it with its `StopRequest` (`runner.stop`, which replaces the private exit flag) and keeps the worst code. `cli/commands/_minute_pass.py` builds it.
+>
+> The deadline is set at the start of each cycle, or a `--forever` run would stop for good. A missing Alpaca key ends `daemon run` with an error that names it, before anything is opened; a `--daily` run needs no key. The runner refuses minutes for a symbol scope too.
+>
+> Changed assertions (D10): `test_runner_pass_runs.py` loses the anchor by weekday, its withdrawal, the trailing and backfill detail and the quota outcomes, and now asserts that the runner writes no minute row; `test_runner.py` asserts the cycle's exit code instead of the report fields; `test_minute.py` loses the two classes about the runner. The new behaviour is in `test_minute_pass.py` and, with the real loader and a real process, in `test_minute_pass_runs.py`. `test_state.py` needed no change.
 
 **Commit**: `feat: run the Alpaca loader as the minute pass`
 

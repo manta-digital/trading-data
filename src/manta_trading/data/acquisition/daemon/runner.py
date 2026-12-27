@@ -37,16 +37,14 @@ from manta_trading.constants import (
     CycleGranularity,
 )
 from manta_trading.data.acquisition.daemon.cadence import daily_pass_boundary
-from manta_trading.data.acquisition.daemon.minute import (
+from manta_trading.data.acquisition.daemon.minute_exit import (
     MINUTE_EXIT_OK,
     MINUTE_EXIT_PASS_INCOMPLETE,
-    minute_pass_exit_code,
-    pass_run_outcome_for_minute,
 )
+from manta_trading.data.acquisition.daemon.stop_request import StopRequest
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.acquisition.quota import CallType, QuotaBucket
 from manta_trading.logging import get_logger
-from manta_trading.firing_schedule import is_firing_day
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -145,21 +143,6 @@ Named here rather than written as a bare 0 at the close site, so the
 recorded exit code and the process's own convention cannot drift apart
 silently.
 """
-
-
-def _minute_detail(report: Any) -> str:
-    """One line describing how far a minute pass got.
-
-    Reads the per-phase counters the cycle recorded rather than re-deriving
-    from ``symbol_outcomes``, which holds the union of both phases.
-    """
-    trailing = getattr(report, "trailing_symbols_attempted", 0)
-    backfill = getattr(report, "backfill_symbols_attempted", 0)
-    if getattr(report, "minute_trailing_required", True):
-        trailing_part = f"trailing {trailing}"
-    else:
-        trailing_part = "trailing skipped (not a firing day)"
-    return f"{trailing_part} · backfill {backfill} symbols"
 
 
 def _daily_detail(report: Any) -> str:
@@ -369,7 +352,8 @@ class Runner:
     the SIGTERM/SIGINT handlers.
 
     The runner does NOT open its own connection pool; cycle functions
-    open their own pools (slice 145 contract). The ``conn_factory``
+    open their own (slice 145 contract). The minute cycle also records itself
+    in ``pass_runs``; the runner records the daily one. The ``conn_factory``
     callable is used only for runner-owned reads (``ca_update_due``)
     so tests can inject a mock conn.
     """
@@ -381,12 +365,11 @@ class Runner:
         conn_factory: Callable[[], "psycopg.Connection[Any]"],
         *,
         run_daily_cycle: Callable[..., Any] | None = None,
-        run_minute_cycle: Callable[..., Any] | None = None,
+        run_minute_cycle: Callable[[StopRequest], int] | None = None,
         run_ca_update: Callable[[QuotaBucket], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         pass_run_recorder: "PassRunRecorder | None" = None,
-        minute_firing_days: tuple[int, ...] | None = None,
         run_symbol_list_update: Callable[[], None] | None = None,
     ) -> None:
         self._config = config
@@ -397,11 +380,6 @@ class Runner:
         # so this class never has to re-derive whether its work was the
         # universe walk the overview reports on.
         self._pass_runs = pass_run_recorder
-        # Which weekdays the minute pass collects the current session on, from
-        # the caller's settings. Passed in rather than read here so the runner
-        # stays free of environment reads; it decides only whether a given
-        # cycle earns a walk anchor.
-        self._minute_firing_days = minute_firing_days
         self._idle_hooks: list[Callable[[], None]] = []
         # Late-bind cycle functions so tests can inject mocks.
         if run_daily_cycle is None:
@@ -410,12 +388,11 @@ class Runner:
             )
 
             run_daily_cycle = _run_daily
-        if run_minute_cycle is None:
-            from manta_trading.data.acquisition.daemon.minute import (
-                run_minute_cycle as _run_minute,
-            )
-
-            run_minute_cycle = _run_minute
+        if CycleGranularity.MINUTE in config.granularities:
+            if run_minute_cycle is None:
+                raise ValueError("a run with minute cycles needs run_minute_cycle")
+            if config.is_explicit_scope():
+                raise ValueError("the minute pass loads whole sessions, not a scope")
         self._run_daily_cycle = run_daily_cycle
         self._run_minute_cycle = run_minute_cycle
         self._run_ca_update = run_ca_update or _ca_update_noop
@@ -426,7 +403,9 @@ class Runner:
         self._clock = clock or (lambda: datetime.now(_UTC))
         self._sleep = sleep
         self._state = RunnerState()
-        self._should_exit: bool = False
+        # Set by a signal. The minute pass also reads its deadline, and cancels
+        # a running publish through it (slice 180 D10).
+        self.stop = StopRequest(clock=self._clock)
         # Slice 921: the worst minute-pass exit code seen this process.
         #
         # The --forever multi-cycle rule: WORST SEEN, not last seen. A
@@ -443,7 +422,7 @@ class Runner:
         # A quota wait must observe shutdown: sleeps resume after signal
         # handlers (PEP 475), so without this a daily-window wait outlives
         # any number of Ctrl-Cs. Reads the flag at call time via closure.
-        bucket.stop_requested = lambda: self._should_exit
+        bucket.stop_requested = lambda: self.stop.requested
         # When the D5 wait was last reported. None until the wait begins; the
         # wait then repeats on a heartbeat rather than falling silent.
         self._wait_announced_at: datetime | None = None
@@ -454,7 +433,7 @@ class Runner:
     ) -> tuple[Any, Any]:
         def handler(signum: int, _frame: Any) -> None:
             _logger.info("runner: received signal %d — initiating clean exit", signum)
-            self._should_exit = True
+            self.stop.request()
 
         prev_term = signal.signal(signal.SIGTERM, handler)
         prev_int = signal.signal(signal.SIGINT, handler)
@@ -481,7 +460,7 @@ class Runner:
                 _logger.exception("runner: idle hook %r raised — continuing", hook)
 
     def _should_continue(self) -> bool:
-        return not self._should_exit
+        return not self.stop.requested
 
     def _max_credits_exhausted(self) -> bool:
         if self._config.max_credits is None:
@@ -489,7 +468,7 @@ class Runner:
         return self._bucket.spent_today() >= self._config.max_credits
 
     def _check_should_exit(self) -> bool:
-        if self._should_exit:
+        if self.stop.requested:
             return True
         if self._max_credits_exhausted():
             _logger.info(
@@ -519,8 +498,8 @@ class Runner:
         cadence limiter and waiting merely repeats work (912 D5).
 
         Without this qualifier ``mt data daemon run --minute --stop-when-done``
-        never terminates: ``--list`` implies ``--stop-when-done``, minute's gate
-        closes one minute after its first pass, and minute can never report
+        never terminates: minute's gate closes one minute after its first pass,
+        and minute can never report
         NO_ACTIONABLE_WORK — so the loop would sleep and re-run the same scope
         forever. Each stamp goes from None to set exactly once and never back,
         which bounds the wait to at most one per granularity per process without
@@ -540,28 +519,6 @@ class Runner:
     # writes no row, Decision 3) and a None run_id (the row could not be
     # opened). The recorder itself never raises, so none of this can abort a
     # cycle.
-
-    def _open_minute_run(self, now: datetime) -> "UUID | None":
-        """Open the minute row, anchored only when this pass owes a full walk.
-
-        The anchor is what ``data_status`` measures staleness from, so it is
-        set only on a firing day: a backfill-only day attempts whatever it can
-        reach, which is not a universe walk and must not reset every symbol's
-        staleness clock.
-
-        The firing day is necessary but not sufficient, and it is all this
-        method can know — the cycle has not run yet. Under
-        ``--stop-when-done`` a firing can run several cycles before the scope
-        drains, and a later backfill-only one would anchor on the calendar
-        alone. :meth:`_close_minute_run` withdraws the claim when the report
-        says the trailing phase was not required after all (922 review F010).
-        """
-        if self._pass_runs is None:
-            return None
-        trailing_required = is_firing_day(now.date(), self._minute_firing_days)
-        return self._pass_runs.open(
-            PassKind.MINUTE, walk_anchor_at=now if trailing_required else None
-        )
 
     def _update_symbol_list(self) -> None:
         """Run the symbol-list update; whatever it does, the daily cycle goes on."""
@@ -585,19 +542,6 @@ class Runner:
             PassKind.DAILY, walk_anchor_at=daily_pass_boundary(now)
         )
 
-    def _minute_progress(
-        self, run_id: "UUID | None"
-    ) -> "Callable[[Any, int, int], None] | None":
-        """The progress callback for one minute cycle, or None when unrecorded."""
-        if self._pass_runs is None or run_id is None:
-            return None
-        recorder = self._pass_runs
-
-        def _report(phase: Any, done: int, total: int) -> None:
-            recorder.progress(run_id, phase=str(phase), done=done, total=total)
-
-        return _report
-
     def _close_run(
         self,
         run_id: "UUID | None",
@@ -610,42 +554,6 @@ class Runner:
             return
         self._pass_runs.close(
             run_id, outcome=outcome, exit_code=exit_code, detail=detail
-        )
-
-    def _close_minute_run(self, run_id: "UUID | None", report: Any) -> None:
-        """Close the minute row from the report the cycle returned."""
-        if self._pass_runs is None or run_id is None:
-            return
-        outcome = getattr(report, "minute_pass_outcome", None)
-        if outcome is None:
-            # A cycle that reported no minute outcome did not run one.
-            self._close_run(
-                run_id,
-                outcome=PassRunOutcome.COMPLETE,
-                exit_code=MINUTE_EXIT_OK,
-                detail=None,
-            )
-            return
-        trailing_completed = getattr(report, "minute_trailing_completed", False)
-        trailing_required = getattr(report, "minute_trailing_required", True)
-        if not trailing_required:
-            # Opened on a firing day, but the cycle did no trailing work, so
-            # it walked no universe and must not reset the staleness clock.
-            # The report is the authority here; the calendar was a guess.
-            self._pass_runs.clear_walk_anchor(run_id)
-        self._close_run(
-            run_id,
-            outcome=pass_run_outcome_for_minute(
-                outcome,
-                trailing_completed=trailing_completed,
-                trailing_required=trailing_required,
-            ),
-            exit_code=minute_pass_exit_code(
-                outcome,
-                trailing_completed=trailing_completed,
-                trailing_required=trailing_required,
-            ),
-            detail=_minute_detail(report),
         )
 
     def _close_daily_run(self, run_id: "UUID | None", report: Any) -> None:
@@ -662,43 +570,22 @@ class Runner:
             detail=_daily_detail(report),
         )
 
-    def _record_minute_pass_outcome(self, report: object | None) -> None:
-        """Fold one minute pass's outcome into this process's exit code.
-
-        A report that carries no minute outcome (a daily-only report) leaves
-        the code unchanged. A report that is None means the cycle RAISED — a
-        crashed pass certainly did not collect the current session, so it
-        exits PASS_INCOMPLETE rather than riding the old silent 0 (#22
-        review F004).
-        """
-        if report is None:
-            _logger.warning(
-                "runner: minute pass crashed before reporting — process will exit %d",
-                MINUTE_EXIT_PASS_INCOMPLETE,
-            )
-            self._minute_exit_code = max(
-                self._minute_exit_code, MINUTE_EXIT_PASS_INCOMPLETE
-            )
-            return
-        outcome = getattr(report, "minute_pass_outcome", None)
-        if outcome is None:
-            return
-        trailing_completed = getattr(report, "minute_trailing_completed", False)
-        trailing_required = getattr(report, "minute_trailing_required", True)
-        code = minute_pass_exit_code(
-            outcome,
-            trailing_completed=trailing_completed,
-            trailing_required=trailing_required,
-        )
+    def _minute_cycle_exit_code(self) -> int:
+        """Run one minute cycle, which records itself, and return its exit code."""
+        assert self._run_minute_cycle is not None  # checked in __init__
+        try:
+            code = self._run_minute_cycle(self.stop)
+        except Exception:
+            # Isolation boundary: the daily cycle of this process goes on. A pass
+            # that crashed did not load its session, so it must not exit 0
+            # (#22 review F004).
+            _logger.exception("runner: run_minute_cycle raised")
+            code = MINUTE_EXIT_PASS_INCOMPLETE
         if code != MINUTE_EXIT_OK:
             _logger.warning(
-                "runner: minute pass ended %s (trailing phase completed=%s) "
-                "— process will exit %d",
-                outcome,
-                trailing_completed,
-                code,
+                "runner: the minute pass failed — process will exit %d", code
             )
-        self._minute_exit_code = max(self._minute_exit_code, code)
+        return code
 
     def _exit_or_wait(
         self,
@@ -870,36 +757,20 @@ class Runner:
             ):
                 _logger.info("runner: starting minute cycle")
                 self._state.last_minute_cycle_start_utc = now
-                minute_run_id = self._open_minute_run(now)
-                try:
-                    minute_report = self._run_minute_cycle(
-                        symbols=symbols_arg,
-                        should_continue=self._should_continue,
-                        on_progress=self._minute_progress(minute_run_id),
-                    )
-                except Exception as exc:
-                    _logger.exception("runner: run_minute_cycle raised")
-                    minute_report = None
-                    self._close_run(
-                        minute_run_id,
-                        outcome=PassRunOutcome.FAILED,
-                        exit_code=MINUTE_EXIT_PASS_INCOMPLETE,
-                        detail=type(exc).__name__,
-                    )
-                else:
-                    self._close_minute_run(minute_run_id, minute_report)
+                self._minute_exit_code = max(
+                    self._minute_exit_code, self._minute_cycle_exit_code()
+                )
                 # Slice 921: an ABORTED pass stamps the cycle end exactly as a
                 # completed one does. This stamp is an in-process busy-loop
-                # guard only — slice 912 derives remaining work from
-                # acquisition_state, not from this field — so withholding it
-                # would spin the loop rather than preserve any information.
+                # guard only — the ledger says what is left to load — so
+                # withholding it would spin the loop rather than preserve any
+                # information.
                 self._state.last_minute_cycle_end_utc = self._clock()
-                self._record_minute_pass_outcome(minute_report)
                 did_anything = True
-                # Minute never reports drained (912 D4): a symbol with no
-                # actionable gap comes back EMPTY, which is indistinguishable
-                # from a fetch that returned nothing. Any minute cycle running
-                # therefore means the loop cannot claim the scope is drained.
+                # Minute never reports drained (912 D4): a session may fall due
+                # while the pass runs, so its end does not mean that nothing is
+                # left. --stop-when-done ends the process all the same, because
+                # every granularity has then run.
                 drained = False
 
             # Idle hooks (e.g., auto-extend trading_sessions horizon).

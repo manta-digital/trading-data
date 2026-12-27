@@ -44,6 +44,10 @@ from manta_trading.data.acquisition.outcomes import (
     outcome_to_fetch_status,
     response_carries_an_answer,
 )
+from manta_trading.data.acquisition.daemon.minute_exit import (
+    MINUTE_EXIT_OK,
+    MINUTE_EXIT_PASS_INCOMPLETE,
+)
 from manta_trading.data.acquisition.pass_runs import PassRunOutcome
 from manta_trading.data.acquisition.quota import CallType, QuotaWaitAborted
 from manta_trading.data.acquisition.state import (
@@ -102,13 +106,6 @@ far it has got. Invoked at the existing progress-log cadence and once when a
 phase ends, so the final call always reports ``done == total`` for a phase
 that completed.
 """
-
-MINUTE_EXIT_OK = 0
-"""The pass did what the firing exists to do."""
-
-MINUTE_EXIT_PASS_INCOMPLETE = 3
-"""The pass ended without collecting the current session. Chosen as 3 to match
-kalshi.py's EXIT_SYNC_PARTIAL — the same meaning at the same code."""
 
 
 def minute_pass_exit_code(

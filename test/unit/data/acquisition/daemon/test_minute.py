@@ -2367,67 +2367,6 @@ class TestMinutePassExitMapping:
                 )
 
 
-class TestRunnerCarriesTheExitCode:
-    """The path from the cycle's report to sys.exit — none existed before."""
-
-    @staticmethod
-    def _runner_with(reports: list[object]):
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        return Runner, iter(reports)
-
-    def test_worst_seen_survives_a_later_clean_cycle(self) -> None:
-        """The --forever multi-cycle rule. A process that missed a session and
-        then had a clean cycle has still missed that session; exiting 0 would
-        erase the only signal of it."""
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-
-        bad = CycleReport()
-        bad.minute_pass_outcome = MinutePassOutcome.PROVIDER_UNAVAILABLE
-        bad.minute_trailing_completed = False
-        good = CycleReport()
-        good.minute_pass_outcome = MinutePassOutcome.COMPLETE
-        good.minute_trailing_completed = True
-
-        runner._record_minute_pass_outcome(bad)
-        runner._record_minute_pass_outcome(good)
-        assert runner._minute_exit_code == MINUTE_EXIT_PASS_INCOMPLETE
-
-    def test_a_clean_pass_leaves_the_code_at_zero(self) -> None:
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-        report = CycleReport()
-        report.minute_pass_outcome = MinutePassOutcome.COMPLETE
-        report.minute_trailing_completed = True
-        runner._record_minute_pass_outcome(report)
-        assert runner._minute_exit_code == MINUTE_EXIT_OK
-
-    def test_a_daily_only_report_leaves_the_code_untouched(self) -> None:
-        """CycleReport is shared; a daily report carries no minute outcome."""
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-        runner._record_minute_pass_outcome(CycleReport())
-        assert runner._minute_exit_code == MINUTE_EXIT_OK
-
-    def test_a_post_trailing_quota_abort_does_not_raise_the_code(self) -> None:
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-        report = CycleReport()
-        report.minute_pass_outcome = MinutePassOutcome.QUOTA_EXHAUSTED
-        report.minute_trailing_completed = True
-        runner._record_minute_pass_outcome(report)
-        assert runner._minute_exit_code == MINUTE_EXIT_OK
-
-
 class TestChunkJudgedBySessions:
     """Slice 921 / #22: a chunk's gap row survives until its sessions hold bars.
 
@@ -2880,24 +2819,3 @@ class TestTrailingCompletionLineIsASignal:
     def test_a_shutdown_does_not(self) -> None:
         lines = self._info_lines(self._cycle_with_trailing(None))
         assert not [ln for ln in lines if ln.startswith("trailing phase complete")]
-
-
-class TestACrashedPassIsIncomplete:
-    """#22 review F004: a cycle that raised never reported, and the old path
-    let the unit exit 0 for a pass that collected nothing."""
-
-    def test_a_none_report_exits_pass_incomplete(self) -> None:
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-        runner._record_minute_pass_outcome(None)
-        assert runner._minute_exit_code == MINUTE_EXIT_PASS_INCOMPLETE
-
-    def test_a_daily_only_report_still_leaves_the_code_alone(self) -> None:
-        from manta_trading.data.acquisition.daemon.runner import Runner
-
-        runner = Runner.__new__(Runner)
-        runner._minute_exit_code = MINUTE_EXIT_OK
-        runner._record_minute_pass_outcome(CycleReport())
-        assert runner._minute_exit_code == MINUTE_EXIT_OK

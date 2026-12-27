@@ -1506,7 +1506,13 @@ def daemon_run(
         help="Path to symbol-lists.yaml (default: config/symbol-lists.yaml).",
     ),
     verbose: bool = typer.Option(
-        False, "--verbose", "-v", help="Print one line per symbol as it completes."
+        False,
+        "--verbose",
+        "-v",
+        help=(
+            "Print one line per symbol of the daily pass and per session of the "
+            "minute pass as it completes."
+        ),
     ),
 ) -> None:
     """Run the long-running acquisition daemon.
@@ -1519,6 +1525,7 @@ def daemon_run(
     import sys
     from datetime import timedelta
 
+    from manta_trading.cli.commands._minute_pass import build_minute_pass
     from manta_trading.constants import CycleGranularity
     from manta_trading.data.acquisition.daemon.runner import (
         SCOPE_ALL_ACTIVE,
@@ -1527,6 +1534,10 @@ def daemon_run(
         make_ca_update_fn,
     )
     from manta_trading.data.acquisition.quota import QuotaBucket
+    from manta_trading.data.historical_minute.alpaca_trades import (
+        AlpacaTradesError,
+        build_trades_client,
+    )
 
     settings = ctx.obj["settings"]
 
@@ -1589,6 +1600,16 @@ def daemon_run(
         print_error("MT_TIMESCALE_DB_URL is not set.", json_mode=False)
         raise typer.Exit(1)
 
+    trades_client = None
+    if CycleGranularity.MINUTE in granularities:
+        try:
+            trades_client = build_trades_client(
+                settings.alpaca_api_key, settings.alpaca_api_secret
+            )
+        except AlpacaTradesError as exc:
+            print_error(str(exc), json_mode=False)
+            raise typer.Exit(1) from None
+
     import psycopg
 
     def _conn_factory() -> psycopg.Connection:
@@ -1608,13 +1629,9 @@ def daemon_run(
     on_symbol_cb = on_symbol_cb if verbose else None
 
     from manta_trading.data.acquisition.daemon.daily import run_daily_cycle as _rdc
-    from manta_trading.data.acquisition.daemon.minute import run_minute_cycle as _rmc
 
     def _daily_cycle(**kwargs):  # type: ignore[no-untyped-def]
         return _rdc(**kwargs, on_symbol=on_symbol_cb)
-
-    def _minute_cycle(**kwargs):  # type: ignore[no-untyped-def]
-        return _rmc(**kwargs, on_symbol=on_symbol_cb)
 
     # Slice 922, Decision 3: only an all-active cycle writes a pass_runs row.
     # A --symbols invocation is the operator poking at a few tickers, not the
@@ -1625,6 +1642,10 @@ def daemon_run(
         else make_pass_run_recorder(settings)
     )
 
+    minute_pass = trades_client and build_minute_pass(
+        settings, trades_client, pass_run_recorder, verbose=verbose
+    )
+
     bucket = QuotaBucket()
     runner = Runner(
         config_obj,
@@ -1632,9 +1653,8 @@ def daemon_run(
         _conn_factory,
         run_ca_update=make_ca_update_fn(settings),
         run_daily_cycle=_daily_cycle if verbose else None,
-        run_minute_cycle=_minute_cycle if verbose else None,
+        run_minute_cycle=minute_pass.run if minute_pass else None,
         pass_run_recorder=pass_run_recorder,
-        minute_firing_days=settings.minute_firing_days,
         run_symbol_list_update=symbol_list_hook(
             settings,
             pass_run_recorder,

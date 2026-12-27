@@ -25,8 +25,12 @@ from manta_trading.data.acquisition.daemon.minute import (
     minute_pass_exit_code,
     pass_run_outcome_for_minute,
 )
+from manta_trading.data.acquisition.daemon.minute_exit import (
+    MINUTE_EXIT_BY_OUTCOME,
+    PASS_RUN_BY_OUTCOME,
+)
 from manta_trading.data.acquisition.pass_runs import PassRunOutcome
-from manta_trading.data.acquisition.state import MinutePassOutcome
+from manta_trading.data.acquisition.state import MinuteLoadOutcome, MinutePassOutcome
 from manta_trading.data.kalshi.sync_types import SyncOutcome
 
 
@@ -186,3 +190,27 @@ class TestKalshiMapping:
     def test_a_new_member_would_trip_the_assert(self) -> None:
         extended = set(SyncOutcome) | {"a_new_outcome"}
         assert set(PASS_RUN_OUTCOME_BY_SYNC_OUTCOME) != extended
+
+
+class TestMinuteLoadTables:
+    """Slice 180: the Alpaca loader's outcomes."""
+
+    @pytest.mark.parametrize(
+        ("outcome", "recorded", "exit_code"),
+        [
+            (MinuteLoadOutcome.COMPLETE, PassRunOutcome.COMPLETE, 0),
+            (MinuteLoadOutcome.STOPPED, PassRunOutcome.INCOMPLETE, 0),
+            (
+                MinuteLoadOutcome.PROVIDER_UNAVAILABLE,
+                PassRunOutcome.PROVIDER_UNAVAILABLE,
+                3,
+            ),
+            (MinuteLoadOutcome.LOCK_BUSY, PassRunOutcome.INCOMPLETE, 3),
+            (MinuteLoadOutcome.KEY_REFUSED, PassRunOutcome.FAILED, 3),
+        ],
+    )
+    def test_each_outcome(
+        self, outcome: MinuteLoadOutcome, recorded: PassRunOutcome, exit_code: int
+    ) -> None:
+        assert PASS_RUN_BY_OUTCOME[outcome] is recorded
+        assert MINUTE_EXIT_BY_OUTCOME[outcome] == exit_code

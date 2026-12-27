@@ -18,6 +18,7 @@ import psycopg
 
 from manta_trading.constants import (
     MINUTE_LOAD_MAX_PUBLISH_TRIES,
+    MINUTE_LOAD_STATEMENT_TIMEOUT,
     MINUTE_LOAD_STOP_BEFORE_FIRING,
 )
 from manta_trading.data.acquisition.alpaca_minutes.ledger import (
@@ -86,6 +87,13 @@ class LoadRun:
 
     def result(self, outcome: MinuteLoadOutcome) -> LoadResult:
         return LoadResult(outcome, tuple(self.loads), self.left, self.requests)
+
+
+def connect_loader(db_url: str) -> psycopg.Connection[Any]:
+    """A connection for a :class:`LoadRun`."""
+    limit_ms = int(MINUTE_LOAD_STATEMENT_TIMEOUT.total_seconds() * 1000)
+    options = f"-c timezone=UTC -c statement_timeout={limit_ms}"
+    return psycopg.connect(db_url, autocommit=True, options=options)
 
 
 def load_deadline(now: datetime) -> datetime:
@@ -223,6 +231,7 @@ def _pull(run: LoadRun, window: SessionWindow) -> None:
 __all__ = [
     "LoadResult",
     "LoadRun",
+    "connect_loader",
     "load_deadline",
     "run_due_sessions",
     "run_history",

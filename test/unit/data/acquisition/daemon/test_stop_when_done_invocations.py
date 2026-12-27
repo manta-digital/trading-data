@@ -24,7 +24,7 @@ from manta_trading.constants import (
     RUNNER_WAIT_PROGRESS_INTERVAL,
     CycleGranularity,
 )
-from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import MINUTE_EXIT_OK
 from manta_trading.data.acquisition.daemon.runner import (
     SCOPE_ALL_ACTIVE,
     Runner,
@@ -139,7 +139,7 @@ def test_stop_when_done_waits_then_runs_then_exits(
         granularities=DAILY,
         scope=SYMBOLS,
         daily=cycle,
-        minute=MagicMock(return_value=CycleReport()),
+        minute=MagicMock(return_value=MINUTE_EXIT_OK),
         sleep=_sleep,
         ca_update_done=ca_update_done,
     )
@@ -287,7 +287,7 @@ def test_d5_invocation_table(row, today_at, ca_update_done, caplog):
     clock = AdvancingClock(today_at(row.at_hour, row.at_minute))
     store = FakeAcquisitionState()
     daily = RecordingDailyCycle(store=store, clock=clock)
-    minute = MagicMock(return_value=CycleReport())
+    minute = MagicMock(return_value=MINUTE_EXIT_OK)
 
     # A horizon well past every gate in the table: rows that terminate do so
     # long before it, and the one that must not terminate reaches it.
@@ -353,7 +353,7 @@ def test_wait_reports_progress_while_it_waits(today_at, ca_update_done, caplog):
         granularities=DAILY,
         scope=SCOPE_ALL_ACTIVE,
         daily=cycle,
-        minute=MagicMock(return_value=CycleReport()),
+        minute=MagicMock(return_value=MINUTE_EXIT_OK),
         sleep=clock.sleep_until(today_at(2, 0)),
         ca_update_done=ca_update_done,
         explicit_stop_when_done=True,

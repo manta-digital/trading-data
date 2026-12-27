@@ -21,6 +21,7 @@ import pytest
 
 from manta_trading.constants import DAILY_CYCLE_START_OFFSET, CycleGranularity
 from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import MINUTE_EXIT_OK
 from manta_trading.data.acquisition.daemon.runner import (
     SCOPE_ALL_ACTIVE,
     Runner,
@@ -72,7 +73,7 @@ def _runner(
         bucket=QuotaBucket(now=lambda: 0.0, sleep=lambda _s: None),
         conn_factory=MagicMock(return_value=cm),
         run_daily_cycle=daily_func or MagicMock(return_value=CycleReport()),
-        run_minute_cycle=minute_func or MagicMock(return_value=CycleReport()),
+        run_minute_cycle=minute_func or MagicMock(return_value=MINUTE_EXIT_OK),
         run_ca_update=MagicMock(),
         clock=(lambda: clock) if clock else None,
         sleep=sleep or (lambda _s: None),
@@ -233,7 +234,7 @@ def test_forever_mode_never_exits_on_either_reason():
         terminate_when_drained=False,
         daily_func=MagicMock(return_value=CycleReport(nothing_actionable=True)),
         clock_at=at,
-        sleep=lambda s: (slept.append(s), runner.__setattr__("_should_exit", True)),
+        sleep=lambda s: (slept.append(s), runner.stop.request()),
     )
     assert runner.start() == 0
     assert slept, "forever mode should have slept rather than exited"
@@ -254,7 +255,7 @@ def test_minute_only_drained_run_terminates_after_one_pass():
     a hung suite, which in CI would read as flakiness.
     """
     at = _today_at(12, 0)
-    minute = MagicMock(return_value=CycleReport())
+    minute = MagicMock(return_value=MINUTE_EXIT_OK)
     runner = _runner(
         granularities=MINUTE,
         minute_func=minute,
@@ -273,7 +274,7 @@ def test_minute_only_unscoped_run_never_enters_the_wait_branch():
         granularities=MINUTE,
         terminate_when_drained=False,
         clock_at=at,
-        sleep=lambda s: (slept.append(s), runner.__setattr__("_should_exit", True)),
+        sleep=lambda s: (slept.append(s), runner.stop.request()),
     )
     assert runner.start() == 0
 

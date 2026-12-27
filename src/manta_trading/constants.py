@@ -1882,6 +1882,11 @@ MINUTE_LOAD_STOP_BEFORE_FIRING: Final[timedelta] = timedelta(minutes=30)
 does not start a pass while one runs, so an overrun would skip the night's session.
 Publishing a history week is the longest step that can still be running then."""
 
+MINUTE_LOAD_STATEMENT_TIMEOUT: Final[timedelta] = timedelta(minutes=30)
+"""How long one statement of the minute loader may run (180 D10). The longest one
+writes the bars of one session, which takes minutes; a statement that is still
+running after this is stuck, and the pass must not wait for it until the next firing."""
+
 MINUTE_LOAD_MAX_PUBLISH_TRIES: Final[int] = 5
 """Times a session or week is pulled and published before the loader gives up. A
 try fails when a ticker changed since its bars were staged, which is rare."""

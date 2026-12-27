@@ -261,21 +261,6 @@ class PassRunRepository:
             with conn.cursor() as cur:
                 cur.execute(sql, (ended_at, str(outcome), exit_code, detail, run_id))
 
-    def clear_walk_anchor(self, run_id: UUID) -> None:
-        """Drop a run's walk anchor, whether or not the run has ended.
-
-        The anchor is written at ``open``, before the pass can know what it
-        will do. When the pass turns out not to have walked the universe, the
-        claim must be withdrawn — the ``data_status`` view measures staleness
-        from the newest anchor, so a cycle that reached only part of the
-        universe would otherwise reset every symbol's clock (922 review
-        F010).
-        """
-        sql = "UPDATE pass_runs SET walk_anchor_at = NULL WHERE run_id = %s"
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, (run_id,))
-
     def open_runs(self, kind: PassKind) -> list[PassRun]:
         """Every still-open run of this kind, on any host, newest first."""
         sql = (
