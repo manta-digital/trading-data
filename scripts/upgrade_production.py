@@ -15,15 +15,18 @@ check-then-act; after a failure, fix the cause and re-run.
 
 Steps
   1. preflight      ref exists here and on origin
-  2. hold timers    stop each acquisition timer, then wait out its pass;
-                    record pending migrations under the installed code
+  2. hold timers    stop each acquisition timer, then wait out its pass, or
+                    stop the minute pass, which can run for days and goes on
+                    where it was; record pending migrations under the
+                    installed code
   3. install        deploy/install-production.sh --ref <ref>; /opt at the
                     ref's commit, installed mt reports the ref's version
   4. migrations     no primary-database track has a pending id that was not
                     pending before the install; otherwise stop, timers held
   5. restart serve  mt-serve onto the new code
   6. verify         mt data overview exits 0 through the production binary
-  7. release timers started again, as found (skipped if step 4 stopped)
+  7. release timers and a stopped minute pass started again, as found (skipped
+                    if step 4 stopped)
 
 The report goes to project-documents/user/notes/; exit 0 only when every
 check passed.
@@ -51,6 +54,7 @@ from cutover_common import (  # noqa: E402
     run,
     say,
     start_log,
+    stop_unit,
     unit_active,
     wait_for_unit_to_end,
 )
@@ -67,16 +71,22 @@ ACQUISITION_UNITS = (
 )
 """Held for the install: a pass must not start while the venv is rebuilt."""
 
+STOPPED_SERVICES = frozenset({"mt-minute-pass.service"})
+"""Passes a release stops instead of waiting for them. The minute pass can run for
+days while it fetches the history, and goes on with the batches already staged."""
+
 PRIMARY_TRACKS = tuple(
     name for name, spec in TRACK_REGISTRY.items() if spec.database is Database.PRIMARY
 )
 
 
 def hold_timers(held: list[str] | None = None) -> list[str]:
-    """Stop each active timer first, then wait out its pass; return those held.
+    """Stop each active timer first, then end its pass; return the units held.
 
-    A caller that must release what was stopped even when this fails part-way
-    passes its own ``held`` list, which gets each timer as it stops.
+    A running pass is waited for, unless it is one of :data:`STOPPED_SERVICES`: that
+    one is stopped and held as well. A caller that must release what was stopped
+    even when this fails part-way passes its own ``held`` list, which gets each unit
+    as it stops.
     """
     held = [] if held is None else held
     for service, timer in ACQUISITION_UNITS:
@@ -86,14 +96,27 @@ def hold_timers(held: list[str] | None = None) -> list[str]:
             print(f"    {timer} stopped for the upgrade")
         else:
             print(f"    {timer} was not active — leaving it as found")
-        wait_for_unit_to_end(service)
+        if service in STOPPED_SERVICES and unit_active(service):
+            stop_unit(service)
+            held.append(service)
+            print(f"    {service} stopped for the upgrade; it is started again after")
+        else:
+            wait_for_unit_to_end(service)
     return held
 
 
 def release_timers(held: list[str]) -> None:
-    for timer in held:
+    """Start the held timers, then the passes that were stopped.
+
+    A pass is started without waiting for its end, which can be days away.
+    """
+    services = [unit for unit in held if unit in STOPPED_SERVICES]
+    for timer in (unit for unit in held if unit not in STOPPED_SERVICES):
         run(["systemctl", "start", timer], sudo=True, check=False)
         print(f"    {timer} started again (Persistent=true may fire at once)")
+    for service in services:
+        run(["systemctl", "start", "--no-block", service], sudo=True, check=False)
+        print(f"    {service} started again")
 
 
 def pending_migrations() -> dict[str, list[str]]:
@@ -126,8 +149,8 @@ def main(argv: list[str]) -> int:
         say(f"1/7 preflight — {ref}")
         commit = preflight(ref)
 
-        say("2/7 hold the acquisition timers")
-        held = hold_timers()
+        say("2/7 hold the acquisition timers and end the passes")
+        hold_timers(held)
 
         # Baseline from the code still installed: the legacy `daily` track
         # (MarketDB-era; its tables came in through minute 036) has always
@@ -149,7 +172,7 @@ def main(argv: list[str]) -> int:
             release = False
             raise CutoverError(
                 f"newly pending migrations {new}: this release needs a cutover "
-                f"script. Timers left stopped: {held}"
+                f"script. Left stopped: {', '.join(held) or 'nothing'}"
             )
         print(f"    none new; unchanged since before the install: {before}")
 

@@ -611,14 +611,20 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 26: Releases stop the pass (effort 2)
 
-- [ ] **Change `hold_timers` and `release_timers`** in `scripts/upgrade_production.py` (D10)
-  - [ ] After its timer, `mt-minute-pass.service` is stopped with `systemctl stop` if it runs. Other services are waited for as today.
-  - [ ] A stopped service joins the returned list, and `release_timers` starts it with `systemctl start --no-block`. Both signatures stay as they are, because many cutover scripts call them.
-  - [ ] When a release leaves the timers stopped, the message names the pass too.
-- [ ] **Test it** in `test/unit/test_upgrade_production.py`, with `run` replaced
-  - [ ] Pass running: stopped, then started again at the end, after the timers. Pass not running: neither.
-  - [ ] A failure in the middle: `held` names what was stopped. `test_cutover_176.py`, `test_cutover_301.py` and `test_cutover_304_first_purchase.py` pass.
-  - [ ] The commands used are those `deploy/sudoers.d/manta-ops` allows.
+- [x] **Change `hold_timers` and `release_timers`** in `scripts/upgrade_production.py` (D10)
+  - [x] After its timer, `mt-minute-pass.service` is stopped with `systemctl stop` if it runs. Other services are waited for as today.
+  - [x] A stopped service joins the returned list, and `release_timers` starts it with `systemctl start --no-block`. Both signatures stay as they are, because many cutover scripts call them.
+  - [x] When a release leaves the timers stopped, the message names the pass too.
+- [x] **Test it** in `test/unit/test_upgrade_production.py`, with `run` replaced
+  - [x] Pass running: stopped, then started again at the end, after the timers. Pass not running: neither.
+  - [x] A failure in the middle: `held` names what was stopped. `test_cutover_176.py`, `test_cutover_301.py` and `test_cutover_304_first_purchase.py` pass.
+  - [x] The commands used are those `deploy/sudoers.d/manta-ops` allows.
+
+**Notes**
+
+> `main` now passes its own list to `hold_timers`, so a failure while holding starts again what was already stopped. Before, it did not.
+>
+> The test of the 304 cutover is in `test/unit/scripts/`.
 
 **Commit**: `feat: stop a running minute pass for a release`
 
