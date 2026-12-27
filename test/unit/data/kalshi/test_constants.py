@@ -262,9 +262,9 @@ class TestHistoricalBackfillConstants:
         assert kc.HISTORICAL_SLOW_MARKET_SECONDS == 30
 
     def test_stop_margin_is_positive(self):
-        assert isinstance(kc.HISTORICAL_ARCHIVE_STOP_MARGIN, timedelta)
-        assert kc.HISTORICAL_ARCHIVE_STOP_MARGIN > timedelta(0)
-        assert kc.HISTORICAL_ARCHIVE_STOP_MARGIN == timedelta(days=1)
+        assert isinstance(kc.HISTORICAL_ARCHIVE_SETTLED_MARGIN, timedelta)
+        assert kc.HISTORICAL_ARCHIVE_SETTLED_MARGIN > timedelta(0)
+        assert kc.HISTORICAL_ARCHIVE_SETTLED_MARGIN == timedelta(days=1)
 
     @pytest.mark.parametrize(
         ("budget", "expected_cap"),

@@ -393,8 +393,9 @@ class KalshiClient:
         20260831); ``MarketsQuery``'s other keys (``status``, the created/
         close/settled windows, ``min_updated_ts``) are **ignored by the
         API**, not rejected — the same pass-through posture ``MarketsQuery``
-        already takes for ``min_updated_ts``. Pages come coarsely
-        newest-first with minute-level overlap inside a page.
+        already takes for ``min_updated_ts``. Pages come
+        newest-created first (measured 2026-12-27); settlement instants are
+        in no order.
         """
         return await self._transport.get_model(
             HISTORICAL_MARKETS_PATH, MarketsPage, _with_cursor(query, cursor)

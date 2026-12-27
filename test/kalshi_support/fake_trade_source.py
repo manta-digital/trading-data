@@ -63,7 +63,13 @@ class FakeTradeSource(FailureInjection):
     # ------------------------------------------------------------------
 
     async def get_trades(
-        self, *, cursor: str | None = None, min_ts: int, max_ts: int, limit: int
+        self,
+        *,
+        cursor: str | None = None,
+        min_ts: int,
+        max_ts: int | None = None,
+        limit: int,
+        ticker: str | None = None,
     ) -> TradesPage:
         query: dict[str, object] = {
             "cursor": cursor,
@@ -71,10 +77,18 @@ class FakeTradeSource(FailureInjection):
             "max_ts": max_ts,
             "limit": limit,
         }
+        if ticker is not None:
+            query["ticker"] = ticker
         self.trade_queries.append(query)
         self._record("get_trades", query)
         rows = sorted(
-            (t for t in self.tape if min_ts < epoch(t.created_time) <= max_ts),
+            (
+                t
+                for t in self.tape
+                if min_ts < epoch(t.created_time)
+                and (max_ts is None or epoch(t.created_time) <= max_ts)
+                and ticker in (None, t.ticker)
+            ),
             key=lambda t: t.created_time,
             reverse=True,
         )

@@ -85,12 +85,15 @@ class FakeHistoricalSource(FailureInjection):
         cursor: str | None = None,
         limit: int | None = None,
         mve_filter: str | None = None,
+        series_ticker: str | None = None,
     ) -> MarketsPage:
         query: dict[str, object] = {
             "cursor": cursor,
             "limit": limit,
             "mve_filter": mve_filter,
         }
+        if series_ticker is not None:
+            query["series_ticker"] = series_ticker
         self.archive_queries.append(query)
         self._record("get_historical_markets", query)
         index = _archive_index(cursor)
@@ -103,7 +106,13 @@ class FakeHistoricalSource(FailureInjection):
         )
 
     async def get_historical_trades(
-        self, *, cursor: str | None = None, min_ts: int, max_ts: int, limit: int
+        self,
+        *,
+        cursor: str | None = None,
+        min_ts: int,
+        max_ts: int | None = None,
+        limit: int,
+        ticker: str | None = None,
     ) -> TradesPage:
         query: dict[str, object] = {
             "cursor": cursor,
@@ -111,9 +120,11 @@ class FakeHistoricalSource(FailureInjection):
             "max_ts": max_ts,
             "limit": limit,
         }
+        if ticker is not None:
+            query["ticker"] = ticker
         self._record("get_historical_trades", query)
         return await self.trades.get_trades(
-            cursor=cursor, min_ts=min_ts, max_ts=max_ts, limit=limit
+            cursor=cursor, min_ts=min_ts, max_ts=max_ts, limit=limit, ticker=ticker
         )
 
     async def get_historical_market_candlesticks(

@@ -191,6 +191,11 @@ class FakeTradeRepository:
                 unknown, sorted(self.known_categories)
             )
 
+    async def tape_tickers(self, tickers: Sequence[str]) -> list[str]:
+        self._enter("tape_tickers")
+        unstored = self.unknown_tickers | self.excluded_tickers | self.filtered_tickers
+        return sorted(set(tickers) - unstored)
+
     async def write_page(self, rows: Sequence[Trade]) -> PageCounts:
         self._enter("write_page")
         state = self._s.trades
