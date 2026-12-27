@@ -57,6 +57,9 @@ from manta_trading.market.schema.eligible_swap_sql import (
 )
 from manta_trading.market.schema.migrations.index_symbols import INDEX_SYMBOLS_SQL
 from manta_trading.market.schema.migrations.kalshi import APP_ROLE
+from manta_trading.market.schema.minute_rollup_refresh_sql import (
+    minute_rollup_refresh_sql,
+)
 from manta_trading.market.schema.minute_session_loads_sql import (
     minute_session_loads_sql,
 )
@@ -3010,9 +3013,11 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             "tables minute_stage_bars and minute_stage_symbols (slice 180 D4). "
             "Reissue data_status so that the minute row of an index or a "
             "delisted symbol is never STALE (D10): the minute pass does not "
-            "load them. Its columns do not change."
+            "load them. Its columns do not change. Add the job that refreshes "
+            "the rollups over the sessions the ledger lists (D9)."
         ),
         "sql": minute_session_loads_sql()
+        + minute_rollup_refresh_sql()
         + _data_status_reissue_sql(
             _DATA_STATUS_VIEW_WITH_DAILY_NEVER_DUE,
             _DATA_STATUS_VIEW_WITHOUT_DAILY_NEVER_DUE,

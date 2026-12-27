@@ -662,9 +662,11 @@ both hourly policies successful no-ops for 205 consecutive runs: measured on
 prod 2026-08-11, both coverage caggs sat at 2025-12-26 while raw ran to
 2026-08-07, and a forced full-span refresh did not move the head.
 
-Narrowing does **not** make the engine refresh an open bucket — nothing does.
-It bounds how much data that limitation can hide. The width therefore sets the
-worst-case coverage lag directly:
+Narrowing does **not** make a policy refresh an open bucket. An explicit refresh
+whose window covers the open bucket does fill it (probed on TimescaleDB 2.29.1);
+the job of slice 180 does that for sessions built from trades. Narrowing bounds
+how much data the policy's limitation can hide. The width therefore sets the
+worst-case coverage lag of the policy directly:
 
     worst-case coverage lag = COVERAGE_BUCKET_INTERVAL + end_offset
 

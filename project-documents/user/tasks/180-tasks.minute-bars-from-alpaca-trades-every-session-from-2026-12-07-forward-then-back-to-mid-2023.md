@@ -297,18 +297,24 @@ usageByModel:
 
 ### Task 11: The refresh job (effort 3)
 
-- [ ] **Add the procedure and its job to migration 074** (D9). 074 is not released yet, so extend it.
-  - [ ] It takes the minute coverage repair lock without waiting, and does nothing when another session holds it or a refresh policy of one of the five views is paused.
-  - [ ] It takes the ledger rows `loaded` or `replaced` without a stamp, grouped by `published_at`. For each group it refreshes the four rollups, then `minute_coverage`, over the group's span widened to whole buckets of each view, and commits after each view.
-  - [ ] It stamps only rows whose `published_at` is still the one it read, then releases the lock.
-  - [ ] View names, bucket widths and the lock key are rendered from the existing constants. The job runs every 10 minutes, first 10 minutes after the migration; running the migration's SQL again does not add a second job.
-- [ ] **Correct the comment on `COVERAGE_BUCKET_INTERVAL`** in `constants.py`, which says nothing refreshes an open bucket: a policy does not, an explicit window that covers it does
-- [ ] **Test it** in `test/integration/test_minute_refresh_job.py`
-  - [ ] Session older than 10 days published: the rollups and `minute_coverage` match the minutes after the job has run, and the ledger is stamped. Marked minutes are left out of the hourly volume.
-  - [ ] Two sessions of the current week, with a run after each: coverage holds both.
-  - [ ] Coverage repair lock held, or one policy paused: nothing is refreshed, and the next run does it.
-  - [ ] `published_at` renewed between the read and the stamp: the row stays unstamped and the next run refreshes it.
-  - [ ] A `kept` row is ignored. The application role cannot alter the job.
+- [x] **Add the procedure and its job to migration 074** (D9). 074 is not released yet, so extend it.
+  - [x] It takes the minute coverage repair lock without waiting, and does nothing when another session holds it or a refresh policy of one of the five views is paused.
+  - [x] It takes the ledger rows `loaded` or `replaced` without a stamp, grouped by `published_at`. For each group it refreshes the four rollups, then `minute_coverage`, over the group's span widened to whole buckets of each view, and commits after each view.
+  - [x] It stamps only rows whose `published_at` is still the one it read, then releases the lock.
+  - [x] View names, bucket widths and the lock key are rendered from the existing constants. The job runs every 10 minutes, first 10 minutes after the migration; running the migration's SQL again does not add a second job.
+- [x] **Correct the comment on `COVERAGE_BUCKET_INTERVAL`** in `constants.py`, which says nothing refreshes an open bucket: a policy does not, an explicit window that covers it does
+- [x] **Test it** in `test/integration/test_minute_refresh_job.py`
+  - [x] Session older than 10 days published: the rollups and `minute_coverage` match the minutes after the job has run, and the ledger is stamped. Marked minutes are left out of the hourly volume.
+  - [x] Two sessions of the current week, with a run after each: coverage holds both.
+  - [x] Coverage repair lock held, or one policy paused: nothing is refreshed, and the next run does it.
+  - [x] `published_at` renewed between the read and the stamp: the row stays unstamped and the next run refreshes it.
+  - [x] A `kept` row is ignored. The application role cannot alter the job.
+
+**Notes**
+
+> The SQL is in `market/schema/minute_rollup_refresh_sql.py`. The procedure is not executable by `PUBLIC`.
+>
+> Running `test/unit/test_schema_migrations.py` and an integration file in one process breaks migration 068's setup. The base commit does the same; the tiers are run separately.
 
 **Commit**: `feat: refresh the rollups of loaded sessions by a database job`
 
