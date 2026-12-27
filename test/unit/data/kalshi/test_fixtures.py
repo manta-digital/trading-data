@@ -405,13 +405,15 @@ class TestHistoricalFixtures:
         assert all(m.settlement_ts is not None for m in page.markets)
         assert all(m.mve_collection_ticker is None for m in page.markets)
 
-    async def test_archive_page_is_served_coarsely_newest_first(self):
-        """Decision 9's stop rule reads the page's settlement order: the
-        first market settled after the last, with overlap allowed inside."""
+    async def test_archive_page_is_served_newest_created_first(self):
+        """The recorded page is in order of creation, not of settlement: why
+        no page's settlement instants may end the archive walk."""
         client = serve((HISTORICAL_MARKETS_PATH, 200, "historical_markets_page"))
         page = await client.get_historical_markets()
-        stamps = [m.settlement_ts for m in page.markets if m.settlement_ts]
-        assert stamps[0] > stamps[-1]
+        created = [m.created_time for m in page.markets if m.created_time]
+        settled = [m.settlement_ts for m in page.markets if m.settlement_ts]
+        assert created == sorted(created, reverse=True)
+        assert settled != sorted(settled, reverse=True)
 
     @pytest.mark.parametrize(
         ("name", "has_cursor"),

@@ -19,10 +19,8 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
 from uuid import UUID
 
-from manta_trading.data.kalshi.client import KalshiClient
 from manta_trading.data.kalshi.constants import (
     ARCHIVE_BACKFILL_CONCURRENCY,
     HISTORICAL_TRADES_FLOOR,
@@ -33,7 +31,10 @@ from manta_trading.data.kalshi.constants import (
 )
 from manta_trading.data.kalshi.events import NullSyncEventSink
 from manta_trading.data.kalshi.historical_archive import settled_in_range
-from manta_trading.data.kalshi.historical_types import HistoricalCatalogSource
+from manta_trading.data.kalshi.historical_types import (
+    ArchiveSource,
+    HistoricalCatalogSource,
+)
 from manta_trading.data.kalshi.repository import CatalogRepository
 from manta_trading.data.kalshi.sync import CatalogSync
 from manta_trading.data.kalshi.sync_types import SyncPhase, epoch
@@ -50,10 +51,12 @@ class BackfillResult:
     markets_fetched: int = 0
     markets_in_range: int = 0
     markets_written: int = 0
-    markets_with_trades: int = 0
+    tapes_read: int = 0
     trades_fetched: int = 0
     trades_written: int = 0
-    item_errors: list[str] = field(default_factory=list)
+    #: Markets left out because Kalshi would not serve their event or series.
+    #: The walk goes on past them; a ``series`` run retries them.
+    skipped: list[str] = field(default_factory=list)
 
 
 class ArchiveBackfill:
@@ -61,9 +64,9 @@ class ArchiveBackfill:
 
     def __init__(
         self,
-        source: KalshiClient | Any,
-        trades: TradeRepository | Any,
-        catalog: CatalogRepository | Any,
+        source: ArchiveSource,
+        trades: TradeRepository,
+        catalog: CatalogRepository,
         *,
         run_id: UUID,
     ) -> None:
@@ -95,7 +98,8 @@ class ArchiveBackfill:
             page = await self._source.get_historical_markets(
                 cursor=cursor,
                 limit=MARKETS_PAGE_LIMIT,
-                mve_filter=KALSHI_MVE_FILTER,
+                # The endpoint takes one filter or the other, never both.
+                mve_filter=KALSHI_MVE_FILTER if series is None else None,
                 series_ticker=series,
             )
             markets = settled_in_range(page.markets)
@@ -106,6 +110,7 @@ class ArchiveBackfill:
                 result.markets_written += await self._sync.ingest_markets(
                     SyncPhase.MARKETS, markets
                 )
+                self._note_skipped()
                 await self._store_tapes([m.ticker for m in markets])
             logger.info(
                 "kalshi archive backfill page %d: in range %d of %d; so far "
@@ -121,8 +126,14 @@ class ArchiveBackfill:
             cursor = page.cursor
             if save_cursor is not None:
                 save_cursor(cursor)
-        result.item_errors = [str(e) for e in self._sync.result.item_errors]
         return result
+
+    def _note_skipped(self) -> None:
+        for error in self._sync.result.item_errors[len(self.result.skipped) :]:
+            logger.error(
+                "kalshi archive backfill skipped %s: %s", error.ticker, error.reason
+            )
+            self.result.skipped.append(error.ticker)
 
     async def _store_tapes(self, tickers: list[str]) -> None:
         async with asyncio.TaskGroup() as tasks:
@@ -147,4 +158,4 @@ class ArchiveBackfill:
                 if not page.cursor:
                     break
                 cursor = page.cursor
-            self.result.markets_with_trades += 1
+            self.result.tapes_read += 1

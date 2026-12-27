@@ -26,6 +26,7 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cutover_common import ENV_FILE, env_value, hold_timer, out, release_timer
 
@@ -37,7 +38,8 @@ from manta_trading.data.kalshi.repository import CatalogRepository
 from manta_trading.data.kalshi.run_context import open_kalshi_run
 from manta_trading.data.kalshi.trade_repository import TradeRepository
 
-PRODUCTION_KEYS = ("MT_TIMESCALE_DB_URL", "MT_KALSHI_")
+DB_KEY = "MT_TIMESCALE_DB_URL"
+KALSHI_PREFIX = "MT_KALSHI_"
 #: How far below the asked day the first market may be created: the archive
 #: has some markets on every day, so more means the cursor was not understood.
 CURSOR_TOLERANCE = timedelta(days=2)
@@ -75,13 +77,17 @@ async def check_cursor(client: KalshiClient, cursor: str, day: datetime) -> None
         )
 
 
-def use_production_settings() -> Settings:
-    text = out(["cat", str(ENV_FILE)], sudo=True)
+def production_settings(text: str) -> Settings:
+    """Settings from production's environment file alone: the checkout's
+    ``.env`` is not read, and the operator's own Kalshi variables are dropped."""
+    for key in [k for k in os.environ if k.startswith(KALSHI_PREFIX)]:
+        del os.environ[key]
+    os.environ[DB_KEY] = env_value(text, DB_KEY)
     for line in text.splitlines():
-        key = line.partition("=")[0].strip()
-        if key.startswith(PRODUCTION_KEYS):
+        key = line.strip().removeprefix("export ").partition("=")[0].strip()
+        if key.startswith(KALSHI_PREFIX):
             os.environ[key] = env_value(text, key)
-    return Settings()
+    return Settings(_env_file=None)
 
 
 async def backfill(
@@ -110,6 +116,8 @@ async def backfill(
                 cursor=cursor, save_cursor=saved.write_text if saved else None
             )
         print(job.result)
+        if job.result.skipped:
+            raise SystemExit(f"{len(job.result.skipped)} markets skipped, named above")
 
 
 def _day(text: str) -> datetime:
@@ -129,9 +137,14 @@ def main() -> None:
         parser.error("--cursor-file goes with --created-before")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    settings = use_production_settings()
+    settings = production_settings(out(["cat", str(ENV_FILE)], sudo=True))
+    target = urlsplit(str(settings.timescale_db_url))
+    print(f"    database: {target.hostname}:{target.port}{target.path}")
+    print(f"    {settings.collection_rule().describe()}")
     saved: Path | None = args.cursor_file
     resume_at = saved.read_text().strip() if saved and saved.exists() else None
+    if resume_at is not None:
+        print(f"    resuming from {saved}; --created-before is not used")
     held = hold_timer()
     try:
         asyncio.run(backfill(args, settings, resume_at))

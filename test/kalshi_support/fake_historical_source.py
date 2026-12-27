@@ -30,6 +30,7 @@ from manta_trading.data.kalshi.models import (
     TradesPage,
 )
 from manta_trading.data.kalshi.sync_types import epoch
+from manta_trading.providers.errors import ProviderPermanentError
 
 _CURSOR_PREFIX = "archive-"
 
@@ -51,7 +52,8 @@ class FakeHistoricalSource(FailureInjection):
         self.catalog = catalog or FakeCatalogSource(load_fixtures=False)
         self.candles_by_ticker: dict[str, list[Candlestick]] = {}
         self.archive_pages: list[list[Market]] = []
-        #: Every archive query: ``{"cursor", "limit", "mve_filter"}``.
+        #: Every archive query: ``{"cursor", "limit", "mve_filter"}``, plus
+        #: ``"series_ticker"`` when asked for one series.
         self.archive_queries: list[dict[str, object]] = []
         #: Every candles query: ``{"ticker", "start_ts", "end_ts", "period"}``.
         self.candle_queries: list[dict[str, object]] = []
@@ -93,6 +95,8 @@ class FakeHistoricalSource(FailureInjection):
             "mve_filter": mve_filter,
         }
         if series_ticker is not None:
+            if mve_filter is not None:
+                raise ProviderPermanentError("HTTP 400: filters are exclusive")
             query["series_ticker"] = series_ticker
         self.archive_queries.append(query)
         self._record("get_historical_markets", query)

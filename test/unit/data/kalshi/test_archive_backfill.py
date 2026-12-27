@@ -72,7 +72,7 @@ async def test_stores_markets_in_range_and_their_whole_tape():
     assert set(h.catalog.markets) == {"A", "B"}
     assert h.stored() == {"A": 5, "B": 1}
     assert (result.pages, result.markets_fetched, result.markets_in_range) == (2, 4, 2)
-    assert (result.markets_with_trades, result.trades_written) == (2, 6)
+    assert (result.tapes_read, result.trades_written) == (2, 6)
     assert h.saved == ["archive-1"]
 
 
@@ -106,6 +106,23 @@ async def test_a_failed_page_is_not_saved_and_a_repeat_completes_it():
     assert h.saved == ["archive-1"]
     await h.job().run(cursor=h.saved[-1])
     assert h.stored() == {"A": 2, "B": 2, "C": 2}
+
+
+async def test_a_market_without_its_event_is_reported_and_the_rest_stored():
+    h = Harness()
+    lost = make_market(
+        "LOST",
+        "GONE-E",
+        status=MarketStatus.FINALIZED.value,
+        result="yes",
+        close_time=IN_RANGE,
+        settlement_ts=IN_RANGE,
+    )
+    h.page(A=IN_RANGE)
+    h.source.archive_pages[0].append(lost)
+    result = await h.job().run()
+    assert result.skipped == ["LOST"]
+    assert set(h.catalog.markets) == {"A"}
 
 
 async def test_a_series_run_asks_for_that_series_only():
