@@ -433,7 +433,7 @@ Status: decided
     `test_operations.py`, `test_operations_serving.py`, `test_189_operations_nfr.py`,
     `test_922_overview_nfr.py`;
   - bars: `test_off_tape_marking.py`, `test_closing_print.py`.
-- `mt data refetch` and `pull` for `1m` rebuild one symbol's sessions from Alpaca, each with a
+- `mt data pull` for `1m` rebuilds one symbol's sessions from Alpaca, each with a
   publish whose only symbol is that one. It stages, replaces and clears only that symbol's
   rows, and applies D7's check to a session of the history. The session's ledger row keeps its
   figures; its `published_at` is renewed and its refresh stamp cleared, so that the job runs
@@ -664,7 +664,7 @@ Expected for 5: `count` above 0 both times. For 6: `enabled`; a next firing at 0
 - Install with an Alpaca key already in the service's file: its value does not change.
 - Pass running at the time of the next firing's limit: it stops, and the timer starts a new one.
 - Release while the pass runs: the pass is stopped, and started again at the end.
-- `mt data refetch` for `1m` on a loaded session: that symbol's bars are rebuilt, all others
+- `mt data pull` for `1m` on a loaded session: that symbol's bars are rebuilt, all others
   are identical, and the rollups are refreshed again. On a session before 2023-06-20: refused
   with an error.
 - A removed setting still in the environment or the env file: `Settings` raises and names it.

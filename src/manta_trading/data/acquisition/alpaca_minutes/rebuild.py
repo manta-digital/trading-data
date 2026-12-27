@@ -65,6 +65,10 @@ class RebuildRefusedError(ValueError):
     """The rebuild cannot be done as asked. Nothing was fetched."""
 
 
+class NoMinuteSymbolError(RebuildRefusedError):
+    """The ticker is not one that has minute bars. Another one may be."""
+
+
 class SymbolRebuild(StrEnum):
     """What became of the symbol's bars in one session."""
 
@@ -108,7 +112,7 @@ def run_minute_refetch(
     """
     symbol = read_instrument(conn, ticker)
     if symbol is None:
-        raise RebuildRefusedError(f"{ticker} is not a symbol with minute bars")
+        raise NoMinuteSymbolError(f"{ticker} is not a symbol with minute bars")
     windows = read_rebuild_windows(conn, first, last, now)
     done: dict[date, SymbolRebuild] = {}
     requests = 0
@@ -117,8 +121,10 @@ def run_minute_refetch(
             requests += batch.requests
             (pulled,) = batch.symbols
             done[window.session] = publish_symbol(conn, window, pulled)
-    _logger.info("rebuilt %s: %d sessions, %d requests", ticker, len(done), requests)
-    return RebuildReport(done, requests)
+    report = RebuildReport(done, requests)
+    counts = ", ".join(f"{report.count(what)} {what}" for what in SymbolRebuild)
+    _logger.info("%s: %s; %d requests", ticker, counts, requests)
+    return report
 
 
 def read_rebuild_windows(
@@ -198,6 +204,7 @@ def publish_symbol(
 
 
 __all__ = [
+    "NoMinuteSymbolError",
     "RebuildRefusedError",
     "RebuildReport",
     "SymbolRebuild",

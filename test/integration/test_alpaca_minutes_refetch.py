@@ -21,7 +21,10 @@ from alpaca_minutes_support import (
     staged_bar_counts,
     staged_results,
 )
+from typer.testing import CliRunner, Result
 
+from manta_trading.cli.app import app
+from manta_trading.cli.commands import _minute_pull
 from manta_trading.data.acquisition.alpaca_minutes import rebuild
 from manta_trading.data.acquisition.alpaca_minutes.rebuild import (
     RebuildRefusedError,
@@ -336,3 +339,33 @@ def test_no_trades(
 
     assert report.sessions == {TUESDAY: SymbolRebuild.NO_BARS}
     assert (bars(admin, ASKED), ledger(admin)) == before
+
+
+def test_the_pull_command(
+    admin: psycopg.Connection[Any],
+    provisioned_roles: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for symbol in (ASKED, OTHER):
+        add_instrument(admin, symbol)
+    window = publish(admin, TUESDAY)
+    client = make_client(admin, TUESDAY)
+    monkeypatch.setenv("MT_TIMESCALE_DB_URL", provisioned_roles[0])
+    monkeypatch.setattr(_minute_pull, "build_trades_client", lambda *_: client)
+
+    def pull(day: date, *more: str) -> Result:
+        dates = ["--start", str(day), "--end", str(day)]
+        command = ["data", "pull", "1m", "--symbol", ASKED, *dates, *more]
+        return CliRunner().invoke(app, command)
+
+    preview = pull(TUESDAY, "--dry-run")
+    assert "rebuild 1 session(s), 2026-12-08 to 2026-12-08" in preview.output
+    for refused in (pull(FRIDAY), pull(FRIDAY, "--dry-run")):
+        assert refused.exit_code == 1
+        assert "2026-12-04: not loaded from Alpaca yet" in refused.output
+    assert client.requests == 0
+
+    done = pull(TUESDAY, "--json")
+    assert done.exit_code == 0, done.output
+    assert '"success": 1' in done.output
+    assert bars(admin, ASKED) == [(window.open, TRADED)]

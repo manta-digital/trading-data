@@ -285,23 +285,24 @@ mt data daemon run --daily --symbols AAPL,MSFT,SPY
 mt data daemon run --max-credits 5000
 ```
 
-### Targeted gap fill
+### Targeted gap fill and rebuild
 
 ```sh
 # Fetch all UNKNOWN daily gaps for the full universe.
 mt data pull 1d --universe
 
-# Fetch minute gaps for a specific symbol.
-mt data pull 1m --symbol AAPL
+# Rebuild a symbol's minute bars from Alpaca's trades. Only sessions that the
+# minute pass has loaded can be rebuilt; without dates, all of them are.
+mt data pull 1m --symbol AAPL --start 2026-12-08 --end 2026-12-08
 
-# Fetch minute gaps for a named list, verbose progress.
-mt data pull 1m --list priority1 -v
+# The same for a named list, verbose progress.
+mt data pull 1m --list priority1 --start 2026-12-08 -v
 
-# Preview what would be fetched without making changes.
-mt data pull 1m --universe --dry-run
+# Preview what would be done without making changes.
+mt data pull 1m --symbol AAPL --dry-run
 
-# Reset terminal gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) then refetch.
-mt data pull 1m --symbol AAPL --reset
+# Reset terminal gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) then refetch. Daily only.
+mt data pull 1d --symbol AAPL --reset
 
 # Include delisted symbols (requires --universe).
 mt data pull 1d --universe --include-delisted

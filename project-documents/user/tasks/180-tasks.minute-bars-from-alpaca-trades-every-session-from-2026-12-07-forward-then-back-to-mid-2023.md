@@ -510,11 +510,23 @@ usageByModel:
 
 ### Task 21: `mt data pull` and `refetch` for 1m (effort 2)
 
-- [ ] **Point `_pull_fetch_inner`** in `cli/commands/data.py` at Task 20's `run_minute_refetch` for `1m`, with the report fields it reads. Provider errors must count as failures there, as `ProviderResponseError` does today.
-- [ ] **Bring the rest of the command in line**: the cold-symbol query, the 2004 floor and the texts of the dry run, `--reset`, which has no open minute gap to retry any more, and the help
-- [ ] **Test it** in `test_data_pull.py`
-  - [ ] A refused session is named in the error, and the exit code is 1.
-  - [ ] Consecutive provider errors still stop the run. A pull of `1d` is unchanged.
+- [x] **Point `_pull_fetch_inner`** in `cli/commands/data.py` at Task 20's `run_minute_refetch` for `1m`, with the report fields it reads. Provider errors must count as failures there, as `ProviderResponseError` does today.
+- [x] **Bring the rest of the command in line**: the cold-symbol query, the 2004 floor and the texts of the dry run, `--reset`, which has no open minute gap to retry any more, and the help
+- [x] **Test it** in `test_data_pull.py`
+  - [x] A refused session is named in the error, and the exit code is 1.
+  - [x] Consecutive provider errors still stop the run. A pull of `1d` is unchanged.
+
+**Notes**
+
+> The code of the 1m pull is in the new `cli/commands/_minute_pull.py`: it gives the loop its report fields and turns `AlpacaTradesError` and `httpx.HTTPError` into `ProviderResponseError`.
+>
+> `--reset` with `1m` is refused, since a 1m pull rebuilds every session asked for. The cold-symbol query, the reset helpers and the skip of current symbols are for `1d` only now.
+>
+> `--dry-run` with `1m` names the sessions that would be rebuilt, or refuses as the pull does.
+>
+> A symbol that has no minute bars (an index, an unknown ticker) counts as failed and the run goes on; a refused session or key ends it with exit code 1.
+>
+> There is no `mt data refetch`; the design's two mentions now say `mt data pull`, and the README's examples are updated.
 
 **Commit**: `feat: pull and refetch 1m bars from Alpaca`
 
