@@ -1870,3 +1870,8 @@ ALPACA_MINUTE_FIRST_SESSION: Final[date] = date(2023, 6, 20)
 
 The first with widespread repeated auction volume at EODHD: 177 symbols were out
 of band and the number rose from there; the session before it, 2023-06-16, had 25."""
+
+ALPACA_IDENTITY_TOLERANCE: Final[Decimal] = Decimal("0.01")
+"""How far the regular-hours high and low of trade-built bars may lie from the
+stored daily bar's for the symbol to count as the same company (180 D7). Tickers
+are reused, and another company's prices are rarely this close on both ends."""

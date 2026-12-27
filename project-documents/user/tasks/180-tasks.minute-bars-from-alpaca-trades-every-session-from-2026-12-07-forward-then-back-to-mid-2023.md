@@ -343,15 +343,21 @@ usageByModel:
 
 ### Task 13: Same company, and better or not (effort 2)
 
-- [ ] **Write `alpaca_minutes/identity.py`** (D7)
-  - [ ] The regular-hours high and low of a symbol's staged bars, marked bars left out, must both be within 1% of the stored daily bar's. The 1% is a constant. A symbol without staged bars, or without an unmarked regular-hours bar, fails.
-  - [ ] The session's judgement: `read_symbol_volumes` and `judge_session_volume` on the stored volumes, then again with the staged sums for the symbols whose bars are taken. Replace only when the share out of band is lower. Too few symbols to judge means keep.
-  - [ ] It returns the symbols taken, the number kept, both shares and the decision, and writes nothing.
-- [ ] **Test it**: the rules in `test/unit/data/acquisition/alpaca_minutes/test_identity.py`, the reads in `test/integration/test_alpaca_minutes_identity.py`
-  - [ ] A high 40% off the daily bar fails, as does one just over 1%; exactly 1% passes.
-  - [ ] `X_old` and `X_old1`, whose ticker now belongs to another company, fail.
-  - [ ] A share equal to the old one, or above it: keep. Below it: replace.
-  - [ ] A split after the session does not change the result, because `read_symbol_volumes` gives volume as traded.
+- [x] **Write `alpaca_minutes/identity.py`** (D7)
+  - [x] The regular-hours high and low of a symbol's staged bars, marked bars left out, must both be within 1% of the stored daily bar's. The 1% is a constant. A symbol without staged bars, or without an unmarked regular-hours bar, fails.
+  - [x] The session's judgement: `read_symbol_volumes` and `judge_session_volume` on the stored volumes, then again with the staged sums for the symbols whose bars are taken. Replace only when the share out of band is lower. Too few symbols to judge means keep.
+  - [x] It returns the symbols taken, the number kept, both shares and the decision, and writes nothing.
+- [x] **Test it**: the rules in `test/unit/data/acquisition/alpaca_minutes/test_identity.py`, the reads in `test/integration/test_alpaca_minutes_identity.py`
+  - [x] A high 40% off the daily bar fails, as does one just over 1%; exactly 1% passes.
+  - [x] `X_old` and `X_old1`, whose ticker now belongs to another company, fail.
+  - [x] A share equal to the old one, or above it: keep. Below it: replace.
+  - [x] A split after the session does not change the result, because `read_symbol_volumes` gives volume as traded.
+
+**Notes**
+
+> A session without a single stored minute has nothing to keep, so it is replaced as soon as its new bars can be judged. With some stored minutes but too few symbols to judge, on either side, it is kept.
+>
+> Daily bars store prices as traded, so a later split touches only the volume.
 
 **Commit**: `feat: decide whether a history session is replaced`
 
