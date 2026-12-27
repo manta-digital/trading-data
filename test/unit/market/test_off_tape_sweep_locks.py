@@ -10,7 +10,10 @@ import pandas as pd
 import psycopg
 import pytest
 
-from manta_trading.constants import OFF_TAPE_SWEEP_STATEMENT_TIMEOUT
+from manta_trading.constants import (
+    OFF_TAPE_SWEEP_LOCK_TIMEOUT,
+    OFF_TAPE_SWEEP_STATEMENT_TIMEOUT,
+)
 from manta_trading.market.maintenance import off_tape_sweep
 from manta_trading.market.maintenance.off_tape_sweep import (
     Chunk,
@@ -81,6 +84,9 @@ def test_chunk_transaction_sets_limits_and_locks_context_first(
         lambda conn, chunk: pd.DataFrame({"symbol": [], "time": [], "mask": []}),
     )
     monkeypatch.setattr(off_tape_sweep, "write_masks", lambda conn, masks: 0)
+    monkeypatch.setattr(
+        off_tape_sweep, "minute_writer_lock", lambda conn: conn.execute("SHARE")
+    )
     conn = MagicMock()
     sweep_chunk(conn, B, [A, C])
     sql = [call.args[0] for call in conn.execute.call_args_list]
@@ -89,6 +95,12 @@ def test_chunk_transaction_sets_limits_and_locks_context_first(
     assert sql.index(f"LOCK TABLE {A.name}, {C.name}, {B.name} IN EXCLUSIVE MODE") > (
         sql.index(f"SET LOCAL statement_timeout = '{OFF_TAPE_SWEEP_STATEMENT_TIMEOUT}'")
     )
+    # The publish lock comes before every other lock, with its wait bounded.
+    share = sql.index("SHARE")
+    assert sql.index(f"SET LOCAL lock_timeout = '{OFF_TAPE_SWEEP_LOCK_TIMEOUT}'") < (
+        share
+    )
+    assert "LOCK TABLE" in sql[share + 1]
 
 
 def test_deadlock_skips_the_chunk_and_retries_it_once(

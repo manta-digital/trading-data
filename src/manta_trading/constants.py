@@ -1754,6 +1754,12 @@ SYMBOL_LIST_UPDATE_LOCK_KEY: Final[int] = 176_000_001
 (220_000_001), ``TICK_INGEST_LOCK_KEY`` (220_000_002) and the coverage repair
 keys (175_000_001, 175_000_002)."""
 
+MINUTE_PUBLISH_LOCK_KEY: Final[int] = 180_000_001
+"""Transaction advisory lock of the minute writers (180 D4). Publishing a session
+takes it exclusively, every other writer of minute bars shared, so a publish
+excludes them all without holding a lock per symbol. Clear of the keys listed at
+``SYMBOL_LIST_UPDATE_LOCK_KEY``."""
+
 SYMBOL_MOVE_STATEMENT_TIMEOUT: Final[timedelta] = timedelta(minutes=10)
 """``statement_timeout`` for one ticker's move transaction (176 D3)."""
 

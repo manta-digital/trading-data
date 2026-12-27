@@ -3,6 +3,7 @@
 One chunk per transaction, oldest first, single process (design "Sweep"):
 
     SET LOCAL lock_timeout, statement_timeout
+      -> share the minute publish lock (waits for a session being published)
       -> LOCK the chunk and every chunk its widened read touches
          (inserts wait, reads continue)
       -> raw checksum -> read the chunk's bars widened to whole ET days
@@ -55,6 +56,7 @@ from manta_trading.constants import (
     OFF_TAPE_SWEEP_STATEMENT_TIMEOUT,
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunRepository
+from manta_trading.data.locking import minute_writer_lock
 from manta_trading.data.quality.off_tape import mark_symbol_days
 from manta_trading.data.quality.off_tape_store import (
     et_day_start,
@@ -209,6 +211,7 @@ def sweep_chunk(
         conn.execute(
             f"SET LOCAL statement_timeout = '{OFF_TAPE_SWEEP_STATEMENT_TIMEOUT}'"
         )
+        minute_writer_lock(conn)
         conn.execute(f"LOCK TABLE {locked} IN EXCLUSIVE MODE")
         before = _checksum(conn, chunk)
         masks = chunk_masks(conn, chunk)

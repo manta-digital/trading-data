@@ -30,11 +30,13 @@ from manta_trading.data.acquisition.pass_runs import (
     PassRunRepository,
 )
 from manta_trading.data.gaps.minute_accounting import compute_minute_accounting
+from manta_trading.data.locking import minute_publish_lock
 from manta_trading.data.quality.off_tape import mark_day, mark_symbol_days
 from manta_trading.data.quality.off_tape_store import read_days
 from manta_trading.market.maintenance import off_tape_sweep
 from manta_trading.market.maintenance.off_tape_sweep import (
     ChecksumMismatch,
+    Chunk,
     list_chunks,
     run_sweep,
     unevaluated_chunks,
@@ -201,6 +203,28 @@ def test_locked_chunk_is_skipped_retried_and_reported(
         holder.rollback()
         result = _cli(history)
         assert result.exit_code == 0, result.output
+
+
+def test_chunk_that_meets_a_publish_is_retried_at_the_end(
+    history: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The publish ends after the first chunk was skipped; its retry succeeds."""
+    monkeypatch.setattr(off_tape_sweep, "OFF_TAPE_SWEEP_LOCK_TIMEOUT", "200ms")
+    real = off_tape_sweep.sweep_chunk
+    with _conn(history) as conn, psycopg.connect(history) as publisher:
+        names = [c.name for c in list_chunks(conn)]
+        minute_publish_lock(publisher)
+
+        def sweep(conn: psycopg.Connection, chunk: Chunk, context: list[Chunk]) -> Any:
+            try:
+                return real(conn, chunk, context)
+            finally:
+                publisher.rollback()
+
+        monkeypatch.setattr(off_tape_sweep, "sweep_chunk", sweep)
+        report = run_sweep(conn)
+    assert report.done == [*names[1:], names[0]]
+    assert not report.unlocked
 
 
 def test_cli_exits_non_zero_naming_the_locked_chunk(

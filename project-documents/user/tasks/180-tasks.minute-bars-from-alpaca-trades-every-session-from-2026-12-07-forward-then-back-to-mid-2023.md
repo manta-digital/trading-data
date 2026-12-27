@@ -210,16 +210,22 @@ usageByModel:
 
 ### Task 7: The publish lock (effort 2)
 
-- [ ] **Add `MINUTE_PUBLISH_LOCK_KEY`** (180_000_001) and take it (D4, "One lock")
-  - [ ] `data/locking.py`: `advisory_lock` and `try_advisory_lock` take it shared for granularity `minute`, before the symbol's lock and with a statement of their own. It is not added to the held symbol locks. `try_advisory_lock` yields `False` when a publish holds it. Daily locks do not take it.
-  - [ ] A helper `minute_publish_lock(conn)` takes it exclusively, waiting `DAEMON_LOCK_TIMEOUT`.
-  - [ ] `off_tape_sweep.sweep_chunk` takes it shared after its `SET LOCAL` statements and before `LOCK TABLE`.
-- [ ] **Test it** in `test_locking.py` (unit and integration), `test_off_tape_sweep_locks.py`, `test_off_tape_sweep.py` and `test_move_history_tables.py`
-  - [ ] Two symbol locks on two connections still work at the same time.
-  - [ ] A minute symbol lock with the one-lock assertion on: no error from the shared key.
-  - [ ] Ticker move while a publish holds the key: the move stays pending.
-  - [ ] Off-tape sweep while a publish holds the key: the chunk is skipped and retried at the end.
-  - [ ] The exclusive lock raises after its wait while another connection holds the key shared.
+- [x] **Add `MINUTE_PUBLISH_LOCK_KEY`** (180_000_001) and take it (D4, "One lock")
+  - [x] `data/locking.py`: `advisory_lock` and `try_advisory_lock` take it shared for granularity `minute`, before the symbol's lock and with a statement of their own. It is not added to the held symbol locks. `try_advisory_lock` yields `False` when a publish holds it. Daily locks do not take it.
+  - [x] A helper `minute_publish_lock(conn)` takes it exclusively, waiting `DAEMON_LOCK_TIMEOUT`.
+  - [x] `off_tape_sweep.sweep_chunk` takes it shared after its `SET LOCAL` statements and before `LOCK TABLE`.
+- [x] **Test it** in `test_locking.py` (unit and integration), `test_off_tape_sweep_locks.py`, `test_off_tape_sweep.py` and `test_move_history_tables.py`
+  - [x] Two symbol locks on two connections still work at the same time.
+  - [x] A minute symbol lock with the one-lock assertion on: no error from the shared key.
+  - [x] Ticker move while a publish holds the key: the move stays pending.
+  - [x] Off-tape sweep while a publish holds the key: the chunk is skipped and retried at the end.
+  - [x] The exclusive lock raises after its wait while another connection holds the key shared.
+
+**Notes**
+
+> The shared key has a helper of its own, `minute_writer_lock`, which the off-tape sweep uses too.
+>
+> `test/integration/…/test_locking.py` skips its older tests here, because they ask for `MT_TIMESCALE_DB_URL`. The new ones use the throwaway database and run.
 
 **Commit**: `feat: let a minute publish exclude the other minute writers`
 
