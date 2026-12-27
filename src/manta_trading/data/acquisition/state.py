@@ -92,6 +92,30 @@ class MinutePassOutcome(StrEnum):
     for a provider-side reason. Always a fault: further requests spend credits
     to learn the same thing."""
 
+
+class MinuteLoadOutcome(StrEnum):
+    """How a run of the Alpaca minute loader ended (slice 180 D10).
+
+    Never stored: ``daemon/minute_exit.py`` maps it to the exit code and to the
+    outcome of the ``pass_runs`` row.
+    """
+
+    COMPLETE = "complete"
+    """Nothing is left to load."""
+
+    STOPPED = "stopped"
+    """Asked to stop, or out of time. The next run goes on from there."""
+
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
+    """Alpaca did not answer, or not with something that can be used."""
+
+    LOCK_BUSY = "lock_busy"
+    """Another minute writer kept its lock. The staged bars wait for the next run."""
+
+    KEY_REFUSED = "key_refused"
+    """Alpaca refuses the key."""
+
+
 class MinuteFailureKind(StrEnum):
     """Why one symbol failed, when it did (slice 921 Task 4.2).
 

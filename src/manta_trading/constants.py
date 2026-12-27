@@ -1876,3 +1876,12 @@ ALPACA_IDENTITY_TOLERANCE: Final[Decimal] = Decimal("0.01")
 """How far the regular-hours high and low of trade-built bars may lie from the
 stored daily bar's for the symbol to count as the same company (180 D7). Tickers
 are reused, and another company's prices are rarely this close on both ends."""
+
+MINUTE_LOAD_STOP_BEFORE_FIRING: Final[timedelta] = timedelta(minutes=30)
+"""How long before the next minute firing a running pass stops (180 D10). The timer
+does not start a pass while one runs, so an overrun would skip the night's session.
+Publishing a history week is the longest step that can still be running then."""
+
+MINUTE_LOAD_MAX_PUBLISH_TRIES: Final[int] = 5
+"""Times a session or week is pulled and published before the loader gives up. A
+try fails when a ticker changed since its bars were staged, which is rare."""

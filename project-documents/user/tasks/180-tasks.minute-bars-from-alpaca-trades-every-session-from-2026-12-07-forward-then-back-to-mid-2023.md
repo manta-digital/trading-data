@@ -415,19 +415,29 @@ usageByModel:
 
 ### Task 17: The loader (effort 3)
 
-- [ ] **Write a stop request** in `data/acquisition/daemon/stop_request.py`: a flag, a deadline, and a context manager that registers a connection. `request()` sets the flag and cancels the registered connection's statement with psycopg's `Connection.cancel_safe`. It must be safe to call from a signal handler.
-- [ ] **Write `alpaca_minutes/loader.py`** (D10) with two entry points, `run_due_sessions` and `run_history`
-  - [ ] Pull a session or week, publish, and when publishing reports missing symbols pull those and publish again.
-  - [ ] Stop when nothing is left, at the deadline, or on request. The deadline is 30 minutes before the next minute firing, a constant. No publish starts after it.
-  - [ ] The result names the outcome, the sessions finished and left, and the requests made. The outcome is a new `StrEnum`, `MinuteLoadOutcome`, in `data/acquisition/state.py`: complete, stopped, provider unavailable, lock busy, key refused.
-  - [ ] A refused key becomes key refused, every other client error of Task 4 provider unavailable, a lock timeout lock busy. Anything else is raised. The staged batches stay in every case.
-  - [ ] `run_due_sessions` reports progress as sessions done and in scope.
-  - [ ] A missing Alpaca key is an error that names the setting, before anything is opened.
-- [ ] **Test it**: outcomes in `test/unit/data/acquisition/alpaca_minutes/test_loader.py`, a whole run in `test/integration/test_alpaca_minutes_loader.py`
-  - [ ] Three due sessions are published newest first, then a history week. A second run finds nothing and makes no request.
-  - [ ] Each error gives its outcome. Ten 429 answers, an unreadable page, a 400 that names no ticker, a repeated token and the page limit give provider unavailable.
-  - [ ] Running at the deadline: it stops, and the next run continues without repeating a finished batch.
-  - [ ] A stop requested during a publish: rolled back, and the next run publishes from the staged bars.
+- [x] **Write a stop request** in `data/acquisition/daemon/stop_request.py`: a flag, a deadline, and a context manager that registers a connection. `request()` sets the flag and cancels the registered connection's statement with psycopg's `Connection.cancel_safe`. It must be safe to call from a signal handler.
+- [x] **Write `alpaca_minutes/loader.py`** (D10) with two entry points, `run_due_sessions` and `run_history`
+  - [x] Pull a session or week, publish, and when publishing reports missing symbols pull those and publish again.
+  - [x] Stop when nothing is left, at the deadline, or on request. The deadline is 30 minutes before the next minute firing, a constant. No publish starts after it.
+  - [x] The result names the outcome, the sessions finished and left, and the requests made. The outcome is a new `StrEnum`, `MinuteLoadOutcome`, in `data/acquisition/state.py`: complete, stopped, provider unavailable, lock busy, key refused.
+  - [x] A refused key becomes key refused, every other client error of Task 4 provider unavailable, a lock timeout lock busy. Anything else is raised. The staged batches stay in every case.
+  - [x] `run_due_sessions` reports progress as sessions done and in scope.
+  - [x] A missing Alpaca key is an error that names the setting, before anything is opened.
+- [x] **Test it**: outcomes in `test/unit/data/acquisition/alpaca_minutes/test_loader.py`, a whole run in `test/integration/test_alpaca_minutes_loader.py`
+  - [x] Three due sessions are published newest first, then a history week. A second run finds nothing and makes no request.
+  - [x] Each error gives its outcome. Ten 429 answers, an unreadable page, a 400 that names no ticker, a repeated token and the page limit give provider unavailable.
+  - [x] Running at the deadline: it stops, and the next run continues without repeating a finished batch.
+  - [x] A stop requested during a publish: rolled back, and the next run publishes from the staged bars.
+
+**Notes**
+
+> `StopRequest.request()` only sets the flag. While a publish runs, a thread cancels its statement and goes on doing so until the publish has ended. A cancel sent once from the signal handler is lost if it arrives between two statements, and the next statement would run to its end.
+>
+> A symbol that has left a session's scope since it was staged is unstaged before the pull. Otherwise a ticker given to a new listing meanwhile would be staged twice and every publish would fail.
+>
+> The requests in the result are those of finished batches.
+>
+> `build_trades_client` in `alpaca_trades.py` names a missing key; `mt data minute-scorecard` uses it too.
 
 **Commit**: `feat: add the Alpaca minute loader`
 

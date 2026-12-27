@@ -385,6 +385,20 @@ class AlpacaTradesClient:
             await self._sleep(min(left, _STOP_POLL_S))
 
 
+def build_trades_client(
+    api_key: str | None, api_secret: str | None
+) -> AlpacaTradesClient:
+    """The client for the configured credentials.
+
+    Raises :class:`AlpacaTradesError`, which names the setting that is missing.
+    """
+    if not api_key:
+        raise AlpacaTradesError("MT_ALPACA_API_KEY is not set")
+    if not api_secret:
+        raise AlpacaTradesError("MT_ALPACA_API_SECRET is not set")
+    return AlpacaTradesClient(api_key, api_secret)
+
+
 def _require_continue(should_continue: Callable[[], bool]) -> None:
     if not should_continue():
         raise AlpacaPullStoppedError("the pull was asked to stop")
@@ -398,6 +412,7 @@ __all__ = [
     "AlpacaTradesError",
     "BatchResult",
     "TradesBySymbol",
+    "build_trades_client",
     "counts_toward_volume",
     "parse_trade",
     "volume_by_minute",
