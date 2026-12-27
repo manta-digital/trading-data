@@ -320,16 +320,24 @@ usageByModel:
 
 ### Task 12: Which session is next (effort 2)
 
-- [ ] **Write `alpaca_minutes/plan.py`** (D6, D7, D10)
-  - [ ] Constants `ALPACA_LIVE_FIRST_SESSION`, defined as `OVERNIGHT_VOLUME_FIRST_SESSION`, and `ALPACA_MINUTE_FIRST_SESSION` (2023-06-20), with the measurement behind each.
-  - [ ] Due sessions: from the first constant on, extended close at least `ALPACA_TRADES_DELAY` ago, not in the ledger; newest first.
-  - [ ] History: sessions between the two constants and not in the ledger, grouped by database week, newest week first. A week is one chunk of `minute_ohlcv`: it starts at 1970-01-01, a Thursday, plus a multiple of `MINUTE_OHLCV_CHUNK_INTERVAL`, the grid of `cagg_parity._window_start`. `COVERAGE_BUCKET_ORIGIN` is a Monday and does not apply.
-  - [ ] Symbols in scope: for a due session every active instrument that is not an index; for the history every instrument, active or delisted, with a daily bar for the session, except indexes.
-- [ ] **Test it**: choice in `test/unit/data/acquisition/alpaca_minutes/test_plan.py`, scopes in `test/integration/test_alpaca_minutes_plan.py`
-  - [ ] A session is due from exactly 15 minutes after its extended close; a weekend and a holiday add none; an early close is due earlier.
-  - [ ] The first history week is 2026-12-03 and 2026-12-04. A week's bounds equal the range of the chunk that a bar stored in it gets.
-  - [ ] For the week that contains 2023-06-20, no session before it is listed. A listed session is skipped, whatever its status.
-  - [ ] A symbol without a daily bar is not in a history scope, and a delisted one with a bar is.
+- [x] **Write `alpaca_minutes/plan.py`** (D6, D7, D10)
+  - [x] Constants `ALPACA_LIVE_FIRST_SESSION`, defined as `OVERNIGHT_VOLUME_FIRST_SESSION`, and `ALPACA_MINUTE_FIRST_SESSION` (2023-06-20), with the measurement behind each.
+  - [x] Due sessions: from the first constant on, extended close at least `ALPACA_TRADES_DELAY` ago, not in the ledger; newest first.
+  - [x] History: sessions between the two constants and not in the ledger, grouped by database week, newest week first. A week is one chunk of `minute_ohlcv`: it starts at 1970-01-01, a Thursday, plus a multiple of `MINUTE_OHLCV_CHUNK_INTERVAL`, the grid of `cagg_parity._window_start`. `COVERAGE_BUCKET_ORIGIN` is a Monday and does not apply.
+  - [x] Symbols in scope: for a due session every active instrument that is not an index; for the history every instrument, active or delisted, with a daily bar for the session, except indexes.
+- [x] **Test it**: choice in `test/unit/data/acquisition/alpaca_minutes/test_plan.py`, scopes in `test/integration/test_alpaca_minutes_plan.py`
+  - [x] A session is due from exactly 15 minutes after its extended close; a weekend and a holiday add none; an early close is due earlier.
+  - [x] The first history week is 2026-12-03 and 2026-12-04. A week's bounds equal the range of the chunk that a bar stored in it gets.
+  - [x] For the week that contains 2023-06-20, no session before it is listed. A listed session is skipped, whatever its status.
+  - [x] A symbol without a daily bar is not in a history scope, and a delisted one with a bar is.
+
+**Notes**
+
+> Active, for a due session, means `NOT delisted_at_eodhd` and not an index: exactly the symbols whose minute row `data_status` can call `STALE`.
+>
+> `instruments.symbol` is not unique but `minute_ohlcv` has one row per ticker and minute, so a scope holds one instrument per ticker: the listed one, else the newest.
+>
+> A week also says whether it is whole, that is, holds no session besides those left to do. `publish_week` needs it. `_window_start` in `rechunk.py` is now public as `window_start`.
 
 **Commit**: `feat: choose the next session to load`
 

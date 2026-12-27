@@ -1857,3 +1857,16 @@ back (180 D1). The free plan counts requests per minute."""
 
 ALPACA_MAX_RATE_LIMIT_ANSWERS: Final[int] = 10
 """HTTP 429 answers in a row to one page after which a pull is an error (180 D1)."""
+
+ALPACA_LIVE_FIRST_SESSION: Final[date] = OVERNIGHT_VOLUME_FIRST_SESSION
+"""From this session on, minute bars come from Alpaca's trades alone (180 D6).
+
+EODHD's own are unusable from it on: they leave out the overnight trades and much
+of the day (measured 2026-12-21; slice 178's check puts its sessions out of band).
+There is nothing to compare with, so these sessions are loaded unjudged."""
+
+ALPACA_MINUTE_FIRST_SESSION: Final[date] = date(2023, 6, 20)
+"""The oldest session the loader replaces (180 D7). Earlier ones keep EODHD's bars.
+
+The first with widespread repeated auction volume at EODHD: 177 symbols were out
+of band and the number rose from there; the session before it, 2023-06-16, had 25."""

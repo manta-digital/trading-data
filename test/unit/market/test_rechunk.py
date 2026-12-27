@@ -19,7 +19,7 @@ from manta_trading.market.maintenance.rechunk import (
     WindowState,
     _assert_dimension_interval,
     _load_windows,
-    _window_start,
+    window_start,
 )
 
 
@@ -32,23 +32,23 @@ class TestWindowStart:
     because that is where tuple routing places fresh 7-day chunk slices."""
 
     def test_epoch_is_its_own_window_start(self) -> None:
-        assert _window_start(_utc(1970, 1, 1), timedelta(days=7)) == _utc(1970, 1, 1)
+        assert window_start(_utc(1970, 1, 1), timedelta(days=7)) == _utc(1970, 1, 1)
 
     def test_known_grid_boundary(self) -> None:
         # 2025-01-02 is 20090 days after 1970-01-01; 20090 % 7 == 0.
-        assert _window_start(_utc(2025, 1, 2), timedelta(days=7)) == _utc(2025, 1, 2)
+        assert window_start(_utc(2025, 1, 2), timedelta(days=7)) == _utc(2025, 1, 2)
 
     def test_mid_window_timestamp_floors_to_grid(self) -> None:
         # Any instant during 2025-01-06 (a Monday) belongs to the grid week
         # starting Thursday 2025-01-02.
         week = timedelta(days=7)
-        assert _window_start(_utc(2025, 1, 6, 15, 30), week) == _utc(2025, 1, 2)
+        assert window_start(_utc(2025, 1, 6, 15, 30), week) == _utc(2025, 1, 2)
 
     def test_window_end_minus_epsilon_stays_in_window(self) -> None:
         week = timedelta(days=7)
         end = _utc(2025, 1, 9)
-        assert _window_start(end - timedelta(seconds=1), week) == _utc(2025, 1, 2)
-        assert _window_start(end, week) == _utc(2025, 1, 9)
+        assert window_start(end - timedelta(seconds=1), week) == _utc(2025, 1, 2)
+        assert window_start(end, week) == _utc(2025, 1, 9)
 
 
 def _mock_conn_with_chunks(rows: list[dict]) -> MagicMock:
@@ -237,7 +237,7 @@ class TestDailyGridNesting:
         return _load_windows(_mock_conn_with_chunks(rows), "t", self.INTERVAL)
 
     def test_grid_constant_is_actually_on_the_grid(self) -> None:
-        assert _window_start(self.GRID, self.INTERVAL) == self.GRID
+        assert window_start(self.GRID, self.INTERVAL) == self.GRID
 
     def test_ten_seven_day_chunks_group_into_exactly_one_window(self) -> None:
         """The nesting property, asserted end to end: a full 70-day span of
@@ -256,7 +256,7 @@ class TestDailyGridNesting:
         """No 7-day chunk straddles a 70-day boundary — the whole-chunks
         guarantee the rewrite depends on."""
         last_start = self.GRID + timedelta(days=63)
-        assert _window_start(last_start, self.INTERVAL) == self.GRID
+        assert window_start(last_start, self.INTERVAL) == self.GRID
         assert last_start + timedelta(days=7) == self.GRID + self.INTERVAL
 
     def test_next_seven_day_chunk_starts_the_next_window(self) -> None:
