@@ -283,6 +283,10 @@ def _readers(url: str) -> dict[str, Any]:
                 "manta_trading.cli.commands.health_minute_volume.gather_minute_volume",
                 return_value=HealthCheck("minute volume vs daily", True, "stubbed"),
             ),
+            patch(
+                "manta_trading.cli.commands.health_minute_loads.gather_minute_loads",
+                return_value=HealthCheck("minute session loads", True, "stubbed"),
+            ),
         ):
             health = [
                 (c.name, c.ok, c.detail)

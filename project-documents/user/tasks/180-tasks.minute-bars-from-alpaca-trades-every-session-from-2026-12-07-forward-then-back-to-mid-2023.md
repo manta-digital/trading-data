@@ -592,14 +592,20 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 25: The health row (effort 2)
 
-- [ ] **Write `cli/commands/health_minute_loads.py`** and add the row `minute session loads` to `mt data health` (D10)
-  - [ ] It shows the history's `replaced`, `kept` and `left`.
-  - [ ] It fails when a loaded or replaced session is unstamped 24 hours after `published_at`, and when sessions are left and none has finished for three days. Both limits are constants.
-  - [ ] An empty ledger passes and says that no session is loaded yet; the mass row fails in that case.
-- [ ] **Test it** in `test/unit/cli/commands/test_health_minute_loads.py` and `test/integration/test_health_minute_loads_query.py`
-  - [ ] Each of the two failures, just inside and just outside its limit. A `kept` row without a stamp is no failure.
-  - [ ] All history finished: passes however old the last session is.
-  - [ ] The row count of `mt data health`, and `openapi.json` if the row is served, are updated.
+- [x] **Write `cli/commands/health_minute_loads.py`** and add the row `minute session loads` to `mt data health` (D10)
+  - [x] It shows the history's `replaced`, `kept` and `left`.
+  - [x] It fails when a loaded or replaced session is unstamped 24 hours after `published_at`, and when sessions are left and none has finished for three days. Both limits are constants.
+  - [x] An empty ledger passes and says that no session is loaded yet; the mass row fails in that case.
+- [x] **Test it** in `test/unit/cli/commands/test_health_minute_loads.py` and `test/integration/test_health_minute_loads_query.py`
+  - [x] Each of the two failures, just inside and just outside its limit. A `kept` row without a stamp is no failure.
+  - [x] All history finished: passes however old the last session is.
+  - [x] The row count of `mt data health`, and `openapi.json` if the row is served, are updated.
+
+**Notes**
+
+> Until the first history session is finished, the three days count from the oldest load in the ledger. Sessions loaded every night do not hide a history that stands still.
+>
+> The row is not served by the API, so `openapi.json` does not change. The text of the `minute volume vs daily` row no longer calls the minutes parked.
 
 **Commit**: `feat: watch the minute loads in mt data health`
 

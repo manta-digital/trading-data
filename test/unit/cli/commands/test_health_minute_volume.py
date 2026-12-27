@@ -50,8 +50,8 @@ def _verdict(status: VolumeStatus) -> SessionVerdict:
         (
             SessionVerdict(VolumeStatus.NO_MINUTE_BARS),
             "INFO",
-            "2026-12-08: no minute bars to compare: equity minutes are parked, or "
-            "the pass did not collect (see minute session mass)",
+            "2026-12-08: no minute bars to compare: the pass did not collect "
+            "them (see minute session mass)",
             "healthy",
         ),
         (

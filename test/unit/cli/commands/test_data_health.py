@@ -571,6 +571,11 @@ class TestSessionMassQueries:
                 "manta_trading.cli.commands.health_minute_volume.gather_minute_volume",
                 return_value=HealthCheck("minute volume vs daily", True, "stubbed"),
             ) as minute_volume,
+            # The same for the minute loads (slice 180).
+            patch(
+                "manta_trading.cli.commands.health_minute_loads.gather_minute_loads",
+                return_value=HealthCheck("minute session loads", True, "stubbed"),
+            ),
             # Its connection is a MagicMock: stub the symbol-list read (slice 176).
             patch(
                 "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
@@ -593,6 +598,9 @@ class TestSessionMassQueries:
         assert value_parity.call_args.args[1] is self.SESSION
         assert names.index("minute volume vs daily") == (
             names.index("minute session mass") + 1
+        )
+        assert names.index("minute session loads") == (
+            names.index("minute volume vs daily") + 1
         )
         assert minute_volume.call_args.args[1] is self.SESSION
         assert minute_volume.call_args.kwargs == {"now": NOW}

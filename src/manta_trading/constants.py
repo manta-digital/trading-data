@@ -1611,6 +1611,15 @@ HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``
 check (176 D9)."""
 
+HEALTH_MINUTE_LOAD_ROLLUPS_AFTER: Final[timedelta] = timedelta(hours=24)
+"""A minute session published longer ago than this whose rollups are still not
+refreshed fails the ``minute session loads`` check (180 D10). The refresh job runs
+every ten minutes."""
+
+HEALTH_MINUTE_HISTORY_QUIET_AFTER: Final[timedelta] = timedelta(days=3)
+"""With history sessions left, none finished for longer than this fails the
+``minute session loads`` check (180 D10)."""
+
 
 # ---------------------------------------------------------------------------
 # Minute volume against daily volume (slice 178)

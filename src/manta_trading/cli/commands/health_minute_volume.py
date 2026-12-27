@@ -38,9 +38,7 @@ from manta_trading.data.quality.minute_volume import (
 
 MINUTE_VOLUME_CHECK = "minute volume vs daily"
 
-_PARKED = (
-    "equity minutes are parked, or the pass did not collect (see minute session mass)"
-)
+_NOT_COLLECTED = "the pass did not collect them (see minute session mass)"
 
 
 def describe_verdict(session: date, verdict: SessionVerdict) -> str:
@@ -81,7 +79,7 @@ def check_minute_volume(session: date, verdict: SessionVerdict) -> HealthCheck:
         return HealthCheck(
             MINUTE_VOLUME_CHECK,
             False,
-            f"{detail}: {_PARKED}",
+            f"{detail}: {_NOT_COLLECTED}",
             CheckSeverity.INFORMATIONAL,
         )
     return HealthCheck(
