@@ -401,11 +401,15 @@ usageByModel:
 
 ### Task 16: The off-tape sweep and share (effort 1)
 
-- [ ] **Leave provider `alpaca` out of the sweep** (D2), in `data/quality/off_tape_store.py`
-  - [ ] `write_masks` never updates a row with provider `alpaca`. It gets no new argument, so its callers `sweep_chunk` and `mark_days` stay as they are, and the insert path (`mark_inserted`) cannot mark a trade-built bar either.
-  - [ ] `iter_symbol_frames` gets a required argument that says whether trade-built bars are read. `off_tape_sweep.chunk_masks` leaves them out; `scripts/measure_off_tape_share.py` reads them, because a measurement must not go empty without saying so.
-- [ ] **Set the bounds** `OFF_TAPE_SHARE_FLOOR` 0.0017 and `OFF_TAPE_SHARE_CEILING` 0.0126, with the measurement in the comment
-- [ ] **Test it** in `test_off_tape_sweep.py`: a chunk with unmarked EODHD bars and trade-built bars. The EODHD bars get marks, the trade-built marks do not change, and the sweep reports the chunk as done. `mark_days` over both kinds changes only the EODHD bars.
+- [x] **Leave provider `alpaca` out of the sweep** (D2), in `data/quality/off_tape_store.py`
+  - [x] `write_masks` never updates a row with provider `alpaca`. It gets no new argument, so its callers `sweep_chunk` and `mark_days` stay as they are, and the insert path (`mark_inserted`) cannot mark a trade-built bar either.
+  - [x] `iter_symbol_frames` gets a required argument that says whether trade-built bars are read. `off_tape_sweep.chunk_masks` leaves them out; `scripts/measure_off_tape_share.py` reads them, because a measurement must not go empty without saying so.
+- [x] **Set the bounds** `OFF_TAPE_SHARE_FLOOR` 0.0017 and `OFF_TAPE_SHARE_CEILING` 0.0126, with the measurement in the comment
+- [x] **Test it** in `test_off_tape_sweep.py`: a chunk with unmarked EODHD bars and trade-built bars. The EODHD bars get marks, the trade-built marks do not change, and the sweep reports the chunk as done. `mark_days` over both kinds changes only the EODHD bars.
+
+**Notes**
+
+> Runbook 100 states the old bounds; it is corrected in Task 31.
 
 **Commit**: `feat: keep the off-tape sweep off trade-built bars`
 

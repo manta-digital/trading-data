@@ -1661,17 +1661,18 @@ Tick-bound prices have a zero median close change, so without it the
 threshold fell to about two ticks and marked slow real dips in illiquid names.
 """
 
-OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0013
-"""Lowest healthy share of a day's bars with an off-tape mark (slice 171).
+OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0017
+"""Lowest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
-Half the lowest daily share measured over the universe week of 2026-10-05
-(0.260%, measured 2026-10-16 by ``scripts/measure_off_tape_share.py``).
+The check judges the newest session, so this is for bars built from trades, which
+are marked by sale condition. Half the lowest share (0.35%) measured 2026-12-26
+over three sessions: 2023-07-12, 2024-06-12 and 2026-12-08.
 """
 
-OFF_TAPE_SHARE_CEILING: Final[float] = 0.0069
-"""Highest healthy share of a day's bars with an off-tape mark (slice 171).
+OFF_TAPE_SHARE_CEILING: Final[float] = 0.0126
+"""Highest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
-Twice the highest daily share in the same measurement (0.347%).
+Twice the highest share in the same measurement (0.63%).
 """
 
 OFF_TAPE_SWEEP_LOCK_TIMEOUT: Final[str] = "30s"

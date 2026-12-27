@@ -8,7 +8,8 @@ One chunk per transaction, oldest first, single process (design "Sweep"):
          (inserts wait, reads continue)
       -> raw checksum -> read the chunk's bars widened to whole ET days
       -> masks per symbol-day -> decompress_chunk (if compressed)
-      -> UPDATE every row of the chunk -> raw checksum -> compress_chunk
+      -> UPDATE every row of the chunk, trade-built bars excepted
+      -> raw checksum -> compress_chunk
       -> COMMIT
 
 The locks come first so no insert lands anywhere the sweep reads between the
@@ -185,10 +186,11 @@ def context_chunks(chunks: list[Chunk], chunk: Chunk) -> list[Chunk]:
 
 
 def chunk_masks(conn: psycopg.Connection[Any], chunk: Chunk) -> pd.DataFrame:
-    """Masks (``symbol, time, mask``) for every row inside ``chunk``."""
+    """Masks (``symbol, time, mask``) for every row inside ``chunk``, bars built
+    from trades left out: those are marked when they are built (slice 180 D2)."""
     start, end = _widened(chunk)
     parts: list[pd.DataFrame] = []
-    for bars in iter_symbol_frames(conn, start, end):
+    for bars in iter_symbol_frames(conn, start, end, trade_built=False):
         bars["mask"] = mark_symbol_days(bars)
         inside = (bars["time"] >= chunk.start) & (bars["time"] < chunk.end)
         parts.append(bars.loc[inside, ["symbol", "time", "mask"]])
