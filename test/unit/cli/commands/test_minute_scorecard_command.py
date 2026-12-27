@@ -47,6 +47,7 @@ def _window(session: date) -> SessionWindow:
 
     return build_session_window(
         session,
+        open=at(session, 9),
         close=at(session, 16),
         extended_open=at(session, 4),
         extended_close=at(session, 20),

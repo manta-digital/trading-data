@@ -46,6 +46,8 @@ class TestReadSessionWindows:
             ranged = read_session_windows(conn, date(2026, 12, 4), date(2026, 12, 9))
         assert [w.session.day for w in ranged] == [4, 7, 8, 9]
         assert alone == [ranged[2]]
+        assert ranged[0].end == ranged[1].start
+        assert alone[0].open == datetime(2026, 12, 8, 14, 30, tzinfo=UTC)
         assert alone[0].start == datetime(2026, 12, 8, 1, tzinfo=UTC)
         assert alone[0].end == datetime(2026, 12, 9, 1, tzinfo=UTC)
 

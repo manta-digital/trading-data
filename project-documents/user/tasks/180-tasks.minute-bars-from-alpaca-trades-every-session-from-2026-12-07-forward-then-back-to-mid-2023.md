@@ -194,13 +194,17 @@ usageByModel:
 
 ### Task 6: The span of 2026-12-04 (effort 1)
 
-- [ ] **Change `build_session_window`** in `data/quality/minute_volume.py` (D4)
-  - [ ] The session before `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-04) ends at its extended close. Define that date once, beside the constant.
-  - [ ] `SessionWindow` gains `open`, the regular open, read by `read_session_windows`. Task 13 needs it. Update the tests that build a window by hand.
-- [ ] **Test it**: in `test_minute_volume.py`, `test_calendar_day_before_overnight_trading` now expects the extended close of 2026-12-04 (note it). Add:
-  - [ ] An early close: the span of a session from 2026-12-07 on ends at 17:00 ET.
-  - [ ] 2026-12-07 starts at the extended close of Friday 2026-12-04, and the two spans do not overlap.
-  - [ ] 2026-12-03 still ends at the next ET midnight.
+- [x] **Change `build_session_window`** in `data/quality/minute_volume.py` (D4)
+  - [x] The session before `OVERNIGHT_VOLUME_FIRST_SESSION` (2026-12-04) ends at its extended close. Define that date once, beside the constant.
+  - [x] `SessionWindow` gains `open`, the regular open, read by `read_session_windows`. Task 13 needs it. Update the tests that build a window by hand.
+- [x] **Test it**: in `test_minute_volume.py`, `test_calendar_day_before_overnight_trading` now expects the extended close of 2026-12-04 (note it). Add:
+  - [x] An early close: the span of a session from 2026-12-07 on ends at 17:00 ET.
+  - [x] 2026-12-07 starts at the extended close of Friday 2026-12-04, and the two spans do not overlap.
+  - [x] 2026-12-03 still ends at the next ET midnight.
+
+**Notes**
+
+> `test_calendar_day_before_overnight_trading` now uses 2026-12-03. A test of its own holds the changed rule: 2026-12-04 ends at its extended close, where 2026-12-07 starts.
 
 **Commit**: `feat: end the span of 2026-12-04 at its extended close`
 

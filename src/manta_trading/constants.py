@@ -1782,6 +1782,10 @@ counts from the previous session's extended close; earlier ones count the ET
 calendar day. Checked with Alpaca trades on 30 stocks on 2026-12-08 and
 2026-12-14: every ratio is within 1% over the later span."""
 
+OVERNIGHT_VOLUME_LAST_SESSION_BEFORE: Final[date] = date(2026, 12, 4)
+"""The session before :data:`OVERNIGHT_VOLUME_FIRST_SESSION` (180 D4). It ends at
+its extended close: the evening after it counts toward the next session."""
+
 MINUTE_VOLUME_LIQUID_MIN_SHARES: Final[int] = 1_000_000
 """Least as-traded daily volume for a symbol to be judged (178 D2)."""
 
