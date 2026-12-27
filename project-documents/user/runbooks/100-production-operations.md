@@ -27,7 +27,7 @@ production tooling.
 | Unit | What | When | On failure |
 |---|---|---|---|
 | `mt-daily-pass.service` | one bounded daily acquisition pass | timer: **00:35 & 12:35 UTC** | next timer firing resumes it |
-| `mt-minute-pass.service` | one bounded minute acquisition pass | timer: **13:05 UTC** | next timer firing resumes it |
+| `mt-minute-pass.service` | minute bars from Alpaca's trades: the sessions that are due, then the history | timer: **01:25 UTC** | next timer firing resumes it |
 | `mt-kalshi-pass.service` | one bounded Kalshi collection pass | timer: **hourly at :20 UTC** | next timer firing resumes it |
 | `mt-serve.service` | API server (port 8100) | always on, starts at boot | auto-restart in 10s |
 
@@ -77,7 +77,7 @@ checkout at `~/source/repos/manta/trading-data`.
 |---|---|
 | Checkout | `/opt/manta-trading`, owned by `manta-trading:manta-trading` |
 | Tracks | a pinned ref (tag or SHA) — never a branch |
-| Install | `deploy/install-production.sh` (PM-run, idempotent, enables nothing) |
+| Install | `deploy/install-production.sh` (idempotent; enables only what `--enable-timer` names) |
 | Venv | `uv sync --frozen` into `/opt/manta-trading/.venv`; uv is deploy-time only |
 | Environment | `/etc/manta-trading.env`, mode 0640 `root:manta-trading` |
 | Process manager | systemd — two pass timers + `mt-serve.service` |
@@ -96,7 +96,7 @@ would either do nothing or install a second, unrelated copy.
 | `mt-daily-pass.service` | oneshot pass | `mt data daemon run --daily --stop-when-done` |
 | `mt-daily-pass.timer` | timer | fires the daily pass at **00:35 and 12:35 UTC** |
 | `mt-minute-pass.service` | oneshot pass | `mt data daemon run --minute --stop-when-done` |
-| `mt-minute-pass.timer` | timer | fires the minute pass at **13:05 UTC** |
+| `mt-minute-pass.timer` | timer | fires the minute pass at **01:25 UTC**, every day |
 | `mt-kalshi-pass.service` | oneshot pass | `mt data kalshi pass` — every registered Kalshi phase, in order |
 | `mt-kalshi-pass.timer` | timer | fires the Kalshi pass **hourly at :20 UTC** |
 | `mt-health.service` | oneshot check | `mt data health` — read-only; non-zero exit means a failing check |
@@ -132,9 +132,9 @@ it; the steps are:
    unit names are derived from the kind. A scheduled-only check (health,
    accounting) does not need this; `mt-run status` lists every `mt-*` timer
    regardless.
-7. **Install and enable explicitly:** `sudo ./deploy/install-production.sh
-   --ref <tag>` then `sudo systemctl enable --now mt-<name>.timer`. The
-   installer enables nothing on purpose.
+7. **Install and enable:** `sudo ./deploy/install-production.sh --ref <tag>
+   --enable-timer mt-<name>.timer`. Without the option the installer enables
+   nothing.
 
 A streaming subscription is not this shape: that is a `Type=simple` unit like
 `mt-serve`, with historical backfill as a separate pass unit.
@@ -145,8 +145,10 @@ operator used to type by hand. The daily timer's 00:35 UTC firing lands just
 after the 00:30 UTC daily gate opens, so the pass starts working immediately;
 the 12:35 firing is a same-day catch-up — a drained pass exits with "no
 actionable work" and no provider call, an interrupted one resumes. The minute
-timer is staggered 30 minutes behind the daily so the two passes never start
-simultaneously. `Persistent=true` on both timers fires any schedule missed
+timer fires at 01:25 UTC, after the extended close (01:00 UTC in winter, 00:00 in
+summer) and Alpaca's 15 minutes of delay. It shares no provider with the daily
+pass, so the two may run at once; no two timers fire at the same minute.
+`Persistent=true` on both timers fires any schedule missed
 while the host was down. systemd never starts a service whose previous
 activation is still running, so an overlong pass simply absorbs the next firing.
 
@@ -167,6 +169,9 @@ configuration source for the units — no `.env` file exists in
 
 - `MT_TIMESCALE_DB_URL` — the DML-only application credential
 - `MT_EODHD_API_KEY`
+- `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET` (slice 180), without which the
+  minute pass exits 1. The install script copies each one that has no value here
+  from the `.env` of the checkout it runs from, and prints only names
 - optional tuning: `MT_LOG_LEVEL`, `MT_DAILY_CYCLE_RETRY_MINUTES`
 - optional Kalshi tuning, all commented out in the skeleton:
   `MT_KALSHI_REQUESTS_PER_MINUTE` (lower it to ease 429s on `/events`;
@@ -189,8 +194,13 @@ configuration source for the units — no `.env` file exists in
   judges, comma-separated. **Managed by the install script:** every
   `install-production.sh` run sets it from the pinned checkout's
   `deploy/backup-clusters.conf` (printing `MT_BACKUP_ROOTS set` or
-  `unchanged`); it is the one key the script writes. Do not edit it by hand —
-  change the cluster table and re-run the install
+  `unchanged`). Do not edit it by hand — change the cluster table and re-run
+  the install
+
+`MT_MINUTE_FIRING_DAYS`, `MT_MINUTE_HISTORY_START` and `MT_MINUTE_PROVIDER` no
+longer exist (slice 180). Every `mt` command refuses to run while one is set and
+names it. The install script deletes them from this file; delete them from a dev
+`.env` by hand.
 
 **Where the Kalshi private key goes.** The pass units set `ProtectHome=true`,
 so a PEM anywhere under `/home` is invisible to the service. Put it beside the
@@ -205,8 +215,9 @@ action from an interactive shell.
 
 Edit with `sudoedit /etc/manta-trading.env`; the skeleton comes from
 `deploy/manta-trading.env.example` and is installed only when the file does not
-exist — the install script never overwrites it, and changes no key but
-`MT_BACKUP_ROOTS`. The dev checkout keeps its own
+exist — the install script never overwrites it. It sets `MT_BACKUP_ROOTS`, copies
+the two Alpaca keys where they have no value, deletes the three settings above,
+and changes nothing else. The dev checkout keeps its own
 `.env` in its working directory; the file itself is never copied to `/etc`.
 
 ---
@@ -226,8 +237,10 @@ sudo /opt/manta-trading/deploy/install-production.sh --ref v0.7.8
 runs the same script from a git checkout.)
 
 Idempotent — every step is check-then-act, and recovery for any failure is
-"fix the cause, re-run the whole script." It **enables nothing**; a failed or
-partial run leaves the host inert. It aborts rather than adopt a `manta-trading`
+"fix the cause, re-run the whole script." It enables nothing unless
+`--enable-timer <name>` names one of its timers (it may be given more than once).
+It stops before it changes anything when an Alpaca key has a value neither in the
+service's environment file nor in the `.env` of the checkout it runs from. It aborts rather than adopt a `manta-trading`
 account with an unexpected shape, and aborts untouched if `/opt/manta-trading`
 has local modifications (a clean checkout at a *different* ref is fine — it is
 fetched and moved to the requested ref).
@@ -320,8 +333,8 @@ The dev checkout keeps its own update procedure (`git pull` + `uv sync` on
 
 `mt-health.timer` runs `mt data health` hourly at :50 UTC. It is read-only and
 judges raw-data freshness, every continuous aggregate's materialization lag,
-Kalshi phase recency, **minute session mass**, and **minute volume vs daily**
-against the thresholds in `constants.py`. Any breach exits non-zero, so the unit
+Kalshi phase recency, **minute session mass**, **minute volume vs daily** and
+**minute session loads** against the thresholds in `constants.py`. Any breach exits non-zero, so the unit
 fails:
 
 ```bash
@@ -372,14 +385,14 @@ It exists because age could not see the 2026-09-07 failure. Every session
 still had bars, one per symbol at the session open, so freshness passed while
 the universe collected ~45k bars/day against ~2.0M/day through 2026-08-27.
 
-The judged session is the newest NYSE session whose collecting firing has
-finished: the first `MINUTE_PASS_FIRING_TIMES_UTC` entry after its close, plus
-`HEALTH_MINUTE_SESSION_COLLECTION_LAG`. In practice a session becomes judgeable
-at 16:05 UTC the next day, for a regular and an early close alike (the 13:05
-firing is the one after EODHD has published the day; see
-`MINUTE_PROVIDER_PUBLICATION_LAG` for the measurements). A FAIL
-reading `no completed session to judge` means the calendar has no qualifying
-row — check `trading_sessions` and the calendar id, not the acquisition pass.
+The judged session is the newest NYSE session for which everything a verdict needs
+has been collected: its bars, by the first minute firing after its close (01:25
+UTC), and its final daily volume, by the daily firing after that (12:35 UTC), plus
+`HEALTH_MINUTE_SESSION_COLLECTION_LAG`. In practice a session becomes judgeable at
+**15:35 UTC the next day**, for a regular and an early close alike, and Friday's on
+Saturday. A FAIL reading `no completed session to judge` means the calendar has no
+qualifying row — check `trading_sessions` and the calendar id, not the acquisition
+pass. For a session that is missing or thin, look at `minute session loads` next.
 
 **The EODHD quota-headroom check was removed with this slice.** Normal
 operation is designed to consume the whole daily allowance on backfill, so no
@@ -398,51 +411,6 @@ export MT_TIMESCALE_TEST_URL=...   # the dedicated test cluster, never productio
 MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_921_minute_session_mass_nfr.py
 ```
 
-### Minute sessions collected but truncated (slice 921)
-
-The failure class: a session is *present* but holds a single bar, at the
-session open. Age-based checks pass, `data status` looks normal, and the only
-symptom is that the day is nearly empty.
-
-**Is it happening?** One query — the truncation signature is `max(time)` for a
-session at or before that session's open:
-
-```sql
-SELECT ts.session_date, max(m.time) AS newest, ts.session_open_utc
-  FROM trading_sessions ts
-  JOIN instruments i ON i.trading_calendar_id = ts.calendar_id
-  JOIN minute_ohlcv m ON m.symbol = i.symbol
-   AND m.time >= ts.session_open_utc AND m.time < ts.session_close_utc
- WHERE i.symbol = 'AAPL'
-   AND ts.session_close_utc <= now()
- GROUP BY ts.session_date, ts.session_open_utc
-HAVING max(m.time) <= ts.session_open_utc
- ORDER BY ts.session_date DESC LIMIT 10;
-```
-
-**The standing diagnostics.** Both are read-only and safe against production
-from any host that has the URL:
-
-```bash
-# Counts across the active universe: truncated symbol-days, zero-width rows,
-# session-open-ended terminal rows, rows straddling the repair window start.
-uv run python scripts/repair_921_minute_sessions.py --check
-
-# Every acceptance measurement with its pass/fail bar, including the same
-# `minute session mass` verdict `mt data health` reports.
-uv run python scripts/repair_921_minute_sessions.py --verify
-```
-
-`--check` walks ~13k symbols in about five minutes; the truncation measurement
-itself is one grouped query (~260 s).
-
-**Repairing.** `--apply` re-seeds the affected sessions through
-`update_data_gaps` under the daemon's advisory lock — it writes no `data_gaps`
-SQL of its own and never calls the provider; the next pass does the fetching.
-It refuses to run while `mt-minute-pass.service` or `mt-daily-pass.service` is
-active, and commits per symbol, so a run that dies is resumed by rerunning.
-Rows before 2026-07-16 are never touched.
-
 ### `off-tape unevaluated` and `off-tape share` (slice 171)
 
 Every minute bar carries an `off_tape` mark saying which of its open, high,
@@ -451,20 +419,17 @@ prior-reference trades: the tall isolated wicks). Both lines judge the ET day
 of the session `minute session mass` judges.
 
 - **`off-tape unevaluated` FAIL** (`N of M bars have no off-tape mark`): some
-  bars were committed without a mark. Both insert paths mark in the insert
-  transaction, so this means a path skipped marking, or the history sweep
-  has not reached that day (only possible before the sweep has finished).
-  Action: run the sweep (below); it marks exactly the chunks holding unmarked
-  bars. If the count reappears after a clean sweep, a writer is bypassing
-  `mark_inserted`: file an issue with the line.
+  bars were committed without a mark. Bars built from trades get theirs when they
+  are built, so a writer left it out: file an issue with the line. Only for an
+  EODHD bar does the sweep (below) help.
 - **`off-tape share` FAIL** (`X of M bars marked (s%; bounds a–b)`): the
   day's marked share left `[OFF_TAPE_SHARE_FLOOR, OFF_TAPE_SHARE_CEILING]`
-  (0.13%–0.69%, measured over the universe week of 2026-10-05, where it ran
-  0.26%–0.35%). **Zero or near-zero** means the detector stopped running
-  while bars still arrived. **A flood** means the provider changed its bars
-  or the detector broke. Either way the raw bars are untouched and
-  `prints=all` (1m only) is unaffected; the default `prints=eligible`
-  readers, and every 5m-and-up bar, see the effect. Compare a few marked bars by hand:
+  (0.17%–1.26%, set for bars built from trades: 0.35%–0.63% of the minutes of
+  three measured sessions had only trades that may not set a price). **Near zero**
+  or **a flood** means Alpaca's sale conditions changed, or the rules that read
+  them (`data/historical_minute/trade_bars.py`) did. `prints=all` (1m only) is
+  unaffected; the default `prints=eligible` readers, and every 5m-and-up bar, see
+  the effect. Compare a few marked bars by hand:
   `SELECT time, open, high, low, close, off_tape FROM minute_ohlcv WHERE
   symbol = 'SPY' AND off_tape <> 0 ORDER BY time DESC LIMIT 20;`
 - `no completed session to judge`: same cause as for `minute session mass`.
@@ -479,9 +444,7 @@ architecture 140, "Minute volume against daily volume".
 - **`OK`**: at most 25% of those symbols are off by more than 5%. The daily bar's own
   later revisions account for up to about 8%.
 - **`INFO`** (`no minute bars to compare`): the session has daily bars and no minute bars
-  at all. It does not count as a failure and needs no action while equity minutes are
-  parked. Whether bars should be there is judged by `minute session mass`. The row
-  starts judging by itself when bars arrive.
+  at all. It does not count as a failure here: `minute session mass` fails then.
 - **`FAIL`, more than 25% off**: the detail says which way. Many symbols **above** means
   volume stored more than once, as with EODHD's repeated closing auction. Many **below**
   means volume is missing.
@@ -514,7 +477,119 @@ EODHD revises daily volume for several sessions after it first publishes it, so
 `minute-volume` run a week later gives a slightly lower share than the row did that
 morning. Both commands only read.
 
+### `minute session loads` (slice 180)
+
+How far the history is rebuilt from Alpaca's trades, and whether published
+sessions reach the rollups: `history: 160 sessions replaced, 10 kept, 700 left`.
+`kept` sessions stay as they were, because the new bars did not fit daily volume
+better. An empty ledger passes with `no session is loaded yet`.
+
+| The detail also says | Meaning | Action |
+|---|---|---|
+| `the rollups of N published sessions are not refreshed after 24 hours` | The refresh job has not done its work in 144 runs, so `5m` to `4h` bars of those sessions are old | see "The refresh job" below |
+| `none finished since <time>` | Sessions are left and the pass finished none for three days | `journalctl -u mt-minute-pass.service -n 50`; see "Minute bars from trades" below |
+
+### Minute bars from trades: the loader (slice 180)
+
+`mt-minute-pass` builds `1m` bars from Alpaca's trades, one session at a time.
+Architecture 140, "Minute bars from trades", has the rules.
+
+**What a pass does.** It loads every session since 2026-12-07 that is due, newest
+first. A session is due 15 minutes after its extended close. Then it replaces the
+history from 2026-12-04 back to 2023-06-20, a database week at a time, until 30
+minutes before the next firing. The trades of a session take about 1.5 hours to
+pull, so a pass normally runs almost all day; `mt-run status` shows it as running.
+`mt data overview` shows the sessions that were due, not the history.
+
+**Stopping and resuming.** `sudo systemctl stop mt-minute-pass.service` ends it
+within seconds, with result `success`. Finished batches of 100 symbols stay in the
+staging tables, and the next run goes on there. Nothing is served until a whole
+session, or for the history a whole week, is published in one transaction.
+
+**A release stops a running pass** instead of waiting for it, and starts it again
+at the end. A release that leaves the timers stopped names the pass among them.
+
+**The ledger** has one row per finished session:
+
+```sql
+SELECT session_date, status, symbols, symbols_kept, bars,
+       round(out_of_band_before::numeric, 3) AS before,
+       round(out_of_band_after::numeric, 3) AS after,
+       published_at, rollups_refreshed_at
+  FROM minute_session_loads ORDER BY session_date DESC LIMIT 20;
+
+-- The session being pulled: how many symbols are done.
+SELECT session_date, count(*) FROM minute_stage_symbols GROUP BY 1;
+```
+
+`loaded` is a session since 2026-12-07; `replaced` and `kept` are history.
+`before` and `after` are the shares of liquid symbols whose minutes do not add up
+to daily volume. `symbols_kept` counts symbols of a replaced session that kept
+EODHD's bars, because the new prices were another company's or Alpaca had none.
+
+| Result in the journal | Exit | Meaning | Action |
+|---|---|---|---|
+| `complete`, `stopped` | 0 | Nothing left, or asked to stop | none |
+| `provider_unavailable` | 3 | Alpaca did not answer after the retries | none if it is one night; the next firing resumes |
+| `key_refused` | 3 | HTTP 401 or 403 | put a valid key in both environment files; the install script leaves an existing value alone |
+| `lock_busy` | 3 | Another writer held the minute tables | the next firing resumes; `scripts/` and `mt data pull` take the same lock |
+| `the minute pass crashed` | 3 | A fault of ours, with a traceback | file an issue; staging and ledger stay consistent |
+
+**The refresh job.** The rollups' own policies look back only 10 days. The
+TimescaleDB job `refresh_loaded_minute_sessions` runs every 10 minutes, refreshes
+the four rollups and `minute_coverage` over each newly published session, and sets
+`rollups_refreshed_at`. It takes the lock of the coverage repair, so it waits while
+`mt data caggs repair-coverage` runs or has left a policy paused.
+
+```sql
+SELECT js.last_run_status, js.last_run_started_at, js.next_start
+  FROM timescaledb_information.jobs j
+  JOIN timescaledb_information.job_stats js USING (job_id)
+ WHERE j.proc_name = 'refresh_loaded_minute_sessions';
+SELECT start_time, sqlerrcode, err_message
+  FROM timescaledb_information.job_errors
+ WHERE proc_name = 'refresh_loaded_minute_sessions' ORDER BY 1 DESC LIMIT 5;
+```
+
+A paused policy (`scheduled = false` in `timescaledb_information.jobs`) is a
+repair that was killed: rerun it, and it resumes the policies.
+
+**Rebuilding a symbol,** for example after a wrong ticker move, from the dev
+checkout or through `mt-run`:
+
+```bash
+mt-run data pull AAPL --granularity 1m                                  # every published session
+mt-run data pull AAPL --granularity 1m --from 2026-12-08 --to 2026-12-09
+```
+
+It replaces the symbol's bars in sessions that are `loaded` or `replaced` and
+refuses any other session by name. Prices that belong to another company are not
+taken. The rollups follow within about 10 minutes.
+
+### Releasing it: `scripts/cutover_180_alpaca_minutes.py` (slice 180)
+
+**The one command**, as `manta` from the dev checkout at the release ref. Rerun it
+after any failure; it continues where it stopped.
+
+```bash
+uv run python scripts/cutover_180_alpaca_minutes.py vX.Y.Z
+```
+
+Steps: **check** (slice 179's cutover passed, both keys in `.env`, none of the
+three removed settings, the maintenance URL is production, Alpaca answers),
+**hold**, **install**, **migrate** (074), **serve**, then the timers are released.
+**timer** enables `mt-minute-pass.timer` through the installer and starts the pass.
+**wait** prints the progress once a minute until every due session and the first
+history week are finished and their rollups refreshed. That is about a day; the
+pass does not depend on the script. It gives up when the pass fails, or when no
+batch is finished for an hour. **verify** checks the loaded sessions, the rollups,
+the coverage, the API, the timer and health. The report is
+`notes/<date-time>-180-cutover.md`, the output in the `.log` beside it.
+
 ### Off-tape history sweep: `mt data off-tape sweep` (slice 171)
+
+Bars built from trades are left alone: their marks come from the trades' sale
+conditions, and the sweep neither reads nor writes them (slice 180).
 
 Marks every `minute_ohlcv` chunk that still holds an unmarked (`NULL`) bar,
 oldest first, one chunk per transaction. Needed once, after the release that
@@ -742,10 +817,9 @@ the rerun.
 | `the backup does not start` | See its log, `/data/restore-20261213/conf/server.log` | fix the cause, then rerun |
 | `N check(s) failed: …` (verify) | The step ran every check; each failure is named | fix the cause, then rerun |
 
-**Until slice 180 loads the sessions after 2026-12-04:**
-
-- `mt-minute-pass.timer` stays disabled.
-- `mt data status` shows the affected symbols as `GAPS` or `FAILED`. Expected.
+**The minute timer** had to stay off during the restore and until slice 180. Slice
+180's cutover enables it again. The sessions after 2026-12-04 are loaded by the
+minute pass, and the `GAPS` that `mt data status` showed for them go with them.
 
 **The backup growth flag** (`GROWTH-ANOMALY` on a `backup` health row) rises
 during the restore, because it writes far more than the flag's daily limit. It
@@ -762,8 +836,8 @@ as `manta`:
 psql -h /data/restore-20261213/conf/sock -p 5499 -U postgres -d trading
 ```
 
-Keep it, and `/data/backup/keep-20261213-pre-minute-delete`, until slice 180 is
-done.
+Keep it, and `/data/backup/keep-20261213-pre-minute-delete`, until slice 180's
+cutover has passed.
 
 ## Running the acquisition passes
 
@@ -1075,17 +1149,16 @@ rather than assuming it stopped.
 
 ## Adding a source
 
-EODHD daily/minute are the first two of several sources. The units are an
-instance of a pattern, not one-offs:
+The daily pass (EODHD) and the minute pass (Alpaca) are two of several sources. The
+units are an instance of a pattern, not one-offs:
 
 ```
 mt-{source-or-cadence}-pass.service + .timer    — a bounded pass
 mt-{name}.service                               — a long-running service
 ```
 
-(The current pass units omit the source because EODHD is the only provider
-today; a second daily-cadence provider forces the fuller
-`mt-{source}-{cadence}-pass` form.)
+(The current pass units omit the source because each cadence has one provider; a
+second daily provider forces the fuller `mt-{source}-{cadence}-pass` form.)
 
 Checklist for a new bounded pass (e.g. a Kalshi pass):
 
@@ -1100,8 +1173,7 @@ Checklist for a new bounded pass (e.g. a Kalshi pass):
 6. Add the kind to `KINDS` in `deploy/mt-run` — that one line is what gives
    the source its `mt-run {kind}`, `mt-run follow {kind}`, and its row in
    `mt-run status`; the wrapper derives the unit name from the kind.
-7. PM: re-run the install script, then `sudo systemctl enable --now
-   mt-{name}-pass.timer`.
+7. Run the install script with `--enable-timer mt-{name}-pass.timer`.
 
 Two limits of the pattern, stated so they are not rediscovered:
 
@@ -1110,9 +1182,10 @@ Two limits of the pattern, stated so they are not rediscovered:
   `mt-serve` — with historical backfill as a separate pass unit.
 - systemd serializes a unit only against **itself**. Two different pass units
   run concurrently with no priority and no queue. Calendar stagger is the
-  arbitration mechanism, kept on purpose (slice 233): minute and daily share
-  EODHD's quota, which is why they start 30 minutes apart, and the overlaps
-  measured so far (Kalshi × tick, Kalshi × heavy minute pass) slowed nothing.
+  arbitration mechanism, kept on purpose (slice 233). The minute pass runs for
+  most of the day and overlaps every other pass: it has a provider of its own, and
+  publishing locks only the minute tables. The overlaps measured so far (Kalshi ×
+  tick, Kalshi × heavy minute pass) slowed nothing.
   Choose `OnCalendar` times by hand so passes do not overlap. Reopen this if a
   pass slows measurably when it overlaps another (`pass_runs` durations), or
   when a `Type=simple` streaming source arrives, since a continuous load
@@ -1131,7 +1204,8 @@ Three levels, each per-source:
   a manual `start`. A guardrail for "leave this alone while X runs".
 
 `sudo systemctl stop mt-daily-pass.service` stops a pass that is *currently*
-running: the runner traps SIGTERM and exits cleanly between symbols. The unit
+running: the runner traps SIGTERM and exits cleanly between symbols (the minute
+pass between two requests, or it cancels a running publish). The unit
 sets `TimeoutStopSec=300` for this — the runner's sleeps are capped at 60s, so
 a clean stop can legitimately take a minute or two; a `Killed`/`signal=KILL`
 line in the journal after a stop means something is wrong.
@@ -1152,7 +1226,7 @@ mt-kalshi-pass.service: Failed with result 'signal'.
 ```
 
 **A stop you issued is not an incident**, even though it is reported as a
-failure. The EODHD passes differ here: their runner traps SIGTERM and exits 0,
+failure. The daily and minute passes differ here: their runner traps SIGTERM and exits 0,
 so a stop leaves them `success`. Practical consequences for the Kalshi unit:
 
 - `mt-run status` shows `last run: signal` after a manual stop — expected if
@@ -1496,6 +1570,10 @@ runs unchanged against a newer additive schema.
 
 ## Revision Log
 
+- 2026-12-26 (slice 180): minute bars from Alpaca's trades: the loader, its ledger
+  and refresh job, the `minute session loads` line, the 01:25 UTC firing, when a
+  session is judged, new off-tape bounds, `--enable-timer`, the Alpaca keys and the
+  three removed settings. The repair of slice 921 is gone with its scripts.
 - 2026-12-26 (slice 179): the minute history restore,
   `scripts/cutover_179_minute_restore.py`, and the backup database it reads.
 - 2026-12-24 (slice 178): the `minute volume vs daily` health line, and what to run when

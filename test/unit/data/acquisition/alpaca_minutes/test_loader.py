@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 import psycopg
@@ -12,6 +12,7 @@ from alpaca_minutes_support import WINDOW
 from alpaca_trades_support import BATCH_PAGES, FIXTURES
 
 from manta_trading.api.http_retry import RetryPolicy
+from manta_trading.constants import MINUTE_PASS_FIRING_TIMES_UTC
 from manta_trading.data.acquisition.alpaca_minutes import loader
 from manta_trading.data.acquisition.alpaca_minutes.ledger import LoaderSymbol
 from manta_trading.data.acquisition.alpaca_minutes.loader import (
@@ -212,14 +213,14 @@ def test_tickers_that_keep_changing_are_an_error(database: Database) -> None:
         run_due_sessions(run)
 
 
-def test_the_deadline_is_half_an_hour_before_the_next_firing(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = datetime(2026, 12, 9, 1, 26, tzinfo=UTC)
-    firing = datetime(2026, 12, 10, 1, 25, tzinfo=UTC)
-    monkeypatch.setattr(loader, "next_firing_at", lambda *_: firing)
+def test_the_deadline_is_half_an_hour_before_the_next_firing() -> None:
+    [firing_time] = MINUTE_PASS_FIRING_TIMES_UTC
+    firing = datetime.combine(date(2026, 12, 9), firing_time, tzinfo=UTC)
+    deadline = firing + timedelta(days=1) - timedelta(minutes=30)
 
-    assert load_deadline(now) == datetime(2026, 12, 10, 0, 55, tzinfo=UTC)
+    # A run started by a firing has until the one after it.
+    assert load_deadline(firing) == deadline
+    assert load_deadline(firing + timedelta(minutes=1)) == deadline
 
 
 @pytest.mark.parametrize(

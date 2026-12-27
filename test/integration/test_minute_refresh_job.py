@@ -14,7 +14,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from alpaca_minutes_support import add_minute_bar
+from alpaca_minutes_support import add_minute_bar, compress_minutes
 
 from manta_trading.constants import (
     GRANULARITY_SOURCE,
@@ -97,6 +97,8 @@ def coverage(conn: psycopg.Connection[Any]) -> int:
 
 def test_an_old_session_reaches_every_view(conn: psycopg.Connection[Any]) -> None:
     times = publish(conn, OLD, status="replaced")
+    # As in production, where a session this old lies in a compressed chunk.
+    compress_minutes(conn)
     run_refresh(conn)
 
     for granularity, width in MINUTE_CAGG_BUCKET_WIDTH.items():

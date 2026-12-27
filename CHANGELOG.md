@@ -16,6 +16,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_180_alpaca_minutes.py <tag>`.
+
+### Added
+- **Equity minute bars are current again, and their volume adds up** (#88, #92, #93). A nightly pass builds `1m` bars from the trades of all exchanges (Alpaca, free plan) for each session from 2026-12-07 on, a few hours after the close. Then it replaces the older sessions back to 2023-06-20, newest first, whose EODHD bars counted the closing auction several times. A session is replaced only if its new bars fit daily volume better. The `5m` to `4h` bars follow within minutes.
+- **Overnight trades** (20:00 to 04:00 ET) are in `1m` and in `session=utc` bars. An evening's trades count toward the next session, so a session's minutes add up to `1d` volume from one extended close to the next, not over a calendar day. The API references have the rule.
+- **A `minute session loads` line in `mt data health`** shows how many history sessions are replaced, kept and left. It fails when published sessions do not reach the rollups within 24 hours, or when the history stands still for three days.
+- **`install-production.sh --enable-timer <name>`** enables and starts one of the timers it installs. The script also copies the two Alpaca keys from the checkout's `.env` when the service's file has none.
+
+### Changed
+- **The minute pass needs `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET`**, fires every day at 01:25 UTC and loads whole sessions: `mt data daemon run` takes `--symbols` or `--list` only together with `--daily`.
+- **`mt data pull 1m` rebuilds** a symbol's bars from trades, in sessions the pass has loaded. It refuses other sessions by name, and `--reset` applies to `1d` only.
+- `closing_print` is `false` in sessions built from trades. They have no single print at the extended close.
+- `mt data health` judges a session at 15:35 UTC on the next day, when its daily volume is final, and Friday's on Saturday.
+- A release stops a running minute pass and starts it again, instead of waiting for it.
+
+### Removed
+- **The settings `MT_MINUTE_PROVIDER`, `MT_MINUTE_HISTORY_START` and `MT_MINUTE_FIRING_DAYS`.** Every command refuses to run while one is set, and names it; delete the line. The install script deletes them from the service's file.
+- The EODHD minute fetch, with the repair and cutover scripts of slice 921.
+
 ### Fixed
 - The backup growth alarm (`growth_wal`) measures the size of the `pg_wal` folder, not the WAL written in a day. With WAL archiving off, written WAL is recycled, so a large load raised the alarm while the folder stayed at 1 GiB.
 

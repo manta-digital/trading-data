@@ -236,7 +236,10 @@ class TestMinutePublishLockIntegration:
     def test_two_minute_writers_work_at_the_same_time(
         self, session_migrated_db: str
     ) -> None:
-        with _open(session_migrated_db) as one, _open(session_migrated_db) as two:
+        with (
+            _open(session_migrated_db) as one,
+            _open(session_migrated_db) as two,
+        ):
             with advisory_lock(one, "AAPL", "minute", timeout="100ms"):
                 with advisory_lock(two, "MSFT", "minute", timeout="100ms"):
                     pass
@@ -247,7 +250,10 @@ class TestMinutePublishLockIntegration:
         self, session_migrated_db: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(locking_mod, "DAEMON_LOCK_TIMEOUT", "100ms")
-        with _open(session_migrated_db) as writer, _open(session_migrated_db) as publisher:
+        with (
+            _open(session_migrated_db) as writer,
+            _open(session_migrated_db) as publisher,
+        ):
             minute_writer_lock(writer)
             with pytest.raises(psycopg.errors.LockNotAvailable):
                 minute_publish_lock(publisher)
@@ -258,7 +264,10 @@ class TestMinutePublishLockIntegration:
     def test_a_publish_excludes_minute_writers_only(
         self, session_migrated_db: str
     ) -> None:
-        with _open(session_migrated_db) as publisher, _open(session_migrated_db) as writer:
+        with (
+            _open(session_migrated_db) as publisher,
+            _open(session_migrated_db) as writer,
+        ):
             minute_publish_lock(publisher)
             with try_advisory_lock(writer, "AAPL", "minute") as acquired:
                 assert acquired is False

@@ -73,9 +73,7 @@ class MinutePass:
         _logger.info("minute history %s: %s", history.outcome, _detail(history))
         return MINUTE_EXIT_BY_OUTCOME[history.outcome]
 
-    def _run_due(
-        self, conn: psycopg.Connection[Any], stop: StopRequest
-    ) -> LoadResult:
+    def _run_due(self, conn: psycopg.Connection[Any], stop: StopRequest) -> LoadResult:
         """Load the due sessions under a ``pass_runs`` row of their own.
 
         The row carries a walk anchor only if a session is due. ``data_status``

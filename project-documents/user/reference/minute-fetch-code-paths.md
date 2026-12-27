@@ -2,7 +2,7 @@
 docType: reference
 project: trading
 dateCreated: 20260717
-dateUpdated: 20260728
+dateUpdated: 20261226
 status: superseded
 ---
 
@@ -16,6 +16,10 @@ status: superseded
 > applies. This document is retained only as the historical record of the
 > defect. See
 > `user/slices/165-slice.unify-or-observably-distinguish-divergent-minute-fetch-code-paths.md`.
+
+> **Both paths are gone (2026-12-26, slice 180).** Minute bars are built from
+> Alpaca's trades, a session at a time. See architecture 140, "Minute bars from
+> trades", and runbook 100, "Minute bars from trades: the loader".
 
 ## Purpose
 

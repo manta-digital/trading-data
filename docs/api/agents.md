@@ -177,9 +177,9 @@ year and for every source.
 ETFs such as SPY; NYSE stocks on early closes) carry a single-price bar stamped at
 the extended close (20:00 ET, 17:00 on early closes) at the official closing
 price. Its volume is a copy of the closing auction's. It is in no session bar, and
-`prints=eligible` serves it only when it is not marked off-tape. `closing_print:
-true` identifies it (never in a session built from trades); `null` means the
-calendar cannot say, not that it is not one.
+`prints=eligible` serves it only when it is not marked off-tape.
+`closing_print: true` identifies it (never in a session built from trades); `null`
+means the calendar cannot say, not that it is not one.
 
 **Adjustment dates.** Adjusted intraday bars take the factor of their New York
 date, so post-market minutes after 19:00 ET (past midnight UTC in winter) are

@@ -715,27 +715,41 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 31: Runbook, architecture, README, CHANGELOG (effort 2)
 
-- [ ] **Runbook 100**, with its Revision Log
-  - [ ] The firing time and the stagger text; when a session is judged; the new bounds of the off-tape row; that the sweep leaves trade-built bars alone.
-  - [ ] A section on the loader: what a pass does, how it stops and resumes, how to read the ledger, the refresh job and its lock, the health row's two failures and what to do, how to rebuild one symbol, and what a release does to a running pass.
-  - [ ] The section on slice 921's repair goes, and `921-cutover.minute-acquisition-correctness.md` opens with a line saying that its scripts were removed. The restore section says the timer runs again.
-- [ ] **Runbook 200**: the metadata dump leaves out the staging tables. After a restore both are empty and the pass pulls those sessions again.
-- [ ] **`140-arch.data-quality-operations.md`**: the passages on `MT_MINUTE_HISTORY_START` (the history floor, and the comment in the gap SQL) and on `MT_MINUTE_FIRING_DAYS` (the `STALE` rule) say what holds now; minute bars come from Alpaca's trades; EODHD's bars remain before 2023-06-20 and where a session or symbol was kept. In `140-slices.data-quality-operations.md`, entry 180 names the first session and no longer expects a rule for double prints.
-- [ ] **README**: the settings table (three removed, the Alpaca keys now required for the minute pass), the sources, the `mt data overview` example, which shows 13:05 and a weekday, and where minute history ends
-- [ ] **CHANGELOG**, under Unreleased: what changed for API users, the three removed settings, and `Deploy with scripts/cutover_180_alpaca_minutes.py <tag>`
-- [ ] **Success criteria**
-  - [ ] `grep -rnE "13:05|MT_MINUTE_FIRING_DAYS|MT_MINUTE_PROVIDER|MT_MINUTE_HISTORY_START" README.md deploy docs project-documents/user/runbooks project-documents/user/architecture` finds only text about the past, such as slice plan entries and the runbook of slice 921, and what removes the settings.
+- [x] **Runbook 100**, with its Revision Log
+  - [x] The firing time and the stagger text; when a session is judged; the new bounds of the off-tape row; that the sweep leaves trade-built bars alone.
+  - [x] A section on the loader: what a pass does, how it stops and resumes, how to read the ledger, the refresh job and its lock, the health row's two failures and what to do, how to rebuild one symbol, and what a release does to a running pass.
+  - [x] The section on slice 921's repair goes, and `921-cutover.minute-acquisition-correctness.md` opens with a line saying that its scripts were removed. The restore section says the timer runs again.
+- [x] **Runbook 200**: the metadata dump leaves out the staging tables. After a restore both are empty and the pass pulls those sessions again.
+- [x] **`140-arch.data-quality-operations.md`**: the passages on `MT_MINUTE_HISTORY_START` (the history floor, and the comment in the gap SQL) and on `MT_MINUTE_FIRING_DAYS` (the `STALE` rule) say what holds now; minute bars come from Alpaca's trades; EODHD's bars remain before 2023-06-20 and where a session or symbol was kept. In `140-slices.data-quality-operations.md`, entry 180 names the first session and no longer expects a rule for double prints.
+- [x] **README**: the settings table (three removed, the Alpaca keys now required for the minute pass), the sources, the `mt data overview` example, which shows 13:05 and a weekday, and where minute history ends
+- [x] **CHANGELOG**, under Unreleased: what changed for API users, the three removed settings, and `Deploy with scripts/cutover_180_alpaca_minutes.py <tag>`
+- [x] **Success criteria**
+  - [x] `grep -rnE "13:05|MT_MINUTE_FIRING_DAYS|MT_MINUTE_PROVIDER|MT_MINUTE_HISTORY_START" README.md deploy docs project-documents/user/runbooks project-documents/user/architecture` finds only text about the past, such as slice plan entries and the runbook of slice 921, and what removes the settings.
 
 No commit here: Task 32 checks these documents and shares its marker.
 
+**Notes**
+
+> The search finds only: `service_env.sh`, which deletes the settings; runbook 100's paragraph on their removal; runbook 921; and old slice plan entries. `user/reference/minute-fetch-code-paths.md` got a note that both of its paths are gone.
+
 ### Task 32: Full validation (effort 2)
 
-- [ ] `ruff check` and mypy report nothing new on touched files, new files pass `ruff format --check`, and `git diff` against the target shows no unrelated change.
-- [ ] The unit and integration tiers have no failure that Task 0 did not have.
-- [ ] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`, and `grep -ri eodhd_intraday src` is empty.
-- [ ] Each line of the design's Test Cases has a test. List any that is covered in an unexpected place as a note here.
-- [ ] No key in the diff: search `git diff` against the target for the values of both Alpaca keys, without printing them.
-- [ ] Check off the design's Technical Requirements that a test or note already shows. Those about production stay open for Phase 7. Correct the walkthrough where a command or output differs, and remove "The script and the table do not exist yet".
+- [x] `ruff check` and mypy report nothing new on touched files, new files pass `ruff format --check`, and `git diff` against the target shows no unrelated change.
+- [x] The unit and integration tiers have no failure that Task 0 did not have.
+- [x] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`, and `grep -ri eodhd_intraday src` is empty.
+- [x] Each line of the design's Test Cases has a test. List any that is covered in an unexpected place as a note here.
+- [x] No key in the diff: search `git diff` against the target for the values of both Alpaca keys, without printing them.
+- [x] Check off the design's Technical Requirements that a test or note already shows. Those about production stay open for Phase 7. Correct the walkthrough where a command or output differs, and remove "The script and the table do not exist yet".
+
+**Notes**
+
+> Unit: 6419 passed, 5 skipped. Integration, one file at a time: 2028 passed, 123 skipped, 10 failed. Eight are Task 0's. The other two, both in `test_minute_pass_runs.py`, were a fault of the loader: started exactly at 01:25:00 UTC, a pass took its own firing for the next one and stopped at once. `load_deadline` now looks past that instant, and both pass.
+>
+> Load test of `data_status`: 3 passed. ruff and mypy report nothing the base did not have, 54 new files are formatted, no Alpaca key is in the diff or in a commit, and `check_api_docs.py --check` passes.
+>
+> Test cases in unexpected places: the `kept` case of `closing_print` is in `test_closing_print.py`; the rerun with the timer enabled in `test/unit/test_cutover_180.py`; the release while a pass runs in `test/unit/test_upgrade_production.py`; index, delisted and `STALE` in `test_migration_074_session_loads.py`.
+>
+> The refresh job's tests had no compressed chunk, which the design asks for; `test_an_old_session_reaches_every_view` compresses it now.
 
 **Commit**: `docs: document the minute bars from Alpaca trades`
 

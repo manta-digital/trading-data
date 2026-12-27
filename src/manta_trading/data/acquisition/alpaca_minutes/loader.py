@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -97,8 +97,11 @@ def connect_loader(db_url: str) -> psycopg.Connection[Any]:
 
 
 def load_deadline(now: datetime) -> datetime:
-    """When a run started at ``now`` stops, so that the next firing can start."""
-    firing = next_firing_at(now, schedule_for(PassKind.MINUTE))
+    """When a run started at ``now`` stops, so that the next firing can start.
+
+    Started exactly at a firing, it is that firing's run, and the next one counts.
+    """
+    firing = next_firing_at(now + timedelta.resolution, schedule_for(PassKind.MINUTE))
     return firing - MINUTE_LOAD_STOP_BEFORE_FIRING
 
 
