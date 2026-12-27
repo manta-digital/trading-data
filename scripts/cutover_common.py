@@ -167,14 +167,16 @@ def release_timer(was_active: bool) -> None:
         print(f"    {PASS_TIMER} left inactive, as found")
 
 
-def install(ref: str, commit: str) -> str:
+def install(ref: str, commit: str, *options: str) -> str:
+    """Run the installer for ``ref``, with more of its options if given; returns
+    the installed version."""
     # The sudoers rule (deploy/sudoers.d/manta-ops) names the main checkout's
     # installer; a cutover run from a git worktree must still call that path.
     common_dir = run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]
     ).stdout.strip()
     installer = Path(common_dir).parent / "deploy/install-production.sh"
-    run([str(installer), "--ref", ref], sudo=True, stream=True)
+    run([str(installer), "--ref", ref, *options], sudo=True, stream=True)
     installed = out(
         ["-u", SERVICE_USER, "git", "-C", str(INSTALL_DIR), "rev-parse", "HEAD"],
         sudo=True,

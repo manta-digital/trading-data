@@ -653,16 +653,22 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 28: The cutover script, up to the first pass (effort 3)
 
-- [ ] **Write `scripts/cutover_180_alpaca_minutes.py`** with the first three steps of the design's Migration Plan, reusing `cutover_common.py` and the step runner of slice 172
-  - [ ] `argparse` runs before anything else. An installed release, an applied migration and an enabled timer are found and pass, so a rerun resumes.
-  - [ ] **Check:** the newest `*-179-cutover.md` in `user/notes/` says `PASS`; both keys are in the checkout's `.env`, and none of the three removed settings is: with one there, every `mt` command run from the checkout fails after the release, so the step names it and refuses; one Alpaca request succeeds; the maintenance URL is production's. The health checks that pass before the first run are kept in `180-health-baseline.json`, which a rerun reads.
-  - [ ] **Release:** `hold_timers`, install, migrate, restart the API. Then, also after a failure, `release_timers` and a start of every enabled acquisition timer that is not active: a killed run leaves them stopped, and the next run did not stop them itself.
-  - [ ] **Timer:** the installer with `--enable-timer mt-minute-pass.timer`, then `systemctl start --no-block mt-minute-pass.service`. The start is made in every run, also when the timer was enabled before; on a running pass it does nothing.
-- [ ] **Test it** in `test/unit/test_cutover_180.py`
-  - [ ] Each condition of the check step refuses with its own message.
-  - [ ] A failed install, and a run killed while the timers are held followed by a rerun: every enabled timer is started, a disabled one is not.
-  - [ ] Timer already enabled on a rerun: the step passes and still starts the pass.
-  - [ ] No output or report holds a key's value.
+- [x] **Write `scripts/cutover_180_alpaca_minutes.py`** with the first three steps of the design's Migration Plan, reusing `cutover_common.py` and the step runner of slice 172
+  - [x] `argparse` runs before anything else. An installed release, an applied migration and an enabled timer are found and pass, so a rerun resumes.
+  - [x] **Check:** the newest `*-179-cutover.md` in `user/notes/` says `PASS`; both keys are in the checkout's `.env`, and none of the three removed settings is: with one there, every `mt` command run from the checkout fails after the release, so the step names it and refuses; one Alpaca request succeeds; the maintenance URL is production's. The health checks that pass before the first run are kept in `180-health-baseline.json`, which a rerun reads.
+  - [x] **Release:** `hold_timers`, install, migrate, restart the API. Then, also after a failure, `release_timers` and a start of every enabled acquisition timer that is not active: a killed run leaves them stopped, and the next run did not stop them itself.
+  - [x] **Timer:** the installer with `--enable-timer mt-minute-pass.timer`, then `systemctl start --no-block mt-minute-pass.service`. The start is made in every run, also when the timer was enabled before; on a running pass it does nothing.
+- [x] **Test it** in `test/unit/test_cutover_180.py`
+  - [x] Each condition of the check step refuses with its own message.
+  - [x] A failed install, and a run killed while the timers are held followed by a rerun: every enabled timer is started, a disabled one is not.
+  - [x] Timer already enabled on a rerun: the step passes and still starts the pass.
+  - [x] No output or report holds a key's value.
+
+**Notes**
+
+> An install counts as done only when the service's environment file is up to date too: the installer edits it after the checkout, and a run killed in between would otherwise be taken for complete.
+>
+> Alpaca is asked with the key the pass will use, which is the one already in the service's file if there is one.
 
 **Commit**: `feat: add the cutover for minute bars from Alpaca`
 
