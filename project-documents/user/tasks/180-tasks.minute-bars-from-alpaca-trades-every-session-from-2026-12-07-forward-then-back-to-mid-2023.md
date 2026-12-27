@@ -630,18 +630,24 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 27: The installer (effort 2)
 
-- [ ] **Add `env_remove_keys`** to `deploy/lib/env_add_keys.sh`, on the pattern of the existing editors and written through `_env_commit`
-- [ ] **Change `deploy/install-production.sh`** (D12)
-  - [ ] Copy `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET` from the `.env` of the checkout the script is in, with `env_value.sh` and `env_add_keys`. A key in neither place stops the install before the service's checkout changes. Only names are printed.
-  - [ ] Delete the three removed settings from the service's file.
-  - [ ] `--enable-timer <name>`, which may be given more than once, enables and starts a timer from the script's own unit list, after the reload. Any other name is refused before anything is changed. A timer that is already enabled passes.
-  - [ ] Header, usage and closing message no longer say that nothing is ever enabled.
-- [ ] **Add both keys** to `deploy/manta-trading.env.example`, without values
-- [ ] **Test it**: the editor in `test_provision_tick_lib.py`'s style, the script's parts in `test/unit/deploy/test_install_production.py`, against files in `tmp_path`
-  - [ ] A key already in the service's file keeps its value. A missing key is copied. A key in neither place: an error with its name.
-  - [ ] A removed setting's line goes; the other lines are byte for byte the same. A second run changes nothing.
-  - [ ] No output holds a key's value.
-  - [ ] `shellcheck` reports nothing new on either file.
+- [x] **Add `env_remove_keys`** to `deploy/lib/env_add_keys.sh`, on the pattern of the existing editors and written through `_env_commit`
+- [x] **Change `deploy/install-production.sh`** (D12)
+  - [x] Copy `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET` from the `.env` of the checkout the script is in, with `env_value.sh` and `env_add_keys`. A key in neither place stops the install before the service's checkout changes. Only names are printed.
+  - [x] Delete the three removed settings from the service's file.
+  - [x] `--enable-timer <name>`, which may be given more than once, enables and starts a timer from the script's own unit list, after the reload. Any other name is refused before anything is changed. A timer that is already enabled passes.
+  - [x] Header, usage and closing message no longer say that nothing is ever enabled.
+- [x] **Add both keys** to `deploy/manta-trading.env.example`, without values
+- [x] **Test it**: the editor in `test_provision_tick_lib.py`'s style, the script's parts in `test/unit/deploy/test_install_production.py`, against files in `tmp_path`
+  - [x] A key already in the service's file keeps its value. A missing key is copied. A key in neither place: an error with its name.
+  - [x] A removed setting's line goes; the other lines are byte for byte the same. A second run changes nothing.
+  - [x] No output holds a key's value.
+  - [x] `shellcheck` reports nothing new on either file.
+
+**Notes**
+
+> The parts are functions of the new `deploy/lib/service_env.sh`, so the tests never run the installer. The script loads them from its own checkout, because the check comes before the service's checkout changes.
+>
+> `env_set_key` writes the keys instead of `env_add_keys`, which would leave an empty `KEY=` line as it is. A key with a value keeps it.
 
 **Commit**: `feat: install the Alpaca keys and enable a timer by name`
 

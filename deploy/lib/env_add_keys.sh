@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # env_add_keys.sh — edit an env file's KEY=value lines, atomically
-# (slice 226 TD1; slice 924 D4).
+# (slice 226 TD1; slice 924 D4; slice 180 D12).
 #
 # Source it, then:
 #   env_add_keys <file> <owner> KEY=value [KEY=value ...]
@@ -10,13 +10,16 @@
 #     Replaces every `^KEY=` line with KEY=value in place, or appends it if
 #     absent. Prints `unchanged` when the key already held exactly that value
 #     (the rewrite may still add a missing final newline), else `set`.
+#   env_remove_keys <file> <owner> KEY [KEY ...]
+#     Deletes every line that sets one of the keys; comments stay. Prints the
+#     names of the keys deleted, separated by spaces, or nothing.
 #   backup_roots_env_set <env-file> <owner> <group> <clusters.conf>
 #     Sets MT_BACKUP_ROOTS to the cluster table's backup roots, then leaves
 #     the file <owner>:<group> mode 0640. Prints `set` or `unchanged`.
 #     Returns 2 when the table is unreadable or malformed (its error on
 #     stderr, env file not opened), 1 when the write fails.
 #
-# Both editors share one write: the new content goes to a mode-0600 temporary
+# All editors share one write: the new content goes to a mode-0600 temporary
 # file in the same directory, is chowned to <owner>, then `mv`s over <file>,
 # so a failure part-way leaves the old file whole. The mode and owner are
 # enforced even when nothing changes. Values are never printed.
@@ -86,6 +89,26 @@ _env_replace_key() {
   if [ "$differs" -eq 0 ]; then echo unchanged; else echo set; fi
 }
 
+_env_drop_keys() {
+  local file="$1" tmp="$2" line key set_key dropped=(); shift 2
+  if [ -f "$file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      set_key=""
+      if [[ $line =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*= ]]; then
+        for key in "$@"; do
+          [ "${BASH_REMATCH[1]}" != "$key" ] || set_key="$key"
+        done
+      fi
+      if [ -z "$set_key" ]; then
+        printf '%s\n' "$line" >> "$tmp" || return 1
+      elif [[ " ${dropped[*]} " != *" $set_key "* ]]; then
+        dropped+=("$set_key")
+      fi
+    done < "$file"
+  fi
+  echo "${dropped[*]}"
+}
+
 env_add_keys() {
   local file="$1" owner="$2"; shift 2
   _env_commit "$file" "$owner" _env_append_absent "$@"
@@ -93,6 +116,11 @@ env_add_keys() {
 
 env_set_key() {
   _env_commit "$1" "$2" _env_replace_key "$3"
+}
+
+env_remove_keys() {
+  local file="$1" owner="$2"; shift 2
+  _env_commit "$file" "$owner" _env_drop_keys "$@"
 }
 
 backup_roots_env_set() {

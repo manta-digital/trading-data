@@ -3,10 +3,11 @@
 #
 # Creates the manta-trading service account, clones/updates the pinned
 # checkout at /opt/manta-trading, builds its venv, installs the environment
-# file skeleton (and sets the one key it manages, MT_BACKUP_ROOTS), the
-# systemd units, and the journald drop-in, then reloads systemd. ENABLES
-# NOTHING — cutover is a separate, explicit `systemctl enable --now` (Group F
-# of the slice tasks).
+# file skeleton, sets the keys it manages there (MT_BACKUP_ROOTS, and the
+# Alpaca keys where they have no value), deletes the settings the code no
+# longer takes, installs the systemd units and the journald drop-in, then
+# reloads systemd. It enables a unit only when asked to with --enable-timer
+# (slice 180 D12).
 #
 # Idempotent: every step is check-then-act. Recovery for any failure is
 # "fix the cause, re-run the whole script."
@@ -48,15 +49,23 @@ UNITS=(
 
 usage() {
   cat <<EOF
-Usage: sudo $0 --ref <tag-or-sha>
+Usage: sudo $0 --ref <tag-or-sha> [--enable-timer <name>]...
 
 Installs the supervised production stack at ${INSTALL_DIR}, pinned to the
 given git ref. There is deliberately no default ref: /opt must track
 something somebody chose.
 
-Enables nothing. Cutover is a separate, explicit step.
+--enable-timer enables and starts one of the timers it installs, for example
+mt-health.timer; it may be given more than once. Without it nothing is enabled.
 EOF
 }
+
+# The checkout this script is in: the source of its functions and of the keys
+# the service's environment file has no value for.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECKOUT_ENV="$(dirname "${SCRIPT_DIR}")/.env"
+# shellcheck source=SCRIPTDIR/lib/service_env.sh
+. "${SCRIPT_DIR}/lib/service_env.sh"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "==> $*"; }
@@ -68,11 +77,16 @@ as_service_user() {
 
 # --- Argument handling: --ref is required, no default -----------------------
 REF=""
+ENABLE_TIMERS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ref)
       [[ $# -ge 2 ]] || die "--ref requires a value (tag or commit SHA)"
       REF="$2"; shift 2 ;;
+    --enable-timer)
+      [[ $# -ge 2 ]] || die "--enable-timer requires a timer's name"
+      known_timer "$2" "${UNITS[@]}" || die "not a timer this script installs: $2"
+      ENABLE_TIMERS+=("$2"); shift 2 ;;
     --help|-h)
       usage; exit 0 ;;
     *)
@@ -83,8 +97,13 @@ done
 
 [[ "$(id -u)" -eq 0 ]] || die "this script must run as root (sudo $0 --ref ${REF})"
 
+# Before anything is changed: the new code needs these keys to fetch.
+missing="$(service_env_missing "${ENV_FILE}" "${CHECKOUT_ENV}")"
+[[ -z "${missing}" ]] || die "no value in ${ENV_FILE} or ${CHECKOUT_ENV} for: \
+${missing//$'\n'/, } — nothing was changed"
+
 # --- Step 1: service account ------------------------------------------------
-step "Step 1/6: service account '${SERVICE_USER}'"
+step "Step 1/7: service account '${SERVICE_USER}'"
 if entry="$(getent passwd "${SERVICE_USER}")"; then
   actual_home="$(cut -d: -f6 <<<"${entry}")"
   actual_shell="$(cut -d: -f7 <<<"${entry}")"
@@ -108,7 +127,7 @@ mkdir -p "${UV_CACHE_DIR}" "${UV_PYTHON_INSTALL_DIR}"
 chown -R "${SERVICE_USER}:${SERVICE_USER}" "$(dirname "${UV_CACHE_DIR}")"
 
 # --- Step 2: checkout at the pinned ref -------------------------------------
-step "Step 2/6: checkout ${INSTALL_DIR} at ref '${REF}'"
+step "Step 2/7: checkout ${INSTALL_DIR} at ref '${REF}'"
 if [[ ! -e "${INSTALL_DIR}/.git" ]]; then
   if [[ -e "${INSTALL_DIR}" ]]; then
     # A died-mid-way clone leaves either nothing or a partial tree with no
@@ -143,7 +162,7 @@ else
 fi
 
 # --- Step 3: virtualenv -----------------------------------------------------
-step "Step 3/6: venv via uv sync --frozen"
+step "Step 3/7: venv via uv sync --frozen"
 # uv is deploy-time only; resolve it from root's PATH and hand the absolute
 # path to the service account. Do NOT delete .venv on failure — uv sync is
 # resumable and reconciles a partial venv on the next run.
@@ -156,15 +175,18 @@ If re-running does not fix it, escalate: rm -rf ${INSTALL_DIR}/.venv and re-run 
 echo "venv OK: $("${INSTALL_DIR}/.venv/bin/mt" --version)"
 
 # --- Step 4: environment file -----------------------------------------------
-step "Step 4/6: environment file ${ENV_FILE}"
+step "Step 4/7: environment file ${ENV_FILE}"
 if [[ -e "${ENV_FILE}" ]]; then
-  # Never touch a key you do not manage — the PM's filled-in credentials must
-  # survive every re-run. This script manages exactly MT_BACKUP_ROOTS (below).
+  # Never touch a key you do not manage: the filled-in credentials must survive
+  # every re-run. This script manages the keys named below.
   echo "exists — keeping every other key (sha256 before: $(sha256sum "${ENV_FILE}" | cut -d' ' -f1))"
 else
   install -m 0640 -o root -g "${SERVICE_USER}" "${ENV_EXAMPLE}" "${ENV_FILE}"
   echo "installed skeleton from ${ENV_EXAMPLE} — fill it before running a pass"
 fi
+# Slice 180 D12: the Alpaca keys, and the settings no command starts with.
+service_env_update "${ENV_FILE}" "${CHECKOUT_ENV}" root "${SERVICE_USER}" \
+  || die "could not update ${ENV_FILE}"
 # Slice 924 D4: the backup roots `mt data health` judges, derived from the
 # pinned checkout's cluster table so the table stays their single source.
 # Fails before step 5, so a bad table never reaches the loaded units.
@@ -183,7 +205,7 @@ chown "root:${SERVICE_USER}" "${ENV_FILE}"
 chmod 0640 "${ENV_FILE}"
 
 # --- Step 5: unit files and journald drop-in --------------------------------
-step "Step 5/6: systemd units and journald drop-in"
+step "Step 5/7: systemd units and journald drop-in"
 # Copied unconditionally: the repo is the source of truth and these files
 # hold no host-local state. A partial failure leaves units present but
 # unreferenced (inert — nothing is enabled); the re-run completes the set.
@@ -202,25 +224,29 @@ install -m 0755 -o root -g root "${INSTALL_DIR}/deploy/mt-run" /usr/local/bin/mt
 echo "installed /usr/local/bin/mt-run"
 
 # --- Step 6: reload ---------------------------------------------------------
-step "Step 6/6: systemctl daemon-reload"
+step "Step 6/7: systemctl daemon-reload"
 # Unconditional and LAST, so a half-copied unit set is never loaded and
 # "files installed but reload skipped" is unreachable.
 systemctl daemon-reload
 systemctl restart systemd-journald   # journald caps take effect
 echo "reloaded systemd; restarted journald"
 
+# --- Step 7: the timers asked for --------------------------------------------
+step "Step 7/7: timers to enable: ${ENABLE_TIMERS[*]:-none}"
+enable_timers "${ENABLE_TIMERS[@]}" || die "could not enable a timer (error above)"
+
 # --- Closing message ---------------------------------------------------------
 echo
 if systemctl is-enabled --quiet mt-daily-pass.timer 2>/dev/null; then
   echo "Install complete. Production was ALREADY CUT OVER and remains supervised —"
-  echo "this run only updated files. Enabled units stay enabled."
+  echo "enabled units stay enabled."
 else
-  echo "Install complete. NOTHING HAS BEEN ENABLED — no timer or service will"
-  echo "start on its own. Production is unchanged."
+  echo "Install complete. mt-daily-pass.timer is not enabled, so production is not"
+  echo "cut over. Enabled by this run: ${ENABLE_TIMERS[*]:-nothing}."
 fi
 echo
 echo "Unit state (pass services show 'static' by design — no [Install]; the"
-echo "timers are what get enabled, later):"
+echo "timers are what get enabled):"
 systemctl list-unit-files 'mt-*' 'manta-acquisition.*' || true
 if ! systemctl is-enabled --quiet mt-daily-pass.timer 2>/dev/null; then
   echo
