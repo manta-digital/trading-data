@@ -102,10 +102,8 @@ PROC_REFRESH: str = "policy_refresh_continuous_aggregate"
 PROC_COLUMNSTORE: str = "policy_compression"
 
 
-# The cagg the minute daemon's coverage index reads (slice 162,
-# build_minute_coverage_index). Resolved from GRANULARITY_SOURCE rather than
-# spelled out, so the two paths cannot drift apart.
-_COVERAGE_INDEX_VIEW: str = GRANULARITY_SOURCE[Granularity.H4]
+# The cagg that minute_coverage is built on.
+_COVERAGE_PARENT_VIEW: str = GRANULARITY_SOURCE[Granularity.H4]
 
 
 _REFRESH_SUBWINDOW: timedelta = timedelta(days=14)
@@ -180,17 +178,15 @@ def _mat_chunk_interval(
     return cast("timedelta", interval_row["time_interval"])
 
 
-def _check_coverage_index_available(
+def _check_coverage_parent_scheduled(
     conn: psycopg.Connection[dict[str, object]], view_name: str
 ) -> None:
-    """Refuse if repairing ``view_name`` would starve the daemon coverage index.
+    """Refuse to repair ``view_name`` while ``_COVERAGE_PARENT_VIEW`` is paused.
 
-    The minute daemon's coverage index reads ``_COVERAGE_INDEX_VIEW``
-    (``build_minute_coverage_index``, slice 162). If that cagg's refresh policy
-    is paused, its leading edge freezes while raw keeps growing, so
-    ``compute_missing_minute_sessions`` sees recent sessions as missing and
-    re-seeds gap rows for them every cycle — a silent, perpetual re-pull that
-    costs provider calls and never self-heals (prod incident 2026-07-25).
+    ``minute_coverage``, and with it ``data_status``, is built on that cagg. While
+    its refresh policy is paused, its leading edge freezes and recent sessions read
+    as missing; the hole does not heal by itself once the pause was longer than the
+    policy's window (prod incident 2026-07-25).
 
     Repairing the coverage cagg *itself* legitimately requires pausing it, so
     that case is allowed — the sweep is bounded and the operator follows the
@@ -198,12 +194,12 @@ def _check_coverage_index_available(
     cross-granularity case: pausing the coverage cagg to repair a *different*
     one, where the pause buys nothing and the loop runs for the whole sweep.
     """
-    if view_name == _COVERAGE_INDEX_VIEW:
+    if view_name == _COVERAGE_PARENT_VIEW:
         return
 
     rows = [
         j
-        for j in resolve_cagg_jobs(conn, _COVERAGE_INDEX_VIEW)
+        for j in resolve_cagg_jobs(conn, _COVERAGE_PARENT_VIEW)
         if j.proc_name == PROC_REFRESH
     ]
     paused = [j for j in rows if not j.scheduled]
@@ -216,12 +212,12 @@ def _check_coverage_index_available(
     )
     raise PreflightError(
         f"refusing to repair {view_name}: the refresh policy for "
-        f"{_COVERAGE_INDEX_VIEW} (job(s) {ids}) is paused. That cagg feeds the "
-        "minute daemon's coverage index — leaving it paused through this sweep "
-        "makes the daemon re-seed and re-pull recent sessions every cycle. "
+        f"{_COVERAGE_PARENT_VIEW} (job(s) {ids}) is paused. That cagg feeds "
+        "minute_coverage — leaving it paused through this sweep makes recent "
+        "sessions read as missing. "
         f"Resume it first: {resume_cmds} Then, if it was paused for longer than "
         "its start_offset, run a catch-up "
-        f"CALL refresh_continuous_aggregate('{_COVERAGE_INDEX_VIEW}', "
+        f"CALL refresh_continuous_aggregate('{_COVERAGE_PARENT_VIEW}', "
         "<pause_start - 1 day>, <now + 1 day>); "
         "see user/runbooks/300-cagg-maintenance-pausing.md"
     )
@@ -248,9 +244,9 @@ def preflight(
        free-disk-space source over a connection, so rather than silently
        skipping the check the operator must pass ``--assume-headroom-gb`` with a
        value at least ``required_headroom_gb``.
-    4. The coverage-index cagg's refresh policy is still scheduled when a
+    4. The coverage view's parent cagg's refresh policy is still scheduled when a
        *different* cagg is the repair target — see
-       ``_check_coverage_index_available``.
+       ``_check_coverage_parent_scheduled``.
 
     Never touches raw-table jobs — assert-only guard 5 documents that the job
     query is scoped to the cagg view name, never ``minute_ohlcv``.
@@ -279,7 +275,7 @@ def preflight(
     # Check 4: the daemon's coverage-index cagg must stay refreshed while a
     # different cagg is repaired (ordered after check 1 so the target's own
     # unpaused jobs — the more direct problem — are reported first).
-    _check_coverage_index_available(conn, view_name)
+    _check_coverage_parent_scheduled(conn, view_name)
 
     # Check 2: interval == constant (migration 044 applied).
     interval = _mat_chunk_interval(conn, view_name)

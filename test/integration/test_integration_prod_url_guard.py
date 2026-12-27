@@ -29,7 +29,6 @@ from _prod_url_guard import PRIMARY_URL_VAR, TICK_URL_VARS, assert_ratchet
 # Frozen 2026-08-04. SHRINK ONLY — never add an entry.
 ALLOWED_PROD_URL_READERS: frozenset[str] = frozenset(
     {
-        "data/acquisition/daemon/test_minute_daemon_integration.py",
         "test_auto_extend_daemon.py",
         "test_ca_update.py",
         "test_cagg_freshness.py",

@@ -35,10 +35,6 @@ from manta_trading.constants import (
     OffTape,
     target_view_name,
 )
-from manta_trading.data.gaps.minute_coverage import (
-    build_minute_coverage_index,
-    compute_missing_minute_sessions,
-)
 from manta_trading.market.maintenance.cagg_parity import _epoch_grid_windows
 from manta_trading.market.maintenance.cagg_repair import _rebuild_window
 from manta_trading.market.schema.eligible_rollups_sql import (
@@ -273,9 +269,6 @@ def _readers(url: str) -> dict[str, Any]:
         status = conn.execute(
             "SELECT * FROM data_status WHERE symbol = %s ORDER BY 1, 2", (_SYMBOL,)
         ).fetchall()
-        index = build_minute_coverage_index(conn)
-        assert index is not None
-        missing = compute_missing_minute_sessions(conn, _SYMBOL, index, *window)
         at = datetime(2025, 9, 1, tzinfo=UTC)
         # This database is migrated only through 062 and has no
         # rollup_refresh_pending; the test compares cagg readers, not the symbol
@@ -298,8 +291,6 @@ def _readers(url: str) -> dict[str, Any]:
     return {
         "bars": bars,
         "data_status": status,
-        "coverage_index": index,
-        "missing": missing,
         "health": health,
     }
 

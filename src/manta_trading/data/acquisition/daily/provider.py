@@ -1,11 +1,10 @@
 """
 Daily Data Provider Interface
 
-Defines IDailyDataProvider — the daily analog of IMinuteDataProvider.
+Defines IDailyDataProvider.
 
-ValidationResult and RateLimitInfo are re-exported from the minute provider
-module so the two providers share a single definition. Do not redefine them
-here.
+ValidationResult and RateLimitInfo are re-exported from
+``data.historical_minute.provider``. Do not redefine them here.
 """
 
 from __future__ import annotations

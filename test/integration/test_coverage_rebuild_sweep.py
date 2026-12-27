@@ -204,8 +204,7 @@ class TestPreflightAgainstARealCatalog:
     def test_minute_refuses_when_the_parent_refresh_is_paused(
         self, swept_db: str
     ) -> None:
-        """minute_4hour_ohlcv is both this sweep's source and the daemon's
-        coverage index. Pausing it makes the daemon re-seed every cycle."""
+        """minute_4hour_ohlcv is this sweep's source."""
         parent = GRANULARITY_SOURCE[Granularity.H4]
         with connect(swept_db) as conn:
             pause_coverage_jobs(conn, parent)

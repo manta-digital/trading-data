@@ -202,7 +202,7 @@ def test_retry_warning_log_never_contains_token(caplog):
         _resp(200),
     ]
     with caplog.at_level("WARNING"):
-        eodhd_get(client, _URL, CallType.INTRADAY, bucket=_bucket(), sleep=lambda _s: None)
+        eodhd_get(client, _URL, CallType.EOD, bucket=_bucket(), sleep=lambda _s: None)
     assert caplog.text  # the retry did log
     assert _TOKEN not in caplog.text
     assert "api_token=REDACTED" in caplog.text
@@ -212,6 +212,6 @@ def test_429_escalation_error_never_contains_token(caplog):
     client = MagicMock()
     client.get.return_value = _resp(429, {"Retry-After": "1"})
     with caplog.at_level("WARNING"), pytest.raises(QuotaBucketMisconfiguredError) as exc_info:
-        eodhd_get(client, _URL, CallType.INTRADAY, bucket=_bucket(), sleep=lambda _s: None)
+        eodhd_get(client, _URL, CallType.EOD, bucket=_bucket(), sleep=lambda _s: None)
     assert _TOKEN not in str(exc_info.value)
     assert _TOKEN not in caplog.text

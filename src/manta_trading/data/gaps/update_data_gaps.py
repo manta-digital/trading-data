@@ -81,8 +81,8 @@ def update_data_gaps(
                                   acquisition_state.last_attempt_outcome.
         precomputed_ranges:       Minute-path only (slice 162). When provided,
                                   insert exactly these GapRanges instead of the
-                                  single-span short-circuit — the caller (the
-                                  minute daemon) has already computed the
+                                  single-span short-circuit — the caller has
+                                  already computed the
                                   coverage-aware missing sessions via
                                   compute_missing_minute_sessions. When None
                                   (daily path, and any caller that doesn't pass
@@ -166,8 +166,8 @@ def _do_update(
 
     # Step 4 — recompute gap ranges.
     # For daily granularity: compare stored bars against trading sessions
-    # (compute_missing_ranges). For minute granularity, the caller (the minute
-    # daemon) precomputes coverage-aware missing sessions via
+    # (compute_missing_ranges). For minute granularity, the caller
+    # precomputes coverage-aware missing sessions via
     # compute_missing_minute_sessions (slice 162) and passes them as
     # precomputed_ranges — recomputing here would repeat the same universe-wide
     # scan per symbol. Absent precomputed_ranges, minute falls back to the
@@ -198,13 +198,10 @@ def _do_update(
     # Slice 921 Decision 4: attempt_count moves only on a classified provider
     # response. The DAILY callers (daily.py:619 and :757) invoke this function
     # AFTER their fetch, so their increment is backed by an answer and must not
-    # move. The MINUTE daemon invokes it as a pure seed BEFORE any fetch
-    # (minute.py:431), so incrementing there counts retries the provider was
-    # never asked to supply — the path that promoted 7,755 rows to
-    # RETRY_EXHAUSTED on production 2026-09-07. The minute path therefore
-    # carries the prior count forward unchanged; a real fetch still increments
-    # it and can still promote, via _advance_minute_gap (minute.py:777-786),
-    # which slice 921 gates behind an actual provider answer.
+    # move. The MINUTE callers only record which sessions have no bars, without
+    # having asked a provider, so incrementing there would count retries that
+    # never happened (7,755 rows were promoted to RETRY_EXHAUSTED that way on
+    # production 2026-09-07). They carry the prior count forward unchanged.
     seed_consumes_retry = granularity != _MINUTE_GRANULARITY
 
     if fetch_status_for_unfilled is not None:
@@ -332,8 +329,7 @@ def _delete_intersecting(
 
     The behavior is deliberately left alone (it is shared with the daily
     path); callers that care must widen their window to contain the
-    straddling row. ``scripts/repair_921_minute_sessions.py`` does exactly
-    that.
+    straddling row.
 
     Terminal rows (PROVIDER_HOLE, RETRY_EXHAUSTED) survive: they are the
     pipeline's recorded judgement that the provider has nothing for that

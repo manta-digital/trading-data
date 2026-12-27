@@ -151,26 +151,6 @@ class TestInstrumentRegistryLookups:
         # DB should only be queried once
         assert cursor.execute.call_count == 1
 
-    # --- get_instrument (alias for get_by_symbol) ---
-
-    def test_get_instrument_returns_same_as_get_by_symbol(self):
-        """get_instrument delegates to get_by_symbol and returns the same Instrument."""
-        pool = MagicMock()
-        registry = _make_registry(pool)
-        inst = _make_instrument()
-        _stub_cursor(pool, fetchone=_row_for(inst))
-
-        result = registry.get_instrument("AAPL")
-        assert result == inst
-
-    def test_get_instrument_returns_none_on_miss(self):
-        pool = MagicMock()
-        registry = _make_registry(pool)
-        _stub_cursor(pool, fetchone=None)
-
-        result = registry.get_instrument("UNKNOWN")
-        assert result is None
-
     # --- get_by_canonical_id ---
 
     def test_get_by_canonical_id_returns_instrument_on_hit(self):

@@ -8,7 +8,6 @@ from manta_trading.constants import (
     EODHD_BULK_EOD_BASE_COST,
     EODHD_DAILY_QUOTA,
     EODHD_EOD_CALL_COST,
-    EODHD_INTRADAY_CALL_COST,
     EODHD_PER_MINUTE_BURST,
 )
 from manta_trading.data.acquisition.quota import (
@@ -44,7 +43,6 @@ def make_bucket() -> tuple[QuotaBucket, FakeClock]:
 def test_cost_for_returns_constants():
     bucket, _ = make_bucket()
     assert bucket.cost_for(CallType.EOD) == EODHD_EOD_CALL_COST
-    assert bucket.cost_for(CallType.INTRADAY) == EODHD_INTRADAY_CALL_COST
     assert bucket.cost_for(CallType.BULK_EOD) == EODHD_BULK_EOD_BASE_COST
 
 
@@ -86,8 +84,8 @@ def test_consume_blocks_when_daily_quota_exhausted():
 def test_spent_today_drops_entries_older_than_24h():
     bucket, clock = make_bucket()
     bucket.consume(CallType.EOD)
-    bucket.consume(CallType.INTRADAY)
-    assert bucket.spent_today() == EODHD_EOD_CALL_COST + EODHD_INTRADAY_CALL_COST
+    bucket.consume(CallType.BULK_EOD)
+    assert bucket.spent_today() == EODHD_EOD_CALL_COST + EODHD_BULK_EOD_BASE_COST
     # Jump past the rolling 24h window.
     clock.t += 86400.0 + 1.0
     assert bucket.spent_today() == 0

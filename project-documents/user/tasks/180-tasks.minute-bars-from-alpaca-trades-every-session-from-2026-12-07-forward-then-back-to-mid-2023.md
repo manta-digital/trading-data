@@ -534,21 +534,29 @@ usageByModel:
 
 The commit of Task 21 is the point to go back to.
 
-- [ ] **Check first** that nothing outside the files to be deleted calls them: `grep` for each module and public name in `src/`, `scripts/` and `test/`
-- [ ] **Delete under `src/`** what D11 lists
-  - [ ] `historical_minute/providers/` and `processor.py`; `daemon/minute.py`, `daemon/minute_sessions.py`, `gaps/repair_921.py`; `gaps/actionable_gap_selector.py` with its export in `gaps/__init__.py`.
-  - [ ] In `provider.py`, all that only these used. `MinuteProviderName` and `RateLimitInfo`, which daily code imports, stay.
-  - [ ] `CallType.INTRADAY`, the `EODHD_INTRADAY_*` constants, `MINUTE_PROVIDER_PUBLICATION_LAG`, `MinutePassOutcome`, `MinuteFailureKind`, the `minute_*` and phase fields of `CycleReport`, the members of `MinutePassPhase` that no code writes, and constants only this code read. `PassRunOutcome.COMPLETE_QUOTA` stays: stored rows and the check in the table have it.
-  - [ ] Functions in `gaps/minute_coverage.py` that nothing calls any more. A helper that daily, split, index or script code still uses stays.
-- [ ] **Delete under `scripts/`**: `repair_921_minute_sessions.py`, `cutover_921_minute_sessions.py`, `probe_eodhd_chunk_size.py`, `capture_eodhd_fixture.py`
-- [ ] **Delete the tests of removed code** that D11 lists, with `test_actionable_gap_selector.py`. In tests that stay, a helper from a deleted module is replaced: `test_off_tape_marking.py` uses `_insert_minute_bars`.
-- [ ] **Rewrite the comments** that explain values by the EODHD fetch, among them those on the 10-day windows. The values stay.
-- [ ] **Test it**
-  - [ ] `test_quota.py` and `test_eodhd_retry.py` pass without the intraday call type.
-- [ ] **Success criteria**
-  - [ ] `grep -ri eodhd_intraday src` is empty.
-  - [ ] `import` of every module in `src/` and `scripts/` works. Import only; do not run a script.
-  - [ ] Unit and integration tiers have no failure that Task 0 did not have.
+- [x] **Check first** that nothing outside the files to be deleted calls them: `grep` for each module and public name in `src/`, `scripts/` and `test/`
+- [x] **Delete under `src/`** what D11 lists
+  - [x] `historical_minute/providers/` and `processor.py`; `daemon/minute.py`, `daemon/minute_sessions.py`, `gaps/repair_921.py`; `gaps/actionable_gap_selector.py` with its export in `gaps/__init__.py`.
+  - [x] In `provider.py`, all that only these used. `MinuteProviderName` and `RateLimitInfo`, which daily code imports, stay.
+  - [x] `CallType.INTRADAY`, the `EODHD_INTRADAY_*` constants, `MINUTE_PROVIDER_PUBLICATION_LAG`, `MinutePassOutcome`, `MinuteFailureKind`, the `minute_*` and phase fields of `CycleReport`, the members of `MinutePassPhase` that no code writes, and constants only this code read. `PassRunOutcome.COMPLETE_QUOTA` stays: stored rows and the check in the table have it.
+  - [x] Functions in `gaps/minute_coverage.py` that nothing calls any more. A helper that daily, split, index or script code still uses stays.
+- [x] **Delete under `scripts/`**: `repair_921_minute_sessions.py`, `cutover_921_minute_sessions.py`, `probe_eodhd_chunk_size.py`, `capture_eodhd_fixture.py`
+- [x] **Delete the tests of removed code** that D11 lists, with `test_actionable_gap_selector.py`. In tests that stay, a helper from a deleted module is replaced: `test_off_tape_marking.py` uses `_insert_minute_bars`.
+- [x] **Rewrite the comments** that explain values by the EODHD fetch, among them those on the 10-day windows. The values stay.
+- [x] **Test it**
+  - [x] `test_quota.py` and `test_eodhd_retry.py` pass without the intraday call type.
+- [x] **Success criteria**
+  - [x] `grep -ri eodhd_intraday src` is empty.
+  - [x] `import` of every module in `src/` and `scripts/` works. Import only; do not run a script.
+  - [x] Unit and integration tiers have no failure that Task 0 did not have.
+
+**Notes**
+
+> Integration tier on this state: no failure beyond Task 0's eight. It found three leftovers in tests (a stale entry in the production-URL allowlist, an import of the removed coverage index builder, a removed argument), fixed and passed again. Unit tier: 6366 passed.
+>
+> Also removed, because nothing calls them any more: `data/base/session_classifier.py`, three dataclasses of `data_structures.py`, `InstrumentRegistry.get_instrument`, `outcomes.response_carries_an_answer`, two arguments of `compute_missing_minute_sessions`, all of `MinutePassPhase`, and three helpers of slice 921's cutover in `cutover_common.py`.
+>
+> `scripts/probe_eodhd_adjustment.py` stays: it is not in D11's list. `market/csv_export_service.py` could not be imported before this slice either; nothing uses it (issue #101).
 
 **Commit**: `refactor: remove the EODHD intraday fetch`
 

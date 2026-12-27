@@ -83,11 +83,10 @@ further request is wasted."""
 # failure it names within one working day.
 
 HEALTH_MINUTE_RAW_STALE_AFTER: timedelta = timedelta(days=10)
-"""Newest raw ``minute_ohlcv`` bar older than this fails the check. Sized for
-the widest cadence ``MT_MINUTE_FIRING_DAYS`` allows (weekly): a Saturday
-firing lands Friday's session, so the newest bar is up to 7 days old the
-next Friday evening, plus a Monday holiday and the day the firing itself
-takes. Under a daily cadence 4 days was enough (weekend plus holiday)."""
+"""Newest raw ``minute_ohlcv`` bar older than this fails the check. A week, a
+holiday and a day of loading: it was sized when minutes were fetched once a week.
+The pass runs every night now, and a session that is late fails ``minute session
+mass`` much earlier."""
 
 HEALTH_DAILY_RAW_STALE_AFTER: timedelta = timedelta(days=5)
 """Newest raw ``daily_ohlcv`` bar older than this fails the check."""
@@ -180,39 +179,6 @@ of one session's buckets in the coarse minute cagg, never raw minute_ohlcv
 (the §166/§167 latency cliff). On timeout the check exits 2 like every other
 919 check rather than reporting a mass it did not measure."""
 
-MINUTE_TRUNCATION_LOOKBACK: timedelta = timedelta(days=60)
-"""How far back the minute pass scans for truncated sessions before seeding.
-
-The seed deletes the UNKNOWN rows in its window and re-creates only the
-sessions it considers missing, so a truncated session outside this scan is
-erased from the gap table rather than fetched — the 2026-09-10 repair's
-rows for anything older than the 7-day trailing floor vanished on the next
-walk (#22). Must cover the repair window (REPAIR_921_WINDOW_START and
-forward); 60 days does today. Measured 77 s universe-wide."""
-
-MINUTE_PROVIDER_PUBLICATION_LAG: timedelta = timedelta(hours=16)
-"""How long after a session's close EODHD may still be publishing its bars.
-
-A session missing from a response that carried bars is one of two things,
-told apart only by the clock: closed longer ago than this — the provider
-answered and the session had no trades (recorded as PROVIDER_HOLE so nothing
-asks again) — or closed more recently — not published yet (the row stays
-open and the next firing asks again). EODHD documents "2-3 hours after
-after-hours close" (00:00 UTC); measured: 2026-09-10 a 01:21 UTC pass got
-nothing for the day, 2026-09-11 a 04:05-05:35 UTC pass got nothing for
-7,719 symbols, 11:27 UTC had the day in full, and the 13:05 UTC firing has
-collected the previous day for months. Sixteen hours puts the boundary at
-12:00 UTC for a 20:00 close — after the last observed "not yet", before the
-firing that is known to work. A six-hour value (from the documentation)
-marked 7,719 real sessions as holes on 2026-09-11 (#22)."""
-
-
-MINUTE_TRAILING_COMPLETE_LINE: str = "trailing phase complete: {count} symbols"
-"""The journal line the minute pass emits ONLY when its trailing phase walked
-the whole universe. The 921 cutover stops the firing on this line, so the
-emitter (``run_minute_cycle``) and the matcher (``cutover_921_minute_sessions``)
-share the text here rather than each holding a copy (#22 review F003)."""
-
 MINUTE_UNIVERSE_LABEL: str = "minute universe"
 """The label the accounting summary names itself with.
 
@@ -221,8 +187,7 @@ prefix because its own row is already labelled — so the writer and the
 reader share the word here rather than each holding a copy. Rewording it in
 one place used to make the overview print the label twice, with no test
 failing: a user-visible label doing the work of logical structure, which the
-project rules name as fragile (922 review F007). The precedent is
-:data:`MINUTE_TRAILING_COMPLETE_LINE` just above."""
+project rules name as fragile (922 review F007)."""
 
 MINUTE_PASS_FIRING_TIMES_UTC: tuple[time, ...] = (time(13, 5),)
 """When the minute acquisition pass fires, as UTC times of day.
@@ -232,14 +197,6 @@ session's collecting firing has finished) and the timer drift guard (to assert
 deploy/systemd/mt-minute-pass.timer still says the same thing). The check and
 the timer disagreeing is exactly how a stale verdict becomes invisible, so
 they are not allowed to hold separate copies of these times.
-
-One firing, after the provider has published the previous session (see
-MINUTE_PROVIDER_PUBLICATION_LAG for the evidence): 13:05 UTC is the firing
-that has collected the previous day for months. An earlier second firing
-was tried twice — 01:05 and 04:05 — and both asked before EODHD had the day,
-spending the daily allowance on unpublished sessions (#22). With one firing
-the whole 100k/day allowance is available to it: ~65k for the previous
-session across the universe, the rest for backfill.
 
 Which of these daily firings actually run is the operator's
 ``MT_MINUTE_FIRING_DAYS`` (``Settings.minute_firing_days``): ``daily``, or
@@ -340,9 +297,8 @@ MAX_COVERAGE_SOURCE_STALENESS: timedelta = timedelta(days=1)
 """Absolute ceiling on how far a derived read (continuous aggregate) may lag its
 raw source before the reader refuses to trust it (slice 168).
 
-One ceiling serves both the acquisition path (``build_minute_coverage_index``)
-and slice 167's status path: a derived read older than a full trading day is
-stale for either purpose. (It once matched a ``MINUTE_STALENESS_THRESHOLD``
+Slice 167's status path uses it: a derived read older than a full trading day is
+stale. (It once matched a ``MINUTE_STALENESS_THRESHOLD``
 constant; slice 922 deleted that one, since ``data_status`` now measures
 staleness from the last recorded universe walk rather than a fixed interval.)
 
@@ -367,10 +323,9 @@ CAGG_FRESHNESS_PROBE_STATEMENT_TIMEOUT: str = "10s"
 """PostgreSQL statement_timeout for the ``assert_cagg_fresh`` catalog read and
 the two ``max()`` edge probes (slice 168).
 
-Precedent: ``MINUTE_COVERAGE_INDEX_STATEMENT_TIMEOUT``. A small multiple of the
-measured probe cost on prod (~0.19 s for the cagg edge, ~0.75 s for the raw
-edge). Both probes are bounded ``max(time)`` index scans, not expression
-aggregates over compressed chunks — this is not the query shape behind the
+A small multiple of the measured probe cost on prod (~0.19 s for the cagg edge,
+~0.75 s for the raw edge). Both probes are bounded ``max(time)`` index scans, not
+expression aggregates over compressed chunks — this is not the query shape behind the
 2026-07-20 incident — but the timeout discipline applies regardless: on timeout
 the freshness check degrades to a refusal (``PROBE_FAILED``) rather than
 stalling the reader that called it.
@@ -387,16 +342,6 @@ into a pass.
 
 DAILY_HISTORY_MONTHS: int | None = None
 """Maximum history depth for daily bars. None means unbounded (all available)."""
-
-EODHD_INTRADAY_HORIZON: date = date(2004, 1, 1)
-"""Earliest date for which EODHD provides 1-minute bars.
-
-Used as the absolute floor when computing per-symbol minute-history
-windows. The effective floor for a symbol is
-``max(EODHD_INTRADAY_HORIZON, settings.minute_history_start,
-instruments.first_listing_date or instruments.first_data_date)``.
-Override per-deployment via the ``MT_MINUTE_HISTORY_START`` env var.
-"""
 
 DAILY_HISTORY_FLOOR: date = date(1970, 1, 1)
 """Earliest date used as the start of a daily-bar fetch when no per-symbol
@@ -526,88 +471,6 @@ as transient_failure and retried on the next cycle rather than blocking
 indefinitely.
 """
 
-MINUTE_COVERAGE_INDEX_STATEMENT_TIMEOUT: str = "300s"
-"""PostgreSQL statement_timeout for the minute coverage queries
-(slice 162 ``build_minute_coverage_index``, slice 165
-``build_symbol_minute_coverage``).
-
-Originally 30s, "a small multiple of the measured ~3s" universe scan of the
-``minute_4hour_ohlcv`` cagg (slice-162 prep, 2.4M symbol-day pairs). Set to
-300s in slice 165 from an end-to-end measurement, not a server-side one:
-``statement_timeout`` keeps counting while the server STREAMS rows to the
-client, and the universe build transfers every (symbol, day) pair. At the
-2026-07-28 audit (``user/reference/prod-scale-and-coverage-scan-baseline.md``)
-the server-side aggregation alone is ~18s, but the full app path —
-aggregation + streaming 22,687,901 rows + psycopg parsing — measured
-152.2s (9.4x pair growth from backfill since slice 162; growth, not
-regression). 300s covers the measured cost plus the converging plateau
-(~1.5x more pairs at full backfill; history bounded at 2004, universe
-~11.6k symbols) and load variance. Transfer dominating aggregation is the
-key sizing input — a day-grain coverage cagg (issue #3) fixes the
-aggregation but NOT the transfer, so per-symbol reads or a compact
-(array_agg) wire format are the long-term fixes if this cost ever matters.
-
-On timeout the coverage build fails safe: coverage-aware seeding is skipped
-for that cycle rather than falling back to the old full-window
-`[history_start, today]` seed.
-"""
-
-MINUTE_SEED_PROGRESS_LOG_INTERVAL: int = 250
-"""Emit a minute-seed progress INFO line every this many symbols scanned.
-
-The universe-wide seed pass (slice 162) runs silently otherwise; this bounds
-how often the daemon reports `seeded N/<total> symbols, M gaps` during a
-long-running cycle.
-"""
-
-REPAIR_921_WINDOW_START: date = date(2026, 7, 16)
-"""Earliest session the slice-921 minute repair touches.
-
-The day the coverage-aware seeder shipped, and therefore the first day whose
-minute ranges could have been cut at the session open. Rows before it were
-seeded by the legacy midnight-anchored path, are not truncated by this
-mechanism, and are deliberately never touched: re-seeding them would reset
-genuine provider holes accumulated over years of backfill and spend the
-rationed quota re-fetching them.
-"""
-
-MINUTE_TRAILING_PRIORITY_WINDOW: timedelta = timedelta(days=7)
-"""How far back a minute gap counts as "trailing" for the priority phase
-(slice 921).
-
-The minute cycle walks the universe twice: a trailing phase that attempts
-every symbol's gaps ending within this window (one chunk each), then a
-backfill phase for everything older. Sized from the failure it exists to
-prevent: on 2026-09-07 the 13:05 UTC pass spent its whole run on deep
-backfill and never reached the current session, so the nightly data simply
-did not arrive. A week is wide enough to absorb a multi-day outage or a long
-holiday weekend and still re-attempt those sessions at priority, and narrow
-enough that the trailing phase stays one chunk per active symbol (~13k
-requests) rather than growing into a second backfill.
-"""
-
-MINUTE_TRAILING_MAX_CHUNKS_PER_SYMBOL: int = 1
-"""Chunks the trailing phase requests per symbol before moving on (slice 921).
-
-One. The trailing phase exists to attempt every symbol's current session
-before any deep backfill, so it must not linger on one symbol's backlog — at
-~13k active symbols, a second chunk each is another ~13k requests (65k
-credits) ahead of the symbols still waiting for their first. Anything deeper
-is backfill work and belongs to the backfill phase, which is unbounded.
-"""
-
-MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES: int = 5
-"""Consecutive provider failures that abort a minute pass (slice 921).
-
-Precedent and value: ``PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS``. One symbol's
-failed response is skipped and counted; a streak is the signature of an
-account- or provider-wide condition (quota exhaustion, an EODHD outage) where
-every further request spends credits to learn the same thing. Counted only
-for failures the provider caused — a database or lock failure must not trip
-it, which is why the failure kind is threaded up the return path rather than
-inferred from a collapsed TRANSIENT_FAILURE.
-"""
-
 MINUTE_CAGG_CHUNK_INTERVAL: timedelta = timedelta(days=70)
 """TimescaleDB ``chunk_time_interval`` for the four minute continuous
 aggregates' materialized hypertables (slice 163).
@@ -630,7 +493,7 @@ MINUTE_CAGG_COMPRESS_AFTER: timedelta = timedelta(days=14)
 Must be strictly **greater than** ``MINUTE_CAGG_REFRESH_START_OFFSET`` so the
 columnstore policy never compresses inside the actively-refreshed head, where
 the trailing refresh still rewrites rows. Was 7 days; raised to 14 when the
-refresh window widened to 10 days for the weekly minute cadence. Rendered into
+refresh window widened to 10 days. Rendered into
 migrations 045 and 061 — never restate as a literal.
 """
 
@@ -782,16 +645,13 @@ MINUTE_CAGG_REFRESH_START_OFFSET: timedelta = timedelta(days=10)
 """``start_offset`` of the four minute caggs' own refresh policies.
 
 Bars are materialized only if their timestamps fall inside
-``[now - start_offset, now - end_offset]`` at policy time, so this must cover
-the oldest bar a minute firing can write. Under the weekly
-``MT_MINUTE_FIRING_DAYS`` cadence a Saturday firing lands the whole Mon-Fri
-week, so Monday's bars arrive ~5.5 days old; the old 3-day window left every
-Monday, Tuesday and early Wednesday unmaterialized in all four caggs from
-2026-09-14 on, with the policies reporting Success. 10 days matches
-``HEALTH_MINUTE_RAW_STALE_AFTER``'s sizing for the same cadence (week plus a
-Monday holiday plus the firing day). A 2-hour window once froze the 5m/15m
-caggs for 24 days the same way (issue #20). Incremental refresh only touches
-invalidated regions, so the wider window costs ~nothing per run. Also the
+``[now - start_offset, now - end_offset]`` at policy time. A 3-day window left
+the start of each week unmaterialized from 2026-09-14 on, when minutes were
+written once a week, with the policies reporting Success; a 2-hour window once
+froze the 5m/15m caggs for 24 days the same way (issue #20). The sessions of the
+minute pass, which can be of any age, do not depend on it: the job of slice 180
+refreshes each one after it is published. Incremental refresh only touches
+invalidated regions, so the wide window costs ~nothing per run. Also the
 **parent** window slice 167's hierarchical coverage policy must exceed (the
 constants test asserts the coverage ``start_offset`` against it), and it must
 stay below ``MINUTE_CAGG_COMPRESS_AFTER``. Rendered into migrations 035, 053
@@ -1125,9 +985,6 @@ flattened average like 14/min or 70/min, which is the daily quota divided
 by minutes-per-day and is not a meaningful operational limit.
 """
 
-EODHD_INTRADAY_CALL_COST: int = 5
-"""Credits charged per /intraday call (1-minute bars, ≤120-day window)."""
-
 EODHD_EOD_CALL_COST: int = 1
 """Credits charged per /eod call (per-symbol daily history)."""
 
@@ -1185,31 +1042,10 @@ class FetchEntryPoint(StrEnum):
     """
 
     CYCLE = "cycle"
-    """Long-running daemon cycle (`run_minute_cycle` / `run_daily_cycle`)."""
+    """Long-running daemon cycle (`run_daily_cycle`)."""
 
     REFETCH = "refetch"
-    """Single-shot operator command (`run_minute_refetch` / `run_daily_refetch`,
-    i.e. `mt data pull 1m|1d`)."""
-
-
-class MinutePassPhase(StrEnum):
-    """Which phase of a minute pass is running (slice 921).
-
-    A minute pass walks the active universe twice: TRAILING attempts every
-    symbol's current session first (bounded to
-    ``MINUTE_TRAILING_MAX_CHUNKS_PER_SYMBOL`` and floored at
-    ``MINUTE_TRAILING_PRIORITY_WINDOW``), then BACKFILL walks everything older
-    without either bound. The phase is a value, not a log string: the pass
-    outcome and the process exit code both depend on WHICH phase aborted, so
-    it must be comparable rather than reconstructed from log text.
-    """
-
-    TRAILING = "trailing"
-    """Current-session priority walk. Seeds; one chunk per symbol."""
-
-    BACKFILL = "backfill"
-    """Deep-history walk. Does not seed (the trailing walk already did) and is
-    unbounded in chunks per symbol."""
+    """Single-shot operator command (`run_daily_refetch`, i.e. `mt data pull 1d`)."""
 
 
 class CycleGranularity(StrEnum):
@@ -1518,8 +1354,7 @@ DAILY_CLOSE_PUBLICATION_ALLOWANCE_HOURS: Final[int] = 9
 """Hours after a session's close by which its daily close should be stored (191 D8).
 
 Production, 2026-11-19: the 00:35 UTC daily pass wrote the first rows 3.6 h after a
-21:00 UTC close and was complete by about 01:35 UTC. ``MINUTE_PROVIDER_PUBLICATION_LAG``
-measures the intraday endpoint and does not apply."""
+21:00 UTC close and was complete by about 01:35 UTC."""
 
 EXPECTED_SESSION_SEARCH_DAYS: Final[int] = 14
 """Days back the expected-session lookup searches the calendar (191 D8)."""
@@ -1528,7 +1363,7 @@ INTRADAY_MINUTES_PER_TRADING_DAY: Final[int] = 960
 """Minutes of intraday coverage in a dense trading day, measured (not assumed).
 
 Queried on prod ``trading`` 2026-08-03 for 2024-06-10: the store covers
-**08:00–23:59 UTC** (16 h — EODHD US intraday includes extended hours). AAPL
+**08:00–23:59 UTC** (16 h: the extended hours are stored too). AAPL
 returned 960 ``1m`` bars that day, SPY 724 (sparse minutes), SPY 187 ``5m``
 bars against a 192-bucket ceiling. The dense case is the one an admission cap
 must survive, so 960 is the input — deliberately **not** the 390-minute regular

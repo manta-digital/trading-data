@@ -340,7 +340,7 @@ class Settings(BaseSettings):
 
     # Minute-bar backfill window. Operator override for the earliest date
     # the daemon will fetch 1-minute bars from. When unset, the effective
-    # floor falls back to EODHD_INTRADAY_HORIZON (2004-01-01) clamped up
+    # floor falls back to 2004-01-01 clamped up
     # by the per-symbol first listing/data date — i.e. "everything the
     # provider has for that symbol." Set to narrow the window for cost
     # control or testing. ISO-8601 date string (YYYY-MM-DD) in env.

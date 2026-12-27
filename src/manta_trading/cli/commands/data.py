@@ -1400,7 +1400,7 @@ def data_rechunk(
     they would stall repeatedly across every window.
 
     Pause only the target family's jobs. The minute jobs must keep running
-    during a daily rewrite, or the daemon's coverage re-seeding loop reopens.
+    during a daily rewrite, or recent sessions read as missing.
 
     Exit codes:
       0   success (or dry run)
@@ -3124,7 +3124,7 @@ def _pull_fetch_inner(
                 report = refetch(sym, from_date=start, to_date=end)
             except ProviderResponseError as exc:
                 # Non-retriable provider answer for this symbol: record it and
-                # move on, exactly as _process_minute_symbol does in the cycle.
+                # move on, as the daily cycle does.
                 failed.append(sym)
                 provider_error_streak += 1
                 if verbose:
@@ -4011,8 +4011,7 @@ def caggs_rebuild_coverage(
     columnstore policies are paused, resolved from the catalog by job name —
     a refresh racing this sweep silently loses rows (slice 163). For the
     minute family it additionally refuses if minute_4hour_ohlcv's refresh is
-    paused: that cagg is both this sweep's source and the daemon's coverage
-    index, and pausing it makes the daemon re-seed every cycle. It also
+    paused: that cagg is this sweep's source. It also
     refuses while a coverage repair holds the repair lock.
 
     Resumable: each sub-window commits independently, and a re-run skips

@@ -26,7 +26,6 @@ from manta_trading.constants import (
     DAILY_CYCLE_START_OFFSET,
     DAILY_HISTORY_MONTHS,
     DB_BULK_SESSION,
-    EODHD_INTRADAY_HORIZON,
     GRANULARITY_BAR_MINUTES,
     HEALTH_MINUTE_RAW_STALE_AFTER,
     HEALTH_MINUTE_SESSION_CALENDAR,
@@ -45,15 +44,12 @@ from manta_trading.constants import (
     MINUTE_COVERAGE_REFRESH_START_OFFSET,
     MINUTE_COVERAGE_VIEW,
     MINUTE_PASS_FIRING_TIMES_UTC,
-    MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES,
-    MINUTE_TRAILING_PRIORITY_WINDOW,
     MINUTE_VOLUME_LIQUID_MIN_SHARES,
     MINUTE_VOLUME_MAX_OUT_OF_BAND,
     MINUTE_VOLUME_MIN_SYMBOLS,
     MINUTE_VOLUME_RATIO_MAX,
     MINUTE_VOLUME_RATIO_MIN,
     OVERNIGHT_VOLUME_FIRST_SESSION,
-    PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS,
     SCORECARD_REPEAT_MIN_DAILY_SHARE,
     SCORECARD_REPEAT_VOLUME_TOLERANCE,
     SCORECARD_SESSIONS,
@@ -72,11 +68,6 @@ def test_daily_history_months_is_none() -> None:
     assert DAILY_HISTORY_MONTHS is None
     assert not isinstance(DAILY_HISTORY_MONTHS, int)
     assert not isinstance(DAILY_HISTORY_MONTHS, timedelta)
-
-
-def test_eodhd_intraday_horizon_type_and_value() -> None:
-    assert isinstance(EODHD_INTRADAY_HORIZON, date)
-    assert EODHD_INTRADAY_HORIZON == date(2004, 1, 1)
 
 
 def test_late_bar_grace_period_type_and_value() -> None:
@@ -364,25 +355,6 @@ def test_range_cap_inputs_are_sane() -> None:
 
 
 # --- Slice 921: minute pass phasing and failure policy ---------------------
-
-
-def test_minute_trailing_priority_window_type_and_value() -> None:
-    assert isinstance(MINUTE_TRAILING_PRIORITY_WINDOW, timedelta)
-    assert MINUTE_TRAILING_PRIORITY_WINDOW == timedelta(days=7)
-
-
-def test_minute_pass_max_consecutive_provider_failures_type_and_value() -> None:
-    assert isinstance(MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES, int)
-    assert MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES == 5
-
-
-def test_minute_failure_cap_matches_its_stated_precedent() -> None:
-    """The docstring cites PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS as its
-    precedent; if one moves without the other, the citation is stale."""
-    assert (
-        MINUTE_PASS_MAX_CONSECUTIVE_PROVIDER_FAILURES
-        == PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS
-    )
 
 
 # --- Slice 921: minute session mass health thresholds ----------------------

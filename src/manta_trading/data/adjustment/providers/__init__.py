@@ -1,9 +1,7 @@
 """Corporate-actions provider protocol seam (slice 128).
 
-Mirrors the slice-127 minute-provider seam in
-``manta_trading.data.historical_minute.providers``: a protocol declares the
-contract, a StrEnum identifies installed implementations, and a builder
-helper resolves a configured name to a concrete instance.
+A protocol declares the contract, a StrEnum identifies installed implementations,
+and a builder helper resolves a configured name to a concrete instance.
 
 The seam exists with a single implementation today (``EODHDCorporateActionsProvider``).
 The cost is trivial; the benefit is that adding a Polygon or AlphaVantage

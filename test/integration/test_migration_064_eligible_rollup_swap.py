@@ -24,7 +24,6 @@ from manta_trading.constants import (
     OffTape,
 )
 from manta_trading.data.gaps.minute_accounting import compute_minute_accounting
-from manta_trading.data.gaps.minute_coverage import build_minute_coverage_index
 from manta_trading.data.maintenance.status_queries import (
     fetch_all_health_counts_with_freshness,
 )
@@ -147,12 +146,10 @@ def _readers(url: str) -> dict[str, Any]:
         accounting = compute_minute_accounting(
             conn, now=datetime(2025, 6, 1, tzinfo=UTC)
         )
-        index = build_minute_coverage_index(conn)
     return {
         "data_status": status,
         "health_counts": counts,
         "accounting": accounting,
-        "coverage_index": index,
     }
 
 
@@ -190,7 +187,7 @@ def test_populated_current_names_serve_the_former_next_rows(
 
 def test_readers_count_the_same_before_and_after(both_sets_db: str) -> None:
     before = _readers(both_sets_db)
-    assert before["data_status"] and before["coverage_index"]
+    assert before["data_status"]
     # Through 067: slice 174's 068 changes the NYSE calendar on purpose
     # (2025-01-09 closes), which moves the expected-session accounting.
     ids = [m["id"] for m in MINUTE_MIGRATIONS]

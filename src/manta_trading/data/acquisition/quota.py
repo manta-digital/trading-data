@@ -20,7 +20,6 @@ from manta_trading.constants import (
     EODHD_BULK_EOD_BASE_COST,
     EODHD_DAILY_QUOTA,
     EODHD_EOD_CALL_COST,
-    EODHD_INTRADAY_CALL_COST,
     EODHD_PER_MINUTE_BURST,
 )
 
@@ -29,13 +28,11 @@ class CallType(StrEnum):
     """Discriminator for an outbound EODHD HTTP call's credit cost."""
 
     EOD = "eod"
-    INTRADAY = "intraday"
     BULK_EOD = "bulk_eod"
 
 
 CALL_COSTS: dict[CallType, int] = {
     CallType.EOD: EODHD_EOD_CALL_COST,
-    CallType.INTRADAY: EODHD_INTRADAY_CALL_COST,
     CallType.BULK_EOD: EODHD_BULK_EOD_BASE_COST,
 }
 

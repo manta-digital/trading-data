@@ -175,10 +175,8 @@ class RunnerIdleReason(StrEnum):
     NO_ACTIONABLE_WORK = "no_actionable_work"
     """A cycle ran and derived an empty work list.
 
-    Reachable only for daily-only scopes. ``run_minute_cycle`` returns EMPTY for
-    a symbol with no actionable gap, indistinguishable from "fetched and got
-    nothing", so the minute path publishes no drained signal and this slice
-    deliberately does not add one.
+    Reachable only for daily-only scopes: the minute pass returns an exit code
+    and gives no such signal.
     """
 
 
@@ -250,9 +248,8 @@ def minute_cycle_due(state: RunnerState, now: datetime) -> bool:
     """True iff at least one minute has passed since the previous minute
     cycle's end (or no minute cycle has run yet).
 
-    Whether any scope member has actionable minute gaps is determined
-    inside ``run_minute_cycle`` itself (data_gaps-driven); the runner
-    just gates on cadence so it doesn't busy-loop.
+    Whether a session is left to load is determined inside the minute pass
+    itself; the runner just gates on cadence so it doesn't busy-loop.
     """
     if state.last_minute_cycle_end_utc is None:
         return True

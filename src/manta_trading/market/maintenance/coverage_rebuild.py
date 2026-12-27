@@ -375,11 +375,9 @@ def assert_coverage_index_scheduled(
     """Refuse if ``parent``'s refresh policy is paused (default
     ``minute_4hour_ohlcv``; ``minute_4hour_ohlcv_next`` for the NEXT target).
 
-    That cagg feeds the minute daemon's coverage index. Pausing it makes
-    ``compute_missing_minute_sessions`` see recent sessions as missing and
-    re-seed gap rows every cycle — a perpetual re-pull that costs provider calls
-    and never self-heals (prod incident 2026-07-25). It is also
-    ``minute_coverage``'s parent, so this sweep *reads* it and needs it current.
+    That cagg is ``minute_coverage``'s parent, so this sweep *reads* it and needs it
+    current: while it is paused, recent sessions read as missing (prod incident
+    2026-07-25).
 
     Note this is the opposite polarity to :func:`assert_policies_paused`: the
     target must be paused, its parent must not.
@@ -398,9 +396,9 @@ def assert_coverage_index_scheduled(
     )
     raise PreflightError(
         f"refusing to rebuild: {parent}'s refresh policy (job(s) {ids}) is "
-        "paused. That cagg feeds the minute daemon's coverage index — leaving "
-        "it paused makes the daemon re-seed and re-pull recent sessions every "
-        f"cycle (prod incident 2026-07-25). Resume it: {resume}"
+        "paused. That cagg feeds minute_coverage — while it is paused, recent "
+        "sessions read as missing (prod incident 2026-07-25). "
+        f"Resume it: {resume}"
     )
 
 

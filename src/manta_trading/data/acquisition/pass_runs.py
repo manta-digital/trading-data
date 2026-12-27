@@ -37,7 +37,7 @@ class PassKind(StrEnum):
     """
 
     MINUTE = "minute"
-    """The minute acquisition cycle: trailing phase plus backfill."""
+    """The minute pass: the sessions that are due (slice 180)."""
 
     DAILY = "daily"
     """The daily acquisition cycle."""

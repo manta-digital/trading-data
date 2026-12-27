@@ -108,13 +108,14 @@ def test_a_symbol_without_bars_gets_one_hole(
     add_instrument(conn, "QUIET")
     first, last = bounds(conn, 7)[0], bounds(conn, 24)[1]
     add_gap(conn, "QUIET", first, last)
+    # Before the hole is written: a session with a final answer is not missing.
+    [seeded] = compute_missing_minute_sessions(
+        conn, "QUIET", {}, window.start, window.end
+    )
 
     with conn.transaction():
         rewrite_gap_rows(conn, [window], ["QUIET", "NEW"], ["QUIET", "NEW"])
 
-    [seeded] = compute_missing_minute_sessions(
-        conn, "QUIET", {}, window.start, window.end, respect_terminal_rows=False
-    )
     hole = (
         "minute",
         seeded.gap_start_utc,
