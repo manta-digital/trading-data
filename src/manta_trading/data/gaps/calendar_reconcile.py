@@ -45,6 +45,7 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     fetch_session_bounds,
 )
 from manta_trading.data.gaps.update_data_gaps import update_data_gaps
+from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.locking import advisory_lock
 from manta_trading.data.quality.fetch_status import FetchStatus
 from manta_trading.market.schema.nyse_calendar_history import US_EQUITY_CALENDAR_IDS
@@ -55,7 +56,9 @@ if TYPE_CHECKING:
 
 _MINUTE: Final = str(CycleGranularity.MINUTE)
 GRANULARITIES: Final = (_MINUTE, str(CycleGranularity.DAILY))
-_PROVIDER: Final = str(ProviderType.EODHD)
+_PROVIDERS: Final = [str(ProviderType.EODHD), str(MinuteProviderName.ALPACA)]
+"""Whose rows are read. A symbol has one minute row, from either (slice 180)."""
+
 _ET = ZoneInfo("America/New_York")
 
 
@@ -128,6 +131,7 @@ def reconcile_calendar_gaps(
 @dataclass(frozen=True)
 class _Candidate:
     symbol: str
+    provider: str
     outcome: str | None
     last_attempt_ts: datetime | None
 
@@ -167,11 +171,12 @@ def _rewrite(
                 force_reset_terminal=not seed,
                 outcome=outcome,
                 precomputed_ranges=ranges,
+                provider=candidate.provider,
             )
             conn.execute(
                 "UPDATE acquisition_state SET last_attempt_ts = %s "
                 "WHERE symbol = %s AND granularity = %s AND provider = %s",
-                (candidate.last_attempt_ts, symbol, granularity, _PROVIDER),
+                (candidate.last_attempt_ts, symbol, granularity, candidate.provider),
             )
 
 
@@ -221,14 +226,15 @@ def _closed_candidates(
     """Symbols with a gap row contained in the closed day, with their state."""
     return _unique(
         conn.execute(
-            "SELECT DISTINCT g.symbol, a.last_attempt_outcome, a.last_attempt_ts "
+            "SELECT DISTINCT g.symbol, a.provider, a.last_attempt_outcome, "
+            "  a.last_attempt_ts "
             "FROM data_gaps g "
             "JOIN instruments i ON i.symbol = g.symbol "
             "JOIN acquisition_state a ON a.symbol = g.symbol "
-            "  AND a.granularity = g.granularity AND a.provider = %s "
+            "  AND a.granularity = g.granularity AND a.provider = ANY(%s) "
             "WHERE i.trading_calendar_id = ANY(%s) AND g.granularity = %s "
             "AND g.gap_start >= %s AND g.gap_end <= %s",
-            (_PROVIDER, list(US_EQUITY_CALENDAR_IDS), granularity, *window),
+            (_PROVIDERS, list(US_EQUITY_CALENDAR_IDS), granularity, *window),
         ).fetchall()
     )
 
@@ -249,19 +255,19 @@ def _opened_candidates(
         )
     return _unique(
         conn.execute(
-            "SELECT a.symbol, a.last_attempt_outcome, a.last_attempt_ts "
+            "SELECT a.symbol, a.provider, a.last_attempt_outcome, a.last_attempt_ts "
             "FROM acquisition_state a "
             "JOIN instruments i ON i.symbol = a.symbol "
             "JOIN trading_sessions ts "
             "  ON ts.calendar_id = i.trading_calendar_id AND ts.session_date = %s "
             "WHERE i.trading_calendar_id = ANY(%s) AND a.granularity = %s "
-            "AND a.provider = %s "
+            "AND a.provider = ANY(%s) "
             f"AND NOT EXISTS ({has_bar}) "
             "AND NOT EXISTS (SELECT 1 FROM data_gaps g WHERE g.symbol = a.symbol "
             "  AND g.granularity = a.granularity "
             "  AND g.gap_start <= ts.session_close_utc "
             "  AND g.gap_end >= ts.session_open_utc)",
-            (day, list(US_EQUITY_CALENDAR_IDS), granularity, _PROVIDER),
+            (day, list(US_EQUITY_CALENDAR_IDS), granularity, _PROVIDERS),
         ).fetchall()
     )
 

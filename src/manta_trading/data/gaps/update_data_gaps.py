@@ -25,6 +25,7 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     compute_missing_ranges,
 )
 from manta_trading.data.quality.fetch_status import FetchStatus
+from manta_trading.providers.types import ProviderType
 
 if TYPE_CHECKING:
     import psycopg
@@ -55,6 +56,7 @@ def update_data_gaps(
     force_reset_terminal: bool = False,
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
+    provider: str = ProviderType.EODHD,
 ) -> UpdateResult:
     """Synchronize data_gaps and acquisition_state for one (symbol, granularity) window.
 
@@ -88,6 +90,7 @@ def update_data_gaps(
                                   non-None fetch_status_for_unfilled: with no
                                   status there is nothing to insert the ranges
                                   as, so the combination is a caller error.
+        provider:                 Whose acquisition_state row records the outcome.
 
     Returns:
         UpdateResult with counts of inserted, promoted, and reset rows.
@@ -118,6 +121,7 @@ def update_data_gaps(
         force_reset_terminal=force_reset_terminal,
         outcome=outcome,
         precomputed_ranges=precomputed_ranges,
+        provider=provider,
     )
 
 
@@ -132,6 +136,7 @@ def _do_update(
     force_reset_terminal: bool,
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
+    provider: str,
 ) -> UpdateResult:
     terminal_rows_reset = 0
 
@@ -239,7 +244,7 @@ def _do_update(
             gaps_inserted += 1
 
     # Step 7 — update acquisition_state
-    _update_acquisition_state(conn, symbol, granularity, outcome, now_utc)
+    _update_acquisition_state(conn, symbol, granularity, provider, outcome, now_utc)
 
     return UpdateResult(
         gaps_inserted=gaps_inserted,
@@ -365,6 +370,7 @@ def _update_acquisition_state(
     conn: "psycopg.Connection[object]",
     symbol: str,
     granularity: str,
+    provider: str,
     outcome: LastAttemptOutcome,
     now_utc: datetime,
 ) -> None:
@@ -374,11 +380,11 @@ def _update_acquisition_state(
             """
             INSERT INTO acquisition_state
                 (symbol, granularity, provider, last_attempt_ts, last_attempt_outcome)
-            VALUES (%s, %s, 'eodhd', %s, %s)
+            VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (symbol, granularity, provider) DO UPDATE SET
                 last_attempt_ts      = EXCLUDED.last_attempt_ts,
                 last_attempt_outcome = EXCLUDED.last_attempt_outcome,
                 updated_at           = NOW()
             """,
-            (symbol, granularity, now_utc, str(outcome)),
+            (symbol, granularity, provider, now_utc, str(outcome)),
         )

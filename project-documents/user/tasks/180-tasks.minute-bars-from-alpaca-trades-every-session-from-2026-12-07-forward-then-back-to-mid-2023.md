@@ -253,17 +253,23 @@ usageByModel:
 
 ### Task 9: Gap rows and acquisition state (effort 2)
 
-- [ ] **Write `alpaca_minutes/gap_rows.py`** (D6, "Gap rows")
-  - [ ] A pure function cuts one row against a list of spans and returns the parts outside them. A part that holds no session is dropped. Parts keep the row's status and attempt fields.
-  - [ ] A database function applies it to every minute row of the given symbols that touches the spans, whatever its status, and writes one `PROVIDER_HOLE` row per session for the symbols without bars. Its bounds are those `compute_missing_minute_sessions` gives for the session.
-  - [ ] Both work inside the caller's transaction, with statements over all symbols, not one per symbol.
-- [ ] **Add the `acquisition_state` write** (D6): the symbol's minute rows are replaced by one, provider `alpaca`, `last_attempt_outcome` `success` or `empty`
-- [ ] **Test it**: the pure part in `test/unit/data/acquisition/alpaca_minutes/test_gap_rows.py`, the writes in `test/integration/test_alpaca_minutes_gap_rows.py`
-  - [ ] `UNKNOWN` row from 2026-12-07 to 12-24, session 12-15 published: two rows are left, without 12-15.
-  - [ ] `PROVIDER_HOLE` and `FAILED_RETRYABLE` rows over a published session with bars: gone.
-  - [ ] A row that ends or starts inside the span, and a part that holds only a weekend: cut, and dropped.
-  - [ ] A symbol without bars: one `PROVIDER_HOLE` row for that session only. Daily gap rows and other symbols are untouched.
-  - [ ] Symbol with an `eodhd` minute row: one row afterwards, `alpaca`. `reconcile_calendar_gaps` and `data_status` still read one row per symbol.
+- [x] **Write `alpaca_minutes/gap_rows.py`** (D6, "Gap rows")
+  - [x] A pure function cuts one row against a list of spans and returns the parts outside them. A part that holds no session is dropped. Parts keep the row's status and attempt fields.
+  - [x] A database function applies it to every minute row of the given symbols that touches the spans, whatever its status, and writes one `PROVIDER_HOLE` row per session for the symbols without bars. Its bounds are those `compute_missing_minute_sessions` gives for the session.
+  - [x] Both work inside the caller's transaction, with statements over all symbols, not one per symbol.
+- [x] **Add the `acquisition_state` write** (D6): the symbol's minute rows are replaced by one, provider `alpaca`, `last_attempt_outcome` `success` or `empty`
+- [x] **Test it**: the pure part in `test/unit/data/acquisition/alpaca_minutes/test_gap_rows.py`, the writes in `test/integration/test_alpaca_minutes_gap_rows.py`
+  - [x] `UNKNOWN` row from 2026-12-07 to 12-24, session 12-15 published: two rows are left, without 12-15.
+  - [x] `PROVIDER_HOLE` and `FAILED_RETRYABLE` rows over a published session with bars: gone.
+  - [x] A row that ends or starts inside the span, and a part that holds only a weekend: cut, and dropped.
+  - [x] A symbol without bars: one `PROVIDER_HOLE` row for that session only. Daily gap rows and other symbols are untouched.
+  - [x] Symbol with an `eodhd` minute row: one row afterwards, `alpaca`. `reconcile_calendar_gaps` and `data_status` still read one row per symbol.
+
+**Notes**
+
+> A part is narrowed to the sessions it holds, so cut rows start at an open and end at a close like every seeded row.
+>
+> `reconcile_calendar_gaps` read only `eodhd` rows, and `update_data_gaps` always wrote one. It would have passed over minute rows of provider `alpaca` or added a second row. It now reads both and writes back to the row it read (`update_data_gaps(provider=…)`, default unchanged).
 
 **Commit**: `feat: cut minute gap rows around a published session`
 
