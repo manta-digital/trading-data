@@ -699,13 +699,17 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 30: API references (effort 1)
 
-- [ ] **`docs/api/reference.md`** and **`docs/api/agents.md`** (D5)
-  - [ ] Minute history is current and updated every night. Sessions from 2026-12-07 on, and those already replaced, add up to daily volume; the history back to 2023-06-20 is being replaced, newest first; the sessions still on EODHD bars have the volume fault.
-  - [ ] An evening's minutes count toward the next session, so `1m` over a calendar day does not add up to `1d`. `prints=all` does over the session's span, `prints=eligible` leaves out minutes without a real price.
-  - [ ] `closing_print` is false in sessions built from trades.
-  - [ ] The operations example in `reference.md` shows the minute pass's cadence and next firing at 01:25, and a detail and outcome the new pass can have.
-- [ ] **Success criteria**
-  - [ ] `uv run python scripts/check_api_docs.py --check` and `test/integration/test_api_docs_examples.py` pass.
+- [x] **`docs/api/reference.md`** and **`docs/api/agents.md`** (D5)
+  - [x] Minute history is current and updated every night. Sessions from 2026-12-07 on, and those already replaced, add up to daily volume; the history back to 2023-06-20 is being replaced, newest first; the sessions still on EODHD bars have the volume fault.
+  - [x] An evening's minutes count toward the next session, so `1m` over a calendar day does not add up to `1d`. `prints=all` does over the session's span, `prints=eligible` leaves out minutes without a real price.
+  - [x] `closing_print` is false in sessions built from trades.
+  - [x] The operations example in `reference.md` shows the minute pass's cadence and next firing at 01:25, and a detail and outcome the new pass can have.
+- [x] **Success criteria**
+  - [x] `uv run python scripts/check_api_docs.py --check` and `test/integration/test_api_docs_examples.py` pass.
+
+**Notes**
+
+> No response field says whether a session comes from trades; the references say so. The minute line of the overview example is written by hand, and its caption says that.
 
 **Commit**: `docs: describe the minute bars built from trades`
 
