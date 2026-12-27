@@ -57,6 +57,9 @@ from manta_trading.market.schema.eligible_swap_sql import (
 )
 from manta_trading.market.schema.migrations.index_symbols import INDEX_SYMBOLS_SQL
 from manta_trading.market.schema.migrations.kalshi import APP_ROLE
+from manta_trading.market.schema.minute_session_loads_sql import (
+    minute_session_loads_sql,
+)
 from manta_trading.market.schema.rename_symbol_rollups_sql import (
     rename_symbol_in_rollups_sql,
 )
@@ -459,6 +462,7 @@ def _build_data_status_view_sql(
     include_daily_branch: bool,
     include_trading_sessions_cte: bool = False,
     cagg_backed_bars_summary: bool = False,
+    exempt_symbols_never_due: bool = False,
 ) -> str:
     """Build the data_status view CREATE OR REPLACE statement.
 
@@ -483,6 +487,10 @@ def _build_data_status_view_sql(
     documented on the view itself by migration 048's ``COMMENT ON VIEW`` — while
     the daily branch stays exact, because ``daily_coverage`` reads raw
     ``daily_ohlcv`` rather than a parent cagg.
+
+    When ``exempt_symbols_never_due=True`` (migration 074, slice 180 D10), the
+    minute row of an index or a delisted symbol is never ``STALE``: the minute
+    pass loads active symbols that are not indexes, so no walk reaches the others.
     """
     if cagg_backed_bars_summary:
         # first_bucket/last_bucket are already per-(symbol, year) extremes, so
@@ -558,12 +566,29 @@ def _build_data_status_view_sql(
         target_end_col = "NULL::TIMESTAMPTZ AS target_end_ts, "
         calendar_join = ";"
 
+    if exempt_symbols_never_due:
+        never_due_col = (
+            ", (g.granularity = ''minute'' AND (i.delisted_at_eodhd "
+            f"OR i.eodhd_type = ''{EodhdType.INDEX.value}'')) AS is_never_due "
+        )
+        stale_test = (
+            "NOT s.is_never_due AND (ast.last_attempt_ts IS NULL "
+            "                OR ast.last_attempt_ts < wa.anchor)"
+        )
+    else:
+        never_due_col = " "
+        stale_test = (
+            "ast.last_attempt_ts IS NULL "
+            "                OR ast.last_attempt_ts < wa.anchor"
+        )
+
     return (
         "CREATE OR REPLACE VIEW data_status AS "
         f"{leading_cte}"
         "symbols_x_granularity AS ("
         "    SELECT i.symbol, i.trading_calendar_id, "
-        "           i.first_listing_date, i.first_data_date, g.granularity "
+        "           i.first_listing_date, i.first_data_date, g.granularity"
+        f"{never_due_col}"
         "    FROM instruments i "
         "    CROSS JOIN (VALUES (''daily''), (''minute'')) AS g(granularity) "
         "    WHERE i.delisted_at_eodhd = FALSE "
@@ -593,8 +618,7 @@ def _build_data_status_view_sql(
         "       ast.last_attempt_ts, ast.last_attempt_outcome, "
         "       CASE "
         "           WHEN COALESCE(gc.has_retry_exhausted, FALSE) THEN ''FAILED'' "
-        "           WHEN ast.last_attempt_ts IS NULL "
-        "                OR ast.last_attempt_ts < wa.anchor THEN ''STALE'' "
+        f"           WHEN {stale_test} THEN ''STALE'' "
         "           WHEN COALESCE(gc.gap_count, 0) > 0 THEN ''GAPS'' "
         "           ELSE ''OK'' "
         "       END AS health "
@@ -700,7 +724,11 @@ def _data_status_doc_comment() -> str:
         "STALE — which is the intent: they were not attempted. When no "
         "anchored run has ever ended for a granularity the anchor is NULL and "
         "only never-attempted symbols read STALE, because nothing is known "
-        "about when a walk last happened. This replaced two fixed intervals "
+        "about when a walk last happened. "
+        "A minute pass writes an anchor only when a session is due (slice 180), "
+        "and the minute row of an index or a delisted symbol is never STALE, "
+        "because the minute pass never asks for one. "
+        "This replaced two fixed intervals "
         "(a 1-day minute threshold and a 2-day daily one), which called every "
         "minute symbol STALE six days a week once the pass moved to a weekly "
         "collecting cadence. "
@@ -724,6 +752,20 @@ _DATA_STATUS_VIEW_WITHOUT_DAILY_COVERAGE = _build_data_status_view_sql(
     include_daily_branch=False,
     include_trading_sessions_cte=True,
     cagg_backed_bars_summary=True,
+)
+
+# Slice 180 rewrite: symbols the minute pass never asks for are not STALE (074)
+_DATA_STATUS_VIEW_WITH_DAILY_NEVER_DUE = _build_data_status_view_sql(
+    include_daily_branch=True,
+    include_trading_sessions_cte=True,
+    cagg_backed_bars_summary=True,
+    exempt_symbols_never_due=True,
+)
+_DATA_STATUS_VIEW_WITHOUT_DAILY_NEVER_DUE = _build_data_status_view_sql(
+    include_daily_branch=False,
+    include_trading_sessions_cte=True,
+    cagg_backed_bars_summary=True,
+    exempt_symbols_never_due=True,
 )
 
 
@@ -1021,20 +1063,31 @@ def _setup_cagg_columnstore(conn: Any, views: tuple[str, ...], migration_id: str
         _log.info("columnstore policy installed on %s (%s)", view, compress_after)
 
 
-# Migration 056's data_status: re-issued by 064 so the view binds to the
-# swapped-in minute_coverage. Branches on to_regclass exactly as 048 does.
-_DATA_STATUS_REISSUE_SQL = f"""
+def _data_status_reissue_sql(with_daily: str, without_daily: str) -> str:
+    """Install one of two view variants and the view's comment.
+
+    Branches on to_regclass exactly as 048 does.
+    """
+    return f"""
             DO $$ BEGIN
                 IF to_regclass('public.daily_ohlcv') IS NOT NULL THEN
-                    EXECUTE '{_DATA_STATUS_VIEW_WITH_DAILY_COVERAGE}';
+                    EXECUTE '{with_daily}';
                 ELSE
-                    EXECUTE '{_DATA_STATUS_VIEW_WITHOUT_DAILY_COVERAGE}';
+                    EXECUTE '{without_daily}';
                 END IF;
 
                 EXECUTE 'COMMENT ON VIEW data_status IS '
                      || quote_literal('{_data_status_doc_comment()}');
             END $$;
         """
+
+
+# Migration 056's data_status: re-issued by 064 so the view binds to the
+# swapped-in minute_coverage.
+_DATA_STATUS_REISSUE_SQL = _data_status_reissue_sql(
+    _DATA_STATUS_VIEW_WITH_DAILY_COVERAGE,
+    _DATA_STATUS_VIEW_WITHOUT_DAILY_COVERAGE,
+)
 
 
 def _create_eligible_rollups_next(conn: Any) -> None:
@@ -2948,5 +3001,21 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
                 DEFAULT '{MinuteProviderName.EODHD.value}';
             ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
         """,
+    },
+    {
+        "id": "074_minute_session_loads",
+        "description": (
+            "Create minute_session_loads, the ledger of sessions whose minute "
+            "bars were built from Alpaca's trades, and the unlogged staging "
+            "tables minute_stage_bars and minute_stage_symbols (slice 180 D4). "
+            "Reissue data_status so that the minute row of an index or a "
+            "delisted symbol is never STALE (D10): the minute pass does not "
+            "load them. Its columns do not change."
+        ),
+        "sql": minute_session_loads_sql()
+        + _data_status_reissue_sql(
+            _DATA_STATUS_VIEW_WITH_DAILY_NEVER_DUE,
+            _DATA_STATUS_VIEW_WITHOUT_DAILY_NEVER_DUE,
+        ),
     },
 ]

@@ -85,11 +85,15 @@ def test_dump_content_and_derived_list(migrated_db: str, tmp_path: Path) -> None
     # The metadata core must be present…
     for expected in ("instruments", "schema_migrations", "acquisition_state"):
         assert expected in tables
+    assert "minute_session_loads" in tables, "the ledger is not derivable"
 
     # …and nothing from the bar-data or derived tiers, nor runtime state.
     assert not tables & hypertables, f"hypertables leaked: {tables & hypertables}"
     assert not tables & caggs, f"caggs leaked into dump: {tables & caggs}"
     assert "daemon_heartbeat" not in tables, "runtime state must be excluded"
+    assert not tables & {"minute_stage_bars", "minute_stage_symbols"}, (
+        "staged bars must be excluded"
+    )
 
     # Derived-list property: a table the script has never heard of appears in
     # the next dump with no script edit.

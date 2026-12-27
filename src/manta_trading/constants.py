@@ -1732,10 +1732,17 @@ SYMBOL_KEYED_ROLLUP_VIEWS: Final[tuple[str, ...]] = (
 """Continuous aggregates keyed by symbol; their stored tables are renamed by
 ``rename_symbol_in_rollups`` (176 D3, D4)."""
 
-SYMBOL_TABLES_NOT_MOVED: Final[dict[str, str]] = {}
+_STAGED_UNDER_INSTRUMENT_ID: Final[str] = (
+    "rows carry the instrument_id; publishing deletes those whose instrument has "
+    "another ticker by then, and they are pulled again (180 D4)"
+)
+
+SYMBOL_TABLES_NOT_MOVED: Final[dict[str, str]] = {
+    "minute_stage_bars": _STAGED_UNDER_INSTRUMENT_ID,
+    "minute_stage_symbols": _STAGED_UNDER_INSTRUMENT_ID,
+}
 """Tables with a ``symbol`` column that a move leaves alone, each with its
-reason (176 D3). Empty: the table-inventory test confirms every symbol-keyed
-table is moved or a rollup."""
+reason (176 D3)."""
 
 SYMBOL_LIST_UPDATE_DAEMON_BUDGET: Final[timedelta] = timedelta(minutes=20)
 """How long the daily pass lets the symbol-list update run before the rest of

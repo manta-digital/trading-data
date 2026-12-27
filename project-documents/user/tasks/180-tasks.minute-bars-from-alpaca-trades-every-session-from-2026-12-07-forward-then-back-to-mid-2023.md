@@ -164,23 +164,31 @@ usageByModel:
 
 ### Task 5: Migration 074, tables and status view (effort 3)
 
-- [ ] **Append `074_minute_session_loads` to `MINUTE_MIGRATIONS`** with the three tables of the design's Database / Storage Schema section
-  - [ ] Status and result values are `StrEnum`s in the new `data/acquisition/alpaca_minutes/ledger.py`, and are checked in SQL rendered from them, as `_fetch_status_check_sql` does. `minute_stage_symbols.result` has `bars`, `no_trades`, `no_spelling` and `refused`.
-  - [ ] `minute_stage_symbols` has the primary key (`session_date`, `instrument_id`), so a second loader on the same session fails and stages nothing twice. `minute_stage_bars` adds `time` to that key.
-  - [ ] Both staging tables are `UNLOGGED`.
-- [ ] **Reissue `data_status`** in the same migration (D10): a minute row of an index or a delisted symbol is never `STALE`. Extend `_build_data_status_view_sql` with a flag, as the earlier variants do, so that migrations 048 to 064 still render as before. The columns do not change. `_data_status_doc_comment` states the exemption, and that a minute pass writes an anchor only when a session is due.
-- [ ] **Cover what the tables touch**
-  - [ ] Both staging tables go in `SYMBOL_TABLES_NOT_MOVED` with the reason from D4; `test_symbol_table_inventory.py` passes.
-  - [ ] Both go in `EXCLUDED_RUNTIME_TABLES` in `scripts/backup_metadata.sh`, with a comment. `minute_session_loads` stays in the dump.
-  - [ ] Pins: `test_schema_migrations.py` (the count, and the test that names the end of the chain), `test_data_status_view_sql.py` (the older variants render as before; new assertions for the 074 variant and the comment), `test_cold_start.py`, `test_role_privileges.py`.
-- [ ] **Test it** in `test/integration/test_migration_074_session_loads.py`
-  - [ ] A chain stopped before 074 and then run: the tables exist, both staging tables are unlogged, a wrong status is refused.
-  - [ ] The application role can read and write all three.
-  - [ ] With an ended, anchored `pass_runs` row that the test inserts itself: index and delisted symbol, minutes not `STALE`. Active symbol last attempted before the anchor: `STALE`.
-  - [ ] In `test_backup_metadata.py`: the staging tables are not in the dump, the ledger is.
-- [ ] **Success criteria**
-  - [ ] `test_data_status_view.py`, `test_data_status_equivalence.py` and `test_migration_056_data_status.py` pass.
-  - [ ] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`. Note the median it prints; it must be under 3.9 s. This stays a check by hand, like every load test here: CI runs only the unit tier.
+- [x] **Append `074_minute_session_loads` to `MINUTE_MIGRATIONS`** with the three tables of the design's Database / Storage Schema section
+  - [x] Status and result values are `StrEnum`s in the new `data/acquisition/alpaca_minutes/ledger.py`, and are checked in SQL rendered from them, as `_fetch_status_check_sql` does. `minute_stage_symbols.result` has `bars`, `no_trades`, `no_spelling` and `refused`.
+  - [x] `minute_stage_symbols` has the primary key (`session_date`, `instrument_id`), so a second loader on the same session fails and stages nothing twice. `minute_stage_bars` adds `time` to that key.
+  - [x] Both staging tables are `UNLOGGED`.
+- [x] **Reissue `data_status`** in the same migration (D10): a minute row of an index or a delisted symbol is never `STALE`. Extend `_build_data_status_view_sql` with a flag, as the earlier variants do, so that migrations 048 to 064 still render as before. The columns do not change. `_data_status_doc_comment` states the exemption, and that a minute pass writes an anchor only when a session is due.
+- [x] **Cover what the tables touch**
+  - [x] Both staging tables go in `SYMBOL_TABLES_NOT_MOVED` with the reason from D4; `test_symbol_table_inventory.py` passes.
+  - [x] Both go in `EXCLUDED_RUNTIME_TABLES` in `scripts/backup_metadata.sh`, with a comment. `minute_session_loads` stays in the dump.
+  - [x] Pins: `test_schema_migrations.py` (the count, and the test that names the end of the chain), `test_data_status_view_sql.py` (the older variants render as before; new assertions for the 074 variant and the comment), `test_cold_start.py`, `test_role_privileges.py`.
+- [x] **Test it** in `test/integration/test_migration_074_session_loads.py`
+  - [x] A chain stopped before 074 and then run: the tables exist, both staging tables are unlogged, a wrong status is refused.
+  - [x] The application role can read and write all three.
+  - [x] With an ended, anchored `pass_runs` row that the test inserts itself: index and delisted symbol, minutes not `STALE`. Active symbol last attempted before the anchor: `STALE`.
+  - [x] In `test_backup_metadata.py`: the staging tables are not in the dump, the ledger is.
+- [x] **Success criteria**
+  - [x] `test_data_status_view.py`, `test_data_status_equivalence.py` and `test_migration_056_data_status.py` pass.
+  - [x] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`. Note the median it prints; it must be under 3.9 s. This stays a check by hand, like every load test here: CI runs only the unit tier.
+
+**Notes**
+
+> `minute_stage_bars` leaves out `created_at`, which `minute_ohlcv` sets itself when a session is published. Neither staging table has a foreign key to `instruments`.
+>
+> The three tables are also in the write list of `scripts/provision_roles.sql`. On production the default privileges already give them to the application role.
+>
+> `test/load/test_167_data_status_nfr.py`: 3 passed. Median 2.102 s for the whole universe and 1.044 s for the default summary, against the ceiling of 3.9 s.
 
 **Commit**: `feat: add the minute session ledger and staging tables`
 
