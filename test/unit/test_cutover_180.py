@@ -1,4 +1,5 @@
-"""The cutover to Alpaca's minutes (slice 180), every host seam patched."""
+"""The cutover to Alpaca's minutes (slice 180), every host seam patched. The wait
+and the checks have their own test files."""
 
 from __future__ import annotations
 
@@ -13,9 +14,11 @@ import httpx
 import pytest
 from script_loader import load_script
 
+from manta_trading.constants import MINUTE_PASS_FIRING_TIMES_UTC
 from manta_trading.data.historical_minute.alpaca_trades import AlpacaKeyRefusedError
 
 cut: Any = load_script("cutover_180_alpaca_minutes")
+checks: Any = load_script("cutover_180_checks")
 common: Any = load_script("cutover_common")
 upgrade: Any = load_script("upgrade_production")
 
@@ -338,3 +341,27 @@ def test_the_installer_gets_the_options(monkeypatch: pytest.MonkeyPatch) -> None
     common.install("v1", COMMIT, "--enable-timer", MINUTE)
     installer = "/checkout/deploy/install-production.sh"
     assert commands[-1] == [installer, "--ref", "v1", "--enable-timer", MINUTE]
+
+
+# -- the checks that need no database -------------------------------------------
+
+
+def test_both_api_reads_need_bars() -> None:
+    assert "both reads" in checks.check_api(lambda _: {"bars": [1]})
+    hourly = checks.API_READS[1]
+    with pytest.raises(checks.CheckFailed) as caught:
+        checks.check_api(lambda path: {"bars": [] if path == hourly else [1]})
+    assert str(caught.value) == f"no bars from {hourly}"
+
+
+def test_the_timer_must_be_enabled_for_the_firing_time() -> None:
+    (firing,) = MINUTE_PASS_FIRING_TIMES_UTC
+    calendar = f"{{ OnCalendar=*-*-* {firing:%H:%M:%S} UTC ; next_elapse=n/a }}"
+    assert "fires at 01:25:00 UTC" in checks.check_timer(True, calendar)
+    for enabled, seen in (
+        (False, calendar),
+        (True, calendar.replace("01:25", "13:05")),
+        (True, f"{calendar} {calendar.replace('01:25', '13:05')}"),
+    ):
+        with pytest.raises(checks.CheckFailed):
+            checks.check_timer(enabled, seen)

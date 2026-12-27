@@ -19,36 +19,50 @@ Steps
   5. serve      mt-serve restarted; then the timers are released, also after a
                 failure: the other passes do not need 074
   6. timer      the minute timer enabled by the installer, and the pass started
+  7. wait       once a minute, until every due session from 2026-12-07 on is loaded
+                and the first history week is finished, with their rollups
+  8. verify     the loaded sessions, the rollups, the API, the timer and health
 
-A report of the steps is written to ``project-documents/user/notes/`` however the
-run ends.
+The script holds nothing during steps 7 and 8: the pass goes on without it, and
+replaces the rest of the history on its own. A report of the steps is written to
+``project-documents/user/notes/`` however the run ends.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import cutover_179_checks as checks_179  # noqa: E402
 import cutover_179_minute_restore as cut_179  # noqa: E402
+import cutover_180_checks as checks  # noqa: E402
+import cutover_180_wait as wait  # noqa: E402
 import httpx  # noqa: E402
+import minute_restore as restore  # noqa: E402
 from cutover_172_eligible_rollups import (  # noqa: E402
     Context,
     Step,
     StepFailed,
     _installed_commit,
+    _maintenance_url,
+    _mt,
     run_steps,
 )
+from cutover_176_symbol_list import _health_output, _http_json  # noqa: E402
 from cutover_179_report import cutover_note  # noqa: E402
 from cutover_common import (  # noqa: E402
     ENV_FILE,
@@ -74,6 +88,9 @@ from upgrade_production import (  # noqa: E402
     release_timers,
 )
 
+from manta_trading.cli.commands.health_minute_loads import (  # noqa: E402
+    MINUTE_LOADS_CHECK,
+)
 from manta_trading.config import (  # noqa: E402
     REMOVED_SETTINGS,
     RemovedSettingError,
@@ -122,6 +139,10 @@ def _timer_enabled(timer: str) -> bool:
     return cut_179._timer_enabled(timer)
 
 
+def _timer_calendar(timer: str) -> str:
+    return out(["systemctl", "show", timer, "-p", "TimersCalendar", "--value"])
+
+
 def _start(*command: str) -> None:
     run(["systemctl", "start", *command], sudo=True)
 
@@ -142,6 +163,11 @@ def _ask_alpaca(api_key: str, api_secret: str) -> int:
         )
     )
     return trades
+
+
+def _read_progress() -> wait.Progress:
+    with restore.connect(_maintenance_url(), read_only=True) as conn:
+        return wait.read_progress(conn, datetime.now(UTC))
 
 
 # --- timers -------------------------------------------------------------------
@@ -274,6 +300,58 @@ def step_timer(ctx: LoadContext, step: Step) -> None:
     step.note(f"{MINUTE_SERVICE} started, or running already")
 
 
+def step_wait(ctx: LoadContext, step: Step) -> None:
+    wait.wait_for_loads(
+        _read_progress,
+        ctx.pass_started,
+        say=lambda line: say(f"  {line}"),
+        clock=lambda: datetime.now(UTC),
+        sleep=time.sleep,
+    )
+    step.note("the due sessions and the first history week are finished")
+
+
+def step_verify(ctx: LoadContext, step: Step) -> None:
+    try:
+        checks_179.run_checks(_checks(step), step.note)
+    except checks.CheckFailed as exc:
+        raise StepFailed(str(exc)) from exc
+
+
+def _checks(step: Step) -> list[tuple[str, checks_179.Check]]:
+    now = datetime.now(UTC)
+    return [
+        ("loads", lambda: _with_production(lambda c: checks.check_loads(c, now))),
+        ("gap rows", lambda: _with_production(checks.check_gap_rows)),
+        ("volume", lambda: _with_production(lambda c: checks.check_volume(c, now))),
+        ("hourly volume", lambda: _with_production(checks.check_hourly_volume)),
+        (
+            "rollups",
+            lambda: checks_179.check_rollups(_mt, lambda v: cut_179._repair(step, v)),
+        ),
+        ("coverage", lambda: checks_179.check_coverage(_mt)),
+        ("API", lambda: checks.check_api(_http_json)),
+        ("timer", _check_timer),
+        ("health", _check_health),
+    ]
+
+
+def _with_production(check: Callable[[Any], str]) -> str:
+    with restore.connect(_maintenance_url(), read_only=True) as conn:
+        return check(conn)
+
+
+def _check_timer() -> str:
+    return checks.check_timer(
+        _timer_enabled(MINUTE_TIMER), _timer_calendar(MINUTE_TIMER)
+    )
+
+
+def _check_health() -> str:
+    baseline = json.loads((NOTES_DIR / HEALTH_BASELINE).read_text())
+    return checks_179.judge_health([*baseline, MINUTE_LOADS_CHECK], _health_output())
+
+
 Action = Callable[[LoadContext, Step], None]
 RELEASE_STEPS: list[tuple[str, Action]] = [
     ("check", step_check),
@@ -284,6 +362,8 @@ RELEASE_STEPS: list[tuple[str, Action]] = [
 ]
 LOAD_STEPS: list[tuple[str, Action]] = [
     ("timer", step_timer),
+    ("wait", step_wait),
+    ("verify", step_verify),
 ]
 
 

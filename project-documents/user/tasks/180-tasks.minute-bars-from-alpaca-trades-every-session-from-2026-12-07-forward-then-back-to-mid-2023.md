@@ -674,18 +674,26 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 29: The cutover's wait and checks (effort 3)
 
-- [ ] **Add the wait step.** It reads the ledger and the staging marks once a minute and prints the progress.
-  - [ ] It ends when every session due at the time is loaded and every session of the first history week is in the ledger, the `loaded` and `replaced` ones with their rollups stamped. A `kept` session never gets a stamp.
-  - [ ] It fails when the newest pass is `FAILED` and ended after this run started the pass, or when no batch has finished for an hour. A failed pass from before does not count.
-- [ ] **Add verify and report**, with the queries in `scripts/cutover_180_checks.py`; of `cutover_179_checks.py` only `judge_health`, `check_rollups` and `check_coverage` fit
-  - [ ] Every completed session from 2026-12-07 on is `loaded`, and its span holds bars with provider `alpaca` and, after its first minute, none with another. That first minute can hold the EODHD bar of 20:00 ET on 2026-12-04 of a symbol delisted since.
-  - [ ] The volume check of each loaded session whose daily volume is final, and the hourly rollup's volume against the unmarked minutes for one session.
-  - [ ] No gap row over a loaded session for a symbol with bars.
-  - [ ] Both `caggs` checks, with `repair-coverage` and a second check on exit 1.
-  - [ ] Both API reads of the walkthrough, the timer enabled for 01:25 UTC, and the health comparison. The report goes to `user/notes/`.
-- [ ] **Test it** in `test/unit/test_cutover_180.py` and `test/integration/test_cutover_180_checks.py`
-  - [ ] Wait: done; done with a first history week that is all `kept`; newest pass failed; the failed pass of an earlier run, which is ignored; an hour without a batch; a rerun when all is loaded.
-  - [ ] The SQL of each verification, on a database with one session loaded and one replaced, passing and failing.
+- [x] **Add the wait step.** It reads the ledger and the staging marks once a minute and prints the progress.
+  - [x] It ends when every session due at the time is loaded and every session of the first history week is in the ledger, the `loaded` and `replaced` ones with their rollups stamped. A `kept` session never gets a stamp.
+  - [x] It fails when the newest pass is `FAILED` and ended after this run started the pass, or when no batch has finished for an hour. A failed pass from before does not count.
+- [x] **Add verify and report**, with the queries in `scripts/cutover_180_checks.py`; of `cutover_179_checks.py` only `judge_health`, `check_rollups` and `check_coverage` fit
+  - [x] Every completed session from 2026-12-07 on is `loaded`, and its span holds bars with provider `alpaca` and, after its first minute, none with another. That first minute can hold the EODHD bar of 20:00 ET on 2026-12-04 of a symbol delisted since.
+  - [x] The volume check of each loaded session whose daily volume is final, and the hourly rollup's volume against the unmarked minutes for one session.
+  - [x] No gap row over a loaded session for a symbol with bars.
+  - [x] Both `caggs` checks, with `repair-coverage` and a second check on exit 1.
+  - [x] Both API reads of the walkthrough, the timer enabled for 01:25 UTC, and the health comparison. The report goes to `user/notes/`.
+- [x] **Test it** in `test/unit/test_cutover_180.py` and `test/integration/test_cutover_180_checks.py`
+  - [x] Wait: done; done with a first history week that is all `kept`; newest pass failed; the failed pass of an earlier run, which is ignored; an hour without a batch; a rerun when all is loaded.
+  - [x] The SQL of each verification, on a database with one session loaded and one replaced, passing and failing.
+
+**Notes**
+
+> The wait is `scripts/cutover_180_wait.py`, its tests `test/unit/test_cutover_180_wait.py`; its SQL is tested in `test/integration/test_cutover_180_checks.py`.
+>
+> The timer check reads systemd's calendar line, not the next firing, which is empty while the pass runs.
+>
+> The health comparison also requires the new `minute session loads` row to pass.
 
 **Commit**: `feat: wait for and verify the first Alpaca loads`
 
