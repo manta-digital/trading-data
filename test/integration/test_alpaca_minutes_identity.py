@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import psycopg
 import pytest
+from alpaca_minutes_support import add_daily_bar
 from minute_volume_support import MarketRow, load_market, seed_market
 
 from manta_trading.constants import OffTape
@@ -71,21 +72,11 @@ def stage(conn: psycopg.Connection[Any], bars: dict[str, list[TradeBar]]) -> Non
         )
 
 
-def add_daily_bar(
-    conn: psycopg.Connection[Any], symbol: str, high: str, low: str
-) -> None:
-    conn.execute(
-        "INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)"
-        " VALUES (%s, %s, %s, %s, %s, %s, 1000)",
-        (datetime.combine(SESSION, time(0), UTC), symbol, low, high, low, high),
-    )
-
-
 def test_the_range_is_of_unmarked_regular_bars_and_the_volume_of_all(
     conn: psycopg.Connection[Any], window: SessionWindow
 ) -> None:
     minute = timedelta(minutes=1)
-    add_daily_bar(conn, "AAA", "12", "8")
+    add_daily_bar(conn, "AAA", SESSION, high=12, low=8)
     stage(
         conn,
         {
@@ -116,7 +107,7 @@ def test_a_reused_ticker_fails(
 ) -> None:
     """All three are asked for as ``X``; the bars are today's holder's."""
     for symbol, price in (("X", "30"), ("X_old", "4"), ("X_old1", "55")):
-        add_daily_bar(conn, symbol, price, price)
+        add_daily_bar(conn, symbol, SESSION, high=price, low=price)
     todays = [bar(window.open, 100, high="30", low="30")]
     stage(conn, dict.fromkeys(("X", "X_old", "X_old1"), todays))
 

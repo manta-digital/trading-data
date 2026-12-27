@@ -8,7 +8,13 @@ from typing import Any
 
 import psycopg
 import pytest
-from alpaca_minutes_support import SESSION, add_instrument, add_minute_bar
+from alpaca_minutes_support import (
+    SESSION,
+    add_daily_bar,
+    add_instrument,
+    add_minute_bar,
+    emptied_database,
+)
 
 from manta_trading.data.acquisition.alpaca_minutes.ledger import (
     LoaderSymbol,
@@ -24,21 +30,11 @@ from manta_trading.data.acquisition.alpaca_minutes.plan import (
 from manta_trading.data.universe.eodhd_classification import EodhdType
 
 HISTORY_SESSION = date(2026, 12, 4)
-_TABLES = ("minute_ohlcv", "daily_ohlcv", "minute_session_loads", "instruments")
 
 
 @pytest.fixture
 def admin(provisioned_roles: tuple[str, str]) -> Iterator[psycopg.Connection[Any]]:
-    """The owner's connection to the shared test database. Empties what is used."""
-
-    def clean(conn: psycopg.Connection[Any]) -> None:
-        for table in _TABLES:
-            conn.execute(f"DELETE FROM {table}")  # noqa: S608
-
-    with psycopg.connect(provisioned_roles[0], autocommit=True) as conn:
-        clean(conn)
-        yield conn
-        clean(conn)
+    yield from emptied_database(provisioned_roles[0])
 
 
 def at(day: str, clock: str) -> datetime:
@@ -55,14 +51,6 @@ def list_session(
     day = datetime.combine(session, time(0), UTC)
     write_session_load(
         conn, SessionLoad(session, status, "alpaca", day, day + timedelta(1), 1, 0, 1)
-    )
-
-
-def add_daily_bar(conn: psycopg.Connection[Any], symbol: str, session: date) -> None:
-    conn.execute(
-        "INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)"
-        " VALUES (%s, %s, 10, 10, 10, 10, 100)",
-        (datetime.combine(session, time(0), UTC), symbol),
     )
 
 

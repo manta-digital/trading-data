@@ -363,19 +363,27 @@ usageByModel:
 
 ### Task 14: Publishing a history week (effort 3)
 
-- [ ] **Add `publish_week` to the publish code** (D4, D7), sharing the lock, ticker comparison, insert, gap rows and ledger code with `publish_session`. Move shared parts to a file of their own if `publish.py` passes 300 lines.
-  - [ ] It runs only when every session of the week that is not in the ledger is fully staged.
-  - [ ] The judgement of each session is made under the lock, in the same transaction.
-  - [ ] Symbols replaced in all the week's sessions are deleted with one statement over the week, unless the week holds a session that is kept, already listed or before 2023-06-20; then, and for all other symbols, session by session.
-  - [ ] Gap rows change only for symbols whose bars are taken. `acquisition_state` is not written.
-  - [ ] All rows of the week share `published_at`. A kept session gets its ledger row and its staging is cleared.
-- [ ] **Test it** in `test/integration/test_alpaca_minutes_history.py`, on compressed chunks
-  - [ ] Stored bars of a symbol without a daily bar, and of one that fails the identity check: both keep their bars and marks.
-  - [ ] A kept session: no bar changed, staging gone, the ledger holds both shares.
-  - [ ] One kept and four replaced sessions: the kept session's bars are identical afterwards.
-  - [ ] 2026-12-04 replaced after 2026-12-07 is loaded: no bar of 2026-12-07 is deleted, and none after 20:00 ET is staged.
-  - [ ] The week of 2023-06-20: earlier sessions in it are untouched.
-  - [ ] A Wednesday whose last hour lies in the next chunk is replaced whole.
+- [x] **Add `publish_week` to the publish code** (D4, D7), sharing the lock, ticker comparison, insert, gap rows and ledger code with `publish_session`. Move shared parts to a file of their own if `publish.py` passes 300 lines.
+  - [x] It runs only when every session of the week that is not in the ledger is fully staged.
+  - [x] The judgement of each session is made under the lock, in the same transaction.
+  - [x] Symbols replaced in all the week's sessions are deleted with one statement over the week, unless the week holds a session that is kept, already listed or before 2023-06-20; then, and for all other symbols, session by session.
+  - [x] Gap rows change only for symbols whose bars are taken. `acquisition_state` is not written.
+  - [x] All rows of the week share `published_at`. A kept session gets its ledger row and its staging is cleared.
+- [x] **Test it** in `test/integration/test_alpaca_minutes_history.py`, on compressed chunks
+  - [x] Stored bars of a symbol without a daily bar, and of one that fails the identity check: both keep their bars and marks.
+  - [x] A kept session: no bar changed, staging gone, the ledger holds both shares.
+  - [x] One kept and four replaced sessions: the kept session's bars are identical afterwards.
+  - [x] 2026-12-04 replaced after 2026-12-07 is loaded: no bar of 2026-12-07 is deleted, and none after 20:00 ET is staged.
+  - [x] The week of 2023-06-20: earlier sessions in it are untouched.
+  - [x] A Wednesday whose last hour lies in the next chunk is replaced whole.
+
+**Notes**
+
+> A week in which a session has meanwhile been listed is refused like a listed session: its leftover staging is cleared, and the next plan has the week without it.
+>
+> A staged session cannot be told from a half staged one by its marks alone, so `publish_week` refuses only a session without any. The loader calls `pull_session` for each session right before, and that returns only when all symbols are staged.
+>
+> The one statement over a whole week also deletes stored bars between its sessions, such as a Saturday's. The refresh job covers them, because it treats the week as one span.
 
 **Commit**: `feat: replace the history one week at a time`
 

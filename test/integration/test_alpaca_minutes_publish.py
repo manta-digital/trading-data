@@ -18,6 +18,7 @@ from alpaca_minutes_support import (
     add_instrument,
     add_minute_bar,
     compress_minutes,
+    emptied_database,
     fixture_trades,
     staged_bar_counts,
     staged_results,
@@ -42,30 +43,11 @@ SYMBOLS = ("SIF", "TC", "UG", "UUU", "AB1C")
 
 FIRST_BAR = WINDOW.start
 LAST_BAR = WINDOW.end - timedelta(minutes=1)
-_TABLES = (
-    "minute_ohlcv",
-    "data_gaps",
-    "acquisition_state",
-    "minute_session_loads",
-    "minute_stage_bars",
-    "minute_stage_symbols",
-    "pass_runs",
-    "instruments",
-)
 
 
 @pytest.fixture
 def admin(provisioned_roles: tuple[str, str]) -> Iterator[psycopg.Connection[Any]]:
-    """The owner's connection to the shared test database. Empties what is used."""
-
-    def clean(conn: psycopg.Connection[Any]) -> None:
-        for table in _TABLES:
-            conn.execute(f"DELETE FROM {table}")  # noqa: S608
-
-    with psycopg.connect(provisioned_roles[0], autocommit=True) as conn:
-        clean(conn)
-        yield conn
-        clean(conn)
+    yield from emptied_database(provisioned_roles[0])
 
 
 @pytest.fixture

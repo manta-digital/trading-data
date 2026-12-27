@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import batched
+from typing import Any
 
 import psycopg
 from alpaca_trades_support import BATCH_PAGES, load_page
@@ -100,6 +101,35 @@ class FakeTradesClient:
         return BatchResult(refused, self.requests - before)
 
 
+_USED_TABLES = (
+    "minute_ohlcv",
+    "daily_ohlcv",
+    "data_gaps",
+    "acquisition_state",
+    "minute_session_loads",
+    "minute_stage_bars",
+    "minute_stage_symbols",
+    "pass_runs",
+    "instruments",
+)
+
+
+def emptied_database(db_url: str) -> Iterator[psycopg.Connection[Any]]:
+    """The owner's connection to the shared test database, for an ``admin`` fixture.
+
+    The loader's tests commit, so what they use is emptied before and after.
+    """
+
+    def clean(conn: psycopg.Connection[Any]) -> None:
+        for table in _USED_TABLES:
+            conn.execute(f"DELETE FROM {table}")  # noqa: S608
+
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        clean(conn)
+        yield conn
+        clean(conn)
+
+
 def filler_symbols(count: int, first_id: int) -> list[LoaderSymbol]:
     """Symbols without trades: ``QAA``, ``QAB`` and so on."""
     return [
@@ -143,6 +173,23 @@ def add_minute_bar(
         "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume,"
         " off_tape, provider) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (when, symbol, price, price, price, price, volume, off_tape, provider),
+    )
+
+
+def add_daily_bar(
+    conn: psycopg.Connection,
+    symbol: str,
+    session: date,
+    *,
+    high: int | str = 10,
+    low: int | str = 10,
+    volume: int = 100,
+) -> None:
+    """Store a daily bar, by default one that fits :func:`add_minute_bar`'s."""
+    conn.execute(
+        "INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (datetime.combine(session, time(0), UTC), symbol, low, high, low, high, volume),
     )
 
 
