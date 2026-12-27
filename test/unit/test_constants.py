@@ -396,11 +396,8 @@ def test_minute_pass_firing_times_type_and_values() -> None:
     assert MINUTE_PASS_FIRING_TIMES_UTC == (time(13, 5),)
 
 
-def test_minute_raw_staleness_limit_covers_a_weekly_cadence() -> None:
-    """MT_MINUTE_FIRING_DAYS=Sat leaves the newest bar up to 7 days old; the
-    health limit must sit above that plus a holiday and the firing's own
-    duration, or a healthy Friday reports as stale."""
-    assert HEALTH_MINUTE_RAW_STALE_AFTER > timedelta(days=7 + 2)
+def test_minute_raw_staleness_limit_covers_a_week_and_a_holiday() -> None:
+    assert HEALTH_MINUTE_RAW_STALE_AFTER >= timedelta(days=9)
 
 
 def test_minute_session_thresholds_sit_below_their_measurements() -> None:

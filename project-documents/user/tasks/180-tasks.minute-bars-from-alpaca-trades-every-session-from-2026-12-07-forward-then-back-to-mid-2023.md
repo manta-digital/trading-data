@@ -562,12 +562,16 @@ The commit of Task 21 is the point to go back to.
 
 ### Task 23: Remove the three settings (effort 2)
 
-- [ ] **Remove `minute_provider`, `minute_history_start` and `minute_firing_days`** with its validator from `config/__init__.py`
-  - [ ] A guard of its own beside `reject_renamed_settings`: an exact match against a table of the three removed names, in the environment and in the env file, and a message that names each one found and says to delete it. The Kalshi check matches a prefix and lists new names, so it stays as it is.
-  - [ ] The line in `deploy/manta-trading.env.example` goes.
-- [ ] **Remove the weekday rules**, following D10's table: `firing_schedule.py`, where `schedule_for` then takes only the pass kind, `minute_session_mass.py`, `health.py`, `overview.py`, `overview_types.py` and the comment in `api_server/app.py`
-- [ ] **Test it**: `test_settings.py`, `test_firing_schedule.py`, `test_data_health.py`, the overview and operations tests D11 names, and `test_921_minute_session_mass_nfr.py`, whose call has lacked the weekday argument since before this slice
-  - [ ] Each removed setting raises and is named, from the environment and from the env file. A normal environment loads, and a renamed Kalshi setting gives its old message.
+- [x] **Remove `minute_provider`, `minute_history_start` and `minute_firing_days`** with its validator from `config/__init__.py`
+  - [x] A guard of its own beside `reject_renamed_settings`: an exact match against a table of the three removed names, in the environment and in the env file, and a message that names each one found and says to delete it. The Kalshi check matches a prefix and lists new names, so it stays as it is.
+  - [x] The line in `deploy/manta-trading.env.example` goes.
+- [x] **Remove the weekday rules**, following D10's table: `firing_schedule.py`, where `schedule_for` then takes only the pass kind, `minute_session_mass.py`, `health.py`, `overview.py`, `overview_types.py` and the comment in `api_server/app.py`
+- [x] **Test it**: `test_settings.py`, `test_firing_schedule.py`, `test_data_health.py`, the overview and operations tests D11 names, and `test_921_minute_session_mass_nfr.py`, whose call has lacked the weekday argument since before this slice
+  - [x] Each removed setting raises and is named, from the environment and from the env file. A normal environment loads, and a renamed Kalshi setting gives its old message.
+
+**Notes**
+
+> `gather_db_facts` no longer takes the settings, because nothing in it reads them.
 
 **Commit**: `feat: remove the settings of the EODHD minute pass`
 

@@ -56,7 +56,6 @@ _NOW = datetime(2026, 9, 12, 16, 10, tzinfo=UTC)
 def _settings(*, api_key: str | None = "k") -> MagicMock:
     settings = MagicMock()
     settings.eodhd_api_key = api_key
-    settings.minute_firing_days = (5,)
     settings.tick_db_url = None  # the 230 tick line: not configured, no connect
     return settings
 

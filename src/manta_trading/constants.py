@@ -197,13 +197,7 @@ session's collecting firing has finished) and the timer drift guard (to assert
 deploy/systemd/mt-minute-pass.timer still says the same thing). The check and
 the timer disagreeing is exactly how a stale verdict becomes invisible, so
 they are not allowed to hold separate copies of these times.
-
-Which of these daily firings actually run is the operator's
-``MT_MINUTE_FIRING_DAYS`` (``Settings.minute_firing_days``): ``daily``, or
-weekday names such as ``Sat`` for one collecting firing a week. On any other
-day the firing is backfill only (no trailing phase, no seeding) and the
-health check waits for the next firing day — see
-``manta_trading.firing_schedule``."""
+"""
 
 
 DAILY_PASS_FIRING_TIMES_UTC: tuple[time, ...] = (time(0, 35), time(12, 35))

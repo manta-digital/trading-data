@@ -52,7 +52,7 @@ patching here is patching what the route actually reaches."""
 
 def _facts() -> OverviewFacts:
     """Facts as ``gather_db_facts`` would return them: DB fields only."""
-    facts = OverviewFacts(NOW, HOST, minute_firing_days=(0, 3))
+    facts = OverviewFacts(NOW, HOST)
     facts.open_runs = {kind: [] for kind in PassKind}
     facts.latest_ended = {kind: None for kind in PassKind}
     facts.sources = [SourceFreshness("minute bars", NOW - timedelta(hours=18))]
@@ -69,9 +69,7 @@ def app() -> Iterator[FastAPI]:
     """
     built = tick_not_configured(create_app())
     built.state.db_pool = MagicMock(name="sentinel_pool")
-    built.state.settings = SimpleNamespace(
-        minute_firing_days=(0, 3), eodhd_api_key="secret-key-value"
-    )
+    built.state.settings = SimpleNamespace(eodhd_api_key="secret-key-value")
     built.state.credit_executor = make_credit_executor()
     built.dependency_overrides[get_db] = lambda: MagicMock(name="sentinel_conn")
     try:
@@ -88,7 +86,7 @@ def client(app: FastAPI) -> TestClient:
 class TestOverviewRoute:
     def test_it_returns_the_overview_shape(self, client, monkeypatch) -> None:
         monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn, _settings: _facts()
+            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
         )
 
         response = client.get("/api/v1/overview")
@@ -122,7 +120,7 @@ class TestOverviewRoute:
     def test_it_serves_no_credits(self, client, monkeypatch) -> None:
         """SC7: the credit line is a different route's job (D2)."""
         monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn, _settings: _facts()
+            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
         )
 
         assert "credits" not in client.get("/api/v1/overview").text
@@ -136,7 +134,7 @@ class TestOverviewRoute:
         because the response body looks identical either way.
         """
         monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn, _settings: _facts()
+            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
         )
         seen: dict[str, object] = {}
         real_build = __import__(
@@ -201,9 +199,7 @@ class TestCreditsRoute:
         assert body["error"] == "unavailable (connection timed out)"
 
     def test_no_key_configured(self, app, monkeypatch) -> None:
-        app.state.settings = SimpleNamespace(
-            minute_firing_days=(0, 3), eodhd_api_key=None
-        )
+        app.state.settings = SimpleNamespace(eodhd_api_key=None)
 
         def _must_not_be_called(_key):  # pragma: no cover - asserted below
             raise AssertionError("the route fetched with no key configured")

@@ -275,134 +275,43 @@ def _session(
 
 
 class TestJudgedSessionSelection:
-    """A session is judged only once the firing that collects it has finished.
+    """A session is judged only once the firing that collects it has finished."""
 
-    Under MT_MINUTE_FIRING_DAYS=Sat every session of the week — a regular
-    20:00 UTC close and an early 17:00 close alike — is collected by the
-    Saturday 13:05 firing, so all of them become judgeable at Saturday 16:05
-    UTC (13:05 + the 3 h collection lag) — the SC7 boundary. 2026-09-12 is a
-    Saturday.
-    """
+    FRIDAY = _session("2026-12-11", (14, 30), (21, 0))
+    TUESDAY = _session("2026-12-15", (14, 30), (21, 0))
+    JUDGED_FROM = datetime(2026, 12, 16, 16, 5, tzinfo=UTC)
+    """The Wednesday after: when Tuesday's session is judged."""
 
-    TUESDAY = _session("2026-09-08", (13, 30), (20, 0))
-    EARLY = _session("2026-09-08", (13, 30), (17, 0))
-    FRIDAY = _session("2026-09-11", (13, 30), (20, 0))
-    PRIOR_FRIDAY = _session("2026-09-04", (13, 30), (20, 0))
+    def test_the_boundary(self) -> None:
+        both = [self.TUESDAY, self.FRIDAY]
+        before = self.JUDGED_FROM - timedelta(minutes=1)
+        assert select_judged_session(both, now=before) == self.FRIDAY
+        assert select_judged_session(both, now=self.JUDGED_FROM) == self.TUESDAY
 
-    def test_the_week_is_not_judged_at_saturday_1604(self) -> None:
-        now = datetime(2026, 9, 12, 16, 4, tzinfo=UTC)
-        judged = select_judged_session(
-            [self.FRIDAY, self.TUESDAY, self.PRIOR_FRIDAY],
-            now=now,
-            firing_weekdays=(5,),
-        )
-        assert judged == self.PRIOR_FRIDAY, "last week's Friday is still the judged one"
+    def test_a_friday_session_is_judged_on_saturday(self) -> None:
+        saturday = self.JUDGED_FROM.replace(day=12)
+        before = saturday - timedelta(minutes=1)
+        assert select_judged_session([self.FRIDAY], now=before) is None
+        assert select_judged_session([self.FRIDAY], now=saturday) == self.FRIDAY
 
-    def test_the_newest_session_of_the_week_is_judged_at_saturday_1605(self) -> None:
-        now = datetime(2026, 9, 12, 16, 5, tzinfo=UTC)
-        judged = select_judged_session(
-            [self.FRIDAY, self.TUESDAY, self.PRIOR_FRIDAY],
-            now=now,
-            firing_weekdays=(5,),
-        )
-        assert judged == self.FRIDAY
-
-    def test_an_early_close_waits_for_the_same_firing(self) -> None:
-        """An early close does NOT become judgeable sooner — it is collected by
-        the same Saturday firing, so it waits for the same instant."""
-        now = datetime(2026, 9, 12, 16, 4, tzinfo=UTC)
-        assert select_judged_session(
-            [self.EARLY, self.PRIOR_FRIDAY], now=now, firing_weekdays=(5,)
-        ) == (self.PRIOR_FRIDAY)
-        now = datetime(2026, 9, 12, 16, 5, tzinfo=UTC)
-        assert select_judged_session(
-            [self.EARLY, self.PRIOR_FRIDAY], now=now, firing_weekdays=(5,)
-        ) == (self.EARLY)
-
-    def test_midweek_the_previous_friday_stays_judged(self) -> None:
-        """Wednesday: this week's sessions wait for Saturday; last Friday holds."""
-        now = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
-        judged = select_judged_session(
-            [self.TUESDAY, self.PRIOR_FRIDAY], now=now, firing_weekdays=(5,)
-        )
-        assert judged == self.PRIOR_FRIDAY
-
-    def test_a_weekend_falls_out_because_it_is_not_a_calendar_row(self) -> None:
-        """Friday's session is the judged one from Saturday 16:05 on — Saturday
-        and Sunday are simply not candidates."""
-        now = datetime(2026, 9, 13, 12, 0, tzinfo=UTC)  # Sunday
-        assert select_judged_session([self.FRIDAY], now=now, firing_weekdays=(5,)) == (
-            self.FRIDAY
-        )
+    @pytest.mark.parametrize(
+        ("opened", "closed"),
+        [((14, 30), (21, 0)), ((13, 30), (20, 0)), ((14, 30), (18, 0))],
+        ids=["winter", "summer", "early-close"],
+    )
+    def test_the_same_instant_for_every_close(
+        self, opened: tuple[int, int], closed: tuple[int, int]
+    ) -> None:
+        session = _session("2026-12-15", opened, closed)
+        assert collecting_firing_finished_at(session) == self.JUDGED_FROM
 
     def test_a_holiday_gap_keeps_the_last_traded_session(self) -> None:
-        before_holiday = _session("2026-11-25", (14, 30), (21, 0))
-        now = datetime(2026, 11, 28, 16, 5, tzinfo=UTC)  # the Saturday after
-        assert (
-            select_judged_session([before_holiday], now=now, firing_weekdays=(5,))
-            == before_holiday
-        )
+        """Weekends and holidays are no calendar rows, so no candidates."""
+        now = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)  # Monday
+        assert select_judged_session([self.FRIDAY], now=now) == self.FRIDAY
 
     def test_no_candidates_yields_none(self) -> None:
-        assert (
-            select_judged_session(
-                [], now=datetime(2026, 9, 9, 12, tzinfo=UTC), firing_weekdays=(5,)
-            )
-            is None
-        )
-
-    def test_only_unfinished_sessions_yields_none(self) -> None:
-        """This week's sessions have closed but the Saturday firing has not run."""
-        now = datetime(2026, 9, 11, 21, 0, tzinfo=UTC)  # Friday evening
-        assert (
-            select_judged_session(
-                [self.TUESDAY, self.FRIDAY], now=now, firing_weekdays=(5,)
-            )
-            is None
-        )
-
-
-class TestCollectingFiringFinishedAtDaily:
-    """The daily cadence (``firing_weekdays=None``)."""
-
-    def test_a_regular_close_resolves_to_1605_next_day(self) -> None:
-        finished = collecting_firing_finished_at(
-            _session("2026-09-08", (13, 30), (20, 0)), firing_weekdays=None
-        )
-        assert finished == datetime(2026, 9, 9, 16, 5, tzinfo=UTC)
-
-    def test_an_early_close_resolves_to_the_same_instant(self) -> None:
-        finished = collecting_firing_finished_at(
-            _session("2026-09-08", (13, 30), (17, 0)), firing_weekdays=None
-        )
-        assert finished == datetime(2026, 9, 9, 16, 5, tzinfo=UTC)
-
-    def test_a_close_before_the_1305_firing_uses_that_firing(self) -> None:
-        """A hypothetical session closing at 12:00 UTC is collected by the
-        13:05 firing, not the next day's."""
-        finished = collecting_firing_finished_at(
-            _session("2026-09-08", (9, 0), (12, 0)), firing_weekdays=None
-        )
-        assert finished == datetime(2026, 9, 8, 16, 5, tzinfo=UTC)
-
-
-class TestCollectingFiringFinishedAtWeekly:
-    """MT_MINUTE_FIRING_DAYS=Sat: every session of the week is collected by
-    the same Saturday firing (2026-09-12 is a Saturday)."""
-
-    SATURDAY_1605 = datetime(2026, 9, 12, 16, 5, tzinfo=UTC)
-
-    def test_tuesday_resolves_to_saturday(self) -> None:
-        finished = collecting_firing_finished_at(
-            _session("2026-09-08", (13, 30), (20, 0)), firing_weekdays=(5,)
-        )
-        assert finished == self.SATURDAY_1605
-
-    def test_friday_resolves_to_the_same_saturday(self) -> None:
-        finished = collecting_firing_finished_at(
-            _session("2026-09-11", (13, 30), (20, 0)), firing_weekdays=(5,)
-        )
-        assert finished == self.SATURDAY_1605
+        assert select_judged_session([], now=self.JUDGED_FROM) is None
 
 
 class TestMinuteSessionMassRule:

@@ -123,7 +123,6 @@ the summary.
 
 | Variable | Default | Description |
 |---|---|---|
-| `MT_MINUTE_PROVIDER` | `eodhd` | Minute data provider. Its value is stored on each minute bar (`minute_ohlcv.provider`). |
 | `MT_DAILY_PROVIDER` | `eodhd` | Daily data provider |
 | `MT_EODHD_DAILY_LIMIT` | `100000` | Daily API credit cap |
 

@@ -57,7 +57,7 @@ HOST = "manta9000"
 
 
 def _facts(**overrides) -> OverviewFacts:
-    facts = OverviewFacts(NOW, HOST, minute_firing_days=(5,))
+    facts = OverviewFacts(NOW, HOST)
     facts.open_runs = {kind: [] for kind in PassKind}
     facts.latest_ended = {kind: None for kind in PassKind}
     facts.sources = [SourceFreshness("minute bars", None)]
@@ -407,15 +407,10 @@ class TestCadenceAndNextFiring:
     def test_each_kind_gets_its_cadence(self) -> None:
         overview = build_overview(_facts())
         cadences = {line.kind: line.cadence for line in overview.passes}
-        assert cadences[PassKind.MINUTE] == "13:05 on Sat"
+        assert cadences[PassKind.MINUTE] == "13:05"
         assert cadences[PassKind.DAILY] == "00:35, 12:35"
         assert cadences[PassKind.KALSHI] == "hourly :20"
         assert cadences[PassKind.HEALTH] == "hourly :50"
-
-    def test_the_minute_cadence_follows_the_operator_setting(self) -> None:
-        facts = _facts(minute_firing_days=None)
-        overview = build_overview(facts)
-        assert _line(overview, PassKind.MINUTE).cadence == "13:05"
 
     def test_every_timed_kind_gets_a_next_firing_in_the_future(self) -> None:
         overview = build_overview(_facts())
@@ -600,7 +595,6 @@ class TestTheGatherSplit:
     @staticmethod
     def _settings(api_key: str = "unused-by-the-db-half") -> object:
         class _Settings:
-            minute_firing_days = (5,)
             eodhd_api_key = api_key
 
         return _Settings()
@@ -640,16 +634,13 @@ class TestTheGatherSplit:
             monkeypatch, open_run=open_run, ended_run=ended_run, sources=sources
         )
 
-        facts = gather_db_facts(
-            self._conn(), self._settings(), now=NOW, hostname=HOST
-        )
+        facts = gather_db_facts(self._conn(), now=NOW, hostname=HOST)
 
         assert facts.open_runs[PassKind.MINUTE] == [open_run]
         assert facts.latest_ended[PassKind.MINUTE] == ended_run
         assert facts.sources == sources
         assert facts.now == NOW
         assert facts.hostname == HOST
-        assert facts.minute_firing_days == (5,)
 
     def test_it_never_touches_the_credit_path(self, monkeypatch) -> None:
         """The property the API depends on: no third party in this call.
@@ -672,9 +663,7 @@ class TestTheGatherSplit:
             _must_not_be_called,
         )
 
-        facts = gather_db_facts(
-            self._conn(), self._settings(), now=NOW, hostname=HOST
-        )
+        facts = gather_db_facts(self._conn(), now=NOW, hostname=HOST)
 
         assert facts.credits is None
         assert facts.credits_error is None

@@ -377,8 +377,6 @@ def test_the_shared_pool_is_not_what_serves_credits() -> None:
 
 
 class _FakeSettings:
-    minute_firing_days = (0, 3)
-
     def __init__(self, *, eodhd_api_key: str | None) -> None:
         self.eodhd_api_key = eodhd_api_key
 
