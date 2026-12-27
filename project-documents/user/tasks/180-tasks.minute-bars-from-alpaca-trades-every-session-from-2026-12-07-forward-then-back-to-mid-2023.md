@@ -180,6 +180,7 @@ usageByModel:
   - [x] In `test_backup_metadata.py`: the staging tables are not in the dump, the ledger is.
 - [x] **Success criteria**
   - [x] `test_data_status_view.py`, `test_data_status_equivalence.py` and `test_migration_056_data_status.py` pass.
+    > At close-out the first had never run: it read the production URL, which the suite removes, so it was always skipped, and its seed and `STALE` rule were out of date. It now uses a throwaway database, is off the guard's allowlist, and passes (5), as do the others (11 and 18).
   - [x] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`. Note the median it prints; it must be under 3.9 s. This stays a check by hand, like every load test here: CI runs only the unit tier.
 
 **Notes**
@@ -347,6 +348,7 @@ usageByModel:
   - [x] The regular-hours high and low of a symbol's staged bars, marked bars left out, must both be within 1% of the stored daily bar's. The 1% is a constant. A symbol without staged bars, or without an unmarked regular-hours bar, fails.
   - [x] The session's judgement: `read_symbol_volumes` and `judge_session_volume` on the stored volumes, then again with the staged sums for the symbols whose bars are taken. Replace only when the share out of band is lower. Too few symbols to judge means keep.
   - [x] It returns the symbols taken, the number kept, both shares and the decision, and writes nothing.
+    > The number kept is not in the result: `publish.py` counts it as the symbols pulled less those taken, and the ledger stores it as `symbols_kept`.
 - [x] **Test it**: the rules in `test/unit/data/acquisition/alpaca_minutes/test_identity.py`, the reads in `test/integration/test_alpaca_minutes_identity.py`
   - [x] A high 40% off the daily bar fails, as does one just over 1%; exactly 1% passes.
   - [x] `X_old` and `X_old1`, whose ticker now belongs to another company, fail.
@@ -731,6 +733,8 @@ No commit here: Task 32 checks these documents and shares its marker.
 **Notes**
 
 > The search finds only: `service_env.sh`, which deletes the settings; runbook 100's paragraph on their removal; runbook 921; and old slice plan entries. `user/reference/minute-fetch-code-paths.md` got a note that both of its paths are gone.
+>
+> At close-out one more line was found, which the search does not match: the row on the minute timer in runbook 100's restore table still said that the pass fetches from EODHD. Corrected.
 
 ### Task 32: Full validation (effort 2)
 

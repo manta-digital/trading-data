@@ -813,7 +813,7 @@ the rerun.
 | `week …: the bars that arrived differ from the backup's` | The checksum differs. The week was rolled back. | rerun; if it repeats, stop and file an issue |
 | `a minute bar is stored at …, after the restored history` | Something wrote a bar after 2026-12-04, so the later sessions cannot all be recorded as missing | find the writer, as above |
 | `a base backup is still running after 6:00:00` | The load waits for a base backup, because the backup would store everything the load writes | see why the backup does not end (`mt data health`), then rerun |
-| `mt-minute-pass.timer is enabled or active` | The minute pass would fetch the later sessions from EODHD, whose bars are wrong from 2026-12-07 (#93) | `sudo systemctl disable --now mt-minute-pass.timer`, then rerun |
+| `mt-minute-pass.timer is enabled or active` | The minute pass would store later sessions, and the restore expects no bar after 2026-12-04 | `sudo systemctl disable --now mt-minute-pass.timer`, then rerun |
 | `the backup does not start` | See its log, `/data/restore-20261213/conf/server.log` | fix the cause, then rerun |
 | `N check(s) failed: …` (verify) | The step ran every check; each failure is named | fix the cause, then rerun |
 

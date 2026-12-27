@@ -36,7 +36,6 @@ ALLOWED_PROD_URL_READERS: frozenset[str] = frozenset(
         "test_daemon_list_drains.py",
         "test_daemon_run.py",
         "test_data_status.py",
-        "test_data_status_view.py",
         "test_gaps_window_sql.py",
         "test_migration_028.py",
         "test_migration_043.py",
