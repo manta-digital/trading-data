@@ -153,6 +153,22 @@ def read_staged_instruments(conn: psycopg.Connection[Any], session: date) -> set
     return {instrument_id for (instrument_id,) in rows}
 
 
+def read_staged_results(
+    conn: psycopg.Connection[Any], session: date
+) -> dict[str, StageResult]:
+    """The result of each finished symbol of the session, by our ticker."""
+    rows = conn.execute(
+        """
+        SELECT symbol, result
+        FROM minute_stage_symbols
+        WHERE session_date = %s
+        ORDER BY symbol
+        """,
+        (session,),
+    )
+    return {symbol: StageResult(result) for symbol, result in rows}
+
+
 def stage_symbols(
     conn: psycopg.Connection[Any],
     session: date,
@@ -227,6 +243,7 @@ __all__ = [
     "clear_staging",
     "read_session_statuses",
     "read_staged_instruments",
+    "read_staged_results",
     "stage_symbols",
     "write_session_load",
 ]

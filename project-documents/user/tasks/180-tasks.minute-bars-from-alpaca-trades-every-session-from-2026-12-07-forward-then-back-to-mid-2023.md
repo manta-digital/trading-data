@@ -275,19 +275,23 @@ usageByModel:
 
 ### Task 10: Publishing a session (effort 3)
 
-- [ ] **Write `alpaca_minutes/publish.py`** with `publish_session` for sessions from 2026-12-07 on (D4, D6)
-  - [ ] One transaction: the publish lock first; stop if the ledger already lists the session; compare staged rows with `instruments`; delete the span's bars of every pulled symbol, named in an array; insert the staged bars; gap rows; `acquisition_state`; the ledger row; clear the staging.
-  - [ ] The rows of an instrument that now has another ticker are deleted for that session from both staging tables, its mark included, and committed; nothing is published. A mark left behind would make the next pull skip the symbol. The result says which symbols are missing.
-  - [ ] The per-transaction decompression limit is lifted with `SET LOCAL` for this transaction only.
-  - [ ] `published_at` is set on every ledger row, `rollups_refreshed_at` stays empty.
-- [ ] **Test it** in `test/integration/test_alpaca_minutes_publish.py`, on a compressed chunk and with the application role
-  - [ ] After publishing: the bars are the staged ones, the staging rows are gone, the ledger row has the span and counts.
-  - [ ] A lock that cannot be had in time: nothing is written, and the next call publishes from the staged bars.
-  - [ ] The statement cancelled from another thread: rolled back, no ledger row, readers see the old bars, and the next call publishes.
-  - [ ] Symbol renamed between staging and publishing: nothing published, its rows are gone, and after pulling it under the new ticker the session is published.
-  - [ ] Active symbol without trades, with digits, or refused: `PROVIDER_HOLE` for that session only, no open gap, minutes not `STALE`.
-  - [ ] An EODHD bar stamped 20:00 ET on 2026-12-04 is gone once 2026-12-07 is loaded.
-  - [ ] An index's rows and bars outside the span are unchanged.
+- [x] **Write `alpaca_minutes/publish.py`** with `publish_session` for sessions from 2026-12-07 on (D4, D6)
+  - [x] One transaction: the publish lock first; stop if the ledger already lists the session; compare staged rows with `instruments`; delete the span's bars of every pulled symbol, named in an array; insert the staged bars; gap rows; `acquisition_state`; the ledger row; clear the staging.
+  - [x] The rows of an instrument that now has another ticker are deleted for that session from both staging tables, its mark included, and committed; nothing is published. A mark left behind would make the next pull skip the symbol. The result says which symbols are missing.
+  - [x] The per-transaction decompression limit is lifted with `SET LOCAL` for this transaction only.
+  - [x] `published_at` is set on every ledger row, `rollups_refreshed_at` stays empty.
+- [x] **Test it** in `test/integration/test_alpaca_minutes_publish.py`, on a compressed chunk and with the application role
+  - [x] After publishing: the bars are the staged ones, the staging rows are gone, the ledger row has the span and counts.
+  - [x] A lock that cannot be had in time: nothing is written, and the next call publishes from the staged bars.
+  - [x] The statement cancelled from another thread: rolled back, no ledger row, readers see the old bars, and the next call publishes.
+  - [x] Symbol renamed between staging and publishing: nothing published, its rows are gone, and after pulling it under the new ticker the session is published.
+  - [x] Active symbol without trades, with digits, or refused: `PROVIDER_HOLE` for that session only, no open gap, minutes not `STALE`.
+  - [x] An EODHD bar stamped 20:00 ET on 2026-12-04 is gone once 2026-12-07 is loaded.
+  - [x] An index's rows and bars outside the span are unchanged.
+
+**Notes**
+
+> The statements a history week needs too are in `publish_steps.py`. A session the ledger already lists has its leftover staging cleared. A session with no staged symbols is an error, so an emptied staging can never be published as an empty session.
 
 **Commit**: `feat: publish a staged session`
 

@@ -21,6 +21,7 @@ from manta_trading.data.quality.minute_volume import (
     SessionWindow,
     build_session_window,
 )
+from manta_trading.data.universe.eodhd_classification import EodhdType
 
 SESSION = date(2026, 12, 8)
 """The session of the trade fixtures."""
@@ -105,6 +106,52 @@ def filler_symbols(count: int, first_id: int) -> list[LoaderSymbol]:
         LoaderSymbol(first_id + i, f"Q{chr(65 + i // 26)}{chr(65 + i % 26)}")
         for i in range(count)
     ]
+
+
+def add_instrument(
+    conn: psycopg.Connection,
+    symbol: str,
+    *,
+    kind: EodhdType = EodhdType.COMMON_STOCK,
+    delisted: date | None = None,
+) -> LoaderSymbol:
+    """Add a US listing and return it as the loader sees it."""
+    row = conn.execute(
+        "INSERT INTO instruments (canonical_id, symbol, asset_class, venue,"
+        " trading_calendar_id, eodhd_type, eodhd_exchange, delisted_at_eodhd,"
+        " delisted_date, first_data_date)"
+        " VALUES (%s, %s, 'equity', 'US', 'NYSE', %s, 'NYSE', %s, %s, '2020-01-02')"
+        " RETURNING instrument_id",
+        (f"{symbol}.US", symbol, kind, delisted is not None, delisted),
+    ).fetchone()
+    assert row is not None
+    return LoaderSymbol(row[0], symbol)
+
+
+def add_minute_bar(
+    conn: psycopg.Connection,
+    symbol: str,
+    when: datetime,
+    *,
+    price: int = 10,
+    volume: int = 100,
+    provider: str = "eodhd",
+    off_tape: int | None = None,
+) -> None:
+    """Store one flat minute bar, by default as the EODHD fetch did."""
+    conn.execute(
+        "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume,"
+        " off_tape, provider) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (when, symbol, price, price, price, price, volume, off_tape, provider),
+    )
+
+
+def compress_minutes(conn: psycopg.Connection) -> None:
+    """Compress every chunk of ``minute_ohlcv``."""
+    conn.execute(
+        "SELECT compress_chunk(chunk, if_not_compressed => true)"
+        " FROM show_chunks('minute_ohlcv') AS chunk"
+    )
 
 
 def staged_results(conn: psycopg.Connection, session: date) -> dict[str, str]:
