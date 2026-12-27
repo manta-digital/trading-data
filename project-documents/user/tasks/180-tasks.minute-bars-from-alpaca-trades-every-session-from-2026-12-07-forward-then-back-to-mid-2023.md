@@ -231,19 +231,23 @@ usageByModel:
 
 ### Task 8: Pulling a session into staging (effort 3)
 
-- [ ] **Extend `data/acquisition/alpaca_minutes/ledger.py`** (Task 5) with the reads and writes of `minute_session_loads` and the staging writes: one transaction for a batch's bars and its symbols' marks, and one function that clears a session's staging without committing
-- [ ] **Write `alpaca_minutes/pull.py`** (D1, D4): `pull_session` takes a connection, the client, a window, the symbols in scope and `should_continue`
-  - [ ] It pulls only symbols that have no mark for the session, so a second call continues where the first stopped.
-  - [ ] Symbols without a spelling are marked `no_spelling` and never requested. Two of our symbols with one spelling are requested once and both get the bars.
-  - [ ] Bars carry provider `alpaca`, the marks of Task 2, and the `instrument_id` and ticker they were pulled under.
-  - [ ] No database transaction is open while a request is made.
-  - [ ] The stop exception and the client's errors pass through; nothing of the batch is staged.
-- [ ] **Test it** in `test/integration/test_alpaca_minutes_pull.py`, with a fake client that returns fixture trades
-  - [ ] Stopped inside the second batch: that batch has no staged rows and is pulled again; the first is not requested again.
-  - [ ] An answer that cannot be read: nothing of the batch is staged, and the error reaches the caller.
-  - [ ] All four results are marked as they should be, with counts.
-  - [ ] Both staging tables emptied together, as after a database crash: the session starts over.
-  - [ ] A second loader on the same batch fails and leaves one set of rows.
+- [x] **Extend `data/acquisition/alpaca_minutes/ledger.py`** (Task 5) with the reads and writes of `minute_session_loads` and the staging writes: one transaction for a batch's bars and its symbols' marks, and one function that clears a session's staging without committing
+- [x] **Write `alpaca_minutes/pull.py`** (D1, D4): `pull_session` takes a connection, the client, a window, the symbols in scope and `should_continue`
+  - [x] It pulls only symbols that have no mark for the session, so a second call continues where the first stopped.
+  - [x] Symbols without a spelling are marked `no_spelling` and never requested. Two of our symbols with one spelling are requested once and both get the bars.
+  - [x] Bars carry provider `alpaca`, the marks of Task 2, and the `instrument_id` and ticker they were pulled under.
+  - [x] No database transaction is open while a request is made.
+  - [x] The stop exception and the client's errors pass through; nothing of the batch is staged.
+- [x] **Test it** in `test/integration/test_alpaca_minutes_pull.py`, with a fake client that returns fixture trades
+  - [x] Stopped inside the second batch: that batch has no staged rows and is pulled again; the first is not requested again.
+  - [x] An answer that cannot be read: nothing of the batch is staged, and the error reaches the caller.
+  - [x] All four results are marked as they should be, with counts.
+  - [x] Both staging tables emptied together, as after a database crash: the session starts over.
+  - [x] A second loader on the same batch fails and leaves one set of rows.
+
+**Notes**
+
+> `fetch_symbols` yields finished batches and `pull_session` stages them, so that a refetch (Task 19) can fetch first and stage later. `pull_session` refuses a connection that is not idle and in autocommit mode.
 
 **Commit**: `feat: stage a session's bars from Alpaca trades`
 

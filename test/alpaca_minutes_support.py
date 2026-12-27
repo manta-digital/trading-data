@@ -1,0 +1,128 @@
+"""Slice 180: a stand-in for Alpaca and helpers for the minute loader's tests."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from itertools import batched
+
+import psycopg
+from alpaca_trades_support import BATCH_PAGES, load_page
+
+from manta_trading.data.acquisition.alpaca_minutes.ledger import LoaderSymbol
+from manta_trading.data.historical_minute.alpaca_trades import (
+    AlpacaPullStoppedError,
+    AlpacaTrade,
+    BatchResult,
+    TradesBySymbol,
+)
+from manta_trading.data.quality.minute_volume import (
+    SessionWindow,
+    build_session_window,
+)
+
+SESSION = date(2026, 12, 8)
+"""The session of the trade fixtures."""
+
+_TRADES_PER_PAGE = 20
+
+
+def winter_window(session: date, previous: date) -> SessionWindow:
+    """The window of a full winter session, without a calendar in the database."""
+
+    def at(day: date, hour: int, minute: int = 0) -> datetime:
+        return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC)
+
+    return build_session_window(
+        session,
+        open=at(session, 14, 30),
+        close=at(session, 21),
+        extended_open=at(session, 9),
+        extended_close=at(session + timedelta(days=1), 1),
+        previous_extended_close=at(previous + timedelta(days=1), 1),
+    )
+
+
+WINDOW = winter_window(SESSION, date(2026, 12, 7))
+
+
+def fixture_trades() -> dict[str, list[AlpacaTrade]]:
+    """Every trade of the batch fixtures, by Alpaca's symbol."""
+    trades: dict[str, list[AlpacaTrade]] = {}
+    for name in BATCH_PAGES:
+        for symbol, more in load_page(name).items():
+            trades.setdefault(symbol, []).extend(more)
+    return trades
+
+
+@dataclass
+class FakeTradesClient:
+    """Answers from ``trades``, in pages; keeps what it was asked for."""
+
+    trades: Mapping[str, Sequence[AlpacaTrade]]
+    refused: frozenset[str] = frozenset()
+    on_request: Callable[[int], None] = lambda _: None
+    """Called with the number of requests so far, before each answer."""
+    asked: list[tuple[str, ...]] = field(default_factory=list)
+    """The symbols of each batch."""
+    requests: int = 0
+
+    async def fetch_batch(
+        self,
+        symbols: Sequence[str],
+        start: datetime,
+        end: datetime,
+        *,
+        on_page: Callable[[TradesBySymbol], None],
+        should_continue: Callable[[], bool],
+    ) -> BatchResult:
+        self.asked.append(tuple(symbols))
+        before = self.requests
+        rows = [
+            (symbol, trade)
+            for symbol in symbols
+            if symbol not in self.refused
+            for trade in self.trades.get(symbol, ())
+            if start <= trade.time < end
+        ]
+        for page in list(batched(rows, _TRADES_PER_PAGE)) or [()]:
+            if not should_continue():
+                raise AlpacaPullStoppedError("the pull was asked to stop")
+            self.requests += 1
+            self.on_request(self.requests)
+            by_symbol: TradesBySymbol = {}
+            for symbol, trade in page:
+                by_symbol.setdefault(symbol, []).append(trade)
+            on_page(by_symbol)
+        refused = tuple(symbol for symbol in symbols if symbol in self.refused)
+        return BatchResult(refused, self.requests - before)
+
+
+def filler_symbols(count: int, first_id: int) -> list[LoaderSymbol]:
+    """Symbols without trades: ``QAA``, ``QAB`` and so on."""
+    return [
+        LoaderSymbol(first_id + i, f"Q{chr(65 + i // 26)}{chr(65 + i % 26)}")
+        for i in range(count)
+    ]
+
+
+def staged_results(conn: psycopg.Connection, session: date) -> dict[str, str]:
+    """The mark of each staged symbol."""
+    return dict(
+        conn.execute(
+            "SELECT symbol, result FROM minute_stage_symbols WHERE session_date = %s",
+            (session,),
+        ).fetchall()
+    )
+
+
+def staged_bar_counts(conn: psycopg.Connection, session: date) -> dict[str, int]:
+    """The number of staged bars of each symbol that has any."""
+    return dict(
+        conn.execute(
+            "SELECT symbol, count(*) FROM minute_stage_bars"
+            " WHERE session_date = %s GROUP BY symbol",
+            (session,),
+        ).fetchall()
+    )
