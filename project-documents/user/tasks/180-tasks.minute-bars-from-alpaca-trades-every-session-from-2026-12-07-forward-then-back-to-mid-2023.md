@@ -443,9 +443,17 @@ usageByModel:
 
 ### Task 18: No symbol scope for the minute pass (effort 1)
 
-- [ ] **Change `daemon run`** in `cli/commands/data.py` (D10): a symbol scope (`--symbols`, `--list`) is refused unless `--daily` is given alone, before a connection is opened. The message says to add `--daily`, and the help says why.
-- [ ] **Test it** in `test_daemon_run.py`, `test_daemon_list_drains.py`, `test_stop_when_done_invocations.py` and the command's unit tests. Tests that run minutes for a symbol scope change what they assert; note them.
-  - [ ] `--minute --symbols AAPL`, `--minute --list x` and `--symbols AAPL` alone are refused. `--daily --symbols AAPL` runs as before.
+- [x] **Change `daemon run`** in `cli/commands/data.py` (D10): a symbol scope (`--symbols`, `--list`) is refused unless `--daily` is given alone, before a connection is opened. The message says to add `--daily`, and the help says why.
+- [x] **Test it** in `test_daemon_run.py`, `test_daemon_list_drains.py`, `test_stop_when_done_invocations.py` and the command's unit tests. Tests that run minutes for a symbol scope change what they assert; note them.
+  - [x] `--minute --symbols AAPL`, `--minute --list x` and `--symbols AAPL` alone are refused. `--daily --symbols AAPL` runs as before.
+
+**Notes**
+
+> The refusal is tested in the new `test_daemon_run_scope.py`, with `Runner` and `psycopg.connect` replaced.
+>
+> Changed assertions: `test_stop_when_done_invocations.py` drops its row for minutes with a list, and its row for both passes now runs unscoped with `--stop-when-done`; `test_runner_idle_reason.py` guards the unscoped minute run. Four subprocess tests passed `--no-minute`, an option that does not exist; it is gone. Those tests are skipped here because they need the production database.
+>
+> The README's two scoped examples now name `--daily`.
 
 **Commit**: `feat: refuse a symbol scope for the minute pass`
 

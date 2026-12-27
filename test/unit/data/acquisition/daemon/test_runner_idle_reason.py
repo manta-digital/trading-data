@@ -7,8 +7,8 @@ Three layers, deliberately:
    exhaustively below rather than sampled.
 2. Loop-level wiring, because an exhaustive test of a pure predicate cannot
    catch a correct predicate called in the wrong place.
-3. A regression guard with a real timeout on ``--minute --list``, the routine
-   operator invocation that an unqualified D5 would have turned into a hang.
+3. A regression guard with a real timeout on ``--minute --stop-when-done``, the
+   timer's invocation, which an unqualified D5 would have turned into a hang.
 """
 
 from __future__ import annotations
@@ -245,10 +245,10 @@ def test_forever_mode_never_exits_on_either_reason():
 
 
 @pytest.mark.timeout(10)
-def test_minute_only_scoped_run_terminates_after_one_pass():
-    """`mt data daemon run --minute --list X` must do one pass and exit.
+def test_minute_only_drained_run_terminates_after_one_pass():
+    """`mt data daemon run --minute --stop-when-done` must do one pass and exit.
 
-    `--list` implies `--stop-when-done`. Minute can never report
+    Minute can never report
     NO_ACTIONABLE_WORK (D4), so without the first-cycle qualifier on the D5
     wait this loops forever. The timeout makes that a named failure rather than
     a hung suite, which in CI would read as flakiness.
@@ -257,7 +257,6 @@ def test_minute_only_scoped_run_terminates_after_one_pass():
     minute = MagicMock(return_value=CycleReport())
     runner = _runner(
         granularities=MINUTE,
-        scope=("AAPL", "MSFT"),
         minute_func=minute,
         clock_at=at,
     )

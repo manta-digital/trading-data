@@ -159,7 +159,6 @@ class TestDaemonConcurrency:
                 _DAEMON_SYMBOLS,
                 "--stop-when-done",
                 "--daily",
-                "--no-minute",
             ],
             env=os.environ,
             stdout=subprocess.PIPE,

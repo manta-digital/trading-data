@@ -274,11 +274,12 @@ mt data daemon run
 # (This is exactly what the mt-minute-pass systemd unit runs.)
 mt data daemon run --minute --stop-when-done
 
-# Limit to a named list; stop when done.
-mt data daemon run --list priority1 --stop-when-done
+# Limit the daily pass to a named list; stop when done. The minute pass loads
+# whole sessions, so it takes no --list or --symbols.
+mt data daemon run --daily --list priority1 --stop-when-done
 
 # Limit to specific symbols; stop when done (--stop-when-done implied).
-mt data daemon run --symbols AAPL,MSFT,SPY
+mt data daemon run --daily --symbols AAPL,MSFT,SPY
 
 # Cap credit spend.
 mt data daemon run --max-credits 5000

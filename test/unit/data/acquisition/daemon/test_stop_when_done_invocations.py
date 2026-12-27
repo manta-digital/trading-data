@@ -4,7 +4,7 @@ GitHub issue #6: a scoped daily run launched at 00:13 UTC exited immediately,
 logging that its scope was drained when it had merely met a cadence gate that
 had not opened yet. D5's fix is to sleep through that gate — but only while some
 configured granularity has never completed a cycle, because without that
-qualifier ``mt data daemon run --minute --list X`` would never terminate.
+qualifier ``mt data daemon run --minute --stop-when-done`` would never end.
 
 The design's invocation table is the contract, so it is asserted row by row
 rather than sampled.
@@ -207,20 +207,6 @@ TABLE = [
         max_minute_cycles=None,
     ),
     _Invocation(
-        label="--minute --list X",
-        granularities=MINUTE,
-        scope=SYMBOLS,
-        at_hour=12,
-        at_minute=0,
-        # The row that matters most: the PM's routine invocation, and the one an
-        # unqualified D5 would have turned into a hang.
-        expect_terminates=True,
-        expect_d5_wait=False,
-        expect_daily_cycles=0,
-        min_minute_cycles=1,
-        max_minute_cycles=1,
-    ),
-    _Invocation(
         label="--daily --list X at 00:13",
         granularities=DAILY,
         scope=SYMBOLS,
@@ -277,9 +263,12 @@ TABLE = [
         max_minute_cycles=1,
     ),
     _Invocation(
-        label="--daily --minute --list X at 00:13",
+        # A run with minutes takes no --list since slice 180, so both cycles
+        # end only by the explicit flag.
+        label="--daily --minute --stop-when-done at 00:13",
         granularities=BOTH,
-        scope=SYMBOLS,
+        scope=SCOPE_ALL_ACTIVE,
+        explicit_stop_when_done=True,
         at_hour=0,
         at_minute=13,
         expect_terminates=True,

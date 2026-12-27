@@ -79,7 +79,6 @@ class TestDaemonRunHappyPath:
                 _SYMBOL,
                 "--stop-when-done",
                 "--daily",
-                "--no-minute",
             ],
             env=os.environ,
             timeout=300,

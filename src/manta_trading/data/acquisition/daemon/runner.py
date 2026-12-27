@@ -518,7 +518,7 @@ class Runner:
         happened. Once every configured granularity has run, a closed gate is a
         cadence limiter and waiting merely repeats work (912 D5).
 
-        Without this qualifier ``mt data daemon run --minute --list <name>``
+        Without this qualifier ``mt data daemon run --minute --stop-when-done``
         never terminates: ``--list`` implies ``--stop-when-done``, minute's gate
         closes one minute after its first pass, and minute can never report
         NO_ACTIONABLE_WORK — so the loop would sleep and re-run the same scope

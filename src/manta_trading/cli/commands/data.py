@@ -1447,18 +1447,31 @@ def data_rechunk(
 # ---------------------------------------------------------------------------
 
 
+MINUTE_SCOPE_REFUSED = (
+    "The minute pass loads each session for all symbols, so it takes no "
+    "--symbols or --list. Add --daily (without --minute) to run only the daily "
+    "pass for these symbols."
+)
+
+
 @daemon_app.command("run")
 def daemon_run(
     ctx: typer.Context,
     symbols_opt: str | None = typer.Option(
         None,
         "--symbols",
-        help="Comma-separated symbols to process (implies --stop-when-done by default).",
+        help=(
+            "Comma-separated symbols to process (implies --stop-when-done by "
+            "default). Needs --daily alone: the minute pass loads whole sessions."
+        ),
     ),
     list_name: str | None = typer.Option(
         None,
         "--list",
-        help="Named list from symbol-lists.yaml (implies --stop-when-done by default).",
+        help=(
+            "Named list from symbol-lists.yaml (implies --stop-when-done by "
+            "default). Needs --daily alone: the minute pass loads whole sessions."
+        ),
     ),
     minute: bool = typer.Option(False, "--minute", help="Run minute cycles. (Default: both run if neither flag given.)"),
     daily: bool = typer.Option(False, "--daily", help="Run daily cycles. (Default: both run if neither flag given.)"),
@@ -1516,6 +1529,12 @@ def daemon_run(
     from manta_trading.data.acquisition.quota import QuotaBucket
 
     settings = ctx.obj["settings"]
+
+    scoped = symbols_opt is not None or list_name is not None
+    if scoped and (minute or not daily):
+        # Slice 180 D10: a session is loaded and published for all its symbols.
+        print_error(MINUTE_SCOPE_REFUSED, json_mode=False)
+        raise typer.Exit(1)
 
     # Resolve scope.
     symbols_list: list[str] | None = None
