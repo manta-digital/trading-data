@@ -1823,3 +1823,18 @@ most measured is 71."""
 ALPACA_TRADES_DELAY: Final[timedelta] = timedelta(minutes=15)
 """How far Alpaca's free plan runs behind: a span must have ended at least this
 long ago (178 D7)."""
+
+ALPACA_SYMBOLS_PER_REQUEST: Final[int] = 100
+"""Symbols asked of Alpaca in one batch (180 D1). A session's 12,000 symbols then
+make some 120 batches, each small enough to repeat after a stop."""
+
+ALPACA_MAX_PAGES_PER_BATCH: Final[int] = 20_000
+"""Pages of one batch after which a pull is an error (180 D1). A whole session
+needs 8,500 to 13,200."""
+
+ALPACA_RATE_LIMIT_WAIT_S: Final[float] = 60.0
+"""Seconds to wait after an HTTP 429 that does not say when the allowance comes
+back (180 D1). The free plan counts requests per minute."""
+
+ALPACA_MAX_RATE_LIMIT_ANSWERS: Final[int] = 10
+"""HTTP 429 answers in a row to one page after which a pull is an error (180 D1)."""

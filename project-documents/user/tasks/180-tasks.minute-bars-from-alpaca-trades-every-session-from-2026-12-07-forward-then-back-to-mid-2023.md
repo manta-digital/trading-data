@@ -136,21 +136,29 @@ usageByModel:
 
 ### Task 4: The client for many symbols (effort 3)
 
-- [ ] **Add `AlpacaTradesClient.fetch_batch(symbols, start, end, on_page)`** (D1) in `alpaca_trades.py`; `fetch` keeps working for the scorecard
-  - [ ] It hands each page over as trades per symbol, within `start <= time < end`, and returns the refused tickers and the number of requests.
-  - [ ] It polls a `should_continue` callable between requests and at least once a second in a 429 wait, and raises its own exception when told to stop. A plain `sleep` would outlast `SIGTERM`.
-  - [ ] HTTP 429 is out of this client's `RetryPolicy`; the shared default in `api/http_retry.py` does not change.
-  - [ ] HTTP 400 naming a ticker of the batch drops it and starts the batch again. A 400 that names none is an error.
-  - [ ] A repeated page token, or more than `ALPACA_MAX_PAGES_PER_BATCH` pages, is an error.
-  - [ ] A refused key (401, 403) has an exception type of its own. Every other failure is an `httpx.HTTPError` or an `AlpacaTradesError`, the 400 that names no ticker, the repeated token and the page limit included. No exception or log line holds a header.
-  - [ ] New constants: the symbols per request, the pages per batch, the 60-second wait and the ten 429 answers.
-- [ ] **Test it** in `test/unit/data/historical_minute/test_alpaca_trades_batch.py`, with `httpx.MockTransport`, the fixtures and an injected clock and sleep
-  - [ ] Two pages are followed to the end, and a symbol without trades is in no page.
-  - [ ] One malformed ticker: the other 99 are loaded and the ticker is reported.
-  - [ ] HTTP 429: the client waits for the reset time and repeats the same page; no trade is lost or counted twice. Without the header the wait is 60 seconds. Ten in a row raise.
-  - [ ] An answer that is not JSON, or has no page token key, raises. A repeated token and the page limit raise.
-  - [ ] A stop during a 429 wait ends it within a second of the injected clock.
-  - [ ] Timeouts and 502 to 504 are retried three times. The key appears in no exception text or log record.
+- [x] **Add `AlpacaTradesClient.fetch_batch(symbols, start, end, on_page)`** (D1) in `alpaca_trades.py`; `fetch` keeps working for the scorecard
+  - [x] It hands each page over as trades per symbol, within `start <= time < end`, and returns the refused tickers and the number of requests.
+  - [x] It polls a `should_continue` callable between requests and at least once a second in a 429 wait, and raises its own exception when told to stop. A plain `sleep` would outlast `SIGTERM`.
+  - [x] HTTP 429 is out of this client's `RetryPolicy`; the shared default in `api/http_retry.py` does not change.
+  - [x] HTTP 400 naming a ticker of the batch drops it and starts the batch again. A 400 that names none is an error.
+  - [x] A repeated page token, or more than `ALPACA_MAX_PAGES_PER_BATCH` pages, is an error.
+  - [x] A refused key (401, 403) has an exception type of its own. Every other failure is an `httpx.HTTPError` or an `AlpacaTradesError`, the 400 that names no ticker, the repeated token and the page limit included. No exception or log line holds a header.
+  - [x] New constants: the symbols per request, the pages per batch, the 60-second wait and the ten 429 answers.
+- [x] **Test it** in `test/unit/data/historical_minute/test_alpaca_trades_batch.py`, with `httpx.MockTransport`, the fixtures and an injected clock and sleep
+  - [x] Two pages are followed to the end, and a symbol without trades is in no page.
+  - [x] One malformed ticker: the other 99 are loaded and the ticker is reported.
+  - [x] HTTP 429: the client waits for the reset time and repeats the same page; no trade is lost or counted twice. Without the header the wait is 60 seconds. Ten in a row raise.
+  - [x] An answer that is not JSON, or has no page token key, raises. A repeated token and the page limit raise.
+  - [x] A stop during a 429 wait ends it within a second of the injected clock.
+  - [x] Timeouts and 502 to 504 are retried three times. The key appears in no exception text or log record.
+
+**Notes**
+
+> A 429 whose reset time is now or past is still waited out for one second, because the allowance comes back bit by bit and ten answers could otherwise pass in an instant. An unreadable reset time counts as missing (60 s).
+>
+> Only a batch's first page may drop a ticker and start again. An HTTP 400 on a later page is an error, because the pages handed over before it would count twice.
+>
+> The number of requests includes the retried ones.
 
 **Commit**: `feat: fetch trades for many symbols at a time`
 
