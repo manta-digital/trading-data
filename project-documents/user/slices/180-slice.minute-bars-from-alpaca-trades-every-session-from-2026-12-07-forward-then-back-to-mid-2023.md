@@ -554,7 +554,7 @@ staging tables, which can hold over ten million rows, and keeps the ledger.
 ### Integration Requirements
 
 - [x] `mt data health` has no failure that was not there before the cutover.
-- [ ] A release made while the history is running finishes, and the pass resumes after it.
+- [x] A release made while the history is running finishes, and the pass resumes after it.
 
 ### Verification Walkthrough
 
