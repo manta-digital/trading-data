@@ -314,7 +314,7 @@ KALSHI_TRADE_COMPRESS_AFTER = timedelta(days=14)
 # Historical backfill (slice 267 — each value cites its decision)
 # ---------------------------------------------------------------------------
 
-#: Decision 9: the settled-market archive, paged newest-first in the same
+#: Decision 9: the settled-market archive, paged newest-created first in the same
 #: ``MarketsPage`` shape as ``/markets``; it takes no settlement window.
 HISTORICAL_MARKETS_PATH = "/historical/markets"
 #: Decision 5: the archived tape, with the same query parameters as
@@ -335,10 +335,12 @@ HISTORICAL_CANDLE_MARKETS_PER_PASS = 1_000
 #: Decision 3 (PM-ratified 20260831): the backward trades drain stops at this
 #: instant. Extending the range later is an edit to this one value.
 HISTORICAL_TRADES_FLOOR = datetime(2026, 1, 1, tzinfo=UTC)
-#: Decision 9: the archive walk is done once every market on a page settled
-#: before ``HISTORICAL_TRADES_FLOOR - this`` — margin for the archive's
-#: coarse, minute-level-overlapping order.
-HISTORICAL_ARCHIVE_STOP_MARGIN = timedelta(days=1)
+#: The archive walk leaves out a market settled before
+#: ``HISTORICAL_TRADES_FLOOR - this``: it cannot have traded in range.
+HISTORICAL_ARCHIVE_SETTLED_MARGIN = timedelta(days=1)
+#: Markets whose trades the archive backfill fetches at the same time; the
+#: client's own budget still bounds the request rate.
+ARCHIVE_BACKFILL_CONCURRENCY = 8
 #: Decision 4: one market's candle fetch-and-write taking longer than this is
 #: logged as slow — the signal to reach for runbook 100's manual lever.
 HISTORICAL_SLOW_MARKET_SECONDS = 30

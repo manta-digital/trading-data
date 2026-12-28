@@ -121,6 +121,20 @@ class TestClassification:
         assert counts == PageCounts(1, 0, 0, 0, 1, 1)
         assert await stored(kalshi_conn) == ["POLITICS"]
 
+    async def test_tape_tickers_are_the_ones_write_page_would_store(
+        self, repo: TradeRepository, kalshi_conn: psycopg.AsyncConnection[Any]
+    ):
+        """Traded markets the rule selects, less the tape filter's category."""
+        await kalshi_conn.execute("UPDATE kalshi.markets SET volume_fp = 5")
+        asked = ["SPORTS", "POLITICS", "NULLCAT", UNKNOWN]
+        assert await repo.tape_tickers(asked) == ["NULLCAT", "POLITICS"]
+        filtered = with_filter(kalshi_conn, frozenset({"Politics"}))
+        assert await filtered.tape_tickers(asked) == ["NULLCAT"]
+        await kalshi_conn.execute(
+            "UPDATE kalshi.markets SET volume_fp = 0 WHERE ticker = 'NULLCAT'"
+        )
+        assert await repo.tape_tickers(asked) == ["POLITICS"]
+
     async def test_second_write_of_the_same_page_is_all_duplicates(
         self, repo: TradeRepository, kalshi_conn: psycopg.AsyncConnection[Any]
     ):

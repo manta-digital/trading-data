@@ -30,6 +30,7 @@ from manta_trading.data.kalshi.models import (
     TradesPage,
 )
 from manta_trading.data.kalshi.sync_types import epoch
+from manta_trading.providers.errors import ProviderPermanentError
 
 _CURSOR_PREFIX = "archive-"
 
@@ -51,7 +52,8 @@ class FakeHistoricalSource(FailureInjection):
         self.catalog = catalog or FakeCatalogSource(load_fixtures=False)
         self.candles_by_ticker: dict[str, list[Candlestick]] = {}
         self.archive_pages: list[list[Market]] = []
-        #: Every archive query: ``{"cursor", "limit", "mve_filter"}``.
+        #: Every archive query: ``{"cursor", "limit", "mve_filter"}``, plus
+        #: ``"series_ticker"`` when asked for one series.
         self.archive_queries: list[dict[str, object]] = []
         #: Every candles query: ``{"ticker", "start_ts", "end_ts", "period"}``.
         self.candle_queries: list[dict[str, object]] = []
@@ -85,12 +87,17 @@ class FakeHistoricalSource(FailureInjection):
         cursor: str | None = None,
         limit: int | None = None,
         mve_filter: str | None = None,
+        series_ticker: str | None = None,
     ) -> MarketsPage:
         query: dict[str, object] = {
             "cursor": cursor,
             "limit": limit,
             "mve_filter": mve_filter,
         }
+        if series_ticker is not None:
+            if mve_filter is not None:
+                raise ProviderPermanentError("HTTP 400: filters are exclusive")
+            query["series_ticker"] = series_ticker
         self.archive_queries.append(query)
         self._record("get_historical_markets", query)
         index = _archive_index(cursor)
@@ -103,7 +110,13 @@ class FakeHistoricalSource(FailureInjection):
         )
 
     async def get_historical_trades(
-        self, *, cursor: str | None = None, min_ts: int, max_ts: int, limit: int
+        self,
+        *,
+        cursor: str | None = None,
+        min_ts: int,
+        max_ts: int | None = None,
+        limit: int,
+        ticker: str | None = None,
     ) -> TradesPage:
         query: dict[str, object] = {
             "cursor": cursor,
@@ -111,9 +124,11 @@ class FakeHistoricalSource(FailureInjection):
             "max_ts": max_ts,
             "limit": limit,
         }
+        if ticker is not None:
+            query["ticker"] = ticker
         self._record("get_historical_trades", query)
         return await self.trades.get_trades(
-            cursor=cursor, min_ts=min_ts, max_ts=max_ts, limit=limit
+            cursor=cursor, min_ts=min_ts, max_ts=max_ts, limit=limit, ticker=ticker
         )
 
     async def get_historical_market_candlesticks(

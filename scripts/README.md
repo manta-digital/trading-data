@@ -83,6 +83,17 @@ the 267 design; nothing in the application uses it.
 sudo uv run python scripts/kalshi_endpoint_costs.py --env-file /etc/manta-trading.env
 ```
 
+### backfill_kalshi_archive.py
+Stores the archived Kalshi markets, and their trades since 2026-01-01, that the
+first archive walk missed. Writes to production and holds the Kalshi timer
+while it runs. Repeatable; `--cursor-file` continues where a run stopped.
+
+```bash
+uv run python scripts/backfill_kalshi_archive.py --series KXA,KXB
+uv run python scripts/backfill_kalshi_archive.py --created-before 2025-12-31 \
+    --cursor-file ~/kalshi-archive.cursor
+```
+
 ### cutover_267_historical.py
 Cuts slice 267 (Kalshi historical backfill phase) over to production: holds
 the Kalshi timer, installs the ref, applies `kalshi_007_historical_surface`,

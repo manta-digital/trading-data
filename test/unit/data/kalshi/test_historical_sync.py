@@ -31,7 +31,7 @@ from manta_trading.data.kalshi.candle_types import CandleItemError
 from manta_trading.data.kalshi.constants import (
     CANDLE_SINGLE_MAX_CANDLES,
     COLLECTED_CANDLE_PERIOD,
-    HISTORICAL_ARCHIVE_STOP_MARGIN,
+    HISTORICAL_ARCHIVE_SETTLED_MARGIN,
     HISTORICAL_CANDLE_MARKETS_PER_PASS,
     HISTORICAL_SLOW_MARKET_SECONDS,
     HISTORICAL_TRADES_FLOOR,
@@ -72,7 +72,7 @@ BIG_CAP = 100_000
 RULE = CollectionRule(True, frozenset(), frozenset({"Sports"}), None, None)
 SERIES = "KXSER"
 EVENT = "KXSER-26JUN"
-STOP_BEFORE = FLOOR - HISTORICAL_ARCHIVE_STOP_MARGIN
+SETTLED_FROM = FLOOR - HISTORICAL_ARCHIVE_SETTLED_MARGIN
 
 
 class Harness:
@@ -167,11 +167,11 @@ class Harness:
         )
 
     def three_page_archive(self) -> None:
-        """Pages newest first; the third settled entirely before the stop."""
+        """Pages newest first; the third settled entirely before the floor."""
         self.archive_page(("A1", CUTOFF), ("A2", CUTOFF - timedelta(days=2)))
         self.archive_page(("B1", FLOOR + 30 * HOUR), ("B2", FLOOR + 2 * HOUR))
         self.archive_page(
-            ("C1", STOP_BEFORE - HOUR), ("C2", STOP_BEFORE - timedelta(days=3))
+            ("C1", SETTLED_FROM - HOUR), ("C2", SETTLED_FROM - timedelta(days=3))
         )
 
     def parent_requests(self) -> int:
@@ -432,7 +432,7 @@ class TestTradesDrain:
 
 
 class TestArchiveWalk:
-    async def test_three_pages_stop_at_the_margin_and_a_second_run_skips(self):
+    async def test_walks_to_the_end_once_and_a_second_run_skips(self):
         """Case 13 (Criterion 9)."""
         h = Harness(archive_walked=False)
         h.three_page_archive()
@@ -449,16 +449,29 @@ class TestArchiveWalk:
             "archive-2",
         ]
         assert result.requests == 3 + h.parent_requests() + 3  # + 3 trade windows
-        assert {"A1", "A2", "B1", "B2"} <= set(h.catalog.markets)
+        # C1 and C2 settled before the floor: read, never stored.
+        assert set(h.catalog.markets) == {"A1", "A2", "B1", "B2"}
         assert EVENT in h.catalog.events and SERIES in h.catalog.series
         assert h.trades.cursor_log == ["archive-1", "archive-2", None]
         assert result.archive_walked is True
         assert result.archive_pages == 3
         assert result.archive_markets_fetched == 6
-        assert result.archive_markets_written == 6
+        assert result.archive_markets_written == 4
         again = await h.new_core().run()
         assert len(h.source.archive_queries) == 3
         assert again.archive_walked is True and again.archive_pages == 0
+
+    async def test_a_page_of_old_settlements_does_not_end_the_walk(self):
+        """The archive is in order of creation: behind a page of short-lived
+        markets, all settled before the floor, are older markets that settled
+        long after it."""
+        h = Harness(archive_walked=False)
+        h.archive_page(("NEW", CUTOFF))
+        h.archive_page(("SHORT", SETTLED_FROM - HOUR))
+        h.archive_page(("OLD-SETTLED", SETTLED_FROM - HOUR), ("LONG", CUTOFF))
+        result = await h.core.run()
+        assert result.archive_walked is True and result.archive_pages == 3
+        assert set(h.catalog.markets) == {"NEW", "LONG"}
 
     async def test_cap_mid_walk_saves_the_cursor_and_the_next_run_resumes(self):
         """Case 14: nothing downstream runs on a partial catalog."""

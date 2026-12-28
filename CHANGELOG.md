@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The backup growth alarm (`growth_wal`) measures the size of the `pg_wal` folder, not the WAL written in a day. With WAL archiving off, written WAL is recycled, so a large load raised the alarm while the folder stayed at 1 GiB.
+- Kalshi markets created before 2025-12-30 that settled from January to about June 2026 were missing, with their trades and candles. The one-time walk of Kalshi's archive took its order for settlement order, but it is in order of creation, so it stopped too early. The walk now goes to the archive's end and leaves out markets settled before 2025-12-31. `scripts/backfill_kalshi_archive.py` stores what production missed; the hourly pass then fetches the candles.
 
 ## [0.32.2] - 2026-12-26
 

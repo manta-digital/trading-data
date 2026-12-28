@@ -70,6 +70,30 @@ class HistoricalSource(Protocol):
     async def get_series(self, series_ticker: str) -> Series: ...
 
 
+class ArchiveSource(HistoricalSource, Protocol):
+    """What the archive backfill needs: the same two archive calls, narrowed
+    to one series or one market. ``KalshiClient`` satisfies it."""
+
+    async def get_historical_markets(
+        self,
+        *,
+        cursor: str | None = None,
+        limit: int | None = None,
+        mve_filter: str | None = None,
+        series_ticker: str | None = None,
+    ) -> MarketsPage: ...
+
+    async def get_historical_trades(
+        self,
+        *,
+        cursor: str | None = None,
+        min_ts: int,
+        max_ts: int | None = None,
+        limit: int,
+        ticker: str | None = None,
+    ) -> TradesPage: ...
+
+
 class HistoricalCatalogSource:
     """Decision 9's adapter: a ``sync.CatalogSource`` whose markets come from
     the archive and whose event/series calls pass through unchanged.
