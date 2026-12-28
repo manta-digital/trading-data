@@ -8,7 +8,7 @@ dependencies:
 - 179
 interfaces: []
 dateCreated: 20261226
-dateUpdated: 20261226
+dateUpdated: 20261228
 status: complete
 turns: 128
 promptTokens: 9484540
@@ -522,17 +522,17 @@ staging tables, which can hold over ten million rows, and keeps the ledger.
 
 ### Functional Requirements
 
-- [ ] Every completed session from 2026-12-07 on has bars with provider `alpaca`.
-- [ ] `mt data minute-volume` passes for each of those sessions that has final daily volume.
-- [ ] The timer is enabled and fires daily at 01:25 UTC.
-- [ ] Each session of the first history week is `replaced`, or `kept` with the figures that
+- [x] Every completed session from 2026-12-07 on has bars with provider `alpaca`.
+- [x] `mt data minute-volume` passes for each of those sessions that has final daily volume.
+- [x] The timer is enabled and fires daily at 01:25 UTC.
+- [x] Each session of the first history week is `replaced`, or `kept` with the figures that
       decided it.
-- [ ] The hourly rollup's volume for a replaced session equals its unmarked minutes' volume.
-- [ ] A pass stopped inside a session continues without repeating a finished batch.
-- [ ] No minute gap row covers a loaded session for a symbol that has bars in it.
-- [ ] After the first history week, `mt data caggs verify` and
+- [x] The hourly rollup's volume for a replaced session equals its unmarked minutes' volume.
+- [x] A pass stopped inside a session continues without repeating a finished batch.
+- [x] No minute gap row covers a loaded session for a symbol that has bars in it.
+- [x] After the first history week, `mt data caggs verify` and
       `mt data caggs rebuild-coverage --family minute --verify` exit 0.
-- [ ] After the cutover's `PASS`, the agent that ran it has commented on #88, #92 and #93 with
+- [x] After the cutover's `PASS`, the agent that ran it has commented on #88, #92 and #93 with
       `gh issue comment`: which sessions are rebuilt, and that the rest runs unattended.
 
 ### Technical Requirements
@@ -553,10 +553,15 @@ staging tables, which can hold over ten million rows, and keeps the ledger.
 
 ### Integration Requirements
 
-- [ ] `mt data health` has no failure that was not there before the cutover.
+- [x] `mt data health` has no failure that was not there before the cutover.
 - [ ] A release made while the history is running finishes, and the pass resumes after it.
 
 ### Verification Walkthrough
+
+Production, 2026-12-28: the walkthrough's steps 3 to 6 gave what is expected below. All 14
+sessions from 2026-12-07 to 2026-12-24 pass the volume check with 0.0% to 4.7% of the liquid
+symbols off. The 4.7% is 2026-12-17: Alpaca's own archive lacks the closing auction of the
+tickers from about IBM to KORU that day, and a second download gives the same trades.
 
 Run from the checkout root as OS user `manta`. Step 1 needs only the test database. Steps 2
 to 6 run in the `/release` skill once the Project Manager has asked for the release.
