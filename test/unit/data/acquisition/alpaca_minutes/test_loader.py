@@ -65,14 +65,15 @@ class Database:
 def database(monkeypatch: pytest.MonkeyPatch) -> Database:
     fake = Database()
 
-    def pull(_conn, client, window, scope, go_on, *, on_batch) -> None:  # type: ignore[no-untyped-def]
-        for batch in fetch_symbols(client, window, scope, go_on):
-            on_batch(batch)
+    def pull(_conn, client, scopes, go_on, *, workers, on_batch) -> None:  # type: ignore[no-untyped-def]
+        for window, scope in scopes:
+            for batch in fetch_symbols(client, window, scope, go_on):
+                on_batch(batch)
 
     monkeypatch.setattr(loader, "read_due_sessions", lambda *_: list(fake.due))
     monkeypatch.setattr(loader, "read_scope", lambda *_: [SYMBOL])
     monkeypatch.setattr(loader, "read_staged_instruments", lambda *_: set())
-    monkeypatch.setattr(loader, "pull_session", pull)
+    monkeypatch.setattr(loader, "pull_sessions", pull)
     monkeypatch.setattr(loader, "publish_session", fake.publish)
     return fake
 

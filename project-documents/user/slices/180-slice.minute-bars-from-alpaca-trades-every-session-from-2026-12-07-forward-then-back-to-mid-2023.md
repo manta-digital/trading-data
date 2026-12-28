@@ -126,6 +126,10 @@ Status: decided
   whole session needs. Reaching it is an error, as today.
 - One request at a time. Measured, that already runs above the free plan's 200 requests a
   minute, so the limit is met all the time.
+  **Changed 2026-12-27:** on a plan that allows more, batches are pulled by several processes
+  at once. Before each pull the pass asks Alpaca for the plan's limit (`x-ratelimit-limit`) and
+  starts one process per 280 requests a minute, at most 40: one on the free plan, 35 on the
+  paid one. There is no setting. A history week is pulled as one pool of batches.
 - **HTTP 429** is taken out of this client's `RetryPolicy`, and the shared helper stays as it
   is. The client waits until `x-ratelimit-reset` (epoch seconds), or 60 seconds without that
   header, and repeats the page. Ten 429 answers in a row to one page end the pass as a
