@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.3] - 2026-12-27
+
 Deploy with `scripts/cutover_180_alpaca_minutes.py <tag>`.
 
 ### Added
