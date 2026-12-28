@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 import re
-from datetime import UTC
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from manta_trading.constants import DAILY_QUARTERLY_REFRESH_START_OFFSET
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.market.schema.migrations import MIGRATIONS, TRACKS
 from manta_trading.market.schema.migrations.daily import DAILY_MIGRATIONS
@@ -250,7 +252,7 @@ class TestMigrationsListIntegrity:
         # 74 -> 75 with slice 176's 072 (pass kind symbols).
         # 75 -> 76 with slice 179's 073 (minute_ohlcv.provider).
         # 76 -> 77 with slice 180's 074 (minute session ledger and staging).
-        assert len(MIGRATIONS) == 77
+        assert len(MIGRATIONS) == 78
 
 
 # ---------------------------------------------------------------------------
@@ -1335,7 +1337,8 @@ def test_chain_ends_at_074() -> None:
     refresh-window fix from 060; slice 171 from 061; slice 172 from 062;
     slice 173 from 063; issue #60 from 064; slice 301 from 065; issue #46 from
     066; slice 174 from 067; the daily coverage history policy from 068;
-    slice 176 from 069, 070 and 071; slice 179 from 072; slice 180 from 073).
+    slice 176 from 069, 070 and 071; slice 179 from 072; slice 180 from 073;
+    issue #103 from 074).
 
     Carries the check ``TestMigration050DailyChunkInterval`` used to make about
     050. Retarget this when a later slice adds a migration — that is the point:
@@ -1346,7 +1349,7 @@ def test_chain_ends_at_074() -> None:
     (see ``POSITION_CRITICAL_IDS``), which is why the tip check names a later
     migration.
     """
-    assert MINUTE_MIGRATIONS[-1]["id"] == "074_minute_session_loads"
+    assert MINUTE_MIGRATIONS[-1]["id"] == "075_daily_quarterly_refresh_window"
 
 
 class TestMigration061WeeklyRefreshWindow:
@@ -1413,6 +1416,42 @@ class TestMigration054DailyMonthlyRefreshWindow:
         seconds = int(DAILY_MONTHLY_REFRESH_START_OFFSET.total_seconds())
         assert f"start_offset  => INTERVAL '{seconds} seconds'" in m035["sql"]
         assert "start_offset  => INTERVAL '90 days'" not in m035["sql"]
+
+
+class TestMigration075DailyQuarterlyRefreshWindow:
+    """The policy fails when its window holds no whole quarter (issue #103)."""
+
+    END_OFFSET = timedelta(days=90)
+
+    @classmethod
+    def _days_without_a_quarter(cls, start_offset: timedelta) -> list[date]:
+        """Days of 2026 to 2029 on which a run at 05:44 finds no whole quarter."""
+        first = datetime(2026, 1, 1, 5, 44)
+        starts = [datetime(y, m, 1) for y in range(2024, 2031) for m in (1, 4, 7, 10)]
+        quarters = list(itertools.pairwise(starts))
+        runs = [first + timedelta(days=n) for n in range(4 * 365)]
+        return [
+            run.date()
+            for run in runs
+            if not any(
+                run - start_offset <= start and end <= run - cls.END_OFFSET
+                for start, end in quarters
+            )
+        ]
+
+    def test_every_day_finds_a_whole_quarter(self) -> None:
+        # The old value, to show that the check sees the fault.
+        assert date(2026, 12, 27) in self._days_without_a_quarter(timedelta(days=270))
+        assert self._days_without_a_quarter(DAILY_QUARTERLY_REFRESH_START_OFFSET) == []
+
+    @pytest.mark.parametrize(
+        "migration", ["035_cagg_refresh_policies", "075_daily_quarterly_refresh_window"]
+    )
+    def test_both_migrations_render_the_constant(self, migration: str) -> None:
+        sql = next(m for m in MINUTE_MIGRATIONS if m["id"] == migration)["sql"]
+        seconds = int(DAILY_QUARTERLY_REFRESH_START_OFFSET.total_seconds())
+        assert f"INTERVAL '{seconds} seconds'" in sql
+        assert "270 days" not in sql
 
 
 class TestMigration053MinuteCaggRefreshOffsets:

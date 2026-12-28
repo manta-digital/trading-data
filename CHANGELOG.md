@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_103_quarterly_window.py <tag>`.
+
+### Fixed
+- The job that refreshes the quarterly bars failed for a few days near the end of some quarters, because its window held no whole quarter (#103, migration 075). No bars were missing, but `mt data health` called the quarterly bars stale on those days.
+
 ## [0.32.4] - 2026-12-27
 
 ### Changed
