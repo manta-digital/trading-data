@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.4] - 2026-12-27
+
 ### Changed
 - **The minute history loads faster on a paid Alpaca plan.** The minute pass asks Alpaca how many requests a minute the key's plan allows and pulls in as many processes as that needs: 1 on the free plan (200 a minute), 35 on the paid one (10,000). A plan that changes takes effect with the next session or history week, without a setting or a restart.
 
