@@ -14,8 +14,8 @@ Steps
   4. migrate        minute to 075 (target verified)
   5. restart serve  mt-serve onto the new code
   6. verify         mt data health calls the quarterly bars OK
-  7. release timers started again, as found (skipped after a failed migrate;
-                    a rerun after the fix releases them)
+  7. release timers started again, as found, also after a failure: no pass
+                    needs 075
 
 The narration goes to project-documents/user/notes/; exit 0 only on a pass.
 """
@@ -77,7 +77,6 @@ def main(argv: list[str]) -> int:
     print(f"narration -> {log}")
 
     held: list[str] = []
-    release = True
     try:
         say(f"1/7 preflight — {ref}")
         commit = preflight(ref)
@@ -86,9 +85,7 @@ def main(argv: list[str]) -> int:
         say(f"3/7 install {ref}")
         install(ref, commit)
         say("4/7 migrate")
-        release = False  # a half-migrated host keeps its timers stopped
         migrate(*MINUTE_MIGRATION)
-        release = True
         say("5/7 restart mt-serve")
         restart_serve_if_active()
         wait_for_serve()
@@ -96,13 +93,10 @@ def main(argv: list[str]) -> int:
         verify()
     except (CutoverError, subprocess.CalledProcessError, OSError) as exc:
         say(f"FAILED: {exc}")
-        if not release:
-            say(f"timers left stopped after a failed migrate: {held}")
         return 1
     finally:
-        if release:
-            say("7/7 release the timers")
-            release_timers(held)
+        say("7/7 release the timers")
+        release_timers(held)
 
     say(f"PASS — production is at {ref} ({commit[:12]})")
     return 0

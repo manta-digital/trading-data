@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-from cutover_103_quarterly_window import check_quarterly
-from cutover_common import CutoverError
+from cutover_103_quarterly_window import check_quarterly  # noqa: E402
+from cutover_common import CutoverError  # noqa: E402
 
 # Lines as printed on 2026-12-27; the long ones are wrapped.
 OK = """OK   cagg daily_monthly_ohlcv     daily_monthly_ohlcv: fresh (lag=26 days)

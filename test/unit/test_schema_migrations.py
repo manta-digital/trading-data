@@ -252,7 +252,7 @@ class TestMigrationsListIntegrity:
         # 74 -> 75 with slice 176's 072 (pass kind symbols).
         # 75 -> 76 with slice 179's 073 (minute_ohlcv.provider).
         # 76 -> 77 with slice 180's 074 (minute session ledger and staging).
-        assert len(MIGRATIONS) == 77
+        assert len(MIGRATIONS) == 78
 
 
 # ---------------------------------------------------------------------------
