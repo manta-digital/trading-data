@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -291,3 +292,20 @@ class TestFailures:
         with pytest.raises(AlpacaTradesError, match="after 3 pages"):
             await alpaca.fetch()
         assert len(alpaca.pages) == 3
+
+
+def _read_limit(answer: httpx.Response) -> int:
+    client = AlpacaTradesClient(
+        KEY, SECRET, transport=httpx.MockTransport(lambda _: answer)
+    )
+    return asyncio.run(client.read_request_limit(lambda: True))
+
+
+def test_the_plans_allowance_is_read_from_the_answer() -> None:
+    assert _read_limit(httpx.Response(200, json=EMPTY, headers=LIMIT_HEADERS)) == 200
+
+
+@pytest.mark.parametrize("headers", [{}, {"x-ratelimit-limit": "many"}])
+def test_an_answer_without_the_allowance_is_an_error(headers: dict[str, str]) -> None:
+    with pytest.raises(AlpacaTradesError, match="how many requests"):
+        _read_limit(httpx.Response(200, json=EMPTY, headers=headers))

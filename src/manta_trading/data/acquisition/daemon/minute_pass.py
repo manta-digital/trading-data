@@ -55,6 +55,8 @@ class MinutePass:
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     on_load: Callable[[SessionLoad], None] | None = None
     """Told of each finished session."""
+    workers: Callable[[StopRequest], int] = lambda _: 1
+    """How many batches the pass pulls at once."""
 
     def run(self, stop: StopRequest) -> int:
         """Run one cycle and return the exit code it asks for."""
@@ -107,7 +109,14 @@ class MinutePass:
         return result
 
     def _load_run(self, conn: psycopg.Connection[Any], stop: StopRequest) -> LoadRun:
-        return LoadRun(conn, self.client, stop, clock=self.clock, on_load=self.on_load)
+        return LoadRun(
+            conn,
+            self.client,
+            stop,
+            clock=self.clock,
+            on_load=self.on_load,
+            workers=lambda: self.workers(stop),
+        )
 
     def _open(self, anchor: datetime | None) -> UUID | None:
         if self.recorder is None:

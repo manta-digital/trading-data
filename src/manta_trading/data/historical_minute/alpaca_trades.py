@@ -40,6 +40,13 @@ _CONSOLIDATED_FEED = "sip"
 _RESET_HEADER = "x-ratelimit-reset"
 """When the allowance comes back, in epoch seconds."""
 
+_LIMIT_HEADER = "x-ratelimit-limit"
+"""The requests a minute that the key's plan allows."""
+
+_LIMIT_PROBE_SYMBOL = "AAPL"
+_LIMIT_PROBE_START = datetime(2024, 6, 12, 15, tzinfo=UTC)
+"""A past moment to ask about, only to read the answer's headers."""
+
 _MIN_RATE_LIMIT_WAIT_S = 1.0
 """The allowance comes back bit by bit, so the reset time is often now. Without a
 least wait, ten 429 answers in a row could pass in an instant."""
@@ -197,7 +204,8 @@ def _require_sendable(credential: str) -> str:
 
 
 class AlpacaTradesClient:
-    """Fetches trades, one request at a time.
+    """Fetches trades, one request at a time. A paid plan allows more than one
+    client can ask for, so there several processes each use their own copy.
 
     There is no rate limiter. The free plan allows a burst of 200 requests and
     gives back 200 a minute. One symbol's pages are at most about that fast, and a
@@ -310,6 +318,27 @@ class AlpacaTradesClient:
                 asked.remove(refused[-1])
                 _logger.warning("Alpaca refuses the ticker %s", refused[-1])
         return BatchResult(tuple(refused), sent)
+
+    async def read_request_limit(self, should_continue: Callable[[], bool]) -> int:
+        """The requests a minute that the key's plan allows, asked of Alpaca.
+
+        Raises as :meth:`fetch_batch` does, and :class:`AlpacaTradesError` if the
+        answer does not say.
+        """
+        params = _span_params(_LIMIT_PROBE_START, _LIMIT_PROBE_START) | {
+            "symbols": _LIMIT_PROBE_SYMBOL,
+            "limit": 1,
+        }
+        async with httpx.AsyncClient(
+            headers=self._headers, transport=self._transport
+        ) as client:
+            response = await self._request_page(client, params, should_continue)
+        named = response.headers.get(_LIMIT_HEADER, "")
+        if not named.isdecimal() or int(named) == 0:
+            raise AlpacaTradesError(
+                f"Alpaca does not say how many requests it allows ({named!r})"
+            )
+        return int(named)
 
     async def _read_pages(
         self,

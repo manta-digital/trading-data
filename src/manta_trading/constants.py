@@ -1701,6 +1701,14 @@ back (180 D1). The free plan counts requests per minute."""
 ALPACA_MAX_RATE_LIMIT_ANSWERS: Final[int] = 10
 """HTTP 429 answers in a row to one page after which a pull is an error (180 D1)."""
 
+ALPACA_REQUESTS_PER_WORKER: Final[int] = 280
+"""Requests a minute that one process makes, a batch's pages one after another
+(measured 2026-12-27). The plan's limit over this is how many processes pull at
+once: one on the free plan (200 a minute), 35 on the paid one (10,000)."""
+
+ALPACA_MAX_WORKERS: Final[int] = 40
+"""The most processes that pull at once, whatever limit Alpaca names."""
+
 ALPACA_LIVE_FIRST_SESSION: Final[date] = OVERNIGHT_VOLUME_FIRST_SESSION
 """From this session on, minute bars come from Alpaca's trades alone (180 D6).
 

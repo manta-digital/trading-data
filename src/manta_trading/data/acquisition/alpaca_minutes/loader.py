@@ -22,6 +22,7 @@ from manta_trading.constants import (
     MINUTE_LOAD_STOP_BEFORE_FIRING,
 )
 from manta_trading.data.acquisition.alpaca_minutes.ledger import (
+    LoaderSymbol,
     SessionLoad,
     clear_staging,
     read_staged_instruments,
@@ -40,7 +41,7 @@ from manta_trading.data.acquisition.alpaca_minutes.publish import (
 from manta_trading.data.acquisition.alpaca_minutes.pull import (
     PulledBatch,
     TradesClient,
-    pull_session,
+    pull_sessions,
 )
 from manta_trading.data.acquisition.daemon.stop_request import StopRequest
 from manta_trading.data.acquisition.pass_runs import PassKind
@@ -81,6 +82,9 @@ class LoadRun:
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     on_load: Callable[[SessionLoad], None] | None = None
     """Told of each finished session."""
+    workers: Callable[[], int] = lambda: 1
+    """How many batches to pull at once, asked before each pull: the plan behind
+    the key can change while the history runs."""
     loads: list[SessionLoad] = field(default_factory=list)
     left: int = 0
     requests: int = 0
@@ -192,8 +196,7 @@ def _load(
     nothing either; the caller plans again.
     """
     for _ in range(MINUTE_LOAD_MAX_PUBLISH_TRIES):
-        for window in windows:
-            _pull(run, window)
+        _pull(run, windows)
         if not run.stop.should_continue():
             raise AlpacaPullStoppedError("asked to stop before publishing")
         with run.stop.cancels(run.conn):
@@ -212,12 +215,24 @@ def _load(
             run.on_load(load)
 
 
-def _pull(run: LoadRun, window: SessionWindow) -> None:
-    """Stage the session's symbols as they are now, and only those."""
+def _pull(run: LoadRun, windows: Sequence[SessionWindow]) -> None:
+    """Stage the sessions' symbols as they are now, and only those."""
 
     def count(batch: PulledBatch) -> None:
         run.requests += batch.requests
 
+    pull_sessions(
+        run.conn,
+        run.client,
+        [(window, _scope(run, window)) for window in windows],
+        run.stop.should_continue,
+        workers=run.workers(),
+        on_batch=count,
+    )
+
+
+def _scope(run: LoadRun, window: SessionWindow) -> list[LoaderSymbol]:
+    """The session's symbols. Clears what is staged for others."""
     scope = read_scope(run.conn, window.session)
     # One that left the scope since it was staged may have given its ticker to
     # another instrument, and a ticker has room for one set of bars.
@@ -226,9 +241,7 @@ def _pull(run: LoadRun, window: SessionWindow) -> None:
     if left_over:
         with run.conn.transaction():
             clear_staging(run.conn, window.session, left_over)
-    pull_session(
-        run.conn, run.client, window, scope, run.stop.should_continue, on_batch=count
-    )
+    return scope
 
 
 __all__ = [

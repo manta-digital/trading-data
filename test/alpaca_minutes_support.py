@@ -58,13 +58,17 @@ def fixture_trades() -> dict[str, list[AlpacaTrade]]:
     return trades
 
 
+def _ignore(_: int) -> None:
+    """A named function, so that the client can be sent to another process."""
+
+
 @dataclass
 class FakeTradesClient:
     """Answers from ``trades``, in pages; keeps what it was asked for."""
 
     trades: Mapping[str, Sequence[AlpacaTrade]]
     refused: frozenset[str] = frozenset()
-    on_request: Callable[[int], None] = lambda _: None
+    on_request: Callable[[int], None] = _ignore
     """Called with the number of requests so far, before each answer."""
     asked: list[tuple[str, ...]] = field(default_factory=list)
     """The symbols of each batch."""
