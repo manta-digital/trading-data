@@ -1,0 +1,20 @@
+[
+  "daily data",
+  "cagg daily_weekly_ohlcv",
+  "cagg daily_monthly_ohlcv",
+  "cagg daily_quarterly_ohlcv",
+  "cagg daily_coverage",
+  "coverage parity minute",
+  "coverage parity daily",
+  "symbol list",
+  "off-tape unevaluated",
+  "kalshi catalog",
+  "kalshi candles",
+  "kalshi trades",
+  "tick database",
+  "tick retention",
+  "futures ES tbbo",
+  "futures GC tbbo",
+  "backup /data/backup",
+  "backup /data/backup/17-tick"
+]

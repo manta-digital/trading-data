@@ -403,16 +403,16 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
 
 ### Functional Requirements
 
-- [ ] Production's `minute_ohlcv` holds 4,630,313,226 rows, none after the session of
+- [x] Production's `minute_ohlcv` holds 4,630,313,226 rows, none after the session of
   2026-12-04, every one with provider `eodhd`.
-- [ ] Every week's count and checksum equal the backup's, with the map applied.
-- [ ] No bars remain under a renamed ticker's old symbol unless the ticker's present
+- [x] Every week's count and checksum equal the backup's, with the map applied.
+- [x] No bars remain under a renamed ticker's old symbol unless the ticker's present
   holder had them; `SATS_old`, `BCOM_old` and `NINE_old3` are checked through the API.
-- [ ] `caggs verify --granularity all` and `rebuild-coverage --family minute --verify` exit 0.
-- [ ] Minute gap rows through 2026-12-04 equal the backup's, apart from split tickers.
-- [ ] `/api/v1/bars` returns 5m, 15m, 1h and 4h bars for 2004 and for 2026-12-04.
-- [ ] Every session after 2026-12-04 has a gap row for each symbol D5 names.
-- [ ] The volume check's findings are in `user/notes` and on #93.
+- [x] `caggs verify --granularity all` and `rebuild-coverage --family minute --verify` exit 0.
+- [x] Minute gap rows through 2026-12-04 equal the backup's, apart from split tickers.
+- [x] `/api/v1/bars` returns 5m, 15m, 1h and 4h bars for 2004 and for 2026-12-04.
+- [x] Every session after 2026-12-04 has a gap row for each symbol D5 names.
+- [x] The volume check's findings are in `user/notes` and on #93.
 
 ### Technical Requirements
 
@@ -424,11 +424,11 @@ ALTER TABLE minute_ohlcv ALTER COLUMN provider DROP DEFAULT;
 - [x] A killed run, started again, finishes and loads no week twice.
 - [x] After success or a handled failure no job is left paused and the daily and Kalshi
   timers are active. After a kill, the rerun restores both.
-- [ ] `mt-minute-pass.timer` is still disabled at the end.
-- [ ] On the restored database the two reads behind `mt data status` take less than the 7.8 s
+- [x] `mt-minute-pass.timer` is still disabled at the end.
+- [x] On the restored database the two reads behind `mt data status` take less than the 7.8 s
   scan slice 167 removed (2.6 s when last recorded), and the coverage freshness probe less
   than 2.5 s, a quarter of its 10 s limit. These are architecture 140's bounds.
-- [ ] No check in `mt data health` that passed before the run fails after it, apart from the
+- [x] No check in `mt data health` that passed before the run fails after it, apart from the
   backup growth flag the restore itself raises.
 - [x] Both API references, runbook 100, architecture 140, README and CHANGELOG are updated.
 

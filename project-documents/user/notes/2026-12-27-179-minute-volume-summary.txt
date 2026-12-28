@@ -1,0 +1,13 @@
+Minute volume against daily volume after the restore of the minute history (slice 179), sessions 2020-01-02 to 2026-12-04, judged by the rule of `mt data minute-volume`: 7 of 1,741 sessions pass.
+
+The median ratio is minute volume over daily volume for the session's middle liquid symbol; 1 is right. Out of band is the share of liquid symbols off by more than 5%.
+
+| Year | Sessions | Pass | Fail | Median ratio | Out of band |
+| --- | --- | --- | --- | --- | --- |
+| 2020 | 253 | 1 | 252 | 0.64 to 1.00 | 18.3% to 86.6% |
+| 2021 | 252 | 1 | 251 | 0.61 to 0.99 | 21.5% to 88.0% |
+| 2022 | 251 | 1 | 250 | 0.61 to 0.98 | 21.9% to 86.7% |
+| 2023 | 250 | 0 | 250 | 0.63 to 1.57 | 55.5% to 92.0% |
+| 2024 | 252 | 4 | 248 | 0.98 to 1.60 | 19.8% to 91.2% |
+| 2025 | 250 | 0 | 250 | 1.06 to 1.53 | 62.6% to 89.4% |
+| 2026 | 233 | 0 | 233 | 1.10 to 1.51 | 66.2% to 86.1% |
