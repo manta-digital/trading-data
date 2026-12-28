@@ -85,9 +85,7 @@ def client(app: FastAPI) -> TestClient:
 
 class TestOverviewRoute:
     def test_it_returns_the_overview_shape(self, client, monkeypatch) -> None:
-        monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
-        )
+        monkeypatch.setattr(f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts())
 
         response = client.get("/api/v1/overview")
 
@@ -119,9 +117,7 @@ class TestOverviewRoute:
 
     def test_it_serves_no_credits(self, client, monkeypatch) -> None:
         """SC7: the credit line is a different route's job (D2)."""
-        monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
-        )
+        monkeypatch.setattr(f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts())
 
         assert "credits" not in client.get("/api/v1/overview").text
 
@@ -133,9 +129,7 @@ class TestOverviewRoute:
         assertion that fails when someone passes a real ``pid_is_alive``,
         because the response body looks identical either way.
         """
-        monkeypatch.setattr(
-            f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts()
-        )
+        monkeypatch.setattr(f"{ROUTE_MODULE}.gather_db_facts", lambda _conn: _facts())
         seen: dict[str, object] = {}
         real_build = __import__(
             ROUTE_MODULE, fromlist=["build_overview"]

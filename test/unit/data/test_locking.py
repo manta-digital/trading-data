@@ -214,9 +214,7 @@ class TestMinutePublishLock:
         cur.fetchone.side_effect = [(7,), (False,)]
         with try_advisory_lock(conn, "AAPL", "minute") as acquired:
             assert acquired is False
-        assert _statements(conn)[1:] == [
-            "SELECT pg_try_advisory_xact_lock_shared(%s)"
-        ]
+        assert _statements(conn)[1:] == ["SELECT pg_try_advisory_xact_lock_shared(%s)"]
 
     def test_a_publish_takes_it_alone_with_the_daemons_wait(self) -> None:
         conn = _make_conn()
