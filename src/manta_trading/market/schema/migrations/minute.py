@@ -18,6 +18,7 @@ from manta_trading.constants import (
     DAILY_COVERAGE_VIEW,
     DAILY_HISTORY_MONTHS,
     DAILY_MONTHLY_REFRESH_START_OFFSET,
+    DAILY_QUARTERLY_REFRESH_START_OFFSET,
     DAILY_OHLCV_CHUNK_INTERVAL,
     DAILY_OHLCV_TABLE,
     GRANULARITY_SOURCE,
@@ -114,6 +115,10 @@ def _minute_cagg_views_sql_array() -> str:
 _MINUTE_REFRESH_START_SQL = _interval_seconds_sql(MINUTE_CAGG_REFRESH_START_OFFSET)
 #: daily_monthly_ohlcv refresh start_offset, rendered once (035, 054).
 _DAILY_MONTHLY_REFRESH_START_SQL = _interval_seconds_sql(DAILY_MONTHLY_REFRESH_START_OFFSET)
+#: daily_quarterly_ohlcv refresh start_offset, rendered once (035, 075).
+_DAILY_QUARTERLY_REFRESH_START_SQL = _interval_seconds_sql(
+    DAILY_QUARTERLY_REFRESH_START_OFFSET
+)
 
 
 #: Converge every minute cagg refresh policy's start_offset to the constant
@@ -2104,7 +2109,7 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
                       AND proc_name = 'policy_refresh_continuous_aggregate'
                 ) THEN
                     PERFORM add_continuous_aggregate_policy('daily_quarterly_ohlcv',
-                        start_offset  => INTERVAL '270 days',
+                        start_offset  => {_DAILY_QUARTERLY_REFRESH_START_SQL},
                         end_offset    => INTERVAL '90 days',
                         schedule_interval => INTERVAL '1 day');
                 END IF;
@@ -3022,5 +3027,36 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             _DATA_STATUS_VIEW_WITH_DAILY_NEVER_DUE,
             _DATA_STATUS_VIEW_WITHOUT_DAILY_NEVER_DUE,
         ),
+    },
+    {
+        "id": "075_daily_quarterly_refresh_window",
+        "description": (
+            "Widen daily_quarterly_ohlcv's refresh start_offset to "
+            "DAILY_QUARTERLY_REFRESH_START_OFFSET (issue #103): the 270-day "
+            "value left a 180-day window, narrower than two quarters, so the "
+            "policy failed with 'refresh window too small' on some days near a "
+            "quarter's end. Guarded: alters only a policy whose start_offset "
+            "differs from the constant; 035 renders the same constant."
+        ),
+        "sql": f"""
+            DO $$
+            DECLARE
+                v_job     integer;
+                v_config  jsonb;
+            BEGIN
+                SELECT job_id, config INTO v_job, v_config
+                FROM timescaledb_information.jobs
+                WHERE hypertable_name = 'daily_quarterly_ohlcv'
+                  AND proc_name = 'policy_refresh_continuous_aggregate';
+
+                IF v_job IS NOT NULL
+                   AND (v_config->>'start_offset')::interval
+                       <> {_DAILY_QUARTERLY_REFRESH_START_SQL} THEN
+                    PERFORM alter_job(v_job, config => jsonb_set(
+                        v_config, '{{start_offset}}',
+                        to_jsonb(({_DAILY_QUARTERLY_REFRESH_START_SQL})::text)));
+                END IF;
+            END $$;
+        """,
     },
 ]

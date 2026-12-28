@@ -665,6 +665,14 @@ too small"); the original 90 days left a 60-day window, shorter than two
 leaves 90 — never fewer than two months. Rendered by migrations 035 and 054.
 """
 
+DAILY_QUARTERLY_REFRESH_START_OFFSET: timedelta = timedelta(days=365)
+"""``start_offset`` of ``daily_quarterly_ohlcv``'s refresh policy; ``end_offset``
+stays 90 days. The original 270 days left a 180-day window, shorter than two
+quarters, so on some days near a quarter's end it held no whole quarter and the
+policy failed as the monthly one had (issue #103). 365 days leaves 275, more than
+two 92-day quarters. Rendered by migrations 035 and 075.
+"""
+
 MINUTE_CAGG_REFRESH_SCHEDULE_INTERVAL: timedelta = timedelta(hours=1)
 """``schedule_interval`` of the 1h and 4h minute caggs' refresh policies.
 
