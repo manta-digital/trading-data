@@ -36,14 +36,13 @@ def _settings(**overrides):
     settings = MagicMock()
     settings.timescale_db_url = "postgresql://ts/db"
     settings.eodhd_api_key = "k"
-    settings.minute_firing_days = (5,)
     for key, value in overrides.items():
         setattr(settings, key, value)
     return settings
 
 
 def _facts() -> OverviewFacts:
-    facts = OverviewFacts(_NOW, "manta9000", minute_firing_days=(5,))
+    facts = OverviewFacts(_NOW, "manta9000")
     facts.open_runs = {kind: [] for kind in PassKind}
     facts.latest_ended = {kind: None for kind in PassKind}
     facts.sources = [SourceFreshness("minute bars", None)]

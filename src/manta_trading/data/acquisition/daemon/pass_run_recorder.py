@@ -166,17 +166,6 @@ class PassRunRecorder:
         except psycopg.Error:
             _logger.exception("pass_runs: could not close run %s", run_id)
 
-    def clear_walk_anchor(self, run_id: UUID | None) -> None:
-        """Withdraw a run's walk-anchor claim. A None run_id is a no-op."""
-        if run_id is None:
-            return
-        try:
-            self._repo.clear_walk_anchor(run_id)
-        except psycopg.Error:
-            _logger.exception(
-                "pass_runs: could not clear the walk anchor for run %s", run_id
-            )
-
     def _close_stale(self, kind: PassKind, now: datetime) -> None:
         """Close rows of this kind that no live pass owns, in one read.
 

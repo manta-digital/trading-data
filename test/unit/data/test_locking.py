@@ -5,16 +5,19 @@ Uses a mock psycopg connection; no live DB required.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
+from typing import Any
+from unittest.mock import MagicMock, call
 
 import pytest
 
 import manta_trading.data.locking as locking_mod
+from manta_trading.constants import DAEMON_LOCK_TIMEOUT, MINUTE_PUBLISH_LOCK_KEY
 from manta_trading.data.locking import (
     _held_keys,
     _lock_key_cache,
     advisory_lock,
     lock_key,
+    minute_publish_lock,
     try_advisory_lock,
 )
 
@@ -174,3 +177,52 @@ class TestTryAdvisoryLock:
         # Should NOT raise even though held_keys is non-empty
         with try_advisory_lock(conn, "AAPL", "daily") as acquired:
             assert acquired is True
+
+
+# ---------------------------------------------------------------------------
+# The minute publish lock (slice 180 D4)
+# ---------------------------------------------------------------------------
+
+
+def _statements(conn: MagicMock) -> list[str]:
+    cur = conn.cursor.return_value.__enter__.return_value
+    return [c[0][0] for c in cur.execute.call_args_list]
+
+
+class TestMinutePublishLock:
+    def test_a_minute_lock_shares_it_before_the_symbols_own(self) -> None:
+        conn = _make_conn(7)
+        with advisory_lock(conn, "AAPL", "minute", timeout="30s"):
+            held = set(_held_keys(conn))
+        *_, limit, shared, own = _statements(conn)
+        assert "lock_timeout" in limit
+        assert shared == "SELECT pg_advisory_xact_lock_shared(%s)"
+        assert own == "SELECT pg_advisory_xact_lock(%s)"
+        # Not a symbol lock, so not counted as one.
+        assert held == {7}
+
+    @pytest.mark.parametrize("lock", [advisory_lock, try_advisory_lock])
+    def test_a_daily_lock_does_not_take_it(self, lock: Any) -> None:
+        conn = _make_conn(7)
+        with lock(conn, "AAPL", "daily"):
+            pass
+        assert not any("shared" in sql for sql in _statements(conn))
+
+    def test_a_try_during_a_publish_does_not_take_the_symbols_lock(self) -> None:
+        conn = _make_conn(7)
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.side_effect = [(7,), (False,)]
+        with try_advisory_lock(conn, "AAPL", "minute") as acquired:
+            assert acquired is False
+        assert _statements(conn)[1:] == [
+            "SELECT pg_try_advisory_xact_lock_shared(%s)"
+        ]
+
+    def test_a_publish_takes_it_alone_with_the_daemons_wait(self) -> None:
+        conn = _make_conn()
+        minute_publish_lock(conn)
+        cur = conn.cursor.return_value.__enter__.return_value
+        assert cur.execute.call_args_list == [
+            call(f"SET LOCAL lock_timeout = '{DAEMON_LOCK_TIMEOUT}'"),
+            call("SELECT pg_advisory_xact_lock(%s)", (MINUTE_PUBLISH_LOCK_KEY,)),
+        ]

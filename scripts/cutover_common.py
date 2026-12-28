@@ -167,14 +167,16 @@ def release_timer(was_active: bool) -> None:
         print(f"    {PASS_TIMER} left inactive, as found")
 
 
-def install(ref: str, commit: str) -> str:
+def install(ref: str, commit: str, *options: str) -> str:
+    """Run the installer for ``ref``, with more of its options if given; returns
+    the installed version."""
     # The sudoers rule (deploy/sudoers.d/manta-ops) names the main checkout's
     # installer; a cutover run from a git worktree must still call that path.
     common_dir = run(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]
     ).stdout.strip()
     installer = Path(common_dir).parent / "deploy/install-production.sh"
-    run([str(installer), "--ref", ref], sudo=True, stream=True)
+    run([str(installer), "--ref", ref, *options], sudo=True, stream=True)
     installed = out(
         ["-u", SERVICE_USER, "git", "-C", str(INSTALL_DIR), "rev-parse", "HEAD"],
         sudo=True,
@@ -394,71 +396,10 @@ def wait_for_unit_to_end(unit: str) -> None:
         time.sleep(POLL_SECONDS)
 
 
-def journal_line_since(
-    unit: str, cursor: str, pattern: re.Pattern[str]
-) -> re.Match[str] | None:
-    """First match of ``pattern`` in ``unit``'s journal after ``cursor``."""
-    text = out(
-        [
-            "journalctl",
-            "-u",
-            unit,
-            "--after-cursor",
-            cursor,
-            "-q",
-            "--no-pager",
-            "-o",
-            "cat",
-        ]
-    )
-    return pattern.search(text)
-
-
-def wait_for_unit_or_line(unit: str, cursor: str, pattern: re.Pattern[str]) -> bool:
-    """Block until ``pattern`` appears in the journal or ``unit`` ends.
-
-    Returns True when the line was seen (the unit may still be running),
-    False when the unit ended without it. Slice 921 / #22: a minute firing is
-    unbounded — after its trailing phase it backfills until quota runs out —
-    so a cutover that waits for the unit to END waits for days. It waits for
-    the line it needs instead.
-    """
-    while unit_active(unit):
-        if journal_line_since(unit, cursor, pattern) is not None:
-            return True
-        print(f"    {unit} is running — waiting ({POLL_SECONDS}s) …", flush=True)
-        time.sleep(POLL_SECONDS)
-    return journal_line_since(unit, cursor, pattern) is not None
-
-
 def stop_unit(unit: str) -> None:
     """``systemctl stop`` and wait for the unit to be gone."""
     run(["systemctl", "stop", unit], sudo=True)
     wait_for_unit_to_end(unit)
-
-
-def fire_unit_until(
-    unit: str, mt_run_args: list[str], pattern: re.Pattern[str]
-) -> tuple[str, str, bool]:
-    """Fire ``unit`` and stop it once ``pattern`` shows in its journal.
-
-    Returns (journal cursor, start instant, pattern seen). The unit is left
-    alone when it ends before the line appears — the journal then explains
-    why. Sibling of ``fire_unit``, which waits for the unit itself to end.
-    """
-    cursor = journal_cursor()
-    started = datetime.now(UTC).isoformat(timespec="seconds")
-    # NOT ``mt-run``: it streams the journal and returns only when the unit
-    # ENDS, which for a backfill-bound minute firing is days — the 0.14.1
-    # cutover sat inside it for two hours after the trailing line. Start the
-    # unit without blocking and watch the journal for the line instead.
-    print(f"    systemctl start --no-block {unit}; follow with: mt-run follow")
-    run(["systemctl", "start", "--no-block", unit], sudo=True)
-    reached = wait_for_unit_or_line(unit, cursor, pattern)
-    if reached and unit_active(unit):
-        say(f"  {pattern.pattern!r} reached — stopping {unit}; the timers own the rest")
-        stop_unit(unit)
-    return cursor, started, reached
 
 
 def fire_unit(unit: str, mt_run_args: list[str]) -> tuple[str, str]:

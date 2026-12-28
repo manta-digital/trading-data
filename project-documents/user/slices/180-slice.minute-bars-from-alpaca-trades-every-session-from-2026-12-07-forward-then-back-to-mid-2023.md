@@ -9,7 +9,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261226
 dateUpdated: 20261226
-status: not_started
+status: complete
 turns: 128
 promptTokens: 9484540
 cachedTokens: 8735861
@@ -433,7 +433,7 @@ Status: decided
     `test_operations.py`, `test_operations_serving.py`, `test_189_operations_nfr.py`,
     `test_922_overview_nfr.py`;
   - bars: `test_off_tape_marking.py`, `test_closing_print.py`.
-- `mt data refetch` and `pull` for `1m` rebuild one symbol's sessions from Alpaca, each with a
+- `mt data pull` for `1m` rebuilds one symbol's sessions from Alpaca, each with a
   publish whose only symbol is that one. It stages, replaces and clears only that symbol's
   rows, and applies D7's check to a session of the history. The session's ledger row keeps its
   figures; its `published_at` is renewed and its refresh stamp cleared, so that the job runs
@@ -533,19 +533,19 @@ staging tables, which can hold over ten million rows, and keeps the ledger.
 
 ### Technical Requirements
 
-- [ ] Unit tests for the bar rules, spelling, identity, session choice and gap splitting, with
+- [x] Unit tests for the bar rules, spelling, identity, session choice and gap splitting, with
       real Alpaca responses as fixtures.
-- [ ] Integration tests for publishing, resuming and the refresh job on a compressed chunk.
-- [ ] The full unit and integration suites have no failure that the slice's base did not have.
-- [ ] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`: the median
+- [x] Integration tests for publishing, resuming and the refresh job on a compressed chunk.
+- [x] The full unit and integration suites have no failure that the slice's base did not have.
+- [x] `test/load/test_167_data_status_nfr.py` passes with `MT_RUN_LOAD_TESTS=1`: the median
       full-universe `data_status` read stays under 3.9 s, half the 7.8 s raw scan, on the test's
       production-shaped database.
-- [ ] No code that fetches EODHD intraday bars is left: `grep -ri eodhd_intraday src` is empty,
+- [x] No code that fetches EODHD intraday bars is left: `grep -ri eodhd_intraday src` is empty,
       comments and docstrings included.
-- [ ] No key in source, logs or reports.
-- [ ] `docs/api/reference.md` and `docs/api/agents.md` say that minute history is current,
+- [x] No key in source, logs or reports.
+- [x] `docs/api/reference.md` and `docs/api/agents.md` say that minute history is current,
       which sessions still have the volume fault, and how overnight minutes are dated.
-- [ ] Runbook 100, architecture 140, README and CHANGELOG are updated.
+- [x] Runbook 100, architecture 140, README and CHANGELOG are updated.
 
 ### Integration Requirements
 
@@ -555,21 +555,39 @@ staging tables, which can hold over ten million rows, and keeps the ledger.
 ### Verification Walkthrough
 
 Run from the checkout root as OS user `manta`. Step 1 needs only the test database. Steps 2
-to 6 run in the `/release` skill once the Project Manager has asked for the release. The
-script and the table do not exist yet.
+to 6 run in the `/release` skill once the Project Manager has asked for the release.
 
 ```bash
 # 1. All tests, and the status view's load test.
-uv run pytest test/unit -q
-uv run pytest test/integration -q
-MT_RUN_LOAD_TESTS=1 uv run pytest test/load/test_167_data_status_nfr.py -q
+# The tests read the test database's address from the environment, not from .env.
+export MT_TIMESCALE_TEST_URL="$(grep '^MT_TIMESCALE_TEST_URL=' .env | cut -d= -f2- | tr -d '"')"
+uv run --extra dev pytest test/unit -q
+find test/integration -name 'test*.py' | sort |
+  while read -r f; do uv run --extra dev pytest "$f" -q </dev/null | tail -n 1; done
+MT_RUN_LOAD_TESTS=1 uv run --extra dev pytest test/load/test_167_data_status_nfr.py -q
 
 # 2. The cutover. Rerun the same command after any failure.
 uv run python scripts/cutover_180_alpaca_minutes.py vX.Y.Z
 ```
 
-Expected: no test failure that the slice's base did not have; every cutover step `PASS`, exit
-0, and the path of its report, which holds the output of both `caggs` checks.
+Expected for 1, as run on 2026-12-26:
+
+```
+6419 passed, 5 skipped, 5 warnings, 21 subtests passed in 242.21s (0:04:02)    # unit
+2030 passed, 123 skipped, 8 failed                                  # integration, summed
+3 passed in 413.68s (0:06:53)                                               # load
+```
+
+The integration tier takes about an hour. It ran file by file, with nothing else on the test
+database: file by file, a crash of the test server ends one file, not the run. The sum
+includes the two tests that failed at first and passed after a fix (task 32's note). The eight
+failures are the base's: `test_tick_status_cli.py` (2), the two `priority1` tests of
+`test_cli_lists.py`, `test_migration_051_052.py` (2) and `test_policy_advances_head.py` (2). An
+error `tuple concurrently updated` or `deleted` in a fixture's setup is known (#96): run that
+file again.
+
+Expected for 2: every cutover step `PASS`, exit 0, and the path of its report, which holds the
+output of both `caggs` checks.
 
 ```bash
 # 3. The ledger. The subshell keeps .env out of yours.
@@ -664,7 +682,7 @@ Expected for 5: `count` above 0 both times. For 6: `enabled`; a next firing at 0
 - Install with an Alpaca key already in the service's file: its value does not change.
 - Pass running at the time of the next firing's limit: it stops, and the timer starts a new one.
 - Release while the pass runs: the pass is stopped, and started again at the end.
-- `mt data refetch` for `1m` on a loaded session: that symbol's bars are rebuilt, all others
+- `mt data pull` for `1m` on a loaded session: that symbol's bars are rebuilt, all others
   are identical, and the rollups are refreshed again. On a session before 2023-06-20: refused
   with an error.
 - A removed setting still in the environment or the env file: `Settings` raises and names it.

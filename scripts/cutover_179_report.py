@@ -152,12 +152,17 @@ class ReportedStep(Protocol):
 
 
 def cutover_note(
-    ref: str, commit: str, ok: bool, steps: Iterable[ReportedStep], day: date
+    ref: str,
+    commit: str,
+    ok: bool,
+    steps: Iterable[ReportedStep],
+    day: date,
+    title: str = "Slice 179 cutover: the minute history restore",
 ) -> str:
     """Each step's outcome and what it noted: map counts, rows, measured times."""
     lines = [
         *_front_matter(day),
-        "# Slice 179 cutover: the minute history restore",
+        f"# {title}",
         "",
         f"Release {ref} ({commit[:12] or 'not resolved'}): {'PASS' if ok else 'FAIL'}.",
         "",

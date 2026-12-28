@@ -28,14 +28,19 @@ def et(day: date, hour: int, minute: int = 0) -> datetime:
 
 
 def window(
-    session: date, previous: date | None = None, previous_close_hour: int = 20
+    session: date,
+    previous: date | None = None,
+    previous_close_hour: int = 20,
+    close_hour: int = 20,
 ) -> SessionWindow:
-    """A regular session's window; ``previous`` is the session before it."""
+    """A session's window; ``previous`` is the one before it. The hours are of the
+    extended closes, 17 on an early close."""
     return build_session_window(
         session,
-        close=et(session, 16),
+        open=et(session, 9, 30),
+        close=et(session, close_hour - 4),
         extended_open=et(session, 4),
-        extended_close=et(session, 20),
+        extended_close=et(session, close_hour),
         previous_extended_close=(
             et(previous, previous_close_hour) if previous else None
         ),
@@ -44,11 +49,18 @@ def window(
 
 class TestSessionWindow:
     def test_calendar_day_before_overnight_trading(self) -> None:
+        thursday, friday = date(2026, 12, 3), date(2026, 12, 4)
+        w = window(thursday, previous=date(2026, 12, 2))
+        assert (w.start, w.end) == (et(thursday, 0), et(friday, 0))
+        assert w.contains(et(thursday, 20))
+        assert not w.contains(et(date(2026, 12, 2), 23, 59))
+
+    def test_the_last_calendar_day_ends_at_its_extended_close(self) -> None:
         friday = date(2026, 12, 4)
         w = window(friday, previous=date(2026, 12, 3))
-        assert (w.start, w.end) == (et(friday, 0), et(date(2026, 12, 5), 0))
-        assert w.contains(et(friday, 20))
-        assert not w.contains(et(date(2026, 12, 3), 23, 59))
+        assert (w.start, w.end) == (et(friday, 0), et(friday, 20))
+        monday = window(date(2026, 12, 7), previous=friday)
+        assert w.end == monday.start
 
     def test_first_overnight_session_starts_at_fridays_extended_close(self) -> None:
         monday, friday = date(2026, 12, 7), date(2026, 12, 4)
@@ -64,6 +76,11 @@ class TestSessionWindow:
         w = window(date(2027, 11, 29), previous=friday, previous_close_hour=17)
         assert w.start == et(friday, 17)
 
+    def test_an_early_close_ends_the_span_early(self) -> None:
+        christmas_eve = date(2026, 12, 24)
+        w = window(christmas_eve, previous=date(2026, 12, 23), close_hour=17)
+        assert (w.start, w.end) == (et(date(2026, 12, 23), 20), et(christmas_eve, 17))
+
     def test_a_bar_at_the_end_is_outside(self) -> None:
         w = window(date(2026, 12, 8), previous=date(2026, 12, 7))
         assert w.contains(w.start)
@@ -72,15 +89,17 @@ class TestSessionWindow:
 
     def test_bounds_are_utc(self) -> None:
         w = window(date(2026, 12, 8), previous=date(2026, 12, 7))
+        assert w.open == datetime(2026, 12, 8, 14, 30, tzinfo=UTC)
         assert w.close == datetime(2026, 12, 8, 21, tzinfo=UTC)
         assert w.close.tzinfo is UTC
 
     @pytest.mark.parametrize(
-        "missing", ["close", "extended_open", "extended_close", "previous"]
+        "missing", ["open", "close", "extended_open", "extended_close", "previous"]
     )
     def test_a_missing_bound_raises_naming_the_session(self, missing: str) -> None:
         session = date(2026, 12, 8)
         bounds: dict[str, datetime | None] = {
+            "open": et(session, 9, 30),
             "close": et(session, 16),
             "extended_open": et(session, 4),
             "extended_close": et(session, 20),

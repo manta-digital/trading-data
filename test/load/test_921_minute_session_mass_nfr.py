@@ -78,8 +78,8 @@ pytestmark = [
 
 
 #: The instant these tests judge from — the day after the fixture's dense
-#: session, past its 04:05 UTC judging boundary.
-JUDGED_AT = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
+#: session, past the instant it is judged from.
+JUDGED_AT = datetime(2026, 9, 9, 18, 0, tzinfo=UTC)
 
 
 def _judged_session(conn):

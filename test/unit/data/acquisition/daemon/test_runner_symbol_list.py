@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 from manta_trading.constants import CycleGranularity
 from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import MINUTE_EXIT_OK
 from manta_trading.data.acquisition.daemon.runner import (
     SCOPE_ALL_ACTIVE,
     Runner,
@@ -15,11 +16,8 @@ from manta_trading.data.acquisition.daemon.runner import (
 from manta_trading.data.acquisition.pass_runs import PassKind
 from manta_trading.data.acquisition.quota import QuotaBucket
 
-from .test_runner_pass_runs import (
-    _WEDNESDAY,
-    FakeRecorder,
-    _conn_factory,
-)
+from ._harness import FakeRecorder
+from .test_runner_pass_runs import _SATURDAY, _conn_factory
 
 
 def _runner(
@@ -41,9 +39,9 @@ def _runner(
         bucket=QuotaBucket(now=lambda: 0.0, sleep=lambda _s: None),
         conn_factory=_conn_factory(),
         run_daily_cycle=daily,
-        run_minute_cycle=MagicMock(return_value=CycleReport()),
+        run_minute_cycle=MagicMock(return_value=MINUTE_EXIT_OK),
         run_ca_update=MagicMock(),
-        clock=lambda: _WEDNESDAY,
+        clock=lambda: _SATURDAY,
         pass_run_recorder=recorder,  # type: ignore[arg-type]
         run_symbol_list_update=update,
     )

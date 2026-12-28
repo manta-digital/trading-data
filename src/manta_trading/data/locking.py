@@ -4,6 +4,11 @@ Two entry-points:
   advisory_lock      — exclusive xact-level lock for daemon writers (≤ 1 held at a time)
   try_advisory_lock  — non-blocking test for backtest read-path callers
 
+For granularity 'minute' both first share MINUTE_PUBLISH_LOCK_KEY, which
+minute_publish_lock takes exclusively: publishing a session excludes every other
+minute writer with one lock (slice 180 D4). The shared key is not a symbol lock,
+so it does not count toward "at most one held at a time".
+
 Lock keys are derived from (symbol, granularity) via hashtextextended, cached
 per-process in an LRU cache keyed on the pair.
 
@@ -18,6 +23,12 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import TYPE_CHECKING
+
+from manta_trading.constants import (
+    DAEMON_LOCK_TIMEOUT,
+    MINUTE_PUBLISH_LOCK_KEY,
+    CycleGranularity,
+)
 
 if TYPE_CHECKING:
     import psycopg
@@ -82,6 +93,50 @@ _lock_key_cache: dict[tuple[str, str], int] = {}
 
 
 # ---------------------------------------------------------------------------
+# The minute publish lock
+# ---------------------------------------------------------------------------
+
+
+def _set_lock_timeout(conn: psycopg.Connection[object], timeout: str) -> None:
+    # SET LOCAL does not accept parameterized values in PostgreSQL.
+    # Timeout is an internal constant (never user-supplied), validated
+    # to contain only alphanumeric chars, spaces, and underscores.
+    if not all(c.isalnum() or c in (" ", "_") for c in timeout):
+        raise ValueError(f"Unsafe lock timeout value: {timeout!r}")
+    with conn.cursor() as cur:
+        cur.execute(f"SET LOCAL lock_timeout = '{timeout}'")  # noqa: S608
+
+
+def minute_publish_lock(conn: psycopg.Connection[object]) -> None:
+    """Exclude every other minute writer until this transaction ends.
+
+    Raises ``psycopg.errors.LockNotAvailable`` after ``DAEMON_LOCK_TIMEOUT``.
+    """
+    _set_lock_timeout(conn, DAEMON_LOCK_TIMEOUT)
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", (MINUTE_PUBLISH_LOCK_KEY,))
+
+
+def minute_writer_lock(conn: psycopg.Connection[object]) -> None:
+    """Share the publish lock until this transaction ends; waits for a publish.
+
+    Taken before any other lock. The wait is bounded by the ``lock_timeout`` the
+    caller has set.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT pg_advisory_xact_lock_shared(%s)", (MINUTE_PUBLISH_LOCK_KEY,)
+        )
+
+
+def _try(conn: psycopg.Connection[object], function: str, key: int) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT {function}(%s)", (key,))  # noqa: S608
+        row = cur.fetchone()
+        return bool(row[0]) if row is not None else False
+
+
+# ---------------------------------------------------------------------------
 # Advisory lock context managers
 # ---------------------------------------------------------------------------
 
@@ -127,14 +182,11 @@ def advisory_lock(
                 f"rolled back before acquiring a new one."
             )
 
+    if timeout is not None:
+        _set_lock_timeout(conn, timeout)
+    if granularity == CycleGranularity.MINUTE:
+        minute_writer_lock(conn)
     with conn.cursor() as cur:
-        if timeout is not None:
-            # SET LOCAL does not accept parameterized values in PostgreSQL.
-            # Timeout is an internal constant (never user-supplied), validated
-            # to contain only alphanumeric chars, spaces, and underscores.
-            if not all(c.isalnum() or c in (" ", "_") for c in timeout):
-                raise ValueError(f"Unsafe lock timeout value: {timeout!r}")
-            cur.execute(f"SET LOCAL lock_timeout = '{timeout}'")  # noqa: S608
         cur.execute("SELECT pg_advisory_xact_lock(%s)", (key,))
 
     if _DAEMON_LOCK_ASSERTIONS:
@@ -161,15 +213,14 @@ def try_advisory_lock(
 
     Yields:
         True  — lock acquired; caller may proceed.
-        False — lock not available; caller should skip or retry.
+        False — lock not available, or a minute publish is running; caller
+                should skip or retry.
     """
     key = lock_key(conn, symbol, granularity)
-    with conn.cursor() as cur:
-        cur.execute("SELECT pg_try_advisory_xact_lock(%s)", (key,))
-        row = cur.fetchone()
-        acquired: bool = bool(row[0]) if row is not None else False
-
-    yield acquired
+    may_write = granularity != CycleGranularity.MINUTE or _try(
+        conn, "pg_try_advisory_xact_lock_shared", MINUTE_PUBLISH_LOCK_KEY
+    )
+    yield may_write and _try(conn, "pg_try_advisory_xact_lock", key)
 
 
 # ---------------------------------------------------------------------------

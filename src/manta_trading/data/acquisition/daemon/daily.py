@@ -38,7 +38,6 @@ from manta_trading.data.acquisition.outcomes import (
 )
 from manta_trading.data.acquisition.state import (
     LastAttemptOutcome,
-    MinutePassOutcome,
 )
 from manta_trading.data.acquisition.symbols import iter_active_instruments
 from manta_trading.data.eodhd_ticker import eodhd_ticker
@@ -76,7 +75,7 @@ tests cannot drift apart."""
 
 @dataclass
 class CycleReport:
-    """Summary of one run_daily_cycle or run_minute_cycle pass."""
+    """Summary of one run_daily_cycle pass."""
 
     success_count: int = 0
     partial_count: int = 0
@@ -95,52 +94,13 @@ class CycleReport:
     from the count above because it means the request was wrong, not the
     reference data."""
 
-    minute_pass_outcome: "MinutePassOutcome | None" = None
-    """How a MINUTE pass ended (slice 921). The process exit code is a lookup
-    on this value, so it must be carried rather than reconstructed from counts
-    or log text.
-
-    **Always None on a daily report.** Task 4.6 asked what the daily path puts
-    here: nothing. The abort conditions this names — an EODHD 402 on the
-    intraday endpoint, and a minute-pass provider-failure streak — are
-    properties of the minute pass, and the daily cycle has neither a phase
-    structure nor a breaker. A daily consumer that reads this gets None and
-    must fall back to its own exit convention, exactly as before this field
-    existed. Adding it here rather than to a minute-only report keeps
-    ``run_minute_cycle``'s return type unchanged for every existing caller."""
-
-    minute_trailing_completed: bool = False
-    """True when a minute pass's TRAILING phase walked its whole scope
-    (slice 921). The exit mapping needs it: QUOTA_EXHAUSTED *after* the
-    trailing phase is the designed steady state (exit 0), while the same
-    outcome *inside* it means the current session was never collected
-    (exit 3). Always False on a daily report."""
-
-    minute_trailing_required: bool = True
-    """False when the minute pass ran on a day ``MT_MINUTE_FIRING_DAYS`` does
-    not name: no current session was owed, the trailing phase was skipped and
-    the whole allowance went to backfill, so ``minute_trailing_completed`` is
-    False without meaning anything was missed. The exit mapping treats quota
-    exhaustion on such a day as the designed end (exit 0)."""
-
-    trailing_symbols_attempted: int = 0
-    """How many symbols the minute pass's TRAILING phase actually reached
-    (slice 922). Carried so the pass_runs close detail can be written without
-    re-deriving it from ``symbol_outcomes``, which holds the union of both
-    phases and so cannot answer "how far did trailing get". Always 0 on a
-    daily report."""
-
-    backfill_symbols_attempted: int = 0
-    """How many symbols the minute pass's BACKFILL phase reached (slice 922).
-    Always 0 on a daily report."""
-
     daily_pass_completed: bool = False
     """True when a DAILY pass walked its pending list to the end (slice 922).
 
     False means the pass stopped early — a shutdown between symbols, or an
     aborted quota wait — so the remaining symbols were never attempted. A
     pass with nothing actionable completed by definition: there was nothing
-    left to walk. Always False on a minute report.
+    left to walk.
 
     The daily exit code does not read this (Decision 5): it stays 0, as it
     was before pass_runs existed. This only distinguishes COMPLETE from
@@ -149,13 +109,7 @@ class CycleReport:
     nothing_actionable: bool = False
     """True when the cycle derived an empty work list and made no provider
     call. Lets the runner distinguish a drained scope from a closed cadence
-    gate without re-deriving the work list (912 D4).
-
-    **Always False on a minute report.** ``run_minute_cycle`` returns EMPTY for
-    a symbol with no actionable gap, which is indistinguishable from "fetched
-    and got nothing", so the minute path publishes no drained signal and this
-    slice deliberately does not add one. Consequently the runner can only reach
-    NO_ACTIONABLE_WORK for daily-only scopes."""
+    gate without re-deriving the work list (912 D4)."""
 
     @property
     def total(self) -> int:
@@ -924,8 +878,8 @@ def _do_daily_symbol(
             tzinfo=_UTC,
         )
 
-    # Happy-path via marker (slice 165) — mirrors _do_minute_symbol; without
-    # it a successful daily fetch emits no line identifying its entry point.
+    # Happy-path via marker (slice 165); without it a successful daily fetch
+    # emits no line identifying its entry point.
     _logger.info(
         "daily fetch: %s window=[%s → %s] via=%s",
         symbol,

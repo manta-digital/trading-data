@@ -6,7 +6,7 @@ Centralizes outbound EODHD calls so:
   2. 429 / Retry-After handling lives in one place (T16a).
   3. Peer-disconnect mid-send is caught and retried (T16a).
 
-Slice 145's daemon code paths (``daily.py``, ``minute.py``,
+Slice 145's daemon code paths (``daily.py``,
 ``adjustment/providers/eodhd.py``) call into ``eodhd_get`` instead of
 hand-rolling ``http.get(url)``.
 
@@ -95,8 +95,8 @@ def eodhd_get(
         client: Shared :class:`httpx.Client` (the cycle's existing one).
         url: Full URL including query string (api_token already attached).
         call_type: Discriminator for the call's credit cost — passed to
-            ``bucket.consume`` (1 credit per /eod, 5 per /intraday,
-            100 per /eod-bulk-last-day).
+            ``bucket.consume`` (1 credit per /eod, 100 per
+            /eod-bulk-last-day).
         bucket: Override the contextvar-resolved bucket. The runner
             sets the contextvar; standalone callers (CLI one-shots)
             may pass an explicit bucket.

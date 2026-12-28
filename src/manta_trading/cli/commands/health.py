@@ -22,7 +22,9 @@ was doing by hand on 2026-08-31, each of which had a silent failure behind it:
 - minute volume vs daily (slice 178) — whether the bars that session holds add
   up to its daily volume. Four extra copies of the closing auction per day, and
   later about 40% of volume missing, went unseen for months because every other
-  check counts bars.
+  check counts bars;
+- minute session loads (slice 180) — how far the history's minutes are rebuilt from
+  Alpaca's trades, and whether published sessions reach the rollups.
 
 The measurement functions are pure (values in, verdict out) so the rules are
 unit-tested without a database; ``gather`` is the only I/O.
@@ -200,17 +202,16 @@ def gather(
     # right — a threshold that fires nightly is noise. What mattered about a
     # starved night was its consequence, and the session-mass check below
     # measures that consequence directly.
-    judged = select_judged_session(
-        fetch_candidate_sessions(conn, now=at),
-        now=at,
-        firing_weekdays=settings.minute_firing_days,
-    )
+    judged = select_judged_session(fetch_candidate_sessions(conn, now=at), now=at)
     mass = fetch_session_mass(conn, judged) if judged is not None else None
     ok, detail = check_minute_session_mass(judged, mass)
     checks.append(HealthCheck("minute session mass", ok, detail))
     from manta_trading.cli.commands.health_minute_volume import gather_minute_volume
 
     checks.append(gather_minute_volume(conn, judged, now=at))
+    from manta_trading.cli.commands.health_minute_loads import gather_minute_loads
+
+    checks.append(gather_minute_loads(conn, now=at))
     from manta_trading.cli.commands.health_off_tape import gather_off_tape
 
     checks.extend(gather_off_tape(conn, judged))

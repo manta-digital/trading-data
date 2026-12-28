@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date as _date_t
 from pathlib import Path
@@ -25,6 +25,7 @@ from manta_trading.constants import (
     DEFAULT_PRINT_MODE,
     PRINTS_ALL_1M_ONLY_MESSAGE,
     CaggTarget,
+    Granularity,
     PrintMode,
     RepairOrder,
 )
@@ -49,7 +50,6 @@ from manta_trading.providers.auth import resolve_auth
 from manta_trading.providers.profiles import get_profile
 
 if TYPE_CHECKING:
-    from manta_trading.constants import Granularity
     from manta_trading.market.maintenance.coverage_parity import CoverageParity
     from manta_trading.market.timescale_minute_db import TimescaleMinuteDataDB
 
@@ -1400,7 +1400,7 @@ def data_rechunk(
     they would stall repeatedly across every window.
 
     Pause only the target family's jobs. The minute jobs must keep running
-    during a daily rewrite, or the daemon's coverage re-seeding loop reopens.
+    during a daily rewrite, or recent sessions read as missing.
 
     Exit codes:
       0   success (or dry run)
@@ -1447,18 +1447,36 @@ def data_rechunk(
 # ---------------------------------------------------------------------------
 
 
+MINUTE_SCOPE_REFUSED = (
+    "The minute pass loads each session for all symbols, so it takes no "
+    "--symbols or --list. Add --daily (without --minute) to run only the daily "
+    "pass for these symbols."
+)
+
+MINUTE_RESET_REFUSED = (
+    "--reset is for 1d only: a 1m pull rebuilds every session asked for, whatever "
+    "its gaps are marked as."
+)
+
+
 @daemon_app.command("run")
 def daemon_run(
     ctx: typer.Context,
     symbols_opt: str | None = typer.Option(
         None,
         "--symbols",
-        help="Comma-separated symbols to process (implies --stop-when-done by default).",
+        help=(
+            "Comma-separated symbols to process (implies --stop-when-done by "
+            "default). Needs --daily alone: the minute pass loads whole sessions."
+        ),
     ),
     list_name: str | None = typer.Option(
         None,
         "--list",
-        help="Named list from symbol-lists.yaml (implies --stop-when-done by default).",
+        help=(
+            "Named list from symbol-lists.yaml (implies --stop-when-done by "
+            "default). Needs --daily alone: the minute pass loads whole sessions."
+        ),
     ),
     minute: bool = typer.Option(False, "--minute", help="Run minute cycles. (Default: both run if neither flag given.)"),
     daily: bool = typer.Option(False, "--daily", help="Run daily cycles. (Default: both run if neither flag given.)"),
@@ -1493,7 +1511,13 @@ def daemon_run(
         help="Path to symbol-lists.yaml (default: config/symbol-lists.yaml).",
     ),
     verbose: bool = typer.Option(
-        False, "--verbose", "-v", help="Print one line per symbol as it completes."
+        False,
+        "--verbose",
+        "-v",
+        help=(
+            "Print one line per symbol of the daily pass and per session of the "
+            "minute pass as it completes."
+        ),
     ),
 ) -> None:
     """Run the long-running acquisition daemon.
@@ -1506,6 +1530,7 @@ def daemon_run(
     import sys
     from datetime import timedelta
 
+    from manta_trading.cli.commands._minute_pass import build_minute_pass
     from manta_trading.constants import CycleGranularity
     from manta_trading.data.acquisition.daemon.runner import (
         SCOPE_ALL_ACTIVE,
@@ -1514,8 +1539,18 @@ def daemon_run(
         make_ca_update_fn,
     )
     from manta_trading.data.acquisition.quota import QuotaBucket
+    from manta_trading.data.historical_minute.alpaca_trades import (
+        AlpacaTradesError,
+        build_trades_client,
+    )
 
     settings = ctx.obj["settings"]
+
+    scoped = symbols_opt is not None or list_name is not None
+    if scoped and (minute or not daily):
+        # Slice 180 D10: a session is loaded and published for all its symbols.
+        print_error(MINUTE_SCOPE_REFUSED, json_mode=False)
+        raise typer.Exit(1)
 
     # Resolve scope.
     symbols_list: list[str] | None = None
@@ -1570,6 +1605,16 @@ def daemon_run(
         print_error("MT_TIMESCALE_DB_URL is not set.", json_mode=False)
         raise typer.Exit(1)
 
+    trades_client = None
+    if CycleGranularity.MINUTE in granularities:
+        try:
+            trades_client = build_trades_client(
+                settings.alpaca_api_key, settings.alpaca_api_secret
+            )
+        except AlpacaTradesError as exc:
+            print_error(str(exc), json_mode=False)
+            raise typer.Exit(1) from None
+
     import psycopg
 
     def _conn_factory() -> psycopg.Connection:
@@ -1589,13 +1634,9 @@ def daemon_run(
     on_symbol_cb = on_symbol_cb if verbose else None
 
     from manta_trading.data.acquisition.daemon.daily import run_daily_cycle as _rdc
-    from manta_trading.data.acquisition.daemon.minute import run_minute_cycle as _rmc
 
     def _daily_cycle(**kwargs):  # type: ignore[no-untyped-def]
         return _rdc(**kwargs, on_symbol=on_symbol_cb)
-
-    def _minute_cycle(**kwargs):  # type: ignore[no-untyped-def]
-        return _rmc(**kwargs, on_symbol=on_symbol_cb)
 
     # Slice 922, Decision 3: only an all-active cycle writes a pass_runs row.
     # A --symbols invocation is the operator poking at a few tickers, not the
@@ -1606,6 +1647,10 @@ def daemon_run(
         else make_pass_run_recorder(settings)
     )
 
+    minute_pass = trades_client and build_minute_pass(
+        settings, trades_client, pass_run_recorder, verbose=verbose
+    )
+
     bucket = QuotaBucket()
     runner = Runner(
         config_obj,
@@ -1613,9 +1658,8 @@ def daemon_run(
         _conn_factory,
         run_ca_update=make_ca_update_fn(settings),
         run_daily_cycle=_daily_cycle if verbose else None,
-        run_minute_cycle=_minute_cycle if verbose else None,
+        run_minute_cycle=minute_pass.run if minute_pass else None,
         pass_run_recorder=pass_run_recorder,
-        minute_firing_days=settings.minute_firing_days,
         run_symbol_list_update=symbol_list_hook(
             settings,
             pass_run_recorder,
@@ -2389,7 +2433,9 @@ _TERMINAL_GAP_STATUSES: frozenset[str] = frozenset(
 )
 
 # Granularities accepted by pull (raw sources only).
-_PULL_GRANULARITIES: frozenset[str] = frozenset({"1d", "1m"})
+_PULL_DAILY = Granularity.D1.value
+_PULL_MINUTES = Granularity.M1.value
+_PULL_GRANULARITIES: frozenset[str] = frozenset({_PULL_DAILY, _PULL_MINUTES})
 
 
 def _resolve_symbols_for_pull(
@@ -2509,7 +2555,7 @@ def data_pull(
     reset: bool = typer.Option(
         False,
         "--reset",
-        help="Reset terminal gap markers to UNKNOWN before fetching.",
+        help="Reset terminal gap markers to UNKNOWN before fetching. 1d only.",
     ),
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Preview actions without making changes."
@@ -2532,16 +2578,22 @@ def data_pull(
     Granularity must be 1d (daily) or 1m (minute). Cagg tokens error clearly.
     Exactly one symbol selector is required: --symbol, --symbols, --list, or --universe.
 
-    Default mode: fetch gaps in window, skip terminal gaps (PROVIDER_HOLE, RETRY_EXHAUSTED).
+    1d: fetch gaps in window, skip terminal gaps (PROVIDER_HOLE, RETRY_EXHAUSTED).
+    1m: rebuild each symbol's sessions in the window from Alpaca's trades, whether
+    they have gaps or not; without a window, every session loaded from Alpaca. A
+    window with a session that was not loaded from Alpaca is an error: the minute
+    pass loads whole sessions.
     --verify: report gaps without fetching.
-    --reset: reset terminal markers before fetching (confirmation required unless --yes or --json).
+    --reset: 1d only; reset terminal markers before fetching (confirmation required
+    unless --yes or --json).
     --dry-run: preview what would change without making changes.
     --verify and --dry-run are mutually exclusive.
     --include-delisted: expand --universe to include delisted instruments; requires --universe.
 
     Exit codes:
       0  success or dry-run/verify
-      1  configuration error, invalid granularity, or no symbol selector
+      1  configuration error, invalid granularity, no symbol selector, or a 1m
+         session that cannot be rebuilt
       2  operator declined confirmation
     """
     import json as _json
@@ -2553,8 +2605,6 @@ def data_pull(
 
     # Validate granularity.
     if granularity not in _PULL_GRANULARITIES:
-        from manta_trading.constants import Granularity
-
         try:
             Granularity(granularity)
             # It's a valid Granularity but not 1d/1m — cagg token.
@@ -2578,6 +2628,11 @@ def data_pull(
             "--verify and --dry-run are mutually exclusive.",
             json_mode=json_output,
         )
+        raise typer.Exit(1)
+
+    minutes = granularity == _PULL_MINUTES
+    if minutes and reset:
+        print_error(MINUTE_RESET_REFUSED, json_mode=json_output)
         raise typer.Exit(1)
 
     settings = ctx.obj["settings"]
@@ -2635,7 +2690,6 @@ def data_pull(
     if reset:
         terminal_gaps = _pull_fetch_terminal_gaps(
             symbols=symbols,
-            granularity=granularity,
             start=parsed_start,
             end=parsed_end,
             settings=settings,
@@ -2665,7 +2719,6 @@ def data_pull(
 
         _pull_reset_and_fetch(
             symbols=symbols,
-            granularity=granularity,
             start=parsed_start,
             end=parsed_end,
             settings=settings,
@@ -2674,7 +2727,21 @@ def data_pull(
         )
         return
 
+    if dry_run and minutes:
+        from manta_trading.cli.commands._minute_pull import preview_minute_pull
+
+        preview_minute_pull(
+            settings,
+            symbols,
+            first=parsed_start,
+            last=parsed_end,
+            json_output=json_output,
+        )
+        return
+
     if dry_run:
+        from manta_trading.constants import DAILY_HISTORY_FLOOR
+
         # dry-run without --reset: show what gaps would be fetched.
         gaps = _pull_query_unknown_gaps(
             symbols=symbols,
@@ -2683,11 +2750,7 @@ def data_pull(
             end=parsed_end,
             settings=settings,
         )
-        cold = _pull_query_cold_symbols(
-            symbols=symbols,
-            granularity=granularity,
-            settings=settings,
-        )
+        cold = _pull_query_cold_symbols(symbols=symbols, settings=settings)
         if json_output:
             print_result(
                 {
@@ -2701,16 +2764,15 @@ def data_pull(
         else:
             msg = f"[dry-run] Would fetch {len(gaps)} gap(s) for {len(symbols)} symbol(s)."
             if cold:
-                floor = "1970-01-01" if granularity == "1d" else "2004-01-01"
                 msg += (
                     f" {len(cold)} cold symbol(s) have no bars yet and will fetch"
-                    f" from {floor}: {', '.join(cold[:10])}"
+                    f" from {DAILY_HISTORY_FLOOR}: {', '.join(cold[:10])}"
                     + (" ..." if len(cold) > 10 else ".")
                 )
             print_result(msg, json_mode=False)
         return
 
-    # Default: fetch gaps.
+    # Default: fetch the gaps (1d) or rebuild the sessions (1m).
     _pull_fetch(
         symbols=symbols,
         granularity=granularity,
@@ -2831,24 +2893,20 @@ def _pull_query_unknown_gaps(
 def _pull_query_cold_symbols(
     *,
     symbols: list[str],
-    granularity: str,
     settings,
 ) -> list[str]:
-    """Return symbols that have no bars in the target table.
+    """Return symbols that have no daily bars.
 
-    These are cold symbols: the fetch will run from the history floor
-    (DAILY_HISTORY_FLOOR for 1d, EODHD_INTRADAY_HORIZON for 1m) even
+    These are cold symbols: the fetch will run from DAILY_HISTORY_FLOOR even
     though data_gaps shows no open gaps for them yet.
     """
     import psycopg
 
-    table = "daily_ohlcv" if granularity == "1d" else "minute_ohlcv"
-    # Table name is an internal constant — not user-supplied.
     sql = (
-        f"SELECT s.sym FROM unnest(%s::text[]) AS s(sym) "  # noqa: S608
-        f"WHERE NOT EXISTS ("
-        f"  SELECT 1 FROM {table} WHERE symbol = s.sym LIMIT 1"
-        f")"
+        "SELECT s.sym FROM unnest(%s::text[]) AS s(sym) "
+        "WHERE NOT EXISTS ("
+        "  SELECT 1 FROM daily_ohlcv WHERE symbol = s.sym LIMIT 1"
+        ")"
     )
     with psycopg.connect(settings.timescale_db_url) as conn:
         with conn.cursor() as cur:
@@ -2859,18 +2917,15 @@ def _pull_query_cold_symbols(
 def _pull_fetch_terminal_gaps(
     *,
     symbols: list[str],
-    granularity: str,
     start: _date_t | None,
     end: _date_t | None,
     settings,
 ) -> list[dict]:
-    """Query terminal gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) for the symbol set."""
+    """Query terminal daily gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) of the symbols."""
     import psycopg
 
-    db_granularity = "daily" if granularity == "1d" else "minute"
-
     conditions = ["granularity = %s", "symbol = ANY(%s)", "fetch_status = ANY(%s)"]
-    params: list[object] = [db_granularity, symbols, list(_TERMINAL_GAP_STATUSES)]
+    params: list[object] = ["daily", symbols, list(_TERMINAL_GAP_STATUSES)]
 
     if start is not None:
         conditions.append("gap_start >= %s")
@@ -2905,21 +2960,18 @@ def _pull_fetch_terminal_gaps(
 def _pull_reset_and_fetch(
     *,
     symbols: list[str],
-    granularity: str,
     start: _date_t | None,
     end: _date_t | None,
     settings,
     json_output: bool,
     verbose: bool = False,
 ) -> None:
-    """Reset terminal gaps then dispatch per-symbol fetch."""
+    """Reset terminal daily gaps then dispatch per-symbol fetch."""
     import psycopg
-
-    db_granularity = "daily" if granularity == "1d" else "minute"
 
     # Reset terminal gaps to UNKNOWN.
     conditions = ["granularity = %s", "symbol = ANY(%s)", "fetch_status = ANY(%s)"]
-    params: list[object] = [db_granularity, symbols, list(_TERMINAL_GAP_STATUSES)]
+    params: list[object] = ["daily", symbols, list(_TERMINAL_GAP_STATUSES)]
     if start is not None:
         conditions.append("gap_start >= %s")
         params.append(start)
@@ -2937,7 +2989,7 @@ def _pull_reset_and_fetch(
 
     _pull_fetch(
         symbols=symbols,
-        granularity=granularity,
+        granularity=_PULL_DAILY,
         start=start,
         end=end,
         settings=settings,
@@ -2981,22 +3033,19 @@ def _pull_fetch(
         QUOTA_BUCKET_VAR.reset(token)
 
 
-def _is_current(conn: "psycopg.Connection", symbol: str, granularity: str) -> bool:
-    """Return True if symbol has bars and its most recent bar is recent enough to skip.
+def _is_current(conn: "psycopg.Connection", symbol: str) -> bool:
+    """Return True if the symbol's last daily bar is recent enough to skip it.
 
-    For daily: last bar within 5 calendar days (covers weekends + holidays).
-    For minute: last bar within 2 calendar days.
+    That is within 5 calendar days, which covers weekends and holidays.
 
     Used by _pull_fetch_inner to skip symbols that are already up to date.
     Only consulted when no explicit --start/--end window is given.
     """
     from datetime import datetime, timedelta, timezone
 
-    table = "daily_ohlcv" if granularity == "1d" else "minute_ohlcv"
-    max_age = timedelta(days=5) if granularity == "1d" else timedelta(days=2)
+    max_age = timedelta(days=5)
     with conn.cursor() as cur:
-        # Table name is an internal constant — not user-supplied.
-        cur.execute(f"SELECT MAX(time) FROM {table} WHERE symbol = %s", (symbol,))  # noqa: S608
+        cur.execute("SELECT MAX(time) FROM daily_ohlcv WHERE symbol = %s", (symbol,))
         row = cur.fetchone()
     if row is None or row[0] is None:
         return False
@@ -3026,21 +3075,37 @@ def _pull_fetch_inner(
     """
     import psycopg
 
+    from manta_trading.cli.commands._minute_pull import (
+        PullReport,
+        build_minute_refetch,
+    )
     from manta_trading.constants import PULL_MAX_CONSECUTIVE_PROVIDER_ERRORS
+    from manta_trading.data.acquisition.alpaca_minutes.rebuild import (
+        NoMinuteSymbolError,
+        RebuildRefusedError,
+    )
     from manta_trading.data.acquisition.outcomes import ProviderResponseError
+    from manta_trading.data.historical_minute.alpaca_trades import (
+        AlpacaKeyRefusedError,
+        AlpacaTradesError,
+    )
 
-    if granularity == "1d":
+    refetch: Callable[..., PullReport]
+    if granularity == _PULL_DAILY:
         from manta_trading.data.acquisition.daemon.daily import run_daily_refetch
 
         refetch = run_daily_refetch
     else:
-        from manta_trading.data.acquisition.daemon.minute import run_minute_refetch
-
-        refetch = run_minute_refetch
+        try:
+            refetch = build_minute_refetch(settings)
+        except AlpacaTradesError as exc:
+            print_error(str(exc), json_mode=json_output)
+            raise typer.Exit(1) from None
 
     # When no explicit window is given, skip symbols already within the
     # staleness threshold — avoids re-downloading full history on every run.
-    check_current = start is None and end is None
+    # A 1m pull rebuilds bars that are there, so it skips none.
+    check_current = granularity == _PULL_DAILY and start is None and end is None
     success = 0
     fetched = 0
     skipped = 0
@@ -3049,7 +3114,7 @@ def _pull_fetch_inner(
     aborted: str | None = None
     with psycopg.connect(settings.timescale_db_url) as conn:
         for sym in symbols:
-            if check_current and _is_current(conn, sym, granularity):
+            if check_current and _is_current(conn, sym):
                 skipped += 1
                 if verbose:
                     print(f"{sym:<12} {'current':<17}")
@@ -3059,7 +3124,7 @@ def _pull_fetch_inner(
                 report = refetch(sym, from_date=start, to_date=end)
             except ProviderResponseError as exc:
                 # Non-retriable provider answer for this symbol: record it and
-                # move on, exactly as _process_minute_symbol does in the cycle.
+                # move on, as the daily cycle does.
                 failed.append(sym)
                 provider_error_streak += 1
                 if verbose:
@@ -3071,6 +3136,16 @@ def _pull_fetch_inner(
                     )
                     break
                 continue
+            except NoMinuteSymbolError as exc:
+                # No request was made, so it says nothing about the provider.
+                failed.append(sym)
+                if verbose:
+                    print(f"{sym:<12} {'no-minutes':<17} {exc}")
+                continue
+            except (RebuildRefusedError, AlpacaKeyRefusedError) as exc:
+                # The same answer awaits every other symbol.
+                print_error(str(exc), json_mode=json_output)
+                raise typer.Exit(1) from None
             provider_error_streak = 0
             fetched += report.success_count + report.partial_count + report.empty_count
             if report.success_count > 0 or report.partial_count > 0:
@@ -3936,8 +4011,7 @@ def caggs_rebuild_coverage(
     columnstore policies are paused, resolved from the catalog by job name —
     a refresh racing this sweep silently loses rows (slice 163). For the
     minute family it additionally refuses if minute_4hour_ohlcv's refresh is
-    paused: that cagg is both this sweep's source and the daemon's coverage
-    index, and pausing it makes the daemon re-seed every cycle. It also
+    paused: that cagg is this sweep's source. It also
     refuses while a coverage repair holds the repair lock.
 
     Resumable: each sub-window commits independently, and a re-run skips

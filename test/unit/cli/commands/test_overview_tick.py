@@ -106,7 +106,6 @@ def test_gather_appends_the_tick_line_and_gather_db_facts_does_not(
             return None
 
     class _Settings:
-        minute_firing_days = (5,)
         eodhd_api_key = None
 
     tick = SourceFreshness(mod.TICK_SOURCE_NAME, None, "stub")
@@ -115,7 +114,7 @@ def test_gather_appends_the_tick_line_and_gather_db_facts_does_not(
     monkeypatch.setattr(mod, "read_tick_source", lambda _settings: tick)
     monkeypatch.setattr(mod, "read_futures_sources", lambda _settings: [])  # 305
 
-    db_only = mod.gather_db_facts(object(), _Settings(), now=NOW, hostname="h")  # type: ignore[arg-type]
+    db_only = mod.gather_db_facts(object(), now=NOW, hostname="h")  # type: ignore[arg-type]
     full = mod.gather(object(), _Settings(), now=NOW, hostname="h")  # type: ignore[arg-type]
 
     assert db_only.sources == [MINUTE]

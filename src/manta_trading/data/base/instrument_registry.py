@@ -192,20 +192,6 @@ class InstrumentRegistry:
     # Lookup methods (cached)
     # ------------------------------------------------------------------
 
-    def get_instrument(self, symbol: str) -> Instrument | None:
-        """Look up the first active instrument matching this symbol.
-
-        Alias for get_by_symbol — satisfies the DataProcessor.classify_sessions
-        interface which calls registry.get_instrument(symbol).
-
-        Args:
-            symbol: Trading symbol (e.g., "AAPL")
-
-        Returns:
-            Instrument if found, None otherwise.
-        """
-        return self.get_by_symbol(symbol)
-
     def get_by_symbol(self, symbol: str) -> Instrument | None:
         """
         Look up the first active instrument matching this symbol.

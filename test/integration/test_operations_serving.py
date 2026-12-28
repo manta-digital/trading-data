@@ -272,7 +272,7 @@ class TestTheSplitGuard:
         settings = _StubSettings(eodhd_api_key="stub-key-never-sent")
 
         with psycopg.connect(migrated_db) as conn:
-            db_only = gather_db_facts(conn, settings, now=NOW, hostname=HOST)
+            db_only = gather_db_facts(conn, now=NOW, hostname=HOST)
             both = gather(
                 conn,
                 settings,
@@ -292,13 +292,12 @@ class TestTheSplitGuard:
         assert [source.name for source in both.sources[-added:]] == ["futures ticks"]
         assert db_only.now == both.now
         assert db_only.hostname == both.hostname
-        assert db_only.minute_firing_days == both.minute_firing_days
 
     def test_only_gather_carries_the_credit_fields(self, migrated_db: str) -> None:
         settings = _StubSettings(eodhd_api_key="stub-key-never-sent")
 
         with psycopg.connect(migrated_db) as conn:
-            db_only = gather_db_facts(conn, settings, now=NOW, hostname=HOST)
+            db_only = gather_db_facts(conn, now=NOW, hostname=HOST)
             both = gather(
                 conn,
                 settings,
@@ -313,14 +312,13 @@ class TestTheSplitGuard:
 
 
 class _StubSettings:
-    """Only the two attributes the operations routes read.
+    """Only the attribute the operations routes read.
 
     ``eodhd_api_key`` defaults to ``None`` so the default is the one that
     cannot reach the network: a stub that carried a plausible key would make
     an accidental live call the easy mistake.
     """
 
-    minute_firing_days = (0, 3)
     #: ``gather`` (CLI) also opens the tick database for its 230 line; unset,
     #: the line is "not configured" and nothing connects.
     tick_db_url = None

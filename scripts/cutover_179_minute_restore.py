@@ -309,12 +309,12 @@ def require_minute_timer_off() -> None:
         )
 
 
-def keep_health_baseline() -> str:
+def keep_health_baseline(name: str = HEALTH_BASELINE) -> str:
     """Write down which health checks pass before the first run.
 
     Never replaced: a rerun's own reading would accept what the first run broke.
     """
-    path = NOTES_DIR / HEALTH_BASELINE
+    path = NOTES_DIR / name
     if path.exists():
         return f"health baseline kept from an earlier run ({path})"
     try:

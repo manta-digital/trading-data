@@ -41,8 +41,8 @@ continuous WAL archive (removed by slice 925).
   and no further. Recovering from a bad migration means restoring Sunday's base
   and re-fetching the week.
 - **Up to 7 days of data on a total disk loss.** Almost everything can be
-  fetched again from its provider or derived: EODHD minute bars for one week of
-  the universe cost about one day of normal quota, purchased Databento data
+  fetched again from its provider or derived: the minute pass loads a week of
+  sessions from Alpaca's trades in about a day, purchased Databento data
   downloads again for free, Kalshi re-syncs through its API. The tables that
   cannot be re-fetched are in the nightly metadata dump.
 - **An offsite copy of the current week.** B2 holds the last verified weekly
@@ -56,7 +56,7 @@ continuous WAL archive (removed by slice 925).
 | Backup target | `/data` on `/dev/nvme1n1p1` — **separate physical device** |
 | `pg_verifybackup` | `/usr/lib/postgresql/17/bin/pg_verifybackup` — **no `/usr/bin` wrapper** |
 | Base backups | `/data/backup/base/<date>`; the B2 copy that passed its checksum check holds an empty `OFFSITE-VERIFIED` file |
-| Metadata dumps | `/data/backup/metadata` |
+| Metadata dumps | `/data/backup/metadata`. They leave out the bar tables, and `minute_stage_bars` and `minute_stage_symbols`, the minute pass's staging (slice 180). After any restore both are empty (a base does not hold their rows either), and the pass pulls the unfinished sessions again |
 | Per cluster root | `base.log`, `metadata.log`, `backup-health.log`, `weekly-ok.stamp`, `weekly.lock`, `growth.tsv`, the flags `BACKUP-STALE` and `GROWTH-ANOMALY` |
 | Cluster table (slice 227) | `deploy/backup-clusters.conf`: one row per backed-up cluster (env key, backup root, B2 sub-prefix, replication host, metadata and weekly schedules); read by `setup-backup.sh`, the cron render, the 925 cutover and the restore drill |
 | Tick cluster `17/tick` (slices 226, 227) | data `/data/postgresql/17/tick` (port 5433); backups `/data/backup/17-tick/{base,metadata}` with its own logs, stamps and flags; offsite `b2:$BUCKET/17-tick/{base,metadata}`; URL `MT_TICK_MAINTENANCE_URL` (`tick_migrate`, REPLICATION) |

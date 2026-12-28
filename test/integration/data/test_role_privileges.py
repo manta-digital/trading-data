@@ -42,6 +42,9 @@ WRITE_TABLES = (
     "splits",
     "dividends",
     "rollup_refresh_pending",
+    "minute_session_loads",
+    "minute_stage_bars",
+    "minute_stage_symbols",
 )
 
 LEDGER = "schema_migrations"

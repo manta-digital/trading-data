@@ -95,11 +95,10 @@ async def get_overview(
     database predating migration 055 is a 200 with every pass empty, not a
     500 — 922's reader already degrades that way and this route inherits it.
     """
-    settings = request.app.state.settings
     loop = asyncio.get_running_loop()
 
     def _read() -> OverviewResponse:
-        facts = gather_db_facts(db, settings)
+        facts = gather_db_facts(db)
         # D4: pid_alive is forced True so no row is ever judged abandoned.
         # 922 tests the recorded pid against the *local* process table, which
         # is sound for a CLI running beside the pass and wrong here: a pid

@@ -17,7 +17,8 @@ import manta_trading.data.locking as locking_mod
 from manta_trading.data.locking import (
     _lock_key_cache,
     advisory_lock,
-    lock_key,
+    minute_publish_lock,
+    minute_writer_lock,
     try_advisory_lock,
 )
 
@@ -224,3 +225,54 @@ class TestSingleLockInvariantIntegration:
                     # No AssertionError when assertions disabled
                     with advisory_lock(conn, "MSFT", "daily"):
                         pass
+
+
+# ---------------------------------------------------------------------------
+# The minute publish lock (slice 180 D4)
+# ---------------------------------------------------------------------------
+
+
+class TestMinutePublishLockIntegration:
+    def test_two_minute_writers_work_at_the_same_time(
+        self, session_migrated_db: str
+    ) -> None:
+        with (
+            _open(session_migrated_db) as one,
+            _open(session_migrated_db) as two,
+        ):
+            with advisory_lock(one, "AAPL", "minute", timeout="100ms"):
+                with advisory_lock(two, "MSFT", "minute", timeout="100ms"):
+                    pass
+                with try_advisory_lock(two, "TSLA", "minute") as acquired:
+                    assert acquired is True
+
+    def test_a_publish_waits_for_a_writer_and_gives_up(
+        self, session_migrated_db: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(locking_mod, "DAEMON_LOCK_TIMEOUT", "100ms")
+        with (
+            _open(session_migrated_db) as writer,
+            _open(session_migrated_db) as publisher,
+        ):
+            minute_writer_lock(writer)
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                minute_publish_lock(publisher)
+            publisher.rollback()
+            writer.rollback()
+            minute_publish_lock(publisher)
+
+    def test_a_publish_excludes_minute_writers_only(
+        self, session_migrated_db: str
+    ) -> None:
+        with (
+            _open(session_migrated_db) as publisher,
+            _open(session_migrated_db) as writer,
+        ):
+            minute_publish_lock(publisher)
+            with try_advisory_lock(writer, "AAPL", "minute") as acquired:
+                assert acquired is False
+            with try_advisory_lock(writer, "AAPL", "daily") as acquired:
+                assert acquired is True
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                with advisory_lock(writer, "AAPL", "minute", timeout="100ms"):
+                    pass

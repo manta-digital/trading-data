@@ -36,6 +36,7 @@ def _window(session: date) -> SessionWindow:
         session=session,
         start=end - timedelta(days=1),
         end=end,
+        open=end - timedelta(hours=10, minutes=30),
         close=end - timedelta(hours=4),
         extended_open=end - timedelta(hours=16),
         extended_close=end,

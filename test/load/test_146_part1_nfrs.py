@@ -119,7 +119,7 @@ def test_sigterm_to_exit_latency_within_1_2x_symbol_time():
     return within 1.2 × one symbol's processing time.
 
     NOTE: this exercises the should_continue gate via a direct
-    ``runner._should_exit`` write rather than a real ``os.kill`` —
+    ``runner.stop.request()`` call rather than a real ``os.kill`` —
     Python only allows signal.signal on the main thread, and pytest
     drives this test on a worker. The end-to-end signal-handler path
     is exercised by ``test/integration/test_runner_sigterm.py`` (T20)
@@ -170,7 +170,6 @@ def test_sigterm_to_exit_latency_within_1_2x_symbol_time():
     runner = Runner(
         config=config, bucket=bucket, conn_factory=factory,
         run_daily_cycle=fake_run_daily_cycle,
-        run_minute_cycle=lambda **kw: None,
         clock=lambda: fixed_now,
     )
 
@@ -191,7 +190,7 @@ def test_sigterm_to_exit_latency_within_1_2x_symbol_time():
 
     time.sleep(SYMBOL_TIME * 0.4)
     flag_at = time.perf_counter()
-    runner._should_exit = True
+    runner.stop.request()
 
     t.join(timeout=SYMBOL_TIME * 5.0)
     assert not t.is_alive(), "runner did not exit"

@@ -268,9 +268,8 @@ class TestCoverageIndexRefusal:
     """Opposite polarity: the PARENT must stay scheduled."""
 
     def test_refuses_when_the_parent_refresh_is_paused(self) -> None:
-        """Pausing minute_4hour_ohlcv makes the daemon re-seed and re-pull
-        recent sessions every cycle (prod incident 2026-07-25), and it is also
-        this sweep's source."""
+        """minute_4hour_ohlcv is this sweep's source, and while it is paused recent
+        sessions read as missing (prod incident 2026-07-25)."""
         from manta_trading.market.maintenance.coverage_rebuild import (
             assert_coverage_index_scheduled,
         )

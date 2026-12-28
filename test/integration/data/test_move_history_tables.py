@@ -20,7 +20,7 @@ from rollup_move_support import (
 )
 
 from manta_trading.constants import CycleGranularity
-from manta_trading.data.locking import advisory_lock
+from manta_trading.data.locking import advisory_lock, minute_publish_lock
 from manta_trading.data.universe.move_history import (
     MoveKind,
     MoveLockUnavailableError,
@@ -139,6 +139,21 @@ def test_a_lock_held_elsewhere_rolls_back_and_a_later_call_moves(
     move_history(app_conn, rename_move(moved_ticker))
 
     assert bar_rows(app_conn, DAILY, moved_ticker.new) == before
+
+
+def test_a_move_during_a_minute_publish_stays_pending(
+    app_conn: psycopg.Connection[Any], moved_ticker: MovedTicker
+) -> None:
+    before = bar_rows(app_conn, MINUTE, moved_ticker.old)
+    with psycopg.connect(moved_ticker.db_url) as publisher:
+        minute_publish_lock(publisher)
+        with pytest.raises(MoveLockUnavailableError):
+            move_history(app_conn, rename_move(moved_ticker))
+    assert bar_rows(app_conn, MINUTE, moved_ticker.old) == before
+
+    move_history(app_conn, rename_move(moved_ticker))
+
+    assert bar_rows(app_conn, MINUTE, moved_ticker.new) == before
 
 
 def test_the_single_lock_assertion_does_not_fire(

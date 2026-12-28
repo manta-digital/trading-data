@@ -110,7 +110,7 @@ async def lifespan(
     app.state.max_tick_bar_trades = settings.api_max_tick_bar_trades
     app.state.max_time_bar_trades = settings.api_max_time_bar_trades
     app.state.statement_timeout = settings.api_statement_timeout
-    # The operations routes read `minute_firing_days` and `eodhd_api_key` from
+    # The operations routes read `eodhd_api_key` from
     # here rather than re-instantiating Settings per request — the same
     # contract as the two ceilings above: resolved once, changed by a restart.
     app.state.settings = settings

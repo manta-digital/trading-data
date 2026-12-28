@@ -11,9 +11,10 @@ contracts. CLI-first, TimescaleDB storage. PyPI distribution
 The system runs two independent acquisition pipelines into one TimescaleDB
 instance, and serves the equities side over a read-only HTTP API:
 
-- **Equities** — daily and minute OHLCV from EODHD across an ~33k-symbol US
-  registry (minute bars end at 2026-12-04 for now; Finnhub enriches IPO
-  dates), with corporate actions,
+- **Equities** — daily OHLCV from EODHD and minute bars built from Alpaca's
+  trades across an ~33k-symbol US registry (Finnhub enriches IPO dates). Minute
+  history reaches back to 2004: sessions before 2023-06-20, and later ones not
+  replaced yet, are EODHD's bars. With corporate actions,
   adjusted-on-read pricing, per-symbol gap tracking and repair, named symbol
   lists, and point-in-time index universes (survivorship-bias-free S&P 500
   membership). See [Typical workflows](#typical-workflows).
@@ -115,15 +116,14 @@ the summary.
 | `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
 | `MT_EODHD_API_KEY` | Yes | EODHD API token (equity acquisition + the daily symbol list) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
-| `MT_ALPACA_API_KEY` | No | Alpaca key ID (the free plan is enough). Read only by `mt data minute-scorecard --source alpaca`, which exits `2` naming this variable when it is unset. |
-| `MT_ALPACA_API_SECRET` | No | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |
+| `MT_ALPACA_API_KEY` | For minute bars | Alpaca key ID (the free plan is enough). The minute pass, `mt data pull 1m` and `mt data minute-scorecard --source alpaca` need it, and exit naming the variable when it is unset. |
+| `MT_ALPACA_API_SECRET` | For minute bars | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |
 | `MT_LOG_LEVEL` | No | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
 
 ### Acquisition tuning
 
 | Variable | Default | Description |
 |---|---|---|
-| `MT_MINUTE_PROVIDER` | `eodhd` | Minute data provider. Its value is stored on each minute bar (`minute_ohlcv.provider`). |
 | `MT_DAILY_PROVIDER` | `eodhd` | Daily data provider |
 | `MT_EODHD_DAILY_LIMIT` | `100000` | Daily API credit cap |
 
@@ -270,37 +270,40 @@ ad-hoc and catch-up use interactively:
 # Defaults to full active universe. Ctrl-C or SIGTERM exits cleanly.
 mt data daemon run
 
-# Bounded pass: minute data only, exit when the universe is caught up.
+# Bounded pass: minute data only. Loads the sessions that are due from Alpaca's
+# trades, then replaces older ones until shortly before the next nightly firing.
 # (This is exactly what the mt-minute-pass systemd unit runs.)
 mt data daemon run --minute --stop-when-done
 
-# Limit to a named list; stop when done.
-mt data daemon run --list priority1 --stop-when-done
+# Limit the daily pass to a named list; stop when done. The minute pass loads
+# whole sessions, so it takes no --list or --symbols.
+mt data daemon run --daily --list priority1 --stop-when-done
 
 # Limit to specific symbols; stop when done (--stop-when-done implied).
-mt data daemon run --symbols AAPL,MSFT,SPY
+mt data daemon run --daily --symbols AAPL,MSFT,SPY
 
 # Cap credit spend.
 mt data daemon run --max-credits 5000
 ```
 
-### Targeted gap fill
+### Targeted gap fill and rebuild
 
 ```sh
 # Fetch all UNKNOWN daily gaps for the full universe.
 mt data pull 1d --universe
 
-# Fetch minute gaps for a specific symbol.
-mt data pull 1m --symbol AAPL
+# Rebuild a symbol's minute bars from Alpaca's trades. Only sessions that the
+# minute pass has loaded can be rebuilt; without dates, all of them are.
+mt data pull 1m --symbol AAPL --start 2026-12-08 --end 2026-12-08
 
-# Fetch minute gaps for a named list, verbose progress.
-mt data pull 1m --list priority1 -v
+# The same for a named list, verbose progress.
+mt data pull 1m --list priority1 --start 2026-12-08 -v
 
-# Preview what would be fetched without making changes.
-mt data pull 1m --universe --dry-run
+# Preview what would be done without making changes.
+mt data pull 1m --symbol AAPL --dry-run
 
-# Reset terminal gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) then refetch.
-mt data pull 1m --symbol AAPL --reset
+# Reset terminal gaps (PROVIDER_HOLE / RETRY_EXHAUSTED) then refetch. Daily only.
+mt data pull 1d --symbol AAPL --reset
 
 # Include delisted symbols (requires --universe).
 mt data pull 1d --universe --include-delisted
@@ -337,13 +340,13 @@ mt data overview --json
 manta-trading overview                                                          2026-09-12 16:10 UTC
 
 PASSES     cadence        now                            last run
-minute     13:05 on Sat   idle                           13:05–15:41  complete (quota)
+minute     01:25          idle                           01:25–02:51  complete
 daily      00:35, 12:35   idle                           12:35–12:52  complete
 kalshi     hourly :20     RUNNING candles (since Sat 09-12 16:20, progress 40 s ago)
                                                          15:20–15:31  complete
 health     hourly :50     idle                           15:50–15:50  complete
 accounting 16:30          idle                           Fri 09-11 16:30–16:31  complete
-next       minute Sat 09-19 13:05 · daily Sun 09-13 00:35 · kalshi 16:20 · health 16:50
+next       minute Sun 09-13 01:25 · daily Sun 09-13 00:35 · kalshi 16:20 · health 16:50
            accounting 16:30
 
 SOURCES          newest                      health (15:50 UTC): healthy
@@ -359,15 +362,16 @@ minute universe  (accounting 09-11 16:31 UTC) 11,595,172/13,637,498 symbol-sessi
 ```
 
 Outcomes read as `complete`, `complete (quota)`, `incomplete`, `provider
-unavailable` or `failed`. **Quota is a result, not a fault** — a pass that
-collected the session and then spent the rest of the day's allowance on
-backfill is the designed steady state. A running pass shows its phase and
+unavailable` or `failed`. **Quota is a result, not a fault.** The minute line
+covers the sessions that were due; the same pass then goes on with the history,
+which `mt data health` reports as `minute session loads`. A running pass shows its phase and
 progress; one whose process is gone shows `ABANDONED` with the dead pid.
 
 ```sh
 # One read-only pass/fail check across the whole system: raw minute/daily
 # freshness, every cagg's materialization lag, minute volume against daily
-# volume for the last session, and Kalshi phase recency.
+# volume for the last session, the minute sessions still to be replaced, and
+# Kalshi phase recency.
 # One line per check; exit 0 pass, 1 breach, 2 could-not-run. This is what
 # the hourly mt-health systemd unit runs.
 mt data health
@@ -418,9 +422,7 @@ Two numbers in that output changed meaning in slice 922:
   footer's second line breaks the rest out per granularity: still asking,
   holes, exhausted.
 - **`STALE` means "not attempted in the last recorded universe walk"**,
-  rather than "not attempted within a fixed interval". Under the weekly
-  minute cadence the old rule marked every minute symbol STALE six days out
-  of seven.
+  rather than "not attempted within a fixed interval".
 
 ### Corporate actions
 
@@ -874,9 +876,9 @@ Unit files live in [`deploy/systemd/`](deploy/systemd/), alongside a resource
 slice (`manta-acquisition.slice`) and a journald namespace config.
 
 - **Install/update**: `deploy/install-production.sh --ref <tag>` — idempotent,
-  deploys a readable tag (e.g. `prod-20260823`). It enables nothing by itself;
-  turning a timer on is an explicit operator action
-  (`sudo systemctl enable --now mt-kalshi-pass.timer`).
+  deploys a readable tag (e.g. `prod-20260823`). It enables a timer only when
+  asked to, with `--enable-timer mt-kalshi-pass.timer`. It copies the two Alpaca
+  keys from the checkout's `.env` if the service's file has none.
 - **Operator front door**: [`deploy/mt-run`](deploy/mt-run) — `mt-run
   daily|minute|kalshi` fires a pass now, `mt-run status` shows every unit,
   `mt-run follow [unit]` tails logs, and `mt-run <any mt command>` runs it as

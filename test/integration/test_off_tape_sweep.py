@@ -30,11 +30,17 @@ from manta_trading.data.acquisition.pass_runs import (
     PassRunRepository,
 )
 from manta_trading.data.gaps.minute_accounting import compute_minute_accounting
+from manta_trading.data.locking import minute_publish_lock
 from manta_trading.data.quality.off_tape import mark_day, mark_symbol_days
-from manta_trading.data.quality.off_tape_store import read_days
+from manta_trading.data.quality.off_tape_store import (
+    iter_symbol_frames,
+    mark_days,
+    read_days,
+)
 from manta_trading.market.maintenance import off_tape_sweep
 from manta_trading.market.maintenance.off_tape_sweep import (
     ChecksumMismatch,
+    Chunk,
     list_chunks,
     run_sweep,
     unevaluated_chunks,
@@ -159,6 +165,72 @@ def test_sweep_marks_everything_and_keeps_raw(history: str) -> None:
         assert _marks(conn) == _expected()
 
 
+#: What ``_trade_built`` stores: neither mark is what the detector would give.
+_TRADE_MARKS = {"14:30": 0, "14:31": 15}
+
+
+def _trade_built(conn: psycopg.Connection, symbol: str) -> dict[Any, int]:
+    """Give a symbol two trade-built bars on SPY's 2026-01-07, one of them far off
+    any price of the day; returns the marks they are stored with."""
+    marks: dict[Any, int] = {}
+    for clock, mask in _TRADE_MARKS.items():
+        when = datetime.fromisoformat(f"2026-01-07T{clock}:00+00:00")
+        price = 1000 if mask == 0 else 690
+        conn.execute(
+            "DELETE FROM minute_ohlcv WHERE symbol = %s AND time = %s", (symbol, when)
+        )
+        conn.execute(
+            "INSERT INTO minute_ohlcv (time, symbol, open, high, low, close, volume,"
+            " off_tape, provider) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, 'alpaca')",
+            (when, symbol, price, price, price, price, mask),
+        )
+        marks[(symbol, when)] = mask
+    return marks
+
+
+def test_sweep_leaves_trade_built_bars_alone(history: str) -> None:
+    """One symbol has only trade-built bars; SPY's stay EODHD's."""
+    with _conn(history) as conn:
+        marks = _trade_built(conn, "TRADES")
+        report = run_sweep(conn)
+        assert len(report.done) == 6
+        assert unevaluated_chunks(conn) == []
+        assert _marks(conn) == _expected() | marks
+
+
+def test_mark_days_leaves_trade_built_bars_alone(history: str) -> None:
+    day = datetime(2026, 1, 7).date()
+    with _conn(history) as conn:
+        marks = _trade_built(conn, "SPY")
+        bars = read_days(conn, "SPY", day, day)
+        detected = mark_symbol_days(bars)
+        trade_built = bars["time"].isin([when for _, when in marks])
+        assert set(detected[trade_built]) != set(marks.values())
+
+        with conn.transaction():
+            assert mark_days(conn, "SPY", [day]) == (~trade_built).sum()
+
+        after = _marks(conn)
+        assert {key: after[key] for key in marks} == marks
+        stored = [after[("SPY", when.to_pydatetime())] for when in bars["time"]]
+        pairs = zip(stored, detected, trade_built, strict=True)
+        assert all(mask == found for mask, found, traded in pairs if not traded)
+
+
+def test_trade_built_bars_are_read_on_request(history: str) -> None:
+    start, end = (datetime(2026, 1, day, 12, tzinfo=UTC) for day in (7, 8))
+    with _conn(history) as conn, conn.transaction():
+        _trade_built(conn, "TRADES")
+        read = {
+            wanted: [
+                frame["symbol"].iloc[0]
+                for frame in iter_symbol_frames(conn, start, end, trade_built=wanted)
+            ]
+            for wanted in (True, False)
+        }
+    assert read == {True: ["SPY", "TRADES"], False: ["SPY"]}
+
+
 def test_resume_after_a_failed_chunk(
     history: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -201,6 +273,28 @@ def test_locked_chunk_is_skipped_retried_and_reported(
         holder.rollback()
         result = _cli(history)
         assert result.exit_code == 0, result.output
+
+
+def test_chunk_that_meets_a_publish_is_retried_at_the_end(
+    history: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The publish ends after the first chunk was skipped; its retry succeeds."""
+    monkeypatch.setattr(off_tape_sweep, "OFF_TAPE_SWEEP_LOCK_TIMEOUT", "200ms")
+    real = off_tape_sweep.sweep_chunk
+    with _conn(history) as conn, psycopg.connect(history) as publisher:
+        names = [c.name for c in list_chunks(conn)]
+        minute_publish_lock(publisher)
+
+        def sweep(conn: psycopg.Connection, chunk: Chunk, context: list[Chunk]) -> Any:
+            try:
+                return real(conn, chunk, context)
+            finally:
+                publisher.rollback()
+
+        monkeypatch.setattr(off_tape_sweep, "sweep_chunk", sweep)
+        report = run_sweep(conn)
+    assert report.done == [*names[1:], names[0]]
+    assert not report.unlocked
 
 
 def test_cli_exits_non_zero_naming_the_locked_chunk(

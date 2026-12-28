@@ -4,7 +4,7 @@ GitHub issue #6: a scoped daily run launched at 00:13 UTC exited immediately,
 logging that its scope was drained when it had merely met a cadence gate that
 had not opened yet. D5's fix is to sleep through that gate — but only while some
 configured granularity has never completed a cycle, because without that
-qualifier ``mt data daemon run --minute --list X`` would never terminate.
+qualifier ``mt data daemon run --minute --stop-when-done`` would never end.
 
 The design's invocation table is the contract, so it is asserted row by row
 rather than sampled.
@@ -24,7 +24,7 @@ from manta_trading.constants import (
     RUNNER_WAIT_PROGRESS_INTERVAL,
     CycleGranularity,
 )
-from manta_trading.data.acquisition.daemon.daily import CycleReport
+from manta_trading.data.acquisition.daemon.minute_exit import MINUTE_EXIT_OK
 from manta_trading.data.acquisition.daemon.runner import (
     SCOPE_ALL_ACTIVE,
     Runner,
@@ -139,7 +139,7 @@ def test_stop_when_done_waits_then_runs_then_exits(
         granularities=DAILY,
         scope=SYMBOLS,
         daily=cycle,
-        minute=MagicMock(return_value=CycleReport()),
+        minute=MagicMock(return_value=MINUTE_EXIT_OK),
         sleep=_sleep,
         ca_update_done=ca_update_done,
     )
@@ -207,20 +207,6 @@ TABLE = [
         max_minute_cycles=None,
     ),
     _Invocation(
-        label="--minute --list X",
-        granularities=MINUTE,
-        scope=SYMBOLS,
-        at_hour=12,
-        at_minute=0,
-        # The row that matters most: the PM's routine invocation, and the one an
-        # unqualified D5 would have turned into a hang.
-        expect_terminates=True,
-        expect_d5_wait=False,
-        expect_daily_cycles=0,
-        min_minute_cycles=1,
-        max_minute_cycles=1,
-    ),
-    _Invocation(
         label="--daily --list X at 00:13",
         granularities=DAILY,
         scope=SYMBOLS,
@@ -277,9 +263,12 @@ TABLE = [
         max_minute_cycles=1,
     ),
     _Invocation(
-        label="--daily --minute --list X at 00:13",
+        # A run with minutes takes no --list since slice 180, so both cycles
+        # end only by the explicit flag.
+        label="--daily --minute --stop-when-done at 00:13",
         granularities=BOTH,
-        scope=SYMBOLS,
+        scope=SCOPE_ALL_ACTIVE,
+        explicit_stop_when_done=True,
         at_hour=0,
         at_minute=13,
         expect_terminates=True,
@@ -298,7 +287,7 @@ def test_d5_invocation_table(row, today_at, ca_update_done, caplog):
     clock = AdvancingClock(today_at(row.at_hour, row.at_minute))
     store = FakeAcquisitionState()
     daily = RecordingDailyCycle(store=store, clock=clock)
-    minute = MagicMock(return_value=CycleReport())
+    minute = MagicMock(return_value=MINUTE_EXIT_OK)
 
     # A horizon well past every gate in the table: rows that terminate do so
     # long before it, and the one that must not terminate reaches it.
@@ -364,7 +353,7 @@ def test_wait_reports_progress_while_it_waits(today_at, ca_update_done, caplog):
         granularities=DAILY,
         scope=SCOPE_ALL_ACTIVE,
         daily=cycle,
-        minute=MagicMock(return_value=CycleReport()),
+        minute=MagicMock(return_value=MINUTE_EXIT_OK),
         sleep=clock.sleep_until(today_at(2, 0)),
         ca_update_done=ca_update_done,
         explicit_stop_when_done=True,

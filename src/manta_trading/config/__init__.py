@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
-from datetime import date, timedelta
+from collections.abc import Callable, Sequence
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 from dotenv import dotenv_values
 from pydantic import Field, field_validator
@@ -23,9 +23,7 @@ from manta_trading.constants import (
     MAX_SESSION_MINUTES_PER_REQUEST,
 )
 from manta_trading.data.acquisition.daily.provider import DailyProviderName
-from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.kalshi.selection import CollectionRule
-from manta_trading.firing_schedule import parse_firing_days
 
 _MINUTES_PER_DAY = 24 * 60
 
@@ -43,12 +41,24 @@ RENAMED_KALSHI_CANDLE_ENV_PREFIX = "MT_KALSHI_CANDLE_"
 #: once for the ``status`` renderer and its tests.
 KALSHI_TRADES_FILTER_ENV = "MT_KALSHI_TRADES_EXCLUDED_CATEGORIES"
 
+#: Settings that are gone, with what decides now (slice 180). ``Settings`` refuses
+#: to load while one is set, and the installer deletes them.
+REMOVED_SETTINGS: Final[dict[str, str]] = {
+    "MT_MINUTE_PROVIDER": "minute bars are built from Alpaca's trades",
+    "MT_MINUTE_HISTORY_START": "the minute history starts at 2023-06-20",
+    "MT_MINUTE_FIRING_DAYS": "the minute pass runs every day",
+}
+
 #: What pydantic-settings accepts for ``env_file`` / ``_env_file``.
 _EnvFile = str | Path | Sequence[str | Path] | None
 
 
 class RenamedSettingError(ValueError):
     """A setting still under its pre-rename name is set (slice 265)."""
+
+
+class RemovedSettingError(ValueError):
+    """A setting that no longer exists is set (slice 180)."""
 
 
 def _env_file_paths(env_file: _EnvFile) -> tuple[Path, ...]:
@@ -59,21 +69,18 @@ def _env_file_paths(env_file: _EnvFile) -> tuple[Path, ...]:
     return tuple(Path(each) for each in env_file)
 
 
-def _renamed_settings_in_use(env_file: _EnvFile) -> set[str]:
-    """Every ``MT_KALSHI_CANDLE_*`` name set in the environment **or** in the
-    env file pydantic-settings is about to read. Both sources, because
+def _names_in_use(env_file: _EnvFile, is_old: Callable[[str], bool]) -> list[str]:
+    """Every name whose upper-case form ``is_old``, set in the environment **or**
+    in the env file pydantic-settings is about to read. Both sources, because
     ``extra="ignore"`` means a stale line in ``.env`` never reaches
-    ``os.environ`` — an environment-only scan would pass and the rule would
-    silently revert to its defaults, the exact failure this guard prevents.
+    ``os.environ`` — an environment-only scan would pass and the setting would
+    silently have no effect, the exact failure these guards prevent.
     """
-    old = RENAMED_KALSHI_CANDLE_ENV_PREFIX
-    found = {name for name in os.environ if name.upper().startswith(old)}
+    names = set(os.environ)
     for path in _env_file_paths(env_file):
         if path.is_file():
-            found |= {
-                name for name in dotenv_values(path) if name.upper().startswith(old)
-            }
-    return found
+            names |= set(dotenv_values(path))
+    return sorted(name for name in names if is_old(name.upper()))
 
 
 def reject_renamed_settings(env_file: _EnvFile) -> None:
@@ -85,18 +92,34 @@ def reject_renamed_settings(env_file: _EnvFile) -> None:
     never learn why. Runs before ``Settings`` reads anything, on the same env
     file it is about to read.
     """
-    found = _renamed_settings_in_use(env_file)
+    old, new = RENAMED_KALSHI_CANDLE_ENV_PREFIX, KALSHI_COLLECTION_ENV_PREFIX
+    found = _names_in_use(env_file, lambda name: name.startswith(old))
     if not found:
         return
-    old, new = RENAMED_KALSHI_CANDLE_ENV_PREFIX, KALSHI_COLLECTION_ENV_PREFIX
     renames = ", ".join(
-        f"{name} is now {new}{name.upper()[len(old) :]}" for name in sorted(found)
+        f"{name} is now {new}{name.upper()[len(old) :]}" for name in found
     )
     raise RenamedSettingError(
         f"the Kalshi collection rule settings were renamed to {new}* in slice 265 "
         f"and the old names are no longer read: {renames}. Rename the "
         "variable(s) in the environment or the env file and retry."
     )
+
+
+def reject_removed_settings(env_file: _EnvFile) -> None:
+    """Fail loudly if a setting of :data:`REMOVED_SETTINGS` is still set.
+
+    An operator who set one expects it to have an effect. Runs at the same point
+    as :func:`reject_renamed_settings`, for the same reason.
+    """
+    found = _names_in_use(env_file, REMOVED_SETTINGS.__contains__)
+    if found:
+        raise RemovedSettingError(
+            "settings that no longer exist are still set: "
+            + "; ".join(f"{name} ({REMOVED_SETTINGS[name.upper()]})" for name in found)
+            + ". Delete the variable(s) from the environment or the env file and"
+            " retry."
+        )
 
 
 class Settings(BaseSettings):
@@ -113,7 +136,7 @@ class Settings(BaseSettings):
     )
 
     def __init__(self, **values: Any) -> None:
-        # The rename guard's seam: a validator cannot see which env file this
+        # The guards' seam: a validator cannot see which env file this
         # construction reads, so resolve it exactly as pydantic-settings will —
         # the ``_env_file`` keyword when passed (``None`` = environment only),
         # else ``model_config``'s — and scan it before anything is parsed.
@@ -123,6 +146,7 @@ class Settings(BaseSettings):
             else self.model_config.get("env_file")
         )
         reject_renamed_settings(env_file)
+        reject_removed_settings(env_file)
         super().__init__(**values)
 
     # Logging
@@ -259,14 +283,8 @@ class Settings(BaseSettings):
             excluded_title_pattern=self.kalshi_collection_excluded_title_pattern,
         )
 
-    # Minute-bar provider selection. Pydantic accepts the StrEnum as both
-    # the env-var string ("eodhd") and the enum value, and rejects unknown
-    # strings at load time.
-    minute_provider: MinuteProviderName = MinuteProviderName.EODHD
-
     # Daily-bar provider selection. EODHD is the default after the
-    # AlphaVantage account was cancelled (2026-04-27); minute and daily
-    # share one provider unless an explicit override.
+    # AlphaVantage account was cancelled (2026-04-27).
     daily_provider: DailyProviderName = DailyProviderName.EODHD
 
     # Corporate-actions provider selection (slice 128). The StrEnum is upgraded
@@ -337,28 +355,3 @@ class Settings(BaseSettings):
     # tick URL is an error naming its variable.
     tick_db_url: str | None = None
     tick_maintenance_url: str | None = None
-
-    # Minute-bar backfill window. Operator override for the earliest date
-    # the daemon will fetch 1-minute bars from. When unset, the effective
-    # floor falls back to EODHD_INTRADAY_HORIZON (2004-01-01) clamped up
-    # by the per-symbol first listing/data date — i.e. "everything the
-    # provider has for that symbol." Set to narrow the window for cost
-    # control or testing. ISO-8601 date string (YYYY-MM-DD) in env.
-    minute_history_start: date | None = None
-
-    # Which days the daily 13:05 UTC minute firing actually runs
-    # (MT_MINUTE_FIRING_DAYS). ``daily`` = every firing; weekday names such as
-    # ``Sat`` or ``Mon,Thu`` = the trailing phase (current sessions, seeding)
-    # runs only on those days; every other day's firing is backfill only. A
-    # week of missed sessions is one gap row and one request per symbol, so
-    # ``Sat`` spends the ~65k-credit trailing phase once a week and the other
-    # six days' allowance goes entirely to backfill. Read at every firing and
-    # by the health check: changing it is this line, no rebuild, no restart.
-    minute_firing_days: Annotated[tuple[int, ...] | None, NoDecode] = None
-
-    @field_validator("minute_firing_days", mode="before")
-    @classmethod
-    def _parse_firing_days(cls, value: object) -> object:
-        if isinstance(value, str):
-            return parse_firing_days(value)
-        return value

@@ -37,7 +37,15 @@ usage() {
 # startup and meaningless after a restore (a restored heartbeat would claim a
 # daemon is alive that is not). Excluded deliberately, not because it happened
 # to be empty on the day this was written.
-EXCLUDED_RUNTIME_TABLES=("daemon_heartbeat")
+#
+# The minute staging tables hold the session being loaded, up to over ten
+# million rows, and Alpaca serves its trades again. The ledger of finished
+# sessions, minute_session_loads, stays in the dump.
+EXCLUDED_RUNTIME_TABLES=(
+  "daemon_heartbeat"
+  "minute_stage_bars"
+  "minute_stage_symbols"
+)
 
 ENV_FILE=""
 URL_KEY=""

@@ -1,9 +1,8 @@
-"""Both minute insert paths mark bars in the insert transaction (slice 171).
+"""The bulk write marks bars in the insert transaction (slice 171).
 
-Real fixtures loaded through ``_insert_minute_bars`` (acquisition) and
-``TimescaleMinuteDataDB.write_minute_data_bulk`` into a migrated throwaway
-database. The agreement test is the slice's key invariant: a day's masks do
-not depend on how its bars arrived.
+Real fixtures loaded through ``TimescaleMinuteDataDB.write_minute_data_bulk``
+into a migrated throwaway database. The agreement test is the slice's key
+invariant: a day's masks do not depend on how its bars arrived.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ import pandas as pd
 import psycopg
 import pytest
 
-from manta_trading.data.acquisition.daemon.minute import _insert_minute_bars
 from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.quality import off_tape_store
 from manta_trading.data.quality.off_tape import et_days_of, mark_day
@@ -48,28 +46,7 @@ def db(migrated_db: str) -> Iterator[TimescaleMinuteDataDB]:
     minute_db.close()
 
 
-def _acquisition(db: TimescaleMinuteDataDB) -> Writer:
-    def write(symbol: str, frame: pd.DataFrame) -> None:
-        bars = [
-            {
-                "timestamp": int(row.time.timestamp()),
-                "open": row.open,
-                "high": row.high,
-                "low": row.low,
-                "close": row.close,
-                "volume": int(row.volume),
-            }
-            for row in frame.itertuples()
-        ]
-        with psycopg.connect(db.conninfo) as conn:
-            _insert_minute_bars(
-                conn, symbol, bars, provider=MinuteProviderName.EODHD
-            )
-
-    return write
-
-
-def _bulk(db: TimescaleMinuteDataDB) -> Writer:
+def _writer(db: TimescaleMinuteDataDB) -> Writer:
     def write(symbol: str, frame: pd.DataFrame) -> None:
         data = frame.set_index("time")[["open", "high", "low", "close", "volume"]]
         assert db.write_minute_data_bulk(
@@ -79,9 +56,6 @@ def _bulk(db: TimescaleMinuteDataDB) -> Writer:
         )
 
     return write
-
-
-PATHS = {"acquisition": _acquisition, "bulk": _bulk}
 
 
 def stored(db: TimescaleMinuteDataDB, symbol: str) -> pd.Series:
@@ -105,10 +79,9 @@ def raw_checksum(db: TimescaleMinuteDataDB, symbol: str) -> str:
     return str(row[0])
 
 
-@pytest.mark.parametrize("path", list(PATHS))
-def test_inserted_rows_are_marked(db: TimescaleMinuteDataDB, path: str) -> None:
+def test_inserted_rows_are_marked(db: TimescaleMinuteDataDB) -> None:
     bars = load("SPY_2026-09-08")
-    PATHS[path](db)("SPY", bars)
+    _writer(db)("SPY", bars)
     marks = stored(db, "SPY")
     assert marks.notna().all()
     assert len(marks) == len(bars)
@@ -116,10 +89,9 @@ def test_inserted_rows_are_marked(db: TimescaleMinuteDataDB, path: str) -> None:
     assert (marks != 0).any()
 
 
-@pytest.mark.parametrize("path", list(PATHS))
-def test_raw_values_unchanged(db: TimescaleMinuteDataDB, path: str) -> None:
+def test_raw_values_unchanged(db: TimescaleMinuteDataDB) -> None:
     bars = load("SPY_2026-09-08")
-    write = PATHS[path](db)
+    write = _writer(db)
     write("SPY", bars)
     first = raw_checksum(db, "SPY")
     write("SPY", bars.iloc[100:400])  # overlapping re-insert: conflicts skipped
@@ -136,14 +108,11 @@ def test_raw_values_unchanged(db: TimescaleMinuteDataDB, path: str) -> None:
     assert rows == want
 
 
-@pytest.mark.parametrize("path", list(PATHS))
-def test_two_frames_one_frame_and_sweep_agree(
-    db: TimescaleMinuteDataDB, path: str
-) -> None:
+def test_two_frames_one_frame_and_sweep_agree(db: TimescaleMinuteDataDB) -> None:
     """Winter day split at 00:00 UTC == whole day == NULL then mark_days."""
     bars = load("SPY_2026-01-07")
     midnight = pd.Timestamp("2026-01-08", tz="UTC")
-    write = PATHS[path](db)
+    write = _writer(db)
     write("SPY", bars[bars["time"] < midnight])
     write("SPY", bars[bars["time"] >= midnight])
     two_frames = stored(db, "SPY")
@@ -160,10 +129,9 @@ def test_two_frames_one_frame_and_sweep_agree(
     assert (two_frames.astype(int).to_numpy() == expected(bars).to_numpy()).all()
 
 
-@pytest.mark.parametrize("path", list(PATHS))
-def test_later_frame_remarks_whole_day(db: TimescaleMinuteDataDB, path: str) -> None:
+def test_later_frame_remarks_whole_day(db: TimescaleMinuteDataDB) -> None:
     bars = load("SPY_2026-09-08")
-    write = PATHS[path](db)
+    write = _writer(db)
     write("SPY", bars.iloc[:-200])
     write("SPY", bars.iloc[-200:])
     marks = stored(db, "SPY")
@@ -172,15 +140,6 @@ def test_later_frame_remarks_whole_day(db: TimescaleMinuteDataDB, path: str) -> 
 
 def _boom(*_args: object, **_kwargs: object) -> pd.Series:
     raise RuntimeError("detector exploded")
-
-
-def test_detector_failure_rolls_back_acquisition_insert(
-    db: TimescaleMinuteDataDB, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(off_tape_store, "mark_symbol_days", _boom)
-    with pytest.raises(RuntimeError, match="detector exploded"):
-        _acquisition(db)("SPY", load("SPY_2026-09-08"))
-    assert stored(db, "SPY").empty
 
 
 def test_detector_failure_is_a_failed_bulk_write(
@@ -205,27 +164,21 @@ def _providers(db: TimescaleMinuteDataDB) -> list[tuple[str, int]]:
         ).fetchall()
 
 
-@pytest.mark.parametrize("path", [_acquisition, _bulk])
-def test_each_path_stores_the_provider_it_was_given(
-    db: TimescaleMinuteDataDB, path: Callable[[TimescaleMinuteDataDB], Writer]
-) -> None:
+def test_the_given_provider_is_stored(db: TimescaleMinuteDataDB) -> None:
     """Slice 179 D1."""
     frame = load("SPY_2026-09-08")
-    path(db)("SPY", frame)
+    _writer(db)("SPY", frame)
     assert _providers(db) == [("eodhd", len(frame))]
 
 
-@pytest.mark.parametrize("path", [_acquisition, _bulk])
-def test_a_stored_bar_keeps_its_provider(
-    db: TimescaleMinuteDataDB, path: Callable[[TimescaleMinuteDataDB], Writer]
-) -> None:
+def test_a_stored_bar_keeps_its_provider(db: TimescaleMinuteDataDB) -> None:
     """Slice 179: writing a bar again does not claim it for the new provider."""
     frame = load("SPY_2026-09-08")
-    path(db)("SPY", frame)
+    _writer(db)("SPY", frame)
     first = frame["time"].iloc[0].to_pydatetime()
     with psycopg.connect(db.conninfo) as conn:
         conn.execute(
             "UPDATE minute_ohlcv SET provider = 'another' WHERE time = %s", (first,)
         )
-    path(db)("SPY", frame)
+    _writer(db)("SPY", frame)
     assert _providers(db) == [("another", 1), ("eodhd", len(frame) - 1)]

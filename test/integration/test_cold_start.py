@@ -76,6 +76,9 @@ EXPECTED_TABLES: tuple[str, ...] = (
     "dividends",
     "minute_ohlcv",
     "daemon_heartbeat",
+    "minute_session_loads",
+    "minute_stage_bars",
+    "minute_stage_symbols",
 )
 
 EXPECTED_CAGGS: tuple[str, ...] = (
