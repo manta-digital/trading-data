@@ -10,8 +10,7 @@ import pandas as pd
 import pytest
 
 from manta_trading.constants import Granularity
-from manta_trading.data.adjustment import adjusted
-from manta_trading.data.adjustment._rollups import adjusted_rollup, periods_with_ex_date
+from manta_trading.data.adjustment import adjusted, adjusted_rollup
 from manta_trading.data.adjustment.k_factor import (
     CaSnapshot,
     Dividend,
@@ -72,14 +71,27 @@ def _raw_rollup(daily: pd.DataFrame, granularity: Granularity) -> pd.DataFrame:
     )
 
 
+class _Days:
+    """Serves ``daily`` as the database does and records what was asked for."""
+
+    def __init__(self, daily: pd.DataFrame) -> None:
+        self.daily = daily
+        self.asked: list[tuple[date, date]] = []
+
+    def __call__(self, first: date, last: date) -> pd.DataFrame:
+        self.asked.append((first, last))
+        return self.daily.loc[str(first) : str(last)]
+
+
 def test_month_with_a_split_is_built_from_adjusted_days() -> None:
     raw = _raw_rollup(_AAPL_AUGUST, Granularity.MO1)
     bars = adjusted_rollup(
         raw,
-        _AAPL_AUGUST,
         "AAPL",
         Granularity.MO1,
-        _snapshot(_split(date(2020, 8, 31))),
+        None,
+        read_daily=_Days(_AAPL_AUGUST),
+        ca_snapshot=_snapshot(_split(date(2020, 8, 31))),
     )
     bar = bars.iloc[0]
     assert bar["open"] == pytest.approx(432.80 / 4)
@@ -111,30 +123,52 @@ def test_every_bar_equals_its_adjusted_days(
         dividend=Dividend("AAPL", date(2024, 9, 12), Decimal("5"), "USD"),
     )
     want = _raw_rollup(
-        adjusted(daily, "AAPL", None, ca_snapshot=snapshot, dates_in=_UTC),  # type: ignore[arg-type]
+        adjusted(daily, "AAPL", None, ca_snapshot=snapshot, dates_in=_UTC),
         granularity,
     )
     got = adjusted_rollup(
-        _raw_rollup(daily, granularity), daily, "AAPL", granularity, snapshot
+        _raw_rollup(daily, granularity),
+        "AAPL",
+        granularity,
+        None,
+        read_daily=_Days(daily),
+        ca_snapshot=snapshot,
     )
     pd.testing.assert_frame_equal(got[_PRICES], want[_PRICES], check_freq=False)
 
 
-def test_only_periods_with_an_ex_date_after_their_first_day_are_rebuilt() -> None:
-    weeks = pd.DatetimeIndex(["2024-05-06", "2024-05-13", "2024-05-20"], tz="UTC")
-    monday = _snapshot(_split(date(2024, 5, 13)))
-    assert len(periods_with_ex_date(weeks, Granularity.W1, monday)) == 0
-    wednesday = _snapshot(_split(date(2024, 5, 15)))
-    assert list(periods_with_ex_date(weeks, Granularity.W1, wednesday)) == [weeks[1]]
+@pytest.mark.parametrize(
+    ("ex_date", "asked"),
+    [
+        (date(2024, 5, 13), []),  # a Monday: the whole week has one factor
+        (date(2024, 5, 15), [(date(2024, 5, 13), date(2024, 5, 19))]),
+        (date(2024, 6, 5), []),  # after the last bar
+    ],
+)
+def test_daily_bars_are_read_only_for_a_period_that_holds_an_ex_date(
+    ex_date: date, asked: list[tuple[date, date]]
+) -> None:
+    index = pd.bdate_range("2024-05-06", "2024-05-24", tz="UTC")
+    daily = pd.DataFrame(dict.fromkeys(_PRICES, 100.0) | {"volume": 10}, index=index)
+    days = _Days(daily)
+    adjusted_rollup(
+        _raw_rollup(daily, Granularity.W1),
+        "AAPL",
+        Granularity.W1,
+        None,
+        read_daily=days,
+        ca_snapshot=_snapshot(_split(ex_date)),
+    )
+    assert days.asked == asked
 
 
 def test_a_period_without_daily_bars_is_an_error() -> None:
-    raw = _raw_rollup(_AAPL_AUGUST, Granularity.MO1)
     with pytest.raises(ValueError, match="no daily bars"):
         adjusted_rollup(
-            raw,
-            _AAPL_AUGUST.iloc[:0],
+            _raw_rollup(_AAPL_AUGUST, Granularity.MO1),
             "AAPL",
             Granularity.MO1,
-            _snapshot(_split(date(2020, 8, 31))),
+            None,
+            read_daily=_Days(_AAPL_AUGUST.iloc[:0]),
+            ca_snapshot=_snapshot(_split(date(2020, 8, 31))),
         )

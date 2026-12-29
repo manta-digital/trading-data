@@ -6,10 +6,11 @@ monthly, and quarterly continuous aggregates installed in slice 152.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import psycopg
 from psycopg_pool import ConnectionPool
 
 from manta_trading.constants import (
@@ -19,12 +20,7 @@ from manta_trading.constants import (
     Granularity,
 )
 from manta_trading.data.adjustment import adjusted as adjusted_fn
-from manta_trading.data.adjustment._adjusted import load_snapshot
-from manta_trading.data.adjustment._rollups import (
-    adjusted_rollup,
-    period_end,
-    periods_with_ex_date,
-)
+from manta_trading.data.adjustment import adjusted_rollup
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -117,41 +113,34 @@ class TimescaleDailyDataDB:
             )
 
         source = GRANULARITY_SOURCE[granularity]
-        df = self._query(source, symbol, start, end)
-
-        if adjusted and not df.empty:
-            if granularity is not Granularity.D1:
-                return self._adjust_rollup(df, symbol, granularity)
-            pool = self._ensure_pool()
-            with pool.connection() as conn:
+        with self._ensure_pool().connection() as conn:
+            df = self._query(conn, source, symbol, start, end)
+            if not adjusted or df.empty:
+                return df
+            if granularity is Granularity.D1:
                 # Daily bars are stamped 00:00 UTC on the session date, so UTC
                 # dates are the session dates (174 D5).
-                df = adjusted_fn(df, symbol, conn, dates_in=_UTC)
-
-        return df
-
-    def _adjust_rollup(
-        self, bars: pd.DataFrame, symbol: str, granularity: Granularity
-    ) -> pd.DataFrame:
-        """Adjust weekly to quarterly bars, reading daily bars only if needed."""
-        with self._ensure_pool().connection() as conn:
-            snapshot = load_snapshot(symbol, bars.index[0].date(), conn)
-        starts = periods_with_ex_date(bars.index, granularity, snapshot)
-        daily = bars.iloc[:0]
-        if not starts.empty:
-            last_day = period_end(starts[-1], granularity) - timedelta(days=1)
-            daily = self._query(
-                GRANULARITY_SOURCE[Granularity.D1],
+                return adjusted_fn(df, symbol, conn, dates_in=_UTC)
+            daily = GRANULARITY_SOURCE[Granularity.D1]
+            return adjusted_rollup(
+                df,
                 symbol,
-                starts[0].date(),
-                last_day.date(),
+                granularity,
+                conn,
+                read_daily=lambda first, last: self._query(
+                    conn, daily, symbol, first, last
+                ),
             )
-        return adjusted_rollup(bars, daily, symbol, granularity, snapshot)
 
-    def _query(self, source: str, symbol: str, start: date, end: date) -> pd.DataFrame:
+    def _query(
+        self,
+        conn: psycopg.Connection,
+        source: str,
+        symbol: str,
+        start: date,
+        end: date,
+    ) -> pd.DataFrame:
         """Execute the appropriate SELECT for the given source table/view."""
-        pool = self._ensure_pool()
-
         if source == GRANULARITY_SOURCE[Granularity.D1]:
             sql = (
                 "SELECT time AS trade_date, open, high, low, close, volume"
@@ -169,10 +158,9 @@ class TimescaleDailyDataDB:
                 f' ORDER BY time_bucket'
             )
 
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, (symbol, start, end))
-                rows = cur.fetchall()
+        with conn.cursor() as cur:
+            cur.execute(sql, (symbol, start, end))
+            rows = cur.fetchall()
 
         return self._rows_to_dataframe(rows)
 

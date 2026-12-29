@@ -6,6 +6,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from typing import Final
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -19,6 +20,8 @@ from manta_trading.data.adjustment.k_factor import (
     compute_snapshot_id,
 )
 from manta_trading.data.base.symbol_calendar import symbol_calendar
+
+PRICE_COLUMNS: Final = ("open", "high", "low", "close")
 
 
 def adjusted(
@@ -65,7 +68,7 @@ def adjusted(
         index=result.index,
         dtype="float64",
     )
-    for col in ("open", "high", "low", "close"):
+    for col in PRICE_COLUMNS:
         if col in result.columns:
             result[col] = result[col] * k_series
 
@@ -158,7 +161,7 @@ def load_snapshot(
     announced but whose ex-date has not come changes no price yet (issue #109).
 
     The resulting ``snapshot_id`` is therefore scoped to the window rather than
-    to the symbol. That is safe here: this loader is private to the read path,
+    to the symbol. That is safe here: this loader serves only the read path,
     and no caller persists or compares the id (slice 152 dropped the
     ``last_adjusted_ca_snapshot_id`` column that once did).
     """
