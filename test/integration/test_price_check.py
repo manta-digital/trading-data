@@ -15,6 +15,7 @@ from alpaca_minutes_support import add_daily_bar, add_instrument, emptied_databa
 from test_split_refresh import unhurried_bucket
 
 from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
+from manta_trading.data.adjustment import price_check
 from manta_trading.data.adjustment.dividend_refresh import refresh_dividends
 from manta_trading.data.adjustment.price_check import check_daily_prices
 from manta_trading.data.adjustment.refresh_queue import DAILY_PRICES, read_due_symbols
@@ -128,6 +129,28 @@ def test_symbols_alpaca_did_not_answer_for_stay_due(
     assert read_due_symbols(conn, DAILY_PRICES, 1) == ["NEW"]
 
 
+def test_a_symbol_that_cannot_be_written_does_not_stop_the_others(
+    conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = Alpaca({})
+    for seed, symbol in ((5, "BAD"), (6, "GOOD")):
+        bars = traded_bars(seed)
+        client.bars[symbol] = bars
+        raised = bars.assign(**{c: bars[c] * 1.118 for c in bars.columns[:4]})
+        store(conn, symbol, raised)
+    write = price_check._write_bars
+
+    def refuse_bad(c: psycopg.Connection[Any], symbol: str, bars: Any) -> None:
+        if symbol == "BAD":
+            raise psycopg.errors.LockNotAvailable("busy")
+        write(c, symbol, bars)
+
+    monkeypatch.setattr(price_check, "_write_bars", refuse_bad)
+    report = check_daily_prices(conn, client, today=TODAY)
+    assert (list(report.corrected), report.failed) == (["GOOD"], 1)
+    assert read_due_symbols(conn, DAILY_PRICES, 1) == ["BAD"]
+
+
 def refresh(conn: psycopg.Connection[Any], listed: list[tuple[str, float]]) -> Any:
     def answer(_: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -181,3 +204,23 @@ def test_a_moved_dividend_is_stored_once_and_a_corrected_one_is_kept(
     )
     refresh(spy, [("2026-12-09", 1.5), ("2026-12-16", 0.33)])
     assert dividends(spy) == [("2026-12-09", 1.5), ("2026-12-16", 0.46)]
+
+
+def test_a_dividend_is_not_removed_for_a_refused_or_a_weekly_one(
+    spy: psycopg.Connection[Any],
+) -> None:
+    spy.execute(
+        "INSERT INTO dividends (symbol, ex_date, amount, source) VALUES"
+        " ('SPY', '2026-12-10', 60, 'eodhd'), ('SPY', '2026-12-17', 1.5, 'eodhd'),"
+        " ('SPY', '2026-12-28', 0.1, 'alpaca')"
+    )
+    # 60 is refused on the 11th, 1.5 is a week away, and the last is a correction.
+    listed = [("2026-12-11", 60.0), ("2026-12-24", 1.5), ("2026-12-25", 0.1)]
+    report = refresh(spy, listed)
+    assert dividends(spy) == [
+        ("2026-12-10", 60.0),
+        ("2026-12-17", 1.5),
+        ("2026-12-24", 1.5),
+        ("2026-12-28", 0.1),
+    ]
+    assert (report.stored, report.removed, report.refused) == (1, 0, 1)

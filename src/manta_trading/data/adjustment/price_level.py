@@ -25,12 +25,38 @@ _WRONG_ONE_DAY: Final = 0.1
 """The same for a single bar, whose close may differ for other reasons."""
 
 _VISIBLE_SPLIT: Final = 0.3
+"""Splits below this log ratio (about 4:3) drown in ordinary volume."""
+
 _STALE_VOLUME: Final = 0.12
+"""How close a volume must be to a missed split to be explained by it."""
+
 _JUMP: Final = 0.35
+"""An overnight move, or a volume error, too large to be ordinary."""
+
 _NEAR: Final = 9
 """Bars, half on each side, that make up the typical value near a bar."""
 
 _SHAPE: Final = 21
+_SAME_BODY: Final = 0.004
+_SAME_RANGE: Final = 0.008
+"""How close, in logarithms, close to open and high to low must be on both sides
+for a day to have the same shape."""
+
+_SAME_SHARE: Final = 0.6
+"""Share of the telling days nearby that must have the same shape."""
+
+_TELLING_DAYS: Final = 5
+"""Fewest days nearby that say anything about the shape."""
+
+_TELLING_VOLUME: Final = 2000
+"""A day with less traded has no shape to speak of."""
+
+_STEADY: Final = 0.004
+"""The most a level may move within a week and still be one factor."""
+
+_ADJUSTED: Final = 0.03
+"""How close a level must be to the known splits to be explained by them."""
+
 _ROUNDING: Final = 1.2e-4
 """Prices are stored with four decimals: a cent-size price carries little shape."""
 
@@ -94,23 +120,30 @@ def _same_company(
     day; the stored price is the traded one adjusted by the known splits.
     """
     rounding = _ROUNDING / stored["close"].clip(lower=_ROUNDING)
-    telling = level.notna() & (real["high"] > real["low"]) & (real["volume"] > 2000)
+    telling = (
+        level.notna()
+        & (real["high"] > real["low"])
+        & (real["volume"] > _TELLING_VOLUME)
+    )
     alike = telling & (
         (
             _log(stored["open"], stored["close"]) - _log(real["open"], real["close"])
         ).abs()
-        < 0.004
+        < _SAME_BODY
     )
     alike &= (
         _log(stored["high"], stored["low"]) - _log(real["high"], real["low"])
-    ).abs() < 0.008
+    ).abs() < _SAME_RANGE
     window = {"window": _SHAPE, "center": True, "min_periods": 1}
     told = telling.astype(float).rolling(**window).sum()
-    shape = alike.astype(float).rolling(**window).sum() / told.where(told >= 5) >= 0.6
+    shape = (
+        alike.astype(float).rolling(**window).sum() / told.where(told >= _TELLING_DAYS)
+        >= _SAME_SHARE
+    )
     week = level.rolling(7, center=True, min_periods=5)
-    steady = (week.max() - week.min()) < 0.004 + rounding
+    steady = (week.max() - week.min()) < _STEADY + rounding
     adjusted = (factor.abs() > _VISIBLE_SPLIT) & (
-        (level - factor).abs() < 0.03 + rounding
+        (level - factor).abs() < _ADJUSTED + rounding
     )
     return level.notna() & (shape | steady | adjusted)
 
@@ -127,7 +160,7 @@ def _misses_a_split(
             missed |= (typical - one).abs().lt(_STALE_VOLUME) & (
                 factor.abs() >= abs(one) - 1e-6
             )
-    return missed & (off.abs() > 0.2)
+    return missed & (off.abs() > _VISIBLE_SPLIT / 2)
 
 
 def _jumps(bars: pd.DataFrame, factor: pd.Series) -> int:

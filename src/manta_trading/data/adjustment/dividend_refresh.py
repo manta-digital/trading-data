@@ -40,7 +40,14 @@ from manta_trading.providers.errors import ProviderPermanentError
 
 _logger = get_logger(__name__)
 
-_NEIGHBOUR: Final = timedelta(days=10)
+_SOURCE: Final = DIVIDENDS.provider
+_PRICE_WINDOW: Final = timedelta(days=10)
+"""How far from the ex-date the prices before and after it may lie."""
+
+_MOVED_BY: Final = timedelta(days=5)
+"""How far EODHD moves an ex-date. Less than a week: some funds pay the same
+amount every week."""
+
 _LARGE_SHARE: Final = 0.2
 """A payout above this share of the price must show as a drop on the ex-date. A
 liquidation is that large, and so is an amount in the wrong unit."""
@@ -104,22 +111,37 @@ def store_dividend_history(
 ) -> None:
     """Bring ``symbol``'s stored dividends in line with ``history``."""
     with conn.transaction():
-        stored: dict[date, Any] = {
-            row[0]: row[1]
+        stored: dict[date, tuple[Any, str]] = {
+            row[0]: (row[1], row[2])
             for row in conn.execute(
-                "SELECT ex_date, amount FROM dividends WHERE symbol = %s", (symbol,)
+                "SELECT ex_date, amount, source FROM dividends WHERE symbol = %s",
+                (symbol,),
             ).fetchall()
         }
-        news = [one for one in history if stored.get(one.ex_date) != one.amount]
+        # A row corrected from another source stands, whatever EODHD says.
+        ours = {day for day, (_, source) in stored.items() if source != _SOURCE}
+        news = [
+            one
+            for one in history
+            if not any(
+                day == one.ex_date
+                or (
+                    stored[day][0] == one.amount and abs(day - one.ex_date) <= _MOVED_BY
+                )
+                for day in ours
+            )
+            and (one.ex_date not in stored or stored[one.ex_date][0] != one.amount)
+        ]
         taken = [one for one in news if _is_plausible(conn, one)]
         listed = {one.ex_date for one in history}
+        kept = [one for one in history if one in taken or one not in news]
         moved = [
             day
-            for day, amount in stored.items()
-            if day not in listed
+            for day, (amount, _) in stored.items()
+            if day not in listed | ours
             and any(
-                one.amount == amount and abs(one.ex_date - day) <= _NEIGHBOUR
-                for one in history
+                one.amount == amount and abs(one.ex_date - day) <= _MOVED_BY
+                for one in kept
             )
         ]
         conn.execute(
@@ -135,14 +157,9 @@ def store_dividend_history(
                 ON CONFLICT (symbol, ex_date) DO UPDATE SET
                     amount     = EXCLUDED.amount,
                     currency   = EXCLUDED.currency,
-                    source     = EXCLUDED.source,
                     fetched_at = NOW()
-                WHERE dividends.source = EXCLUDED.source
                 """,
-                [
-                    (d.symbol, d.ex_date, d.amount, d.currency, DIVIDENDS.provider)
-                    for d in taken
-                ],
+                [(d.symbol, d.ex_date, d.amount, d.currency, _SOURCE) for d in taken],
             )
         stamp_turn(conn, DIVIDENDS, [symbol])
     report.symbols += 1
@@ -164,7 +181,7 @@ def _is_plausible(conn: psycopg.Connection[Any], one: Dividend) -> bool:
         " UNION ALL"
         " (SELECT 1, open FROM daily_ohlcv WHERE symbol = %(s)s"
         " AND time >= %(t)s AND time < %(t)s + %(w)s ORDER BY time LIMIT 1)",
-        {"s": one.symbol, "t": midnight, "w": _NEIGHBOUR},
+        {"s": one.symbol, "t": midnight, "w": _PRICE_WINDOW},
     ).fetchall()
     prices = {side: float(price) for side, price in rows}
     before, after = prices.get(0, 0.0), prices.get(1, 0.0)

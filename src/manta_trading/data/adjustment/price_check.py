@@ -56,7 +56,7 @@ class PriceCheckReport:
     corrected: dict[str, int] = field(default_factory=dict)
     """Bars changed, by symbol."""
     failed: int = 0
-    """Symbols whose traded bars could not be read; they stay due."""
+    """Symbols whose bars could not be read or written; they stay due."""
 
 
 def check_daily_prices(
@@ -111,10 +111,19 @@ def _check_batch(
         return
     stored = _read_bars(conn, list(traded), first, last)
     splits = _read_splits(conn, list(traded), first, today)
+    checked = list(symbols)
     for symbol, bars in stored.items():
         fixed = correct_daily_bars(bars, traded[symbol], splits.get(symbol, []))
         if not fixed.empty:
-            _write_bars(conn, symbol, fixed)
+            try:
+                _write_bars(conn, symbol, fixed)
+            except psycopg.errors.Error:
+                # One symbol's bars must not stop the others'. It stays due. A lost
+                # connection fails the next statement, which ends the check.
+                _logger.exception("price check: %s was not corrected", symbol)
+                checked.remove(symbol)
+                report.failed += 1
+                continue
             report.corrected[symbol] = len(fixed)
             _logger.info(
                 "price check: %s: %d bars from %s to %s corrected",
@@ -124,8 +133,8 @@ def _check_batch(
                 fixed.index[-1],
             )
     if first == FIRST_TRADED_DAY:
-        stamp_turn(conn, DAILY_PRICES, list(symbols))
-    report.symbols += len(symbols)
+        stamp_turn(conn, DAILY_PRICES, checked)
+    report.symbols += len(checked)
 
 
 def _midnight(day: date) -> datetime:
