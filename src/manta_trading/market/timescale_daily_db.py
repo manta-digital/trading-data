@@ -6,7 +6,7 @@ monthly, and quarterly continuous aggregates installed in slice 152.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -19,6 +19,12 @@ from manta_trading.constants import (
     Granularity,
 )
 from manta_trading.data.adjustment import adjusted as adjusted_fn
+from manta_trading.data.adjustment._adjusted import load_snapshot
+from manta_trading.data.adjustment._rollups import (
+    adjusted_rollup,
+    period_end,
+    periods_with_ex_date,
+)
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -98,6 +104,8 @@ class TimescaleDailyDataDB:
             end: Inclusive end date.
             granularity: One of the daily/coarser Granularity tokens.
             adjusted: When True, apply split/dividend adjustment (default True).
+                A coarser bar whose period holds an ex-date is built from the
+                period's adjusted daily bars (issue #28).
 
         Raises:
             ValueError: If granularity is a minute-grain token.
@@ -112,13 +120,33 @@ class TimescaleDailyDataDB:
         df = self._query(source, symbol, start, end)
 
         if adjusted and not df.empty:
+            if granularity is not Granularity.D1:
+                return self._adjust_rollup(df, symbol, granularity)
             pool = self._ensure_pool()
             with pool.connection() as conn:
-                # Daily bars (and their rollups) are stamped 00:00 UTC on the
-                # session date, so UTC dates are the session dates (174 D5).
+                # Daily bars are stamped 00:00 UTC on the session date, so UTC
+                # dates are the session dates (174 D5).
                 df = adjusted_fn(df, symbol, conn, dates_in=_UTC)
 
         return df
+
+    def _adjust_rollup(
+        self, bars: pd.DataFrame, symbol: str, granularity: Granularity
+    ) -> pd.DataFrame:
+        """Adjust weekly to quarterly bars, reading daily bars only if needed."""
+        with self._ensure_pool().connection() as conn:
+            snapshot = load_snapshot(symbol, bars.index[0].date(), conn)
+        starts = periods_with_ex_date(bars.index, granularity, snapshot)
+        daily = bars.iloc[:0]
+        if not starts.empty:
+            last_day = period_end(starts[-1], granularity) - timedelta(days=1)
+            daily = self._query(
+                GRANULARITY_SOURCE[Granularity.D1],
+                symbol,
+                starts[0].date(),
+                last_day.date(),
+            )
+        return adjusted_rollup(bars, daily, symbol, granularity, snapshot)
 
     def _query(self, source: str, symbol: str, start: date, end: date) -> pd.DataFrame:
         """Execute the appropriate SELECT for the given source table/view."""

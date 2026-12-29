@@ -24,7 +24,7 @@ from manta_trading.data.base.symbol_calendar import symbol_calendar
 def adjusted(
     df: pd.DataFrame,
     symbol: str,
-    conn: psycopg.Connection,
+    conn: psycopg.Connection | None,
     *,
     dates_in: ZoneInfo,
     ca_snapshot: CaSnapshot | None = None,
@@ -34,11 +34,11 @@ def adjusted(
     Each bar's factor comes from its date in ``dates_in`` (slice 174 D5): an
     intraday bar's exchange-local date, so a winter post-market minute after
     19:00 ET takes its own session's factor, not the next UTC day's. The index
-    must be timezone-aware.
+    must be timezone-aware. ``conn`` may be ``None`` when ``ca_snapshot`` is given.
 
     Returns same object when empty or no corporate actions exist.
     Raises KeyError if prev_close is missing for a dividend ex-date, and
-    ValueError for a naive index.
+    ValueError for a naive index or with neither a connection nor a snapshot.
     """
     if df.empty:
         return df
@@ -47,7 +47,9 @@ def adjusted(
     bar_dates: list[date] = sorted(set(local_dates))
 
     if ca_snapshot is None:
-        ca_snapshot = _load_snapshot(symbol, bar_dates[0], conn)
+        if conn is None:
+            raise ValueError("adjusted() needs a connection or a snapshot")
+        ca_snapshot = load_snapshot(symbol, bar_dates[0], conn)
 
     if not ca_snapshot.splits and not ca_snapshot.dividends:
         return df
@@ -138,7 +140,7 @@ def _prev_closes_by_ex_date(
     return result
 
 
-def _load_snapshot(
+def load_snapshot(
     symbol: str,
     start_date: date,
     conn: psycopg.Connection,

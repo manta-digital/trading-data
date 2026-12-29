@@ -1739,6 +1739,11 @@ that the current system does not solve."
 Slice 152 replaces the adjusted-on-write model with adjusted-on-read.
 This section is authoritative for the post-152 architecture.
 
+**A rollup whose period holds an ex-date** (issue #28): one factor cannot adjust a
+weekly, monthly or quarterly bar that mixes prices from before and after a split or
+dividend. Its open, high, low and close come from the period's adjusted daily bars
+(`data/adjustment/_rollups.py`). The stored rollups serve all other bars.
+
 ### What changed
 
 - `adj_open`, `adj_high`, `adj_low`, `adj_close`, `k_factor`,

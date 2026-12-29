@@ -587,6 +587,12 @@ post-market minute after 19:00 ET on the evening before an ex-date (00:00-01:00
 UTC the next day), and the `utc` `1h`/`4h` buckets holding it, now take that
 evening's factor instead of the ex-date's. Daily bars are unchanged.
 
+**A split or dividend inside a `1w`, `1mo` or `1q` bar (issue #28).** With
+`adjusted=true` such a bar is built from its adjusted daily bars, so its open,
+high, low and close share one basis. Up to v0.32.5 one factor was applied to the
+whole bar, and prices from the ex-date on came out too low: a quarter of the right
+value for a 4-for-1 split.
+
 Regular `1h` bars for one session:
 
 ```sh
