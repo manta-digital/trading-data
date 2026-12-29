@@ -863,8 +863,30 @@ def make_ca_update_fn(
             len(splits),
             len(divs),
         )
+        _refresh_split_history(str(settings.timescale_db_url), api_key, date.today())
 
     return _run_ca_update
+
+
+def _refresh_split_history(timescale_db_url: str, api_key: str, today: date) -> None:
+    """Re-read the split history of the symbols that are due (issue #107).
+
+    A failure is logged and does not stop the pass: the symbols stay first in
+    line, and the ``splits`` health check reports them once they wait too long.
+    """
+    import httpx
+    import psycopg
+
+    from manta_trading.data.adjustment.split_refresh import refresh_splits
+
+    try:
+        with (
+            httpx.Client(timeout=30.0) as client,
+            psycopg.connect(timescale_db_url, autocommit=True) as conn,
+        ):
+            refresh_splits(conn, client, api_key=api_key, today=today)
+    except (httpx.HTTPError, psycopg.Error, RuntimeError):
+        _logger.exception("runner: the split refresh stopped early")
 
 
 def _advance_ca_sentinel(timescale_db_url: str, for_date: object) -> None:

@@ -581,6 +581,10 @@ class TestSessionMassQueries:
                 "manta_trading.cli.commands.health_symbol_list.gather_symbol_list",
                 return_value=HealthCheck("symbol list", True, "stubbed"),
             ),
+            patch(
+                "manta_trading.cli.commands.health_splits.gather_splits",
+                return_value=HealthCheck("splits", True, "stubbed"),
+            ),
             # The source module: gather imports it lazily (slice 175).
             patch(
                 "manta_trading.cli.commands.health_coverage.check_coverage_parity",

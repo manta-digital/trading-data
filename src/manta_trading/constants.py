@@ -1615,6 +1615,21 @@ HEALTH_SYMBOL_LIST_STALE_AFTER: Final[timedelta] = timedelta(hours=36)
 """A ``symbols`` run older than this fails the ``symbol list`` check: a day and a
 half, so one missed daily firing fails it (176 D9)."""
 
+SPLIT_REFRESH_SYMBOLS_PER_DAY: Final[int] = 1_200
+"""Symbols whose full split history one nightly pass re-reads, at one EODHD call
+each: about 33,000 symbols, so every one about once a month (issue #107)."""
+
+SPLIT_REFRESH_RECENT_DAYS: Final[int] = 30
+"""Days of EODHD's daily split lists one nightly pass compares with the stored
+splits, at ``EODHD_BULK_EOD_BASE_COST`` calls each (issue #107)."""
+
+HEALTH_SPLITS_STALE_AFTER: Final[timedelta] = timedelta(days=45)
+"""A listed symbol whose split history was last re-read longer ago than this, or
+never, fails the ``splits`` check: one round of the nightly refresh and a half."""
+
+HEALTH_SPLITS_NEW_SYMBOL_GRACE: Final[timedelta] = timedelta(days=3)
+"""How long a new symbol may wait for its first read before the check counts it."""
+
 HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``
 check (176 D9)."""

@@ -52,6 +52,41 @@ def _parse_split_ratio(raw: str) -> tuple[Decimal, Decimal]:
     return Decimal(to_str), Decimal(from_str)
 
 
+def _build_url(path: str, api_key: str) -> str:
+    return f"{_BASE_URL}{path}?api_token={api_key}&fmt=json"
+
+
+def splits_url(symbol: str, api_key: str) -> str:
+    """The full-history ``/splits`` URL for a stored symbol."""
+    return _build_url(f"/splits/{eodhd_ticker(symbol)}", api_key)
+
+
+def parse_splits(symbol: str, raw: Any) -> list[Split]:
+    """The splits in EODHD's ``/splits`` answer for ``symbol``.
+
+    Raises :class:`ProviderPermanentError` for any entry it cannot read: a
+    partial history must never pass for a whole one.
+    """
+    ticker = eodhd_ticker(symbol)
+    if not isinstance(raw, list):
+        raise ProviderPermanentError(
+            f"unexpected /splits payload for {ticker}: {type(raw).__name__}"
+        )
+    out: list[Split] = []
+    for entry in raw:
+        try:
+            ex_date = _parse_iso_date(entry["date"])
+            ratio_to, ratio_from = _parse_split_ratio(entry["split"])
+            if ratio_to <= 0 or ratio_from <= 0:
+                raise ValueError("a split ratio must be positive")
+        except (KeyError, ValueError, ArithmeticError) as exc:
+            raise ProviderPermanentError(
+                f"malformed split entry for {ticker}: {entry!r}"
+            ) from exc
+        out.append(Split(symbol.split(".")[0], ex_date, ratio_to, ratio_from))
+    return out
+
+
 class EODHDCorporateActionsProvider:
     """Concrete CA provider hitting EODHD's ``/splits`` and ``/div``.
 
@@ -73,7 +108,7 @@ class EODHDCorporateActionsProvider:
         return self._client
 
     def _build_url(self, path: str) -> str:
-        return f"{_BASE_URL}{path}?api_token={self._api_key}&fmt=json"
+        return _build_url(path, self._api_key)
 
     async def _fetch(self, path: str) -> Any:
         client = await self._get_client()
@@ -88,31 +123,8 @@ class EODHDCorporateActionsProvider:
 
     async def fetch_splits(self, symbol: str) -> list[Split]:
         ticker = eodhd_ticker(symbol)
-        db_symbol = symbol.split(".")[0]
         raw = await self._fetch(f"/splits/{ticker}")
-        if not isinstance(raw, list):
-            raise ProviderPermanentError(
-                f"unexpected /splits payload for {ticker}: "
-                f"{type(raw).__name__}"
-            )
-        out: list[Split] = []
-        for entry in raw:
-            try:
-                ex = _parse_iso_date(entry["date"])
-                ratio_to, ratio_from = _parse_split_ratio(entry["split"])
-            except (KeyError, ValueError) as exc:
-                raise ProviderPermanentError(
-                    f"malformed split entry for {ticker}: {entry!r}"
-                ) from exc
-            out.append(
-                Split(
-                    symbol=db_symbol,
-                    ex_date=ex,
-                    ratio_to=ratio_to,
-                    ratio_from=ratio_from,
-                )
-            )
-        return out
+        return parse_splits(symbol, raw)
 
     async def fetch_dividends(self, symbol: str) -> list[Dividend]:
         ticker = eodhd_ticker(symbol)
@@ -149,4 +161,4 @@ class EODHDCorporateActionsProvider:
             self._client = None
 
 
-__all__ = ["EODHDCorporateActionsProvider"]
+__all__ = ["EODHDCorporateActionsProvider", "parse_splits", "splits_url"]
