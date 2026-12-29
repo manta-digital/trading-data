@@ -16,11 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_109_daily_prices.py <tag>`.
+
 ### Fixed
 - Adjusted prices were wrong for symbols whose splits were missing or stored twice (XLE, TQQQ, CVNA and many others). The nightly pass now compares the last 30 days of splits with EODHD, re-reads the full split history of every symbol about once a month, and uses the daily prices to refuse splits that never happened and keep real ones EODHD has lost (#107).
+- Some daily bars were at the wrong price level, because EODHD's "raw" prices are rebuilt after splits and spin-offs. After each nightly pull the last 60 days of every symbol are now held against Alpaca's prices as traded, and the whole history since 2016 of every symbol about once a month. Wrong bars take the traded price, and volumes that missed a split are rescaled (#109). `project-documents/user/reference/daily-price-quality.md` has the findings and the rules.
+- Dividend histories were missing for symbols added after April 2026: SPY had 3. The nightly pass now re-reads every symbol's full history about once a month (#109).
+- An announced split or dividend changed today's adjusted prices before its ex-date (#109).
+- A corrected old daily bar now reaches the weekly, monthly and quarterly bars within a day (#109, migration 076).
 
 ### Added
-- `mt data health` has a `splits` check. It fails when a listed symbol's split history has not been re-read for 45 days, or never.
+- `mt data health` has the checks `splits`, `dividends` and `daily prices`. Each fails when a listed symbol has not had its turn in that monthly round for 45 days, or never.
 
 ## [0.32.5] - 2026-12-28
 

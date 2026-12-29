@@ -673,6 +673,15 @@ policy failed as the monthly one had (issue #103). 365 days leaves 275, more tha
 two 92-day quarters. Rendered by migrations 035 and 075.
 """
 
+DAILY_WEEKLY_REFRESH_START_OFFSET: timedelta = timedelta(days=21)
+"""``start_offset`` of ``daily_weekly_ohlcv``'s refresh policy, as 035 has it."""
+
+DAILY_ROLLUP_HISTORY_SCHEDULE_INTERVAL: timedelta = timedelta(days=1)
+"""How often the weekly, monthly and quarterly buckets older than the policies
+above are refreshed where a daily bar changed (issue #109, migration 076). With
+nothing changed a run does nothing; a stock split rewrites one symbol's volumes in
+every bucket since 2016, and refreshing those took 5 to 14 minutes (2026-12-29)."""
+
 MINUTE_CAGG_REFRESH_SCHEDULE_INTERVAL: timedelta = timedelta(hours=1)
 """``schedule_interval`` of the 1h and 4h minute caggs' refresh policies.
 
@@ -1623,12 +1632,25 @@ SPLIT_REFRESH_RECENT_DAYS: Final[int] = 30
 """Days of EODHD's daily split lists one nightly pass compares with the stored
 splits, at ``EODHD_BULK_EOD_BASE_COST`` calls each (issue #107)."""
 
-HEALTH_SPLITS_STALE_AFTER: Final[timedelta] = timedelta(days=45)
-"""A listed symbol whose split history was last re-read longer ago than this, or
-never, fails the ``splits`` check: one round of the nightly refresh and a half."""
+DIVIDEND_REFRESH_SYMBOLS_PER_DAY: Final[int] = SPLIT_REFRESH_SYMBOLS_PER_DAY
+"""The same for dividend histories (issue #109)."""
 
-HEALTH_SPLITS_NEW_SYMBOL_GRACE: Final[timedelta] = timedelta(days=3)
-"""How long a new symbol may wait for its first read before the check counts it."""
+PRICE_CHECK_SYMBOLS_PER_DAY: Final[int] = SPLIT_REFRESH_SYMBOLS_PER_DAY
+"""Symbols whose whole daily history one nightly pass holds against the traded
+prices: some 330 of Alpaca's 10,000-bar pages (issue #109)."""
+
+PRICE_CHECK_RECENT_DAYS: Final[int] = 60
+"""Days of every trading symbol that each nightly pass holds against the traded
+prices. The pull rewrites ``DAILY_BAR_REVISION_DAYS``; the check needs some 20
+bars around one to tell whether both are the same company's (issue #109)."""
+
+HEALTH_ROUND_STALE_AFTER: Final[timedelta] = timedelta(days=45)
+"""A listed symbol whose last turn in a monthly round (splits, dividends, daily
+prices) is longer ago than this, or that never had one, fails the round's check:
+one round and a half."""
+
+HEALTH_ROUND_NEW_SYMBOL_GRACE: Final[timedelta] = timedelta(days=3)
+"""How long a new symbol may wait for its first turn before the check counts it."""
 
 HEALTH_ROLLUP_REFRESH_PENDING_AFTER: Final[timedelta] = timedelta(hours=24)
 """A ``rollup_refresh_pending`` row older than this fails the ``symbol list``

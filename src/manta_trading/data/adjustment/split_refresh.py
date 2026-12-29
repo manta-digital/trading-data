@@ -12,11 +12,10 @@ and settles the differences by the daily prices (``split_evidence``), because
 EODHD's history also lacks real splits and lists some that never happened:
 
 - a split or a ratio EODHD lists is stored unless the prices contradict it;
-- a stored split EODHD does not list stays, unless EODHD has it under a
-  neighbouring date or the prices contradict it.
+- a stored split stays, unless the prices contradict it or EODHD now has it
+  under a neighbouring date only.
 
-A symbol's last re-read is its ``acquisition_state`` row with granularity
-``SPLIT_REFRESH_GRANULARITY``. A symbol without one is new, and goes first.
+``refresh_queue`` says whose turn it is.
 """
 
 from __future__ import annotations
@@ -39,6 +38,11 @@ from manta_trading.data.acquisition.quota import CallType
 from manta_trading.data.adjustment.k_factor import Split
 from manta_trading.data.adjustment.providers.bulk_ca import fetch_bulk_splits
 from manta_trading.data.adjustment.providers.eodhd import parse_splits, splits_url
+from manta_trading.data.adjustment.refresh_queue import (
+    SPLITS,
+    read_due_symbols,
+    stamp_turn,
+)
 from manta_trading.data.adjustment.split_evidence import (
     EVIDENCE_WINDOW,
     DailyPrice,
@@ -51,8 +55,6 @@ from manta_trading.providers.errors import ProviderPermanentError
 
 _logger = get_logger(__name__)
 
-SPLIT_REFRESH_GRANULARITY: Final = "splits"
-SPLIT_REFRESH_PROVIDER: Final = "eodhd"
 _DAY: Final = timedelta(days=1)
 
 
@@ -68,22 +70,6 @@ class SplitRefreshReport:
     """Splits EODHD lists that the daily prices contradict."""
     failed: list[str] = field(default_factory=list)
     """Symbols whose answer could not be read; they stay first in line."""
-
-
-def read_due_symbols(conn: psycopg.Connection[Any], limit: int) -> list[str]:
-    """The ``limit`` symbols whose history was re-read longest ago, new ones first."""
-    rows = conn.execute(
-        """
-        SELECT i.symbol
-        FROM (SELECT DISTINCT symbol FROM instruments WHERE eodhd_type <> %s) AS i
-        LEFT JOIN acquisition_state AS a
-               ON a.symbol = i.symbol AND a.granularity = %s AND a.provider = %s
-        ORDER BY a.last_attempt_ts NULLS FIRST, i.symbol
-        LIMIT %s
-        """,
-        (EodhdType.INDEX, SPLIT_REFRESH_GRANULARITY, SPLIT_REFRESH_PROVIDER, limit),
-    ).fetchall()
-    return [row[0] for row in rows]
 
 
 def read_changed_symbols(
@@ -130,14 +116,14 @@ def store_split_history(
         gone = [
             one
             for day, one in stored.items()
-            if day not in listed
-            and (is_moved(one, accepted) or _is_contradicted(conn, one))
+            if _is_contradicted(conn, one)
+            or (day not in listed and is_moved(one, accepted))
         ]
         taken = [one for one in news if one not in refused]
         changed = sum(1 for one in taken if one.ex_date in stored)
         _delete(conn, symbol, [one.ex_date for one in gone])
         _upsert(conn, taken)
-        _stamp(conn, symbol)
+        stamp_turn(conn, SPLITS, [symbol])
     report.symbols += 1
     report.added += len(taken) - changed
     report.changed += changed
@@ -165,7 +151,7 @@ def refresh_splits(
         # it would have shown is read when their turn comes.
         _logger.error("split refresh: the daily lists: %s", exc)
         changed = []
-    for symbol in dict.fromkeys([*changed, *read_due_symbols(conn, limit)]):
+    for symbol in dict.fromkeys([*changed, *read_due_symbols(conn, SPLITS, limit)]):
         try:
             history = _fetch_history(client, symbol, api_key)
         except ProviderPermanentError as exc:
@@ -174,7 +160,9 @@ def refresh_splits(
             _logger.error("split refresh: %s: %s", symbol, exc)
             report.failed.append(symbol)
             continue
-        store_split_history(conn, symbol, history, report)
+        # An announced split is stored once its ex-date has come (issue #109).
+        past = [one for one in history if one.ex_date <= today]
+        store_split_history(conn, symbol, past, report)
     _logger.info(
         "split refresh: %d symbols; %d splits added, %d changed, %d removed; "
         "%d refused, %d symbols failed",
@@ -250,33 +238,16 @@ def _upsert(conn: psycopg.Connection[Any], splits: Sequence[Split]) -> None:
                     one.ex_date,
                     one.ratio_to,
                     one.ratio_from,
-                    SPLIT_REFRESH_PROVIDER,
+                    SPLITS.provider,
                 )
                 for one in splits
             ],
         )
 
 
-def _stamp(conn: psycopg.Connection[Any], symbol: str) -> None:
-    conn.execute(
-        """
-        INSERT INTO acquisition_state
-            (symbol, granularity, provider, last_attempt_ts, updated_at)
-        VALUES (%s, %s, %s, NOW(), NOW())
-        ON CONFLICT (symbol, granularity, provider) DO UPDATE SET
-            last_attempt_ts = NOW(),
-            updated_at      = NOW()
-        """,
-        (symbol, SPLIT_REFRESH_GRANULARITY, SPLIT_REFRESH_PROVIDER),
-    )
-
-
 __all__ = [
-    "SPLIT_REFRESH_GRANULARITY",
-    "SPLIT_REFRESH_PROVIDER",
     "SplitRefreshReport",
     "read_changed_symbols",
-    "read_due_symbols",
     "refresh_splits",
     "store_split_history",
 ]

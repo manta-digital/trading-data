@@ -21,6 +21,8 @@ from manta_trading.constants import (
     DAILY_OHLCV_CHUNK_INTERVAL,
     DAILY_OHLCV_TABLE,
     DAILY_QUARTERLY_REFRESH_START_OFFSET,
+    DAILY_ROLLUP_HISTORY_SCHEDULE_INTERVAL,
+    DAILY_WEEKLY_REFRESH_START_OFFSET,
     GRANULARITY_SOURCE,
     LATE_BAR_GRACE_PERIOD,
     MINUTE_CAGG_CHUNK_INTERVAL,
@@ -3058,5 +3060,43 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
                 END IF;
             END $$;
         """,
+    },
+    {
+        "id": "076_daily_rollup_history_policies",
+        "description": (
+            "Add a second refresh policy to daily_weekly_ohlcv, "
+            "daily_monthly_ohlcv and daily_quarterly_ohlcv for everything older "
+            "than the first one's start_offset (issue #109), as 069 did for "
+            "daily_coverage. The nightly price check corrects daily bars of any "
+            "age, and the first policies look back 21 to 365 days. The two "
+            "windows meet exactly: TimescaleDB rejects overlapping policies. "
+            "Idempotent: the history policy is the one with no start_offset."
+        ),
+        "sql": "".join(
+            f"""
+            DO $$ BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM timescaledb_information.jobs
+                    WHERE hypertable_name = '{view}'
+                      AND proc_name = 'policy_refresh_continuous_aggregate'
+                      AND config->>'start_offset' IS NULL
+                ) THEN
+                    PERFORM add_continuous_aggregate_policy(
+                        '{view}',
+                        start_offset => NULL,
+                        end_offset => {_interval_seconds_sql(start)},
+                        schedule_interval =>
+                            {_interval_seconds_sql(
+                                DAILY_ROLLUP_HISTORY_SCHEDULE_INTERVAL
+                            )});
+                END IF;
+            END $$;
+            """
+            for view, start in (
+                ("daily_weekly_ohlcv", DAILY_WEEKLY_REFRESH_START_OFFSET),
+                ("daily_monthly_ohlcv", DAILY_MONTHLY_REFRESH_START_OFFSET),
+                ("daily_quarterly_ohlcv", DAILY_QUARTERLY_REFRESH_START_OFFSET),
+            )
+        ),
     },
 ]

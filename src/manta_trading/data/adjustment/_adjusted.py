@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections.abc import Sequence
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -151,20 +151,21 @@ def _load_snapshot(
     three-month request from loading a symbol's entire dividend history —
     AAPL's is ~94 rows going back to the 1980s.
 
-    There is deliberately **no upper bound**: actions *after* the last bar date
-    are exactly what rebases old prices onto the current basis, so excluding
-    them would silently return unadjusted prices.
+    The upper bound is today, not the last bar date: actions *after* the last
+    bar are exactly what rebases old prices onto the current basis. One that is
+    announced but whose ex-date has not come changes no price yet (issue #109).
 
     The resulting ``snapshot_id`` is therefore scoped to the window rather than
     to the symbol. That is safe here: this loader is private to the read path,
     and no caller persists or compares the id (slice 152 dropped the
     ``last_adjusted_ca_snapshot_id`` column that once did).
     """
+    today = datetime.now(UTC).date()
     with conn.cursor() as cur:
         cur.execute(
             "SELECT symbol, ex_date, ratio_to, ratio_from FROM splits"
-            " WHERE symbol = %s AND ex_date > %s ORDER BY ex_date",
-            (symbol, start_date),
+            " WHERE symbol = %s AND ex_date > %s AND ex_date <= %s ORDER BY ex_date",
+            (symbol, start_date, today),
         )
         splits = tuple(
             Split(row[0], row[1], Decimal(str(row[2])), Decimal(str(row[3])))
@@ -172,8 +173,8 @@ def _load_snapshot(
         )
         cur.execute(
             "SELECT symbol, ex_date, amount, currency FROM dividends"
-            " WHERE symbol = %s AND ex_date > %s ORDER BY ex_date",
-            (symbol, start_date),
+            " WHERE symbol = %s AND ex_date > %s AND ex_date <= %s ORDER BY ex_date",
+            (symbol, start_date, today),
         )
         dividends = tuple(
             Dividend(row[0], row[1], Decimal(str(row[2])), row[3])
