@@ -24,6 +24,7 @@ Deploy with `scripts/cutover_109_daily_prices.py <tag>`.
 - Dividend histories were missing for symbols added after April 2026: SPY had 3. The nightly pass now re-reads every symbol's full history about once a month (#109).
 - An announced split or dividend changed today's adjusted prices before its ex-date (#109).
 - A corrected old daily bar now reaches the weekly, monthly and quarterly bars within a day (#109, migration 076).
+- Adjusted weekly, monthly and quarterly bars were wrong when a split or dividend took effect inside the period: AAPL's August 2020 close was a quarter of the right value. They now equal the adjusted daily bars they cover (#28).
 
 ### Added
 - `mt data health` has the checks `splits`, `dividends` and `daily prices`. Each fails when a listed symbol has not had its turn in that monthly round for 45 days, or never.

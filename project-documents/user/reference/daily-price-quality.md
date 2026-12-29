@@ -128,7 +128,6 @@ No single source is right everywhere. The rule is: **the price as traded decides
 - **321 symbols** (43,000 bars) were left alone, because correcting them would have added jumps. For half of them that is fewer than 20 bars. The list is below.
 - **206,000 bars** more than 10% off belong to symbols where Alpaca seems to mean another company. They were not judged.
 - **Spin-offs that EODHD does not list** are not found by the nightly pass. 62 such events were found in the repair (`source` = `traded-price`), 48 splits came from Alpaca's list (`alpaca`).
-- **Weekly to quarterly adjusted bars** are wrong in a period that contains a split (#28).
 - **Minute volume** lacks the closing auction on some days (for example 2025-09-05).
 
 <details>

@@ -10,6 +10,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import psycopg
 from psycopg_pool import ConnectionPool
 
 from manta_trading.constants import (
@@ -19,6 +20,7 @@ from manta_trading.constants import (
     Granularity,
 )
 from manta_trading.data.adjustment import adjusted as adjusted_fn
+from manta_trading.data.adjustment import adjusted_rollup
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -98,6 +100,8 @@ class TimescaleDailyDataDB:
             end: Inclusive end date.
             granularity: One of the daily/coarser Granularity tokens.
             adjusted: When True, apply split/dividend adjustment (default True).
+                A coarser bar whose period holds an ex-date is built from the
+                period's adjusted daily bars (issue #28).
 
         Raises:
             ValueError: If granularity is a minute-grain token.
@@ -109,21 +113,34 @@ class TimescaleDailyDataDB:
             )
 
         source = GRANULARITY_SOURCE[granularity]
-        df = self._query(source, symbol, start, end)
+        with self._ensure_pool().connection() as conn:
+            df = self._query(conn, source, symbol, start, end)
+            if not adjusted or df.empty:
+                return df
+            if granularity is Granularity.D1:
+                # Daily bars are stamped 00:00 UTC on the session date, so UTC
+                # dates are the session dates (174 D5).
+                return adjusted_fn(df, symbol, conn, dates_in=_UTC)
+            daily = GRANULARITY_SOURCE[Granularity.D1]
+            return adjusted_rollup(
+                df,
+                symbol,
+                granularity,
+                conn,
+                read_daily=lambda first, last: self._query(
+                    conn, daily, symbol, first, last
+                ),
+            )
 
-        if adjusted and not df.empty:
-            pool = self._ensure_pool()
-            with pool.connection() as conn:
-                # Daily bars (and their rollups) are stamped 00:00 UTC on the
-                # session date, so UTC dates are the session dates (174 D5).
-                df = adjusted_fn(df, symbol, conn, dates_in=_UTC)
-
-        return df
-
-    def _query(self, source: str, symbol: str, start: date, end: date) -> pd.DataFrame:
+    def _query(
+        self,
+        conn: psycopg.Connection,
+        source: str,
+        symbol: str,
+        start: date,
+        end: date,
+    ) -> pd.DataFrame:
         """Execute the appropriate SELECT for the given source table/view."""
-        pool = self._ensure_pool()
-
         if source == GRANULARITY_SOURCE[Granularity.D1]:
             sql = (
                 "SELECT time AS trade_date, open, high, low, close, volume"
@@ -141,10 +158,9 @@ class TimescaleDailyDataDB:
                 f' ORDER BY time_bucket'
             )
 
-        with pool.connection() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, (symbol, start, end))
-                rows = cur.fetchall()
+        with conn.cursor() as cur:
+            cur.execute(sql, (symbol, start, end))
+            rows = cur.fetchall()
 
         return self._rows_to_dataframe(rows)
 

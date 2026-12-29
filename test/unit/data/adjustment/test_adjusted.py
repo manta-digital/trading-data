@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from manta_trading.data.adjustment import adjusted
-from manta_trading.data.adjustment._adjusted import _load_snapshot
+from manta_trading.data.adjustment._adjusted import load_snapshot
 from manta_trading.data.adjustment.k_factor import (
     CaSnapshot,
     Dividend,
@@ -143,14 +143,14 @@ def test_missing_prev_close_raises_keyerror() -> None:
 
 
 def test_provided_snapshot_skips_load_snapshot() -> None:
-    """When ca_snapshot is provided, _load_snapshot must not be called."""
+    """When ca_snapshot is provided, load_snapshot must not be called."""
     dates = [date(2020, 8, 28)]
     df = _make_df(dates)
     snap = _snapshot_empty()
     conn = MagicMock()
 
     with patch(
-        "manta_trading.data.adjustment._adjusted._load_snapshot"
+        "manta_trading.data.adjustment._adjusted.load_snapshot"
     ) as mock_load:
         adjusted(df, "AAPL", conn, ca_snapshot=snap, dates_in=_UTC)
         mock_load.assert_not_called()
@@ -162,7 +162,7 @@ def test_empty_df_returns_immediately() -> None:
     conn = MagicMock()
 
     with patch(
-        "manta_trading.data.adjustment._adjusted._load_snapshot"
+        "manta_trading.data.adjustment._adjusted.load_snapshot"
     ) as mock_load:
         result = adjusted(df, "AAPL", conn, dates_in=_UTC)
         mock_load.assert_not_called()
@@ -183,7 +183,7 @@ def test_does_not_mutate_input() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _load_snapshot: window filter and query count (slice 186)
+# load_snapshot: window filter and query count (slice 186)
 # ---------------------------------------------------------------------------
 
 
@@ -211,7 +211,7 @@ def test_load_snapshot_filters_actions_to_the_window() -> None:
     history — ~94 rows for AAPL, going back to the 1980s.
     """
     conn, cursor = _snapshot_cursor()
-    _load_snapshot("AAPL", date(2024, 3, 1), conn)
+    load_snapshot("AAPL", date(2024, 3, 1), conn)
 
     splits_sql, splits_params = cursor.execute.call_args_list[0].args
     dividends_sql, dividend_params = cursor.execute.call_args_list[1].args
@@ -226,7 +226,7 @@ def test_load_snapshot_is_bounded_by_today_only() -> None:
     excluding them would silently return unadjusted values. One that is only
     announced changes no price yet (issue #109)."""
     conn, cursor = _snapshot_cursor()
-    _load_snapshot("AAPL", date(2024, 3, 1), conn)
+    load_snapshot("AAPL", date(2024, 3, 1), conn)
 
     for call in cursor.execute.call_args_list[:2]:
         assert "ex_date <= %s" in call.args[0]
@@ -254,7 +254,7 @@ def test_prev_closes_are_fetched_in_one_statement() -> None:
     conn, cursor = _snapshot_cursor(
         dividend_rows=dividend_rows, prev_close_rows=close_rows
     )
-    snapshot = _load_snapshot("AAPL", date(2024, 3, 1), conn)
+    snapshot = load_snapshot("AAPL", date(2024, 3, 1), conn)
 
     # splits + dividends + one closes query = 3, not 2 + len(dividends)
     assert cursor.execute.call_count == 3
@@ -276,13 +276,13 @@ def test_ex_date_before_all_closes_is_omitted_not_guessed() -> None:
     conn, _cursor = _snapshot_cursor(
         dividend_rows=dividend_rows, prev_close_rows=close_rows
     )
-    snapshot = _load_snapshot("AAPL", date(1989, 1, 1), conn)
+    snapshot = load_snapshot("AAPL", date(1989, 1, 1), conn)
     assert snapshot.prev_closes == {}
 
 
 def test_no_prev_close_query_when_there_are_no_dividends() -> None:
     conn, cursor = _snapshot_cursor()
-    snapshot = _load_snapshot("AAPL", date(2024, 3, 1), conn)
+    snapshot = load_snapshot("AAPL", date(2024, 3, 1), conn)
     assert cursor.execute.call_count == 2
     assert snapshot.prev_closes == {}
 

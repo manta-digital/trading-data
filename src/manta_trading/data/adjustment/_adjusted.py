@@ -6,6 +6,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from typing import Final
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -20,11 +21,13 @@ from manta_trading.data.adjustment.k_factor import (
 )
 from manta_trading.data.base.symbol_calendar import symbol_calendar
 
+PRICE_COLUMNS: Final = ("open", "high", "low", "close")
+
 
 def adjusted(
     df: pd.DataFrame,
     symbol: str,
-    conn: psycopg.Connection,
+    conn: psycopg.Connection | None,
     *,
     dates_in: ZoneInfo,
     ca_snapshot: CaSnapshot | None = None,
@@ -34,11 +37,11 @@ def adjusted(
     Each bar's factor comes from its date in ``dates_in`` (slice 174 D5): an
     intraday bar's exchange-local date, so a winter post-market minute after
     19:00 ET takes its own session's factor, not the next UTC day's. The index
-    must be timezone-aware.
+    must be timezone-aware. ``conn`` may be ``None`` when ``ca_snapshot`` is given.
 
     Returns same object when empty or no corporate actions exist.
     Raises KeyError if prev_close is missing for a dividend ex-date, and
-    ValueError for a naive index.
+    ValueError for a naive index or with neither a connection nor a snapshot.
     """
     if df.empty:
         return df
@@ -47,7 +50,9 @@ def adjusted(
     bar_dates: list[date] = sorted(set(local_dates))
 
     if ca_snapshot is None:
-        ca_snapshot = _load_snapshot(symbol, bar_dates[0], conn)
+        if conn is None:
+            raise ValueError("adjusted() needs a connection or a snapshot")
+        ca_snapshot = load_snapshot(symbol, bar_dates[0], conn)
 
     if not ca_snapshot.splits and not ca_snapshot.dividends:
         return df
@@ -63,7 +68,7 @@ def adjusted(
         index=result.index,
         dtype="float64",
     )
-    for col in ("open", "high", "low", "close"):
+    for col in PRICE_COLUMNS:
         if col in result.columns:
             result[col] = result[col] * k_series
 
@@ -138,7 +143,7 @@ def _prev_closes_by_ex_date(
     return result
 
 
-def _load_snapshot(
+def load_snapshot(
     symbol: str,
     start_date: date,
     conn: psycopg.Connection,
@@ -156,7 +161,7 @@ def _load_snapshot(
     announced but whose ex-date has not come changes no price yet (issue #109).
 
     The resulting ``snapshot_id`` is therefore scoped to the window rather than
-    to the symbol. That is safe here: this loader is private to the read path,
+    to the symbol. That is safe here: this loader serves only the read path,
     and no caller persists or compares the id (slice 152 dropped the
     ``last_adjusted_ca_snapshot_id`` column that once did).
     """
