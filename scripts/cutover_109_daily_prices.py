@@ -3,10 +3,11 @@
 
     uv run python scripts/cutover_109_daily_prices.py <release-tag>
 
-076 adds jobs that refresh old weekly, monthly and quarterly bars (issue #109).
-077 has the minute pass load the sessions again whose closing auctions were missing
-(issue #88); it does so by itself after its next start. Run as the operator from the dev checkout root with the release checked out. Every step is
-check-then-act; after a failure, fix the cause and run it again.
+076 adds jobs that refresh old weekly, monthly and quarterly bars (issue #109). 077
+has the minute pass load the sessions again whose closing auctions were missing
+(issue #88); it does so by itself after its next start. Run as the operator from the
+dev checkout root with the release checked out. Every step is check-then-act; after
+a failure, fix the cause and run it again.
 
 Steps
   1. preflight      ref exists here and on origin
