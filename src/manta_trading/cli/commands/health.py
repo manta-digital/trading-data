@@ -196,6 +196,9 @@ def gather(
     from manta_trading.cli.commands.health_symbol_list import gather_symbol_list
 
     checks.append(gather_symbol_list(conn, at))
+    from manta_trading.cli.commands.health_splits import gather_splits
+
+    checks.append(gather_splits(conn, at))
 
     # Slice 921 Decision 6: the EODHD quota floor is gone. Normal operation is
     # DESIGNED to consume the whole daily allowance on backfill, so no floor is

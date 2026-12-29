@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Adjusted prices were wrong for symbols whose splits were missing or stored twice (XLE, TQQQ, CVNA and many others). The nightly pass now compares the last 30 days of splits with EODHD, re-reads the full split history of every symbol about once a month, and uses the daily prices to refuse splits that never happened and keep real ones EODHD has lost (#107).
+
+### Added
+- `mt data health` has a `splits` check. It fails when a listed symbol's split history has not been re-read for 45 days, or never.
+
 ## [0.32.5] - 2026-12-28
 
 Deploy with `scripts/cutover_103_quarterly_window.py <tag>`.
