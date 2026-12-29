@@ -64,7 +64,7 @@ def client(conn: psycopg.Connection[Any]) -> FakeTradesClient:
 
 
 def bars_built(symbol: str) -> int:
-    builder = TradeBarBuilder()
+    builder = TradeBarBuilder(WINDOW.close)
     builder.add(fixture_trades())
     return len(builder.bars(symbol))
 
@@ -74,7 +74,7 @@ def test_bars_are_staged_as_built(
 ) -> None:
     pull_session(conn, client, WINDOW, [SIF, UG], go_on)
 
-    builder = TradeBarBuilder()
+    builder = TradeBarBuilder(WINDOW.close)
     builder.add(fixture_trades())
     rows = conn.execute(
         "SELECT instrument_id, time, open, high, low, close, volume, off_tape,"

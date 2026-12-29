@@ -117,7 +117,7 @@ Two safeguards keep a check from doing harm:
 | Source | Used for | Weakness |
 |---|---|---|
 | EODHD | Daily bars, splits, dividends, symbol list | Old "raw" prices are rebuilt, not recorded. Splits late, missing or false. |
-| Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. No closing-auction trades on some days. |
+| Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. Closing-auction trades missing on a few days. |
 | Polygon | Second judge for the repair, from a saved copy that ends 2026-12-21 | Subscription ended. |
 
 No single source is right everywhere. The rule is: **the price as traded decides**.
@@ -128,7 +128,7 @@ No single source is right everywhere. The rule is: **the price as traded decides
 - **321 symbols** (43,000 bars) were left alone, because correcting them would have added jumps. For half of them that is fewer than 20 bars. The list is below.
 - **206,000 bars** more than 10% off belong to symbols where Alpaca seems to mean another company. They were not judged.
 - **Spin-offs that EODHD does not list** are not found by the nightly pass. 62 such events were found in the repair (`source` = `traded-price`), 48 splits came from Alpaca's list (`alpaca`).
-- **Minute volume** lacks the closing auction on some days (for example 2025-09-05).
+- **Minute volume** lacks some closing auctions on six days: 2023-06-30, 2025-08-29, 2025-09-05, 2025-09-11, 2026-08-20 and 2026-12-17. Alpaca has no trade for them. Where it has the exchange's official close report, the minute bars take the auction from it (#88). That mends 718 of 1,714 cases. The others, mostly NASDAQ stocks, have neither and stay short: 4% to 6% of liquid symbols on 2023-06-30, 2025-09-05 and 2026-08-20.
 
 <details>
 <summary>The 321 symbols left alone</summary>

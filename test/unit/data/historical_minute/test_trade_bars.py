@@ -14,6 +14,7 @@ from manta_trading.data.historical_minute.alpaca_trades import AlpacaTrade, pars
 from manta_trading.data.historical_minute.trade_bars import TradeBar, TradeBarBuilder
 
 CLEAN = OffTape(0)
+CLOSE = datetime(2026, 12, 8, 21, 0, tzinfo=UTC)
 
 
 def _batch() -> dict[str, list[AlpacaTrade]]:
@@ -26,7 +27,7 @@ def _batch() -> dict[str, list[AlpacaTrade]]:
 
 
 def _bars(symbol: str, trades: list[AlpacaTrade]) -> list[TradeBar]:
-    builder = TradeBarBuilder()
+    builder = TradeBarBuilder(CLOSE)
     builder.add({symbol: trades})
     return builder.bars(symbol)
 
@@ -46,7 +47,7 @@ def _prices(bar: TradeBar) -> tuple[Decimal, ...]:
 
 def _trade(second: float, price: str, size: int, *conditions: str) -> AlpacaTrade:
     when = _minute(15, 0) + timedelta(seconds=second)
-    return AlpacaTrade(when, Decimal(price), size, conditions, None)
+    return AlpacaTrade(when, Decimal(price), size, conditions, None, "N")
 
 
 class TestWhichTradesSetPrices:
@@ -109,7 +110,8 @@ class TestWhichTradesCount:
 
 class TestMinutes:
     def test_a_trade_in_the_last_nanoseconds_stays_in_its_minute(self) -> None:
-        raw = {"p": 5, "s": 1, "c": ["@"], "t": "2026-12-08T15:00:59.999999999Z"}
+        raw = {"p": 5, "s": 1, "c": ["@"], "x": "N"}
+        raw["t"] = "2026-12-08T15:00:59.999999999Z"
         (bar,) = _bars("X", [parse_trade(raw)])
         assert bar.time == _minute(15, 0)
 
@@ -121,13 +123,13 @@ class TestMinutes:
     @pytest.mark.parametrize("cut", [1, 17, 54, 100, 153])
     def test_pages_can_split_anywhere(self, cut: int) -> None:
         trades = _batch()["SIF"]
-        builder = TradeBarBuilder()
+        builder = TradeBarBuilder(CLOSE)
         builder.add({"SIF": trades[:cut]})
         builder.add({"SIF": trades[cut:]})
         assert builder.bars("SIF") == _bars("SIF", trades)
 
     def test_the_stored_batch(self) -> None:
-        builder = TradeBarBuilder()
+        builder = TradeBarBuilder(CLOSE)
         for name in BATCH_PAGES:
             builder.add(load_page(name))
         volumes = {
@@ -139,3 +141,81 @@ class TestMinutes:
         }
         assert volumes == counted
         assert builder.bars("UUU") == []
+
+
+def _late(
+    seconds: float, size: int, exchange: str, *conditions: str, price: str = "10"
+) -> AlpacaTrade:
+    """A trade ``seconds`` after the close."""
+    when = CLOSE + timedelta(seconds=seconds)
+    return AlpacaTrade(when, Decimal(price), size, conditions, None, exchange)
+
+
+class TestMissingClosingAuction:
+    """Issue #88: the auction's trade is absent, the exchange's report is there."""
+
+    def test_the_stored_day_adds_up_to_its_daily_volume(self) -> None:
+        """IDT on 2026-12-17: the report is the only trace of the auction."""
+        page = load_page("missing_closing_auction")
+        close = datetime(2026, 12, 17, 21, 0, tzinfo=UTC)
+        builder = TradeBarBuilder(close)
+        builder.add(page)
+        bars = {bar.time: bar for bar in builder.bars("IDT")}
+        counted = sum(
+            trade.size
+            for trade in page["IDT"]
+            if not {"M", "Q", "9"} & set(trade.conditions)
+        )
+        assert sum(bar.volume for bar in bars.values()) == counted + 61_492
+        assert bars[close].volume >= 61_492
+        assert bars[close].low <= Decimal("78.87") <= bars[close].high
+
+    def test_a_repeated_report_counts_once(self) -> None:
+        reports = [_late(600, 5000, "N", "M"), _late(9000, 5000, "N", "M")]
+        (_, bar) = _bars("X", [_trade(1, "9", 100, "@"), *reports])
+        assert (bar.time, bar.volume) == (CLOSE, 5000)
+        assert (_prices(bar), bar.off_tape) == ((Decimal(10),) * 4, CLEAN)
+
+    def test_nothing_is_added_next_to_the_auction(self) -> None:
+        trades = [_late(1, 5000, "N", "6"), _late(2, 5000, "N", "M")]
+        (bar,) = _bars("X", trades)
+        assert bar.volume == 5000
+
+    def test_a_corrected_report_next_to_the_auction_is_ignored(self) -> None:
+        trades = [_late(1, 5000, "N", "6"), _late(600, 5200, "N", "M")]
+        assert [bar.volume for bar in _bars("X", trades)] == [5000]
+
+    def test_another_exchanges_small_print_does_not_hide_it(self) -> None:
+        """KHC on 2026-12-17: a print of 2,034 on T, none on N."""
+        trades = [_late(1, 20, "T", "6"), _late(600, 5000, "N", "M")]
+        assert [bar.volume for bar in _bars("X", trades)] == [5020]
+
+    def test_a_report_of_the_last_ordinary_trade_is_ignored(self) -> None:
+        """A fund without an auction: the exchange reports its last trade."""
+        trades = [_trade(1, "9", 50_000, "@"), _late(0, 50_000, "P", "M")]
+        assert [bar.volume for bar in _bars("X", trades)] == [50_000]
+
+    def test_only_the_largest_report_counts(self) -> None:
+        trades = [
+            _late(0, 7, "Q", "@"),
+            _late(0, 101, "P", "M"),
+            _late(2, 5000, "N", "M"),
+        ]
+        assert [bar.volume for bar in _bars("X", trades)] == [5007]
+
+    def test_a_canceled_or_early_report_is_ignored(self) -> None:
+        canceled = replace(_late(600, 5000, "N", "M"), update="canceled")
+        early = _trade(5, "9", 5000, "M")
+        assert [
+            bar.volume for bar in _bars("X", [_trade(1, "9", 7, "@"), canceled, early])
+        ] == [7]
+
+    def test_it_widens_the_closing_minute_and_keeps_its_open_and_close(self) -> None:
+        trades = [
+            _late(0, 100, "Q", "@", price="11"),
+            _late(5, 100, "Q", "@", price="12"),
+            _late(600, 5000, "N", "M", price="10"),
+        ]
+        (bar,) = _bars("X", trades)
+        assert _prices(bar) == tuple(map(Decimal, (11, 12, 10, 12)))
+        assert bar.volume == 5200

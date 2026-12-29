@@ -62,7 +62,7 @@ def _serve(*bodies: object) -> tuple[Handler, list[httpx.Request]]:
 def _raw(
     when: str, size: int = 100, price: float = 1.5, **extra: Any
 ) -> dict[str, Any]:
-    return {"t": when, "p": price, "s": size, "c": ["@"], **extra}
+    return {"t": when, "p": price, "s": size, "c": ["@"], "x": "N", **extra}
 
 
 def _page(*trades: dict[str, Any], token: str | None = None) -> dict[str, Any]:
@@ -216,14 +216,14 @@ class TestFailures:
 def test_counts_toward_volume(
     conditions: tuple[str, ...], update: str | None, counted: bool
 ) -> None:
-    trade = AlpacaTrade(START, Decimal(1), 100, conditions, update)
+    trade = AlpacaTrade(START, Decimal(1), 100, conditions, update, "N")
     assert counts_toward_volume(trade) is counted
 
 
 def test_the_first_price_is_the_earliest_counted_trades() -> None:
     def trade(second: int, price: int, *conditions: str) -> AlpacaTrade:
         when = START.replace(second=second)
-        return AlpacaTrade(when, Decimal(price), 10, conditions, None)
+        return AlpacaTrade(when, Decimal(price), 10, conditions, None, "N")
 
     bars = volume_by_minute([trade(30, 3), trade(20, 2), trade(10, 1, "M")])
     assert bars == [MinuteVolumeBar(START, 20, Decimal(2))]

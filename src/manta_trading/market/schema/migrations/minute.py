@@ -3099,4 +3099,23 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             )
         ),
     },
+    {
+        "id": "077_reload_sessions_missing_auctions",
+        "description": (
+            "Take the sessions out of the load ledger whose closing auctions "
+            "Alpaca holds only as the exchanges' official close reports (issue "
+            "#88), so that the minute pass loads them again. The loader counts "
+            "those reports now. Their bars stay until the new ones replace them."
+        ),
+        # Measured 2026-12-29: in each, Alpaca's trades fall more than 5% short of
+        # daily volume for 2.8% to 9.6% of the liquid symbols; about 1% is usual.
+        # The reports mend 718 of the 1,596 symbols. 2023-06-30 (4.3%) has none.
+        "sql": """
+            DELETE FROM minute_session_loads
+            WHERE session_date IN (
+                '2025-08-29', '2025-09-05', '2025-09-11',
+                '2026-08-20', '2026-12-17'
+            );
+        """,
+    },
 ]

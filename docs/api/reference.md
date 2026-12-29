@@ -551,6 +551,11 @@ trade-built minutes add up to the `1d` volume; over a calendar day they do not.
 - The closing auction (16:00 ET, or 13:00 on an early close) is in the 16:00
   minute, once. `session=regular` ends before that minute, so it leaves the
   auction out for every source.
+- On a few days the provider's trades lack the auction for hundreds of symbols
+  (issue #88). It is then taken from the exchange's official close report, and put
+  in the 16:00 minute. Some symbols have neither, so their minutes add up to less
+  than `1d` volume: 4% to 6% of liquid symbols on 2023-06-30, 2025-09-05 and
+  2026-08-20.
 
 **EODHD's closing volume.** Its bars do not hold the closing auction once:
 

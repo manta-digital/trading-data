@@ -25,6 +25,7 @@ Deploy with `scripts/cutover_109_daily_prices.py <tag>`.
 - An announced split or dividend changed today's adjusted prices before its ex-date (#109).
 - A corrected old daily bar now reaches the weekly, monthly and quarterly bars within a day (#109, migration 076).
 - Adjusted weekly, monthly and quarterly bars were wrong when a split or dividend took effect inside the period: AAPL's August 2020 close was a quarter of the right value. They now equal the adjusted daily bars they cover (#28).
+- Minute volume lacked the closing auction for hundreds of stocks on a few days (2025-09-05 and 2026-08-20 above all), because Alpaca's trades do not hold it. Where the exchange's official close report has it, the bars now take it from there. Migration 077 has the minute pass load the five sessions it helps again. For some stocks, mostly NASDAQ's, neither exists, and those days stay short (#88).
 
 ### Added
 - `mt data health` has the checks `splits`, `dividends` and `daily prices`. Each fails when a listed symbol has not had its turn in that monthly round for 45 days, or never.
