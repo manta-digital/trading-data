@@ -18,21 +18,31 @@ from manta_trading.constants import (
     HEALTH_SPLITS_NEW_SYMBOL_GRACE,
     HEALTH_SPLITS_STALE_AFTER,
 )
-from manta_trading.data.adjustment.split_refresh import SPLIT_REFRESH_GRANULARITY
+from manta_trading.data.adjustment.split_refresh import (
+    SPLIT_REFRESH_GRANULARITY,
+    SPLIT_REFRESH_PROVIDER,
+)
 from manta_trading.data.universe.eodhd_classification import EodhdType
 
 SPLITS_CHECK = "splits"
 
+# Listed symbols only: the refresh reads delisted ones too, but at once a month
+# for all, a late delisted symbol is no reason to alarm.
 _WAITING = """
 SELECT count(*)
      , count(*) FILTER (WHERE a.last_attempt_ts IS NULL AND i.created_at < %(new)s)
      , count(*) FILTER (WHERE a.last_attempt_ts < %(stale)s)
-FROM instruments AS i
+FROM (
+    SELECT symbol, min(created_at) AS created_at
+    FROM instruments
+    WHERE eodhd_type <> %(index_type)s
+      AND delisted_date IS NULL
+      AND NOT delisted_at_eodhd
+    GROUP BY symbol
+) AS i
 LEFT JOIN acquisition_state AS a
        ON a.symbol = i.symbol AND a.granularity = %(granularity)s
-WHERE i.eodhd_type <> %(index_type)s
-  AND i.delisted_date IS NULL
-  AND NOT i.delisted_at_eodhd
+      AND a.provider = %(provider)s
 """
 
 
@@ -62,6 +72,7 @@ def gather_splits(conn: psycopg.Connection[Any], now: datetime) -> HealthCheck:
             "new": now - HEALTH_SPLITS_NEW_SYMBOL_GRACE,
             "stale": now - HEALTH_SPLITS_STALE_AFTER,
             "granularity": SPLIT_REFRESH_GRANULARITY,
+            "provider": SPLIT_REFRESH_PROVIDER,
             "index_type": EodhdType.INDEX,
         },
     ).fetchone()

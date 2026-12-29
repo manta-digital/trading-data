@@ -47,11 +47,14 @@ class Eodhd:
     def __init__(self) -> None:
         self.history: dict[str, list[tuple[str, str]]] = {}
         self.status: dict[str, int] = {}
+        self.daily_lists_break = False
         self.asked: list[str] = []
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if "eod-bulk-last-day" in path:
+            if self.daily_lists_break:
+                return httpx.Response(200, json={"message": "try later"})
             day = request.url.params["date"]
             return httpx.Response(
                 200,
@@ -202,6 +205,30 @@ def test_an_unreadable_answer_skips_only_its_symbol(
     assert report.failed == ["AAA"]
     assert stored(conn, "BBB") == [("2020-01-02", 2.0)]
     assert read_due_symbols(conn, 1) == ["AAA"]
+
+
+def test_an_unreadable_daily_list_leaves_the_due_symbols(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    add_instrument(conn, "XLE")
+    eodhd.history["XLE"] = [("2025-12-05", "2.000000/1.000000")]
+    eodhd.daily_lists_break = True
+    eodhd.refresh(conn)
+    assert stored(conn, "XLE") == [("2025-12-05", 2.0)]
+
+
+def test_a_changed_ratio_is_taken_unless_the_prices_contradict_it(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    for symbol, after in (("GOOD", "10"), ("BAD", "20")):
+        add_instrument(conn, symbol)
+        add_prices(conn, symbol, "20", after)
+        store(conn, symbol, "2026-12-10", 3)
+        eodhd.history[symbol] = [("2026-12-10", "2.000000/1.000000")]
+    report = eodhd.refresh(conn)
+    assert stored(conn, "GOOD") == [("2026-12-10", 2.0)]
+    assert stored(conn, "BAD") == [("2026-12-10", 3.0)]
+    assert (report.changed, report.refused) == (1, 1)
 
 
 def test_a_spent_quota_stops_the_refresh(

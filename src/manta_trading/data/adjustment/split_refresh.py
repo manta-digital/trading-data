@@ -11,7 +11,7 @@ EODHD moved. So each nightly pass also re-reads the whole history of
 and settles the differences by the daily prices (``split_evidence``), because
 EODHD's history also lacks real splits and lists some that never happened:
 
-- a split EODHD lists is stored unless the prices contradict it;
+- a split or a ratio EODHD lists is stored unless the prices contradict it;
 - a stored split EODHD does not list stays, unless EODHD has it under a
   neighbouring date or the prices contradict it.
 
@@ -52,7 +52,7 @@ from manta_trading.providers.errors import ProviderPermanentError
 _logger = get_logger(__name__)
 
 SPLIT_REFRESH_GRANULARITY: Final = "splits"
-_PROVIDER: Final = "eodhd"
+SPLIT_REFRESH_PROVIDER: Final = "eodhd"
 _DAY: Final = timedelta(days=1)
 
 
@@ -81,7 +81,7 @@ def read_due_symbols(conn: psycopg.Connection[Any], limit: int) -> list[str]:
         ORDER BY a.last_attempt_ts NULLS FIRST, i.symbol
         LIMIT %s
         """,
-        (EodhdType.INDEX, SPLIT_REFRESH_GRANULARITY, _PROVIDER, limit),
+        (EodhdType.INDEX, SPLIT_REFRESH_GRANULARITY, SPLIT_REFRESH_PROVIDER, limit),
     ).fetchall()
     return [row[0] for row in rows]
 
@@ -124,8 +124,8 @@ def store_split_history(
     with conn.transaction():
         stored = _read_splits(conn, symbol)
         listed = {one.ex_date: one for one in history}
-        new = [one for day, one in listed.items() if day not in stored]
-        refused = [one for one in new if _is_contradicted(conn, one)]
+        news = [one for day, one in listed.items() if stored.get(day) != one]
+        refused = [one for one in news if _is_contradicted(conn, one)]
         accepted = [one for one in history if one not in refused]
         gone = [
             one
@@ -133,16 +133,14 @@ def store_split_history(
             if day not in listed
             and (is_moved(one, accepted) or _is_contradicted(conn, one))
         ]
-        changed = [
-            one for day, one in listed.items() if day in stored and stored[day] != one
-        ]
-        added = [one for one in new if one not in refused]
+        taken = [one for one in news if one not in refused]
+        changed = sum(1 for one in taken if one.ex_date in stored)
         _delete(conn, symbol, [one.ex_date for one in gone])
-        _upsert(conn, [*added, *changed])
+        _upsert(conn, taken)
         _stamp(conn, symbol)
     report.symbols += 1
-    report.added += len(added)
-    report.changed += len(changed)
+    report.added += len(taken) - changed
+    report.changed += changed
     report.removed += len(gone)
     report.refused += len(refused)
 
@@ -160,7 +158,13 @@ def refresh_splits(
     ``conn`` must be in autocommit: each symbol is stored on its own.
     """
     report = SplitRefreshReport()
-    changed = read_changed_symbols(conn, client, api_key=api_key, today=today)
+    try:
+        changed = read_changed_symbols(conn, client, api_key=api_key, today=today)
+    except ProviderPermanentError as exc:
+        # An unreadable daily list must not stop the symbols that are due; what
+        # it would have shown is read when their turn comes.
+        _logger.error("split refresh: the daily lists: %s", exc)
+        changed = []
     for symbol in dict.fromkeys([*changed, *read_due_symbols(conn, limit)]):
         try:
             history = _fetch_history(client, symbol, api_key)
@@ -241,7 +245,13 @@ def _upsert(conn: psycopg.Connection[Any], splits: Sequence[Split]) -> None:
                 fetched_at = NOW()
             """,
             [
-                (one.symbol, one.ex_date, one.ratio_to, one.ratio_from, _PROVIDER)
+                (
+                    one.symbol,
+                    one.ex_date,
+                    one.ratio_to,
+                    one.ratio_from,
+                    SPLIT_REFRESH_PROVIDER,
+                )
                 for one in splits
             ],
         )
@@ -257,12 +267,13 @@ def _stamp(conn: psycopg.Connection[Any], symbol: str) -> None:
             last_attempt_ts = NOW(),
             updated_at      = NOW()
         """,
-        (symbol, SPLIT_REFRESH_GRANULARITY, _PROVIDER),
+        (symbol, SPLIT_REFRESH_GRANULARITY, SPLIT_REFRESH_PROVIDER),
     )
 
 
 __all__ = [
     "SPLIT_REFRESH_GRANULARITY",
+    "SPLIT_REFRESH_PROVIDER",
     "SplitRefreshReport",
     "read_changed_symbols",
     "read_due_symbols",

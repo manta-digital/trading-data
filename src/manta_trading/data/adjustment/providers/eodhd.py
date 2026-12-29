@@ -52,9 +52,13 @@ def _parse_split_ratio(raw: str) -> tuple[Decimal, Decimal]:
     return Decimal(to_str), Decimal(from_str)
 
 
+def _build_url(path: str, api_key: str) -> str:
+    return f"{_BASE_URL}{path}?api_token={api_key}&fmt=json"
+
+
 def splits_url(symbol: str, api_key: str) -> str:
     """The full-history ``/splits`` URL for a stored symbol."""
-    return f"{_BASE_URL}/splits/{eodhd_ticker(symbol)}?api_token={api_key}&fmt=json"
+    return _build_url(f"/splits/{eodhd_ticker(symbol)}", api_key)
 
 
 def parse_splits(symbol: str, raw: Any) -> list[Split]:
@@ -73,6 +77,8 @@ def parse_splits(symbol: str, raw: Any) -> list[Split]:
         try:
             ex_date = _parse_iso_date(entry["date"])
             ratio_to, ratio_from = _parse_split_ratio(entry["split"])
+            if ratio_to <= 0 or ratio_from <= 0:
+                raise ValueError("a split ratio must be positive")
         except (KeyError, ValueError, ArithmeticError) as exc:
             raise ProviderPermanentError(
                 f"malformed split entry for {ticker}: {entry!r}"
@@ -102,7 +108,7 @@ class EODHDCorporateActionsProvider:
         return self._client
 
     def _build_url(self, path: str) -> str:
-        return f"{_BASE_URL}{path}?api_token={self._api_key}&fmt=json"
+        return _build_url(path, self._api_key)
 
     async def _fetch(self, path: str) -> Any:
         client = await self._get_client()
