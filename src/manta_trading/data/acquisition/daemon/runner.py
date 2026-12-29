@@ -364,6 +364,7 @@ class Runner:
         run_daily_cycle: Callable[..., Any] | None = None,
         run_minute_cycle: Callable[[StopRequest], int] | None = None,
         run_ca_update: Callable[[QuotaBucket], None] | None = None,
+        run_price_check: Callable[[Callable[[], bool]], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         pass_run_recorder: "PassRunRecorder | None" = None,
@@ -393,6 +394,7 @@ class Runner:
         self._run_daily_cycle = run_daily_cycle
         self._run_minute_cycle = run_minute_cycle
         self._run_ca_update = run_ca_update or _ca_update_noop
+        self._run_price_check = run_price_check or _price_check_noop
         # Slice 176 D1: the symbol-list update runs ahead of each daily cycle,
         # so a reused ticker is separated before its new bars are fetched. The
         # caller passes it only for an all-active run; None calls nothing.
@@ -516,6 +518,13 @@ class Runner:
     # writes no row, Decision 3) and a None run_id (the row could not be
     # opened). The recorder itself never raises, so none of this can abort a
     # cycle.
+
+    def _check_prices(self) -> None:
+        """Hold the pulled bars against the traded prices. Never ends the pass."""
+        try:
+            self._run_price_check(self._should_continue)
+        except Exception:
+            _logger.exception("runner: the price check stopped early")
 
     def _update_symbol_list(self) -> None:
         """Run the symbol-list update; whatever it does, the daily cycle goes on."""
@@ -726,6 +735,7 @@ class Runner:
                     # drained signal (912 review F003).
                     drained = daily_report.nothing_actionable
                     self._close_daily_run(daily_run_id, daily_report)
+                    self._check_prices()
                 except Exception as exc:
                     _logger.exception("runner: run_daily_cycle raised")
                     self._close_run(
@@ -792,6 +802,10 @@ class Runner:
 def _ca_update_noop(_bucket: QuotaBucket) -> None:
     """Injected default when no real CA-update function is provided (tests)."""
     _logger.debug("runner: ca_update noop (no real function wired)")
+
+
+def _price_check_noop(_should_continue: Callable[[], bool]) -> None:
+    """Default when the caller wires no price check (a scoped run, tests)."""
 
 
 def _symbol_list_noop() -> None:
@@ -863,30 +877,62 @@ def make_ca_update_fn(
             len(splits),
             len(divs),
         )
-        _refresh_split_history(str(settings.timescale_db_url), api_key, date.today())
+        _refresh_histories(str(settings.timescale_db_url), api_key, date.today())
 
     return _run_ca_update
 
 
-def _refresh_split_history(timescale_db_url: str, api_key: str, today: date) -> None:
-    """Re-read the split history of the symbols that are due (issue #107).
+def _refresh_histories(timescale_db_url: str, api_key: str, today: date) -> None:
+    """Re-read the split and dividend histories that are due (issues #107, #109).
 
     A failure is logged and does not stop the pass: the symbols stay first in
-    line, and the ``splits`` health check reports them once they wait too long.
+    line, and the health checks report them once they wait too long.
     """
     import httpx
     import psycopg
 
+    from manta_trading.data.adjustment.dividend_refresh import refresh_dividends
     from manta_trading.data.adjustment.split_refresh import refresh_splits
 
-    try:
-        with (
-            httpx.Client(timeout=30.0) as client,
-            psycopg.connect(timescale_db_url, autocommit=True) as conn,
-        ):
-            refresh_splits(conn, client, api_key=api_key, today=today)
-    except (httpx.HTTPError, psycopg.Error, RuntimeError):
-        _logger.exception("runner: the split refresh stopped early")
+    for refresh in (refresh_splits, refresh_dividends):
+        try:
+            with (
+                httpx.Client(timeout=30.0) as client,
+                psycopg.connect(timescale_db_url, autocommit=True) as conn,
+            ):
+                refresh(conn, client, api_key=api_key, today=today)
+        except (httpx.HTTPError, psycopg.Error, RuntimeError):
+            _logger.exception("runner: %s stopped early", refresh.__name__)
+
+
+def make_price_check_fn(
+    settings: "Settings",
+) -> Callable[[Callable[[], bool]], None]:
+    """The check of the daily bars against the traded prices (issue #109)."""
+
+    def _run_price_check(should_continue: Callable[[], bool]) -> None:
+        import psycopg
+
+        from manta_trading.data.adjustment.price_check import check_daily_prices
+        from manta_trading.data.adjustment.traded_bars import TradedBarsClient
+
+        key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
+        if not (settings.timescale_db_url and key and secret):
+            # The ``daily prices`` health check fails once symbols wait too long.
+            _logger.error(
+                "runner: no price check: the database URL, MT_ALPACA_API_KEY or "
+                "MT_ALPACA_API_SECRET is not set"
+            )
+            return
+        with psycopg.connect(str(settings.timescale_db_url), autocommit=True) as conn:
+            check_daily_prices(
+                conn,
+                TradedBarsClient(key, secret),
+                today=datetime.now(timezone.utc).date(),
+                should_continue=should_continue,
+            )
+
+    return _run_price_check
 
 
 def _advance_ca_sentinel(timescale_db_url: str, for_date: object) -> None:

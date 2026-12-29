@@ -252,7 +252,8 @@ class TestMigrationsListIntegrity:
         # 74 -> 75 with slice 176's 072 (pass kind symbols).
         # 75 -> 76 with slice 179's 073 (minute_ohlcv.provider).
         # 76 -> 77 with slice 180's 074 (minute session ledger and staging).
-        assert len(MIGRATIONS) == 78
+        # 78 -> 79 with issue #109's 076 (daily rollup history policies).
+        assert len(MIGRATIONS) == 79
 
 
 # ---------------------------------------------------------------------------
@@ -1338,7 +1339,7 @@ def test_chain_ends_at_074() -> None:
     slice 173 from 063; issue #60 from 064; slice 301 from 065; issue #46 from
     066; slice 174 from 067; the daily coverage history policy from 068;
     slice 176 from 069, 070 and 071; slice 179 from 072; slice 180 from 073;
-    issue #103 from 074).
+    issue #103 from 074; issue #109 from 075).
 
     Carries the check ``TestMigration050DailyChunkInterval`` used to make about
     050. Retarget this when a later slice adds a migration — that is the point:
@@ -1349,7 +1350,7 @@ def test_chain_ends_at_074() -> None:
     (see ``POSITION_CRITICAL_IDS``), which is why the tip check names a later
     migration.
     """
-    assert MINUTE_MIGRATIONS[-1]["id"] == "075_daily_quarterly_refresh_window"
+    assert MINUTE_MIGRATIONS[-1]["id"] == "076_daily_rollup_history_policies"
 
 
 class TestMigration061WeeklyRefreshWindow:

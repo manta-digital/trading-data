@@ -11,12 +11,13 @@ import psycopg
 import pytest
 from alpaca_minutes_support import add_daily_bar, add_instrument, emptied_database
 
-from manta_trading.cli.commands.health_splits import gather_splits
+from manta_trading.cli.commands.health import HealthCheck
+from manta_trading.cli.commands.health_rounds import gather_rounds
 from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
 from manta_trading.data.acquisition.quota import QuotaBucket
+from manta_trading.data.adjustment.refresh_queue import SPLITS, read_due_symbols
 from manta_trading.data.adjustment.split_refresh import (
     SplitRefreshReport,
-    read_due_symbols,
     refresh_splits,
 )
 
@@ -89,6 +90,10 @@ class Eodhd:
 @pytest.fixture
 def eodhd() -> Eodhd:
     return Eodhd()
+
+
+def splits_check(conn: psycopg.Connection[Any], now: datetime) -> HealthCheck:
+    return next(one for one in gather_rounds(conn, now) if one.name == "splits")
 
 
 def store(conn: psycopg.Connection[Any], symbol: str, day: str, to: int) -> None:
@@ -204,7 +209,7 @@ def test_an_unreadable_answer_skips_only_its_symbol(
     report = eodhd.refresh(conn)
     assert report.failed == ["AAA"]
     assert stored(conn, "BBB") == [("2020-01-02", 2.0)]
-    assert read_due_symbols(conn, 1) == ["AAA"]
+    assert read_due_symbols(conn, SPLITS, 1) == ["AAA"]
 
 
 def test_an_unreadable_daily_list_leaves_the_due_symbols(
@@ -217,7 +222,7 @@ def test_an_unreadable_daily_list_leaves_the_due_symbols(
     assert stored(conn, "XLE") == [("2025-12-05", 2.0)]
 
 
-def test_a_changed_ratio_is_taken_unless_the_prices_contradict_it(
+def test_a_changed_ratio_is_taken_and_a_split_without_a_jump_is_dropped(
     conn: psycopg.Connection[Any], eodhd: Eodhd
 ) -> None:
     for symbol, after in (("GOOD", "10"), ("BAD", "20")):
@@ -227,7 +232,7 @@ def test_a_changed_ratio_is_taken_unless_the_prices_contradict_it(
         eodhd.history[symbol] = [("2026-12-10", "2.000000/1.000000")]
     report = eodhd.refresh(conn)
     assert stored(conn, "GOOD") == [("2026-12-10", 2.0)]
-    assert stored(conn, "BAD") == [("2026-12-10", 3.0)]
+    assert stored(conn, "BAD") == []
     assert (report.changed, report.refused) == (1, 1)
 
 
@@ -238,7 +243,7 @@ def test_a_spent_quota_stops_the_refresh(
     eodhd.status["AAA"] = 402
     with pytest.raises(RuntimeError, match="402"):
         eodhd.refresh(conn)
-    assert read_due_symbols(conn, 1) == ["AAA"]
+    assert read_due_symbols(conn, SPLITS, 1) == ["AAA"]
 
 
 def test_health_fails_until_every_listed_symbol_is_read(
@@ -246,8 +251,8 @@ def test_health_fails_until_every_listed_symbol_is_read(
 ) -> None:
     add_instrument(conn, "AAA")
     now = datetime.now(UTC)
-    assert gather_splits(conn, now).ok  # added a moment ago
-    assert not gather_splits(conn, now + timedelta(days=4)).ok
+    assert splits_check(conn, now).ok  # added a moment ago
+    assert not splits_check(conn, now + timedelta(days=4)).ok
     eodhd.refresh(conn)
-    assert gather_splits(conn, now + timedelta(days=4)).ok
-    assert not gather_splits(conn, now + timedelta(days=50)).ok
+    assert splits_check(conn, now + timedelta(days=4)).ok
+    assert not splits_check(conn, now + timedelta(days=50)).ok

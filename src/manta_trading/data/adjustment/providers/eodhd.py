@@ -87,6 +87,36 @@ def parse_splits(symbol: str, raw: Any) -> list[Split]:
     return out
 
 
+def dividends_url(symbol: str, api_key: str) -> str:
+    """The full-history ``/div`` URL for a stored symbol."""
+    return _build_url(f"/div/{eodhd_ticker(symbol)}", api_key)
+
+
+def parse_dividends(symbol: str, raw: Any) -> list[Dividend]:
+    """The dividends in EODHD's ``/div`` answer, as paid; without zero amounts.
+
+    Raises :class:`ProviderPermanentError` for any entry it cannot read.
+    """
+    ticker = eodhd_ticker(symbol)
+    if not isinstance(raw, list):
+        raise ProviderPermanentError(
+            f"unexpected /div payload for {ticker}: {type(raw).__name__}"
+        )
+    out: list[Dividend] = []
+    for entry in raw:
+        try:
+            ex_date = _parse_iso_date(entry["date"])
+            amount = Decimal(str(entry["unadjustedValue"]))
+            currency = entry.get("currency") or "USD"
+        except (KeyError, ValueError, ArithmeticError) as exc:
+            raise ProviderPermanentError(
+                f"malformed dividend entry for {ticker}: {entry!r}"
+            ) from exc
+        if amount > 0:
+            out.append(Dividend(symbol.split(".")[0], ex_date, amount, currency))
+    return out
+
+
 class EODHDCorporateActionsProvider:
     """Concrete CA provider hitting EODHD's ``/splits`` and ``/div``.
 
@@ -128,32 +158,8 @@ class EODHDCorporateActionsProvider:
 
     async def fetch_dividends(self, symbol: str) -> list[Dividend]:
         ticker = eodhd_ticker(symbol)
-        db_symbol = symbol.split(".")[0]
         raw = await self._fetch(f"/div/{ticker}")
-        if not isinstance(raw, list):
-            raise ProviderPermanentError(
-                f"unexpected /div payload for {ticker}: "
-                f"{type(raw).__name__}"
-            )
-        out: list[Dividend] = []
-        for entry in raw:
-            try:
-                ex = _parse_iso_date(entry["date"])
-                amount = Decimal(str(entry["unadjustedValue"]))
-                currency = entry.get("currency") or "USD"
-            except (KeyError, ValueError) as exc:
-                raise ProviderPermanentError(
-                    f"malformed dividend entry for {ticker}: {entry!r}"
-                ) from exc
-            out.append(
-                Dividend(
-                    symbol=db_symbol,
-                    ex_date=ex,
-                    amount=amount,
-                    currency=currency,
-                )
-            )
-        return out
+        return parse_dividends(symbol, raw)
 
     async def aclose(self) -> None:
         if self._client is not None:
@@ -161,4 +167,10 @@ class EODHDCorporateActionsProvider:
             self._client = None
 
 
-__all__ = ["EODHDCorporateActionsProvider", "parse_splits", "splits_url"]
+__all__ = [
+    "EODHDCorporateActionsProvider",
+    "dividends_url",
+    "parse_dividends",
+    "parse_splits",
+    "splits_url",
+]

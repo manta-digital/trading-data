@@ -19,8 +19,8 @@ EVIDENCE_WINDOW: Final = timedelta(days=10)
 """How far from the ex-date a jump still belongs to the split: sources and our
 bars can disagree by some days."""
 
-_SMALLEST_VISIBLE: Final = 0.15
-"""Splits below this log ratio (about 7:6) drown in ordinary price moves."""
+_SMALLEST_VISIBLE: Final = 0.09
+"""Splits below this log ratio (about 11:10) drown in ordinary price moves."""
 
 _TOLERANCE: Final = 0.35
 """Share of the split's log ratio a jump may miss it by. The same share is the

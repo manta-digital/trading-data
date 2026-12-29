@@ -217,18 +217,20 @@ def test_load_snapshot_filters_actions_to_the_window() -> None:
     dividends_sql, dividend_params = cursor.execute.call_args_list[1].args
     assert "ex_date > %s" in splits_sql
     assert "ex_date > %s" in dividends_sql
-    assert splits_params == ("AAPL", date(2024, 3, 1))
-    assert dividend_params == ("AAPL", date(2024, 3, 1))
+    assert splits_params[:2] == ("AAPL", date(2024, 3, 1))
+    assert dividend_params[:2] == ("AAPL", date(2024, 3, 1))
 
 
-def test_load_snapshot_has_no_upper_bound_on_ex_date() -> None:
+def test_load_snapshot_is_bounded_by_today_only() -> None:
     """Actions *after* the window rebase old prices onto the current basis;
-    excluding them would silently return unadjusted values."""
+    excluding them would silently return unadjusted values. One that is only
+    announced changes no price yet (issue #109)."""
     conn, cursor = _snapshot_cursor()
     _load_snapshot("AAPL", date(2024, 3, 1), conn)
 
     for call in cursor.execute.call_args_list[:2]:
-        assert "ex_date <" not in call.args[0]
+        assert "ex_date <= %s" in call.args[0]
+        assert call.args[1][2] == datetime.now(UTC).date()
 
 
 def _ts(d: date) -> datetime:

@@ -1537,6 +1537,7 @@ def daemon_run(
         Runner,
         RunnerConfig,
         make_ca_update_fn,
+        make_price_check_fn,
     )
     from manta_trading.data.acquisition.quota import QuotaBucket
     from manta_trading.data.historical_minute.alpaca_trades import (
@@ -1657,6 +1658,10 @@ def daemon_run(
         bucket,
         _conn_factory,
         run_ca_update=make_ca_update_fn(settings),
+        # Every symbol in turn, so only in a pass over all of them.
+        run_price_check=(
+            None if config_obj.is_explicit_scope() else make_price_check_fn(settings)
+        ),
         run_daily_cycle=_daily_cycle if verbose else None,
         run_minute_cycle=minute_pass.run if minute_pass else None,
         pass_run_recorder=pass_run_recorder,
