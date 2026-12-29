@@ -82,6 +82,16 @@ def test_volume_that_missed_a_split_is_restated() -> None:
     assert (fixed["volume"] == 2 * traded["volume"][:SPLIT_DAY]).all()
 
 
+def test_a_missed_split_is_seen_through_an_incomplete_volume() -> None:
+    # AVB: EODHD's older volumes were 15% below the traded ones as well.
+    traded = traded_with_split(2)
+    stored = traded.copy()
+    stored["volume"] *= 0.85
+    fixed = correct_daily_bars(stored, traded, [split(2)])
+    assert list(fixed.index) == list(stored.index[:SPLIT_DAY])
+    assert (fixed["volume"] == 2 * traded["volume"][:SPLIT_DAY]).all()
+
+
 def test_volume_that_differs_for_other_reasons_is_left_alone() -> None:
     # Two sources count odd trades differently.
     traded = bars()

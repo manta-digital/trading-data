@@ -27,8 +27,9 @@ _WRONG_ONE_DAY: Final = 0.1
 _VISIBLE_SPLIT: Final = 0.3
 """Splits below this log ratio (about 4:3) drown in ordinary volume."""
 
-_STALE_VOLUME: Final = 0.12
-"""How close a volume must be to a missed split to be explained by it."""
+_STALE_VOLUME: Final = 0.25
+"""How close a volume must be to a missed split to be explained by it. EODHD's
+older volumes are some 10% below the traded ones, more on single days."""
 
 _JUMP: Final = 0.35
 """An overnight move, or a volume error, too large to be ordinary."""
@@ -157,8 +158,11 @@ def _misses_a_split(
     missed = pd.Series(False, index=volume.index)
     for one in {round(float(value), 6) for value in factor.unique()}:
         if abs(one) > _VISIBLE_SPLIT:
-            missed |= (typical - one).abs().lt(_STALE_VOLUME) & (
-                factor.abs() >= abs(one) - 1e-6
+            distance = (typical - one).abs()
+            missed |= (
+                distance.lt(_STALE_VOLUME)
+                & distance.lt(typical.abs())
+                & (factor.abs() >= abs(one) - 1e-6)
             )
     return missed & (off.abs() > _VISIBLE_SPLIT / 2)
 
