@@ -131,7 +131,7 @@ class TestPages:
 
     async def test_the_spans_end_is_left_out(self) -> None:
         times = ("2026-12-08T01:00:00Z", "2026-12-09T01:00:00Z")
-        raws = [{"t": time, "p": 1.5, "s": 100, "c": ["@"]} for time in times]
+        raws = [{"t": time, "p": 1.5, "s": 100, "c": ["@"], "x": "N"} for time in times]
         body = {"trades": {"TC": raws, "UG": raws[1:]}, "next_page_token": None}
         alpaca = Alpaca(_ok(body))
         await alpaca.fetch()

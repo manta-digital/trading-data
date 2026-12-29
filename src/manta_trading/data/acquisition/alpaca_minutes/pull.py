@@ -106,7 +106,7 @@ def fetch_batch(
     client: TradesClient, task: BatchTask, should_continue: Callable[[], bool]
 ) -> PulledBatch:
     """The bars of one batch. The client's errors pass through."""
-    builder = TradeBarBuilder()
+    builder = TradeBarBuilder(task.window.close)
     answer = asyncio.run(
         client.fetch_batch(
             tuple(task.symbols),

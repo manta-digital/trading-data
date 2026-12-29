@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""Put the release with migration 076 into production (issues #107, #109).
+"""Put the release with migrations 076 and 077 into production.
 
     uv run python scripts/cutover_109_daily_prices.py <release-tag>
 
-076 adds jobs that refresh old weekly, monthly and quarterly bars. Run as the
-operator from the dev checkout root with the release checked out. Every step is
+076 adds jobs that refresh old weekly, monthly and quarterly bars (issue #109).
+077 has the minute pass load the sessions again whose closing auctions were missing
+(issue #88); it does so by itself after its next start. Run as the operator from the dev checkout root with the release checked out. Every step is
 check-then-act; after a failure, fix the cause and run it again.
 
 Steps
   1. preflight      ref exists here and on origin
   2. hold timers    stop each acquisition timer, then end or wait out its pass
   3. install        deploy/install-production.sh --ref <ref>
-  4. migrate        minute to 076 (target verified)
+  4. migrate        minute to 077 (target verified)
   5. restart serve  mt-serve onto the new code
   6. verify         mt data health calls the three rounds and rollups OK
   7. release timers started again, as found, also after a failure: no pass
-                    needs 076
+                    needs either migration
 
 The narration goes to project-documents/user/notes/; exit 0 only on a pass.
 """
@@ -45,7 +46,7 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers, release_timers  # noqa: E402
 
-MINUTE_MIGRATION = ("minute", "076_daily_rollup_history_policies")
+MINUTE_MIGRATION = ("minute", "077_reload_sessions_missing_auctions")
 CHECKS = (
     "splits",
     "dividends",

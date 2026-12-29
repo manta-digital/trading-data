@@ -178,6 +178,9 @@ measured: `OFF_TAPE_SHARE_FLOOR` 0.0017 and `OFF_TAPE_SHARE_CEILING` 0.0126.
 **Closing auction.** No rule for double prints is needed. The slice plan expected them for
 NASDAQ listings until about 2023-10. Measured for this design, they end on 2022-11-04, and
 from 2023-06-21 on every sampled symbol had one print. The plan entry is corrected.
+**Changed 2026-12-29 (issue #88):** on a few days Alpaca lacks the print for hundreds of
+symbols. If the exchange that reports an official close (`M`) has no closing print and no
+counted trade has the report's size, the report counts as the auction, in the closing minute.
 
 **Provider.** `MinuteProviderName.ALPACA`, stored as `alpaca`.
 

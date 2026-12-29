@@ -83,6 +83,12 @@ MANY_MINUTES = {
     "official_close_only": ("ACU", datetime(2026, 12, 8, 23, 30, tzinfo=UTC)),
     "canceled_trade": ("MKL", datetime(2026, 12, 8, 20, 42, tzinfo=UTC)),
 }
+MISSING_AUCTION = (
+    "IDT",
+    datetime(2026, 12, 17, 20, 59, tzinfo=UTC),
+    datetime(2026, 12, 17, 21, 10, 1, tzinfo=UTC),
+)
+"""A close whose auction Alpaca has only as the exchange's report (issue #88)."""
 #: No ticker has digits, so Alpaca refuses the batch and names this one.
 MALFORMED_SYMBOLS = ("AAPL", "BAD123X", "MSFT")
 RATE_LIMIT_PREFIX = "x-ratelimit-"
@@ -338,6 +344,10 @@ def _cut_many_symbols(credentials: Credentials) -> None:
             answer = _get_many(client, [symbol], minute, last, limit=10_000)
             answer.raise_for_status()
             _write_many(f"minute_{name}.json", answer.content)
+        symbol, first, last = MISSING_AUCTION
+        answer = _get_many(client, [symbol], first, last, limit=10_000)
+        answer.raise_for_status()
+        _write_many("missing_closing_auction.json", answer.content)
         refused = _get_many(client, MALFORMED_SYMBOLS, MANY_START, MANY_END, limit=1)
         if refused.status_code != httpx.codes.BAD_REQUEST:
             raise RuntimeError(f"expected HTTP 400, got {refused.status_code}")

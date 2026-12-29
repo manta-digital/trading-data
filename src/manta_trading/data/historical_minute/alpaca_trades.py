@@ -62,6 +62,9 @@ _CORRECTED_CLOSE = "9"
 _UNCOUNTED_CONDITIONS = frozenset({_OFFICIAL_CLOSE, _OFFICIAL_OPEN, _CORRECTED_CLOSE})
 """Reports that repeat the volume of an auction already in the trades."""
 
+_CLOSING_PRINT = "6"
+"""The closing auction's own trade."""
+
 _UNCOUNTED_UPDATES = frozenset({"canceled", "incorrect"})
 """Update flags of a trade that did not stand."""
 
@@ -98,6 +101,8 @@ class AlpacaTrade:
     conditions: tuple[str, ...]
     update: str | None
     """Alpaca's update flag; ``None`` for a trade that was never revised."""
+    exchange: str
+    """Alpaca's letter for where it was reported."""
 
 
 type TradesBySymbol = dict[str, list[AlpacaTrade]]
@@ -108,6 +113,18 @@ def counts_toward_volume(trade: AlpacaTrade) -> bool:
     return (
         _UNCOUNTED_CONDITIONS.isdisjoint(trade.conditions)
         and trade.update not in _UNCOUNTED_UPDATES
+    )
+
+
+def is_closing_print(trade: AlpacaTrade) -> bool:
+    """Whether this is a closing auction's trade."""
+    return _CLOSING_PRINT in trade.conditions
+
+
+def is_official_close(trade: AlpacaTrade) -> bool:
+    """Whether an exchange reports its closing price and size here."""
+    return (
+        _OFFICIAL_CLOSE in trade.conditions and trade.update not in _UNCOUNTED_UPDATES
     )
 
 
@@ -136,6 +153,7 @@ def parse_trade(raw: dict[str, Any]) -> AlpacaTrade:
         size=size,
         conditions=tuple(raw["c"]),
         update=raw.get("u"),
+        exchange=raw["x"],
     )
 
 
@@ -443,6 +461,8 @@ __all__ = [
     "TradesBySymbol",
     "build_trades_client",
     "counts_toward_volume",
+    "is_closing_print",
+    "is_official_close",
     "parse_trade",
     "volume_by_minute",
 ]
