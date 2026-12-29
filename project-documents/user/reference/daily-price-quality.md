@@ -23,7 +23,7 @@ For whoever uses the daily bars or adjusted prices, and for whoever changes the 
 | Stored | Meaning |
 |---|---|
 | Daily open, high, low, close | As traded that day. |
-| Daily volume | In **today's** shares: rescaled at every split. EODHD's convention. |
+| Daily volume | In **today's** shares: rescaled at every row of the splits table, spin-offs included, as EODHD does. So adjusted price times volume is the money traded that day, before dividends. |
 | Splits | Share splits, stock dividends, and the spin-offs EODHD lists as odd ratios (1066:1000). |
 | Dividends | As paid on the ex-date, per share of that day. |
 | Adjusted prices | Computed at read time from the three above. Never stored. |
@@ -73,7 +73,7 @@ The same gap as splits: SPY, XLE, XLK, VUG and TQQQ each held 3 dividends, all s
 |---|---|
 | Splits | 7,200 rows before, 18,178 after |
 | Prices since 2016 | 239,000 bars of 1,858 symbols |
-| Volumes since 2016 | 570,000 bars |
+| Volumes since 2016 | 580,000 bars |
 | Bars before 2016 | 1.19 million, multiplied by one factor per symbol so that they join up |
 | Dividends | 350,000 rows before, 635,000 after |
 
