@@ -1,0 +1,8 @@
+# Checks squadron runs before it merges a slice (`sq _checks` runs them by hand).
+# Unit tests only: they need the test cluster (MT_TIMESCALE_TEST_URL) and must
+# never see production. run_tests.py removes the production URLs except the
+# maintenance one, hence `env -u`.
+"checks.commands" = [
+  "env -u MT_TIMESCALE_MAINTENANCE_URL uv run --extra dev python scripts/run_tests.py unit",
+]
+"checks.timeout_s" = 1800
