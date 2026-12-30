@@ -20,6 +20,9 @@ from typing import Any, Final, Protocol
 import httpx
 
 from manta_trading.api.http_retry import RetryPolicy, request_with_retry
+from manta_trading.logging import get_logger
+
+_logger = get_logger(__name__)
 
 _URL: Final = "https://api.polygon.io/v2/aggs/grouped/locale/us/market/stocks/{session}"
 
@@ -78,7 +81,11 @@ class PolygonDays:
                 params={"adjusted": "false"},
             )
         if response.status_code == httpx.codes.FORBIDDEN:
-            # The plan does not serve this day: too old, or not over yet.
+            # Too old for the plan, or not over yet. A refused key looks the same, so
+            # say it; the ``accuracy check`` row fails if it goes on.
+            _logger.warning(
+                "Polygon does not serve %s: %s", session, response.text[:200]
+            )
             return {}
         if response.status_code != httpx.codes.OK:
             raise MarketDayError(

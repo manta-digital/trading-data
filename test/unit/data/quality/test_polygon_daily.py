@@ -56,9 +56,12 @@ def test_a_session_is_read_as_traded_and_exactly() -> None:
     assert "a-key" not in str(request.url)
 
 
-def test_a_day_without_bars_or_outside_the_plan_is_empty() -> None:
+def test_a_day_without_bars_or_outside_the_plan_is_empty(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     assert _read(200, '{"queryCount":0,"resultsCount":0,"status":"OK"}')[0] == {}
     assert _read(403, '{"status":"NOT_AUTHORIZED"}')[0] == {}
+    assert "NOT_AUTHORIZED" in caplog.text
 
 
 @pytest.mark.parametrize(
