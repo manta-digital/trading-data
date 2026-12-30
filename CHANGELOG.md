@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.9] - 2026-12-30
+
 Deploy with `scripts/cutover_1_accuracy_check.py <tag>`.
 
 ### Added

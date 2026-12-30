@@ -690,7 +690,7 @@ wheels = [
 
 [[package]]
 name = "manta-trading-data"
-version = "0.32.8"
+version = "0.32.9"
 source = { editable = "." }
 dependencies = [
     { name = "aiofiles" },
