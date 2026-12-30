@@ -1512,27 +1512,32 @@ threshold fell to about two ticks and marked slow real dips in illiquid names.
 """
 
 OFF_EXCHANGE_PRICE_BAND: Final = Decimal("0.005")
-"""How far an off-exchange trade before the open or after the close may lie from the
-exchanges' prices around it and still set a price (issue #114).
+"""How far an off-exchange trade may lie from the exchanges' prices around it and still
+set a price (issue #114): every one before the open and after the close, odd lots in
+regular hours.
 
 Measured 2026-12-29 on 84,964 bars against the bid and ask: bars with a price more than
 0.5% outside fall from 604 to 142, more than 2% outside from 282 to 27. A 1% band left
 twice as many as 0.5% did, and 0.25% hardly fewer.
+
+In regular hours, measured 2026-12-30 on 480 symbols of two sessions, holding odd lots
+halves the symbols whose high or low passes the day's official one by more than 0.5%
+(165 to 83) and hides no official high or low. Holding round lots too gains nothing
+and hides 36.
 """
 
-OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0055
+OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0095
 """Lowest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
 The check judges the newest session, so this is for bars built from trades, which
-are marked by sale condition, and by venue outside regular hours. Half the lowest
-share (1.11%) measured 2026-12-29 over three sessions: 2023-07-12, 2024-06-12 and
-2026-12-28.
+are marked by sale condition and by venue. Half the lowest share (1.90%) measured
+2026-12-30 over three sessions: 2023-07-12, 2024-06-12 and 2026-12-28.
 """
 
-OFF_TAPE_SHARE_CEILING: Final[float] = 0.029
+OFF_TAPE_SHARE_CEILING: Final[float] = 0.053
 """Highest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
-Twice the highest share in the same measurement (1.45%).
+Twice the highest share in the same measurement (2.64%).
 """
 
 OFF_TAPE_SWEEP_LOCK_TIMEOUT: Final[str] = "30s"

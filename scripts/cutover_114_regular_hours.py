@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Put the release with migration 079 into production.
+
+    uv run python scripts/cutover_114_regular_hours.py <release-tag>
+
+079 has the minute pass build every session since 2023-06-20 from trades again
+(issue #114). Run as the operator from the dev checkout root with the release checked
+out. Every step is check-then-act; after a failure, fix the cause and run it again.
+
+Steps
+  1. preflight      ref exists here and on origin
+  2. hold timers    stop each acquisition timer, then end or wait out its pass
+  3. install        deploy/install-production.sh --ref <ref>
+  4. migrate        minute to 079 (target verified)
+  5. restart serve  mt-serve onto the new code
+  6. verify         mt data health calls the minute loads OK
+  7. release timers started again, as found, also after a failure
+
+The reload starts with the next minute pass and takes about a day of passes on
+Alpaca's paid plan. The narration goes to project-documents/user/notes/; exit 0 only
+on a pass.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from cutover_common import (  # noqa: E402
+    NOTES_DIR,
+    CutoverError,
+    install,
+    log_text,
+    migrate,
+    preflight,
+    restart_serve_if_active,
+    run,
+    say,
+    start_log,
+    wait_for_serve,
+)
+from upgrade_production import hold_timers, release_timers  # noqa: E402
+
+from manta_trading.cli.commands.health_minute_loads import (  # noqa: E402
+    MINUTE_LOADS_CHECK,
+)
+
+MINUTE_MIGRATION = ("minute", "079_reload_regular_hours_odd_lots")
+
+
+def verify() -> None:
+    # Its exit code is about every check, and others may fail for their own reasons.
+    result = run(["mt-run", "data", "health"], sudo=True, check=False)
+    log_text(result.stdout or "")
+    log_text(result.stderr or "")
+    line = re.search(
+        rf"^(\w+)\s+{MINUTE_LOADS_CHECK}\s.*$", result.stdout or "", re.MULTILINE
+    )
+    if line is None:
+        raise CutoverError(f"mt data health has no line for {MINUTE_LOADS_CHECK}")
+    if line[1] != "OK":
+        raise CutoverError(line[0])
+    print(f"    {line[0]}")
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[1].startswith("-"):
+        print(__doc__)
+        return 2
+    ref = argv[1]
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    log = start_log(NOTES_DIR / f"cutover-{ref}-{stamp}.log")
+    print(f"narration -> {log}")
+
+    held: list[str] = []
+    try:
+        say(f"1/7 preflight — {ref}")
+        commit = preflight(ref)
+        say("2/7 hold the acquisition timers")
+        hold_timers(held)
+        say(f"3/7 install {ref}")
+        install(ref, commit)
+        say("4/7 migrate")
+        migrate(*MINUTE_MIGRATION)
+        say("5/7 restart mt-serve")
+        restart_serve_if_active()
+        wait_for_serve()
+        say("6/7 verify")
+        verify()
+    except (CutoverError, subprocess.CalledProcessError, OSError) as exc:
+        say(f"FAILED: {exc}")
+        return 1
+    finally:
+        say("7/7 release the timers")
+        release_timers(held)
+
+    say(f"PASS — production is at {ref} ({commit[:12]})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
