@@ -56,7 +56,7 @@ def few_symbols_suffice(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def client(app_conn: psycopg.Connection[Any]) -> FakeTradesClient:
     """One trade a symbol at each session's open, of the whole daily volume."""
-    template = fixture_trades()["UG"][0]
+    template = replace(fixture_trades()["UG"][0], exchange="N")
     windows = read_session_windows(app_conn, date(2026, 12, 3), date(2026, 12, 9))
     trades: list[AlpacaTrade] = [
         replace(template, time=window.open, price=Decimal(10), size=1_000_000)

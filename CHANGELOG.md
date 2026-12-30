@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_114_regular_hours.py <tag>`.
+
+### Fixed
+- Regular-hours minute bars, and the hourly and other bars built from them, could have a false high or low from a single off-exchange trade of a few shares: 10 shares gave DASH a low 7% under the market on 2026-12-29. An off-exchange trade of fewer than 100 shares now sets a price only within 0.5% of the exchanges' prices around it, as every off-exchange trade already does before the open and after the close. In random samples of the whole market, symbols whose minute bars pass the day's official high or low by more than 2% fall from 101 to 56 of about 2,000. The cost is regular-hours minutes without a price, which are only in `prints=all`: 1% to 2% of them, and 0.04% to 0.3% for stocks that trade a million shares a day. Migration 079 has the minute pass build every session since 2023-06-20 once more, newest first (#114).
+- The `off-tape share` line of `mt data health` has new bounds for it, 0.95% and 5.3%.
+
 ## [0.32.7] - 2026-12-29
 
 Deploy with `scripts/cutover_114_off_exchange_prices.py <tag>`.

@@ -166,6 +166,9 @@ trade (exchange `D`) may set a price only within 0.5% of the exchanges' prices a
 Otherwise it counts as the third kind, which marks 1.1% to 1.4% of all minutes; the bounds
 below are now 0.0055 and 0.029. A reloaded session whose volume share is unchanged
 is replaced, where D7 kept the stored bars.
+**Changed 2026-12-30 (issue #114):** in regular hours the same goes for off-exchange odd
+lots. A 10-share trade at 161.35 had given DASH a false low 7% under the market on
+2026-12-29. That marks 1.9% to 2.6% of all minutes; the bounds are now 0.0095 and 0.053.
 
 **Off-tape marks.** A bar of the third kind is marked on all four prices
 (`OffTape.ALL`); every other bar gets 0. So `prints=all` adds up to daily volume, and

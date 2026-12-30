@@ -5,9 +5,10 @@ a minute has (:class:`PriceKind`), because an odd lot or an average-price trade
 can lie far from the market. A minute without a trade that may set a price still
 gets a bar, so that volume adds up, with all four prices marked off-tape.
 
-Before the open and after the close, off-exchange trades are often reported at a
-price the market has left, and no sale condition says so. There such a trade may set
-a price only near those of the exchanges (issue #114; see ``_Symbol.settled``).
+Off-exchange trades are often reported at a price the market has left, and no sale
+condition says so. Before the open and after the close such a trade may set a price
+only near those of the exchanges, and in regular hours the same goes for odd lots
+(issue #114; see ``_Symbol.settled``).
 
 On some days Alpaca lacks the closing auction's trade for hundreds of symbols, but
 has the exchange's official close report, which gives the auction's price and size.
@@ -78,9 +79,15 @@ class TradingHours:
     open: datetime
     close: datetime
 
-    def is_extended(self, when: datetime) -> bool:
-        """Whether ``when`` is before the open or after the close, but not overnight."""
-        return self.extended_open <= when < self.open or when >= self.close
+    def doubts(self, kind: PriceKind, when: datetime) -> bool:
+        """Whether an off-exchange price at ``when`` needs the exchanges' to agree.
+
+        Overnight never: the exchanges are closed. In regular hours only an odd lot:
+        a round lot there counts for the official high and low.
+        """
+        if kind is PriceKind.OTHER or when < self.extended_open:
+            return False
+        return kind is PriceKind.ODD_LOT or not self.open <= when < self.close
 
 
 class _Prices:
@@ -193,11 +200,7 @@ class _Symbol:
             minute = self.minutes[when] = _Minute()
         minute.volume += trade.size
         kind = _price_kind(trade.conditions)
-        if (
-            kind is not PriceKind.OTHER
-            and is_off_exchange(trade)
-            and self.hours.is_extended(when)
-        ):
+        if is_off_exchange(trade) and self.hours.doubts(kind, when):
             minute.held.append((kind, trade.time, trade.price))
         else:
             minute.add(kind, trade.time, trade.price)

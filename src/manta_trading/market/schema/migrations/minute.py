@@ -3131,4 +3131,15 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             DELETE FROM minute_session_loads;
         """,
     },
+    {
+        "id": "079_reload_regular_hours_odd_lots",
+        "description": (
+            "Empty the load ledger once more: off-exchange odd lots far from the "
+            "exchanges' prices no longer set prices in regular hours either (issue "
+            "#114). The bars stay until the new ones replace them."
+        ),
+        "sql": """
+            DELETE FROM minute_session_loads;
+        """,
+    },
 ]
