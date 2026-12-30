@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.10] - 2026-12-30
+
+Deploy with `scripts/upgrade_production.py <tag>`; no migration.
+
 ### Changed
 - The nightly accuracy check judges minute bars by Polygon's daily bars, not EODHD's, which are revised for days and rounded to the cent below $1. It needs `MT_POLYGON_API_KEY` (the free plan is enough); `deploy/install-production.sh` copies it from the checkout's `.env`. `minute prices vs daily` now fails above 4%, before 6%.
 
