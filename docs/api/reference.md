@@ -488,6 +488,12 @@ minute that has no other trades is marked, on all four prices.
 - For EODHD's bars the detector judges each price against the closes of the ten bars on each
   side. A print close to the market (on SPY, within about 0.3%) stays
   unmarked, so `eligible` removes the spikes, not every off-tape trade.
+- **Before the open and after the close, off-exchange trades** are often reported
+  at a price the market has left (issue #114). In bars built from trades, one sets a
+  price there only within 0.5% of the exchanges' prices: those of its own minute, the
+  last before it and the first after it. A minute whose only trades lie further off
+  is marked, so `eligible` leaves it out. Overnight minutes (20:00 to 04:00 ET) are
+  not checked, because the exchanges are closed.
 
 **Session-aligned bars (`session`, slice 174).** By default (`session=utc`)
 intraday buckets are aligned to UTC, so a `1h` bar starts on the UTC hour and

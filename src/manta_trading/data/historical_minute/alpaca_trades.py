@@ -65,6 +65,9 @@ _UNCOUNTED_CONDITIONS = frozenset({_OFFICIAL_CLOSE, _OFFICIAL_OPEN, _CORRECTED_C
 _CLOSING_PRINT = "6"
 """The closing auction's own trade."""
 
+_OFF_EXCHANGE = "D"
+"""Where trades made off the exchanges are reported (FINRA)."""
+
 _UNCOUNTED_UPDATES = frozenset({"canceled", "incorrect"})
 """Update flags of a trade that did not stand."""
 
@@ -119,6 +122,11 @@ def counts_toward_volume(trade: AlpacaTrade) -> bool:
 def is_closing_print(trade: AlpacaTrade) -> bool:
     """Whether this is a closing auction's trade."""
     return _CLOSING_PRINT in trade.conditions
+
+
+def is_off_exchange(trade: AlpacaTrade) -> bool:
+    """Whether the trade was made off the exchanges."""
+    return trade.exchange == _OFF_EXCHANGE
 
 
 def is_official_close(trade: AlpacaTrade) -> bool:
@@ -462,6 +470,7 @@ __all__ = [
     "build_trades_client",
     "counts_toward_volume",
     "is_closing_print",
+    "is_off_exchange",
     "is_official_close",
     "parse_trade",
     "volume_by_minute",

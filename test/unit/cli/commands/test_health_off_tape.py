@@ -21,7 +21,7 @@ from manta_trading.cli.commands.minute_session_mass import TradingSessionBounds
 from manta_trading.constants import OFF_TAPE_SHARE_CEILING, OFF_TAPE_SHARE_FLOOR
 
 BARS = 2_000_000
-HEALTHY = OffTapeCounts("2026-10-09", BARS, 0, 6_400)
+HEALTHY = OffTapeCounts("2026-10-09", BARS, 0, 24_000)
 
 
 def _marked(share: float) -> OffTapeCounts:
@@ -35,7 +35,7 @@ def test_unevaluated_passes_when_every_bar_is_marked() -> None:
 
 
 def test_unevaluated_fails_with_the_count() -> None:
-    check = check_unevaluated(OffTapeCounts("2026-10-09", BARS, 12, 6_400))
+    check = check_unevaluated(OffTapeCounts("2026-10-09", BARS, 12, 24_000))
     assert not check.ok
     assert "12 of 2,000,000 bars have no off-tape mark" in check.detail
 
@@ -43,7 +43,7 @@ def test_unevaluated_fails_with_the_count() -> None:
 def test_share_passes_inside_bounds() -> None:
     check = check_share(HEALTHY)
     assert check.ok
-    assert "6,400 of 2,000,000 bars marked (0.320%" in check.detail
+    assert "24,000 of 2,000,000 bars marked (1.200%" in check.detail
 
 
 @pytest.mark.parametrize(
@@ -83,12 +83,12 @@ def test_rendered_lines_name_both_checks() -> None:
 def test_fetch_reads_the_sessions_et_day() -> None:
     conn = MagicMock()
     cursor = conn.cursor.return_value.__enter__.return_value
-    cursor.fetchone.return_value = (BARS, 0, 6_400)
+    cursor.fetchone.return_value = (BARS, 0, 24_000)
     session = TradingSessionBounds(
         datetime(2026, 1, 7, 14, 30, tzinfo=UTC), datetime(2026, 1, 7, 21, tzinfo=UTC)
     )
     counts = fetch_off_tape_counts(conn, session)
-    assert counts == OffTapeCounts("2026-01-07", BARS, 0, 6_400)
+    assert counts == OffTapeCounts("2026-01-07", BARS, 0, 24_000)
     _sql, (start, end) = cursor.execute.call_args.args
     # 00:00 EST = 05:00 UTC, through the next ET midnight.
     assert start.astimezone(UTC) == datetime(2026, 1, 7, 5, tzinfo=UTC)

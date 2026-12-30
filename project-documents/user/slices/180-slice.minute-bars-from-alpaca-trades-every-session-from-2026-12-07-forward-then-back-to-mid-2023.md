@@ -161,6 +161,11 @@ official open and close reports (`M`, `Q`, `9`) and trades canceled or marked in
 3. otherwise whatever counted trades there are.
 
 Extended-hours trades (`T`) may set prices.
+**Changed 2026-12-29 (issue #114):** before the open and after the close, an off-exchange
+trade (exchange `D`) may set a price only within 0.5% of the exchanges' prices around it.
+Otherwise it counts as the third kind, which marks 1.1% to 1.4% of all minutes; the bounds
+below are now 0.0055 and 0.029. A reloaded session whose volume share is unchanged
+is replaced, where D7 kept the stored bars.
 
 **Off-tape marks.** A bar of the third kind is marked on all four prices
 (`OffTape.ALL`); every other bar gets 0. So `prints=all` adds up to daily volume, and

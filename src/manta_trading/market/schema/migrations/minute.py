@@ -3118,4 +3118,17 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             );
         """,
     },
+    {
+        "id": "078_reload_trade_built_sessions",
+        "description": (
+            "Empty the load ledger, so that the minute pass builds every session "
+            "since 2023-06-20 from trades again. Off-exchange trades far from the "
+            "exchanges' prices no longer set prices before the open and after the "
+            "close (issue #114), and stored bars do not say which prices are "
+            "theirs. The bars stay until the new ones replace them."
+        ),
+        "sql": """
+            DELETE FROM minute_session_loads;
+        """,
+    },
 ]

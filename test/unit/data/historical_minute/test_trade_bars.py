@@ -11,10 +11,19 @@ from alpaca_trades_support import BATCH_PAGES, load_page
 
 from manta_trading.constants import OffTape
 from manta_trading.data.historical_minute.alpaca_trades import AlpacaTrade, parse_trade
-from manta_trading.data.historical_minute.trade_bars import TradeBar, TradeBarBuilder
+from manta_trading.data.historical_minute.trade_bars import (
+    TradeBar,
+    TradeBarBuilder,
+    TradingHours,
+)
 
 CLEAN = OffTape(0)
 CLOSE = datetime(2026, 12, 8, 21, 0, tzinfo=UTC)
+HOURS = TradingHours(
+    datetime(2026, 12, 8, 9, 0, tzinfo=UTC),
+    datetime(2026, 12, 8, 14, 30, tzinfo=UTC),
+    CLOSE,
+)
 
 
 def _batch() -> dict[str, list[AlpacaTrade]]:
@@ -27,7 +36,7 @@ def _batch() -> dict[str, list[AlpacaTrade]]:
 
 
 def _bars(symbol: str, trades: list[AlpacaTrade]) -> list[TradeBar]:
-    builder = TradeBarBuilder(CLOSE)
+    builder = TradeBarBuilder(HOURS)
     builder.add({symbol: trades})
     return builder.bars(symbol)
 
@@ -123,13 +132,13 @@ class TestMinutes:
     @pytest.mark.parametrize("cut", [1, 17, 54, 100, 153])
     def test_pages_can_split_anywhere(self, cut: int) -> None:
         trades = _batch()["SIF"]
-        builder = TradeBarBuilder(CLOSE)
+        builder = TradeBarBuilder(HOURS)
         builder.add({"SIF": trades[:cut]})
         builder.add({"SIF": trades[cut:]})
         assert builder.bars("SIF") == _bars("SIF", trades)
 
     def test_the_stored_batch(self) -> None:
-        builder = TradeBarBuilder(CLOSE)
+        builder = TradeBarBuilder(HOURS)
         for name in BATCH_PAGES:
             builder.add(load_page(name))
         volumes = {
@@ -158,7 +167,11 @@ class TestMissingClosingAuction:
         """IDT on 2026-12-17: the report is the only trace of the auction."""
         page = load_page("missing_closing_auction")
         close = datetime(2026, 12, 17, 21, 0, tzinfo=UTC)
-        builder = TradeBarBuilder(close)
+        builder = TradeBarBuilder(
+            TradingHours(
+                close - timedelta(hours=12), close - timedelta(hours=6.5), close
+            )
+        )
         builder.add(page)
         bars = {bar.time: bar for bar in builder.bars("IDT")}
         counted = sum(
@@ -219,3 +232,88 @@ class TestMissingClosingAuction:
         (bar,) = _bars("X", trades)
         assert _prices(bar) == tuple(map(Decimal, (11, 12, 10, 12)))
         assert bar.volume == 5200
+
+
+def _early(
+    seconds: float, price: str, exchange: str, *conditions: str, size: int = 100
+) -> AlpacaTrade:
+    """A trade ``seconds`` after 08:00 ET, before the open."""
+    when = _minute(13, 0) + timedelta(seconds=seconds)
+    return AlpacaTrade(when, Decimal(price), size, conditions, None, exchange)
+
+
+class TestOffExchangePrices:
+    """Issue #114: off the exchanges, old prices are reported as if they were new."""
+
+    def test_the_reported_spike(self) -> None:
+        """SPY on 2026-12-28 at 16:52 ET, 33 shares at 699.79."""
+        trades = [
+            _late(3121, 1, "D", " ", "T", "I", price="738.8462"),
+            _late(3129, 33, "D", " ", "T", "I", price="699.792"),
+            _late(3150, 1, "D", " ", "T", "I", price="738.8207"),
+            _late(3200, 5, "P", " ", "T", "I", price="738.82"),
+        ]
+        (bar, _) = _bars("SPY", trades)
+        assert (bar.low, bar.high) == (Decimal("738.8207"), Decimal("738.8462"))
+        assert (bar.volume, bar.off_tape) == (35, CLEAN)
+
+    def test_a_round_lot_is_compared_too(self) -> None:
+        trades = [_early(1, "55.2", "P", "@"), _early(2, "56", "D", "@")]
+        (bar,) = _bars("X", trades)
+        assert _prices(bar) == (Decimal("55.2"),) * 4
+        assert bar.volume == 200
+
+    @pytest.mark.parametrize(
+        ("price", "fits"),
+        [("100.5", True), ("100.51", False), ("99.5", True), ("99.49", False)],
+    )
+    def test_the_band(self, price: str, fits: bool) -> None:
+        trades = [_early(1, "100", "P", "@"), _early(2, price, "D", "@")]
+        (bar,) = _bars("X", trades)
+        assert bar.close == Decimal(price if fits else "100")
+
+    @pytest.mark.parametrize("neighbour", [-60, 60])
+    def test_a_minute_of_its_own_is_compared_with_its_neighbours(
+        self, neighbour: int
+    ) -> None:
+        near, far = _early(0, "100.2", "D", "@"), _early(0, "105", "D", "@")
+        exchange = _early(neighbour, "100", "P", "@")
+        marks = [
+            {bar.time: bar.off_tape for bar in _bars("X", [exchange, trade])}[
+                _minute(13, 0)
+            ]
+            for trade in (near, far)
+        ]
+        assert marks == [CLEAN, OffTape.ALL]
+
+    def test_a_real_move_between_its_neighbours_is_kept(self) -> None:
+        trades = [
+            _early(-60, "100", "P", "@"),
+            _early(0, "105", "D", "@"),
+            _early(60, "110", "P", "@"),
+        ]
+        assert [bar.off_tape for bar in _bars("X", trades)] == [CLEAN] * 3
+
+    def test_without_any_exchange_price_it_is_marked(self) -> None:
+        (bar,) = _bars("X", [_early(0, "100", "D", "@")])
+        assert (bar.volume, bar.off_tape) == (100, OffTape.ALL)
+
+    def test_an_exchange_trade_is_never_held_back(self) -> None:
+        trades = [_early(1, "100", "P", "@"), _early(2, "120", "Q", "@")]
+        assert _bars("X", trades)[0].high == Decimal(120)
+
+    def test_regular_hours_are_left_alone(self) -> None:
+        trades = [_trade(1, "100", 100), replace(_trade(2, "120", 100), exchange="D")]
+        assert _bars("X", trades)[0].high == Decimal(120)
+
+    def test_overnight_is_left_alone_and_compares_nothing(self) -> None:
+        overnight = replace(_early(0, "50", "D", "@"), time=_minute(8, 59))
+        first = replace(_early(0, "50", "D", "@"), time=_minute(9, 0))
+        exchange = replace(_early(0, "100", "P", "@"), time=_minute(9, 1))
+        bars = _bars("X", [overnight, first, exchange])
+        assert [bar.off_tape for bar in bars] == [CLEAN, OffTape.ALL, CLEAN]
+
+    def test_the_answer_can_be_asked_for_twice(self) -> None:
+        builder = TradeBarBuilder(HOURS)
+        builder.add({"X": [_early(1, "100", "P", "@"), _early(2, "120", "D", "@")]})
+        assert builder.bars("X") == builder.bars("X")
