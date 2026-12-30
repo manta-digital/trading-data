@@ -42,3 +42,18 @@ def test_without_an_alpaca_key_the_price_check_says_so(
         make_price_check_fn(settings)(lambda: True)
     connect.assert_not_called()
     assert "MT_ALPACA_API_KEY" in caplog.text
+
+
+def test_without_a_polygon_key_only_the_accuracy_check_is_left_out(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = MagicMock(timescale_db_url="db", polygon_api_key=None)
+    with (
+        patch("psycopg.connect"),
+        patch(f"{_ADJUSTMENT}.price_check.check_daily_prices") as prices,
+        patch("manta_trading.data.quality.accuracy.check_accuracy") as accuracy,
+    ):
+        make_price_check_fn(settings)(lambda: True)
+    prices.assert_called_once()
+    accuracy.assert_not_called()
+    assert "MT_POLYGON_API_KEY" in caplog.text

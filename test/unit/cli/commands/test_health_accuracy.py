@@ -11,6 +11,7 @@ from manta_trading.cli.commands.health_accuracy import (
     check_extended,
     check_regular,
     check_run,
+    check_volume,
 )
 from manta_trading.data.quality.accuracy import SessionAccuracy
 
@@ -36,15 +37,24 @@ def test_sound_sessions_pass_with_the_worst_of_them() -> None:
     assert check.ok
     assert check.detail == (
         "worst of the last 2 sessions, 2027-01-13: 3.00% of 2,000 liquid symbols off"
-        " the daily high or low by more than 0.5% (limit 6.00%)"
+        " the daily high or low by more than 0.5% (limit 4.00%)"
     )
 
 
-@pytest.mark.parametrize(("off", "ok"), [(120, True), (121, False)])
+@pytest.mark.parametrize(("off", "ok"), [(80, True), (81, False)])
 def test_the_limit_of_regular_prices(off: int, ok: bool) -> None:
     check = check_regular([GOOD, replace(OLDER, price_off=off)])
     assert check.ok is ok
     assert ("DASH 7.2%" in check.detail) is not ok
+
+
+@pytest.mark.parametrize(("off", "ok"), [(60, True), (61, False)])
+def test_the_limit_of_volume(off: int, ok: bool) -> None:
+    check = check_volume([GOOD, replace(OLDER, volume_off=off)])
+    assert check.ok is ok
+    assert (
+        "of 2,000 liquid symbols off the daily volume by more than 5%" in check.detail
+    )
 
 
 @pytest.mark.parametrize(("off", "ok"), [(14, True), (15, False)])
@@ -60,6 +70,7 @@ def test_a_session_without_quotes_fails() -> None:
 
 
 def test_before_the_first_check_both_pass() -> None:
+    assert check_volume([]).ok
     assert check_regular([]).ok
     assert check_extended([]).ok
 

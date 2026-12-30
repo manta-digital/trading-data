@@ -14,7 +14,7 @@ I pulled US equity minute bars from EODHD's intraday API for seven months and bu
 
 - **Mid-2023 to 2026-12-04:** every day, the closing auction's volume is counted four extra times: once more inside the closing minute, and again at 16:10, 18:30 and 19:00 ET (20:00 for NYSE Arca ETFs). For NYSE-listed stocks the minute bars add up to 1.6 to 1.9 times the day's volume. Remove the four copies and the minute bars equal the daily volume to within 0.03%.
 - **From 2026-12-07:** regular-session minute volume is 41% to 71% of what a second vendor reports for the same stocks and minutes. The week before, the two vendors agreed to within 0.02%.
-- The daily bars are fine. EODHD's daily volume matches Yahoo Finance and Polygon to the share.
+- The daily volume below is settled: for the stocks and days used here, EODHD's end-of-day volume matches Yahoo Finance and Polygon to the share. **Corrected 2026-12-30:** this note used to say that the daily bars are fine. They are not in general. EODHD revises volume for days after the session, rounds prices below $1 to the cent, and its older "raw" prices are often not the traded ones around splits. The measurements are in [daily-price-quality.md](../reference/daily-price-quality.md).
 
 ## 1. Four extra copies of the closing auction (mid-2023 to 2026-12-04)
 

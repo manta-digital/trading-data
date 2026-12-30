@@ -2,8 +2,8 @@
 
 After the nightly pull, every session published since it was last checked:
 
-- **volume** against the daily bars, by the rule of ``minute_volume``;
-- **regular-hours prices** against the daily high and low, liquid symbols only;
+- **volume** against Polygon's daily bars, by the rule of ``minute_volume``;
+- **regular-hours prices** against their high and low, liquid symbols only;
 - **extended-hours prices** against the bid and ask, on a sample of the bars.
 
 One row a session goes to ``session_accuracy``, and ``mt data health`` judges the
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -29,6 +29,7 @@ from manta_trading.constants import (
     ACCURACY_PRICE_BAND,
     MINUTE_VOLUME_LIQUID_MIN_SHARES,
     MINUTE_VOLUME_MIN_SYMBOLS,
+    MINUTE_VOLUME_RATIO_MAX,
 )
 from manta_trading.data.historical_minute.alpaca_quotes import (
     QuoteRange,
@@ -37,11 +38,11 @@ from manta_trading.data.historical_minute.alpaca_quotes import (
 )
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
-    daily_bar_time,
+    SymbolVolume,
     judge_session_volume,
     read_session_windows,
-    read_symbol_volumes,
 )
+from manta_trading.data.quality.polygon_daily import DailyBar, MarketDays
 from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.logging import get_logger
 from manta_trading.market.schema.eligible_sql import (
@@ -54,6 +55,17 @@ _logger = get_logger(__name__)
 
 _CONCURRENT_REQUESTS: Final = 16
 _EXAMPLES: Final = 5
+
+
+@dataclass(frozen=True, slots=True)
+class MinuteDay:
+    """One symbol's session in the minute bars."""
+
+    volume: int
+    """Of every stored bar, in the span that the daily volume counts."""
+    high: Decimal | None
+    """In regular hours, as ``prints=eligible`` serves it; ``None`` without a price."""
+    low: Decimal | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +123,8 @@ class SessionAccuracy:
     """The worst cases, for whoever looks into a bad session."""
 
 
+_REGULAR = f"time >= %(open)s AND time < %(close)s AND {has_eligible_price()}"
+
 _DUE = """
 SELECT loads.session_date
 FROM minute_session_loads AS loads
@@ -119,22 +133,14 @@ WHERE checked.checked_at IS NULL OR checked.checked_at < loads.published_at
 ORDER BY loads.session_date DESC
 """
 
-_PRICE_PAIRS = f"""
-WITH minute AS (
-    SELECT symbol
-         , MAX({eligible_high()}) AS high
-         , MIN({eligible_low()}) AS low
-    FROM minute_ohlcv
-    WHERE time >= %(open)s AND time < %(close)s AND {has_eligible_price()}
-    GROUP BY symbol
-)
-SELECT daily.symbol, minute.high, minute.low, daily.high, daily.low, daily.close
-FROM daily_ohlcv AS daily
-JOIN minute ON minute.symbol = daily.symbol
-WHERE daily.time = %(daily_time)s
-  AND daily.symbol = ANY(%(symbols)s)
-  AND daily.low > 0
-ORDER BY daily.symbol
+_MINUTES = f"""
+SELECT symbol
+     , SUM(volume)::bigint
+     , MAX({eligible_high()}) FILTER (WHERE {_REGULAR})
+     , MIN({eligible_low()}) FILTER (WHERE {_REGULAR})
+FROM minute_ohlcv
+WHERE time >= %(start)s AND time < %(end)s
+GROUP BY symbol
 """
 
 # Ordered by a hash, so that a session's sample is random but always the same.
@@ -195,16 +201,17 @@ def read_due_sessions(conn: psycopg.Connection[Any]) -> list[date]:
 
 def check_accuracy(
     conn: psycopg.Connection[Any],
-    client: QuotesClient,
+    quotes: QuotesClient,
+    days: MarketDays,
     *,
-    today: date,
+    since: date | None,
     budget: timedelta | None,
     should_continue: Callable[[], bool] = lambda: True,
 ) -> list[SessionAccuracy]:
-    """Check the due sessions, newest first, and store each result.
+    """Check the due sessions from ``since`` on, newest first, and store each result.
 
     No session is begun once ``budget`` is used up; the others stay due. ``conn``
-    must be in autocommit. Raises when the quotes cannot be read.
+    must be in autocommit. Raises when the quotes or daily bars cannot be read.
     """
     done: list[SessionAccuracy] = []
     begun = time.monotonic()
@@ -212,7 +219,9 @@ def check_accuracy(
         used = timedelta(seconds=time.monotonic() - begun)
         if not should_continue() or (budget is not None and used >= budget):
             break
-        result = check_session(conn, client, session, today=today)
+        if since is not None and session < since:
+            break
+        result = check_session(conn, quotes, days, session)
         if result is None:
             _logger.info("accuracy: %s has too few daily bars yet", session)
             continue
@@ -234,25 +243,38 @@ def check_accuracy(
 
 
 def check_session(
-    conn: psycopg.Connection[Any], client: QuotesClient, session: date, *, today: date
+    conn: psycopg.Connection[Any],
+    quotes: QuotesClient,
+    days: MarketDays,
+    session: date,
 ) -> SessionAccuracy | None:
     """Check one session; ``None`` when there are too few daily bars to judge by."""
     checked_at = datetime.now(UTC)
+    daily = asyncio.run(days.read(session))
+    if not daily:
+        return None
     (window,) = read_session_windows(conn, session, session)
-    volumes = read_symbol_volumes(conn, window, today=today)
+    minutes = _read_minutes(conn, window)
+    volumes = [
+        SymbolVolume(
+            symbol, minutes[symbol].volume if symbol in minutes else None, bar.volume
+        )
+        for symbol, bar in daily.items()
+    ]
     verdict = judge_session_volume(volumes)
     if verdict.with_bars < MINUTE_VOLUME_MIN_SYMBOLS:
         return None
-    liquid = [
-        one.symbol
+    ratios = [
+        (one.symbol, abs(one.minute_volume / one.daily_volume - 1))
         for one in volumes
-        if one.daily_volume >= MINUTE_VOLUME_LIQUID_MIN_SHARES
+        if one.minute_volume is not None
+        and one.daily_volume >= MINUTE_VOLUME_LIQUID_MIN_SHARES
     ]
-    prices = [(one.symbol, one.distance) for one in _read_pairs(conn, window, liquid)]
+    prices = [(one.symbol, one.distance) for one in _pair(daily, minutes)]
     extended = [
         (f"{bar.symbol} {bar.time.astimezone(UTC):%H:%M}", distance)
         for bar, distance in asyncio.run(
-            _judge_bars(client, _read_extended_sample(conn, window))
+            _judge_bars(quotes, _read_extended_sample(conn, window))
         )
     ]
     return SessionAccuracy(
@@ -265,7 +287,10 @@ def check_session(
         extended_bars=len(extended),
         extended_off=_count(extended, ACCURACY_PRICE_BAND),
         extended_far_off=_count(extended, ACCURACY_FAR_OFF),
-        examples=f"regular: {_worst(prices)}; extended: {_worst(extended)}",
+        examples=(
+            f"volume: {_worst(ratios, MINUTE_VOLUME_RATIO_MAX - 1)};"
+            f" regular: {_worst(prices)}; extended: {_worst(extended)}"
+        ),
     )
 
 
@@ -273,26 +298,43 @@ def _count(distances: Sequence[tuple[str, Decimal]], limit: Decimal) -> int:
     return sum(distance > limit for _, distance in distances)
 
 
-def _worst(distances: Sequence[tuple[str, Decimal]]) -> str:
-    """The furthest off, those within the band left out."""
-    off = [one for one in distances if one[1] > ACCURACY_PRICE_BAND]
+def _worst(
+    distances: Sequence[tuple[str, Decimal]], limit: Decimal = ACCURACY_PRICE_BAND
+) -> str:
+    """The furthest off, those within ``limit`` left out."""
+    off = [one for one in distances if one[1] > limit]
     off.sort(key=lambda one: -one[1])
     return ", ".join(f"{name} {share:.1%}" for name, share in off[:_EXAMPLES]) or "none"
 
 
-def _read_pairs(
-    conn: psycopg.Connection[Any], window: SessionWindow, symbols: list[str]
-) -> list[PricePair]:
+def _read_minutes(
+    conn: psycopg.Connection[Any], window: SessionWindow
+) -> dict[str, MinuteDay]:
     rows = conn.execute(
-        _PRICE_PAIRS,
+        _MINUTES,
         {
+            "start": window.start,
+            "end": window.end,
             "open": window.open,
             "close": window.close,
-            "daily_time": daily_bar_time(window.session),
-            "symbols": symbols,
         },
     )
-    return [PricePair(*row) for row in rows]
+    return {symbol: MinuteDay(*rest) for symbol, *rest in rows}
+
+
+def _pair(
+    daily: Mapping[str, DailyBar], minutes: Mapping[str, MinuteDay]
+) -> list[PricePair]:
+    """The liquid symbols that have a price in regular hours on both sides."""
+    return [
+        PricePair(symbol, own.high, own.low, bar.high, bar.low, bar.close)
+        for symbol, bar in daily.items()
+        if bar.volume >= MINUTE_VOLUME_LIQUID_MIN_SHARES
+        and bar.low > 0
+        and (own := minutes.get(symbol)) is not None
+        and own.high is not None
+        and own.low is not None
+    ]
 
 
 def _read_extended_sample(

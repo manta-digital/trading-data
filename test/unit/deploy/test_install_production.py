@@ -27,7 +27,10 @@ ME = getpass.getuser()
 GROUP = grp.getgrgid(os.getgid()).gr_name
 
 KEY, SECRET = "MT_ALPACA_API_KEY", "MT_ALPACA_API_SECRET"
-CHECKOUT = f'OTHER=1\n{KEY}="secret-key-1"\n{SECRET}="secret-word-2"\n'
+JUDGE = "MT_POLYGON_API_KEY"
+CHECKOUT = (
+    f'OTHER=1\n{KEY}="secret-key-1"\n{SECRET}="secret-word-2"\n{JUDGE}=secret-3\n'
+)
 """As an ``.env`` is written by hand: values in double quotes."""
 
 
@@ -65,36 +68,42 @@ def _update(service: Path, checkout: Path) -> subprocess.CompletedProcess[str]:
     return result
 
 
-# -- the Alpaca keys -----------------------------------------------------------
+# -- the provider keys -----------------------------------------------------------
 
 
 def test_missing_keys_are_copied_and_named(service: Path, checkout: Path) -> None:
     service.write_text("A=1\n")
     result = _update(service, checkout)
     assert result.returncode == 0, result.stderr
-    assert f"keys copied from {checkout}: {KEY} {SECRET}" in result.stdout
-    assert service.read_text() == f"A=1\n{KEY}=secret-key-1\n{SECRET}=secret-word-2\n"
+    assert f"keys copied from {checkout}: {KEY} {SECRET} {JUDGE}" in result.stdout
+    assert service.read_text() == (
+        f"A=1\n{KEY}=secret-key-1\n{SECRET}=secret-word-2\n{JUDGE}=secret-3\n"
+    )
     assert stat.S_IMODE(service.stat().st_mode) == 0o640
 
 
 def test_a_key_with_a_value_keeps_it(service: Path, checkout: Path) -> None:
     service.write_text(f"{KEY}=own\nA=1\n")
     result = _update(service, checkout)
-    assert f": {SECRET}\n" in result.stdout
-    assert service.read_text() == f"{KEY}=own\nA=1\n{SECRET}=secret-word-2\n"
+    assert f": {SECRET} {JUDGE}\n" in result.stdout
+    assert service.read_text() == (
+        f"{KEY}=own\nA=1\n{SECRET}=secret-word-2\n{JUDGE}=secret-3\n"
+    )
 
 
 def test_a_key_without_a_value_counts_as_missing(service: Path, checkout: Path) -> None:
-    service.write_text(f"{KEY}=\nA=1\n{SECRET}=own\n")
+    service.write_text(f"{KEY}=\nA=1\n{SECRET}=own\n{JUDGE}=own\n")
     assert _bash("service_env_missing", service, checkout).stdout == ""
     assert _update(service, checkout).returncode == 0
-    assert service.read_text() == f"{KEY}=secret-key-1\nA=1\n{SECRET}=own\n"
+    assert service.read_text() == (
+        f"{KEY}=secret-key-1\nA=1\n{SECRET}=own\n{JUDGE}=own\n"
+    )
 
 
 def test_a_key_in_neither_file_is_named_and_nothing_is_written(
     service: Path, checkout: Path
 ) -> None:
-    checkout.write_text(f"{KEY}=secret-key-1\n{SECRET}=\n")
+    checkout.write_text(f"{KEY}=secret-key-1\n{SECRET}=\n{JUDGE}=secret-3\n")
     body = "MT_MINUTE_FIRING_DAYS=Sat\n"
     service.write_text(body)
     found = _bash("service_env_missing", service, checkout)
@@ -106,9 +115,9 @@ def test_a_key_in_neither_file_is_named_and_nothing_is_written(
     assert service.read_text() == f"{KEY}=own\n{body}"
 
 
-def test_without_either_file_both_keys_are_missing(tmp_path: Path) -> None:
+def test_without_either_file_all_keys_are_missing(tmp_path: Path) -> None:
     found = _bash("service_env_missing", tmp_path / "a", tmp_path / "b")
-    assert (found.returncode, found.stdout) == (0, f"{KEY}\n{SECRET}\n")
+    assert (found.returncode, found.stdout) == (0, f"{KEY}\n{SECRET}\n{JUDGE}\n")
 
 
 # -- the settings that are gone ------------------------------------------------
@@ -125,6 +134,7 @@ def test_removed_settings_go_and_every_other_line_stays(
         "\n",
         f"  {SECRET}_2=x  \n",
         f"{SECRET}=own\n",
+        f"{JUDGE}=own\n",
         "MT_MINUTE_PROVIDER_2=y\n",
     ]
     lines = list(kept)

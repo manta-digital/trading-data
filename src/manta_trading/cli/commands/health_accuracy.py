@@ -23,10 +23,13 @@ from manta_trading.constants import (
     ACCURACY_JUDGED_SESSIONS,
     ACCURACY_PRICE_BAND,
     ACCURACY_PRICES_MAX_OFF,
+    ACCURACY_VOLUME_MAX_OFF,
     ALPACA_LIVE_FIRST_SESSION,
+    MINUTE_VOLUME_RATIO_MAX,
 )
 from manta_trading.data.quality.accuracy import SessionAccuracy, read_newest_results
 
+VOLUME_CHECK = "minute volume vs Polygon"
 REGULAR_CHECK = "minute prices vs daily"
 EXTENDED_CHECK = "extended-hours prices"
 RUN_CHECK = "accuracy check"
@@ -46,8 +49,22 @@ def check_run(waiting: Sequence[tuple[date, datetime]], now: datetime) -> Health
     return HealthCheck(RUN_CHECK, True, f"no session waits longer than {days} days")
 
 
+def check_volume(results: Sequence[SessionAccuracy]) -> HealthCheck:
+    """The volume of whole sessions against Polygon's daily bars."""
+    return _judge(
+        VOLUME_CHECK,
+        results,
+        lambda one: _share(one.volume_off, one.volume_symbols),
+        ACCURACY_VOLUME_MAX_OFF,
+        lambda one: (
+            f"of {one.volume_symbols:,} liquid symbols off the daily volume by"
+            f" more than {MINUTE_VOLUME_RATIO_MAX - 1:.0%}"
+        ),
+    )
+
+
 def check_regular(results: Sequence[SessionAccuracy]) -> HealthCheck:
-    """Regular-hours highs and lows against the daily bars."""
+    """Regular-hours highs and lows against Polygon's daily bars."""
     return _judge(
         REGULAR_CHECK,
         results,
@@ -122,6 +139,7 @@ def gather_accuracy(
     results = read_newest_results(conn, ACCURACY_JUDGED_SESSIONS)
     return [
         check_run(waiting, now.astimezone(UTC)),
+        check_volume(results),
         check_regular(results),
         check_extended(results),
     ]
@@ -131,8 +149,10 @@ __all__ = [
     "EXTENDED_CHECK",
     "REGULAR_CHECK",
     "RUN_CHECK",
+    "VOLUME_CHECK",
     "check_extended",
     "check_regular",
     "check_run",
+    "check_volume",
     "gather_accuracy",
 ]

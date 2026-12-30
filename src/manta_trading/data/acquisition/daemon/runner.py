@@ -569,9 +569,7 @@ class Runner:
         completed = bool(getattr(report, "daily_pass_completed", False))
         self._close_run(
             run_id,
-            outcome=PassRunOutcome.COMPLETE
-            if completed
-            else PassRunOutcome.INCOMPLETE,
+            outcome=PassRunOutcome.COMPLETE if completed else PassRunOutcome.INCOMPLETE,
             exit_code=DAILY_EXIT_OK,
             detail=_daily_detail(report),
         )
@@ -918,6 +916,7 @@ def make_price_check_fn(
         from manta_trading.data.adjustment.traded_bars import TradedBarsClient
         from manta_trading.data.historical_minute.alpaca_quotes import QuotesClient
         from manta_trading.data.quality.accuracy import check_accuracy
+        from manta_trading.data.quality.polygon_daily import HISTORY, PolygonDays
 
         key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
         if not (settings.timescale_db_url and key and secret):
@@ -935,11 +934,17 @@ def make_price_check_fn(
                 today=today,
                 should_continue=should_continue,
             )
-            # After it, so that the minutes are held against corrected daily bars.
+            if not settings.polygon_api_key:
+                # The ``accuracy check`` row fails once sessions wait too long.
+                _logger.error(
+                    "runner: no accuracy check: MT_POLYGON_API_KEY is not set"
+                )
+                return
             check_accuracy(
                 conn,
                 QuotesClient(key, secret),
-                today=today,
+                PolygonDays(settings.polygon_api_key),
+                since=today - HISTORY,
                 budget=ACCURACY_BUDGET,
                 should_continue=should_continue,
             )
