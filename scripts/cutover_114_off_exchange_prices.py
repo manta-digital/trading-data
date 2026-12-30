@@ -46,8 +46,11 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers, release_timers  # noqa: E402
 
+from manta_trading.cli.commands.health_minute_loads import (  # noqa: E402
+    MINUTE_LOADS_CHECK,
+)
+
 MINUTE_MIGRATION = ("minute", "078_reload_trade_built_sessions")
-CHECK = "minute session loads"
 
 
 def verify() -> None:
@@ -55,9 +58,11 @@ def verify() -> None:
     result = run(["mt-run", "data", "health"], sudo=True, check=False)
     log_text(result.stdout or "")
     log_text(result.stderr or "")
-    line = re.search(rf"^(\w+)\s+{CHECK}\s.*$", result.stdout or "", re.MULTILINE)
+    line = re.search(
+        rf"^(\w+)\s+{MINUTE_LOADS_CHECK}\s.*$", result.stdout or "", re.MULTILINE
+    )
     if line is None:
-        raise CutoverError(f"mt data health has no line for {CHECK}")
+        raise CutoverError(f"mt data health has no line for {MINUTE_LOADS_CHECK}")
     if line[1] != "OK":
         raise CutoverError(line[0])
     print(f"    {line[0]}")
