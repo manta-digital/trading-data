@@ -96,8 +96,17 @@ class Market:
                 ):
                     add_minute_bar(self.admin, symbol, when, volume=volume, off_tape=1)
 
-    def stage(self, window: SessionWindow, *, untaken: Collection[str] = ()) -> None:
-        """Every pulled symbol, with prices off for the stranger and ``untaken``."""
+    def stage(
+        self,
+        window: SessionWindow,
+        *,
+        untaken: Collection[str] = (),
+        last_volume: int = 600_000,
+    ) -> None:
+        """Every pulled symbol, with prices off for the stranger and ``untaken``.
+
+        With the default ``last_volume`` each adds up to its daily volume.
+        """
         pulled = []
         for symbol in (*TAKEN, STRANGER):
             fits = symbol != STRANGER and symbol not in untaken
@@ -106,7 +115,7 @@ class Market:
                 TradeBar(when, price, price, price, price, volume, OffTape(0))
                 for when, volume in (
                     (window.open, 400_000),
-                    (window.extended_close - MINUTE, 600_000),
+                    (window.extended_close - MINUTE, last_volume),
                 )
             ]
             pulled.append(PulledSymbol(self.symbols[symbol], StageResult.BARS, bars))
@@ -228,8 +237,9 @@ def test_a_kept_session_in_a_replaced_week(market: Market) -> None:
     market.store([kept], sound=True)
     add_minute_bar(market.admin, "AAA", SATURDAY)
     compress_minutes(market.admin)
-    for window in week.windows:
+    for window in replaced:
         market.stage(window)
+    market.stage(kept, last_volume=0)
     before = market.bars(market.symbols, kept)
     assert len(before) == 12
 
@@ -241,8 +251,21 @@ def test_a_kept_session_in_a_replaced_week(market: Market) -> None:
     # Session by session, so what lies between them stays.
     assert SATURDAY in [row[1] for row in market.bars(["AAA"])]
     assert staged_results(market.app, kept.session) == {}
-    assert market.ledger()[1] == (kept.session, "kept", 5, 5, 0, 0.0, 0.0)
+    assert market.ledger()[1] == (kept.session, "kept", 5, 5, 0, 0.0, 0.8)
     assert [row[1] for row in market.ledger()].count("replaced") == 4
+
+
+def test_a_session_loaded_again_with_the_same_volume(market: Market) -> None:
+    """Issue #114: only the prices differ, and they are the reason."""
+    week = history_week(market.app, WEEK)
+    market.store(week.windows, sound=True)
+    for window in week.windows:
+        market.stage(window)
+
+    publish_week(market.app, week, today=TODAY)
+
+    assert market.bars(TAKEN, week.windows[0]) == new_bars(TAKEN, week.windows[0])
+    assert {row[1:] for row in market.ledger()} == {("replaced", 5, 1, 8, 0.0, 0.0)}
 
 
 def test_a_week_with_a_listed_session(market: Market) -> None:

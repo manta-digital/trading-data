@@ -136,7 +136,9 @@ was `prints=all`, and `5m`+ bars carried raw highs and lows. `prints=all`
 (raw, stored bars) is served at `1m` only; at any other grain it is a `422`.
 The response's `prints` says which you got. In minutes built from trades an
 off-tape trade counts in the volume and sets no price; only a minute without any
-other trade is marked.
+other trade is marked. Between 04:00 and 09:30 ET and after the close, an
+off-exchange trade more than 0.5% from the exchanges' prices around it is off-tape
+too.
 
 **Bars that start at the open: `session`.** By default intraday buckets are
 UTC-aligned, so an equity `1h` bar straddles 09:30 ET. Pass `session=regular`

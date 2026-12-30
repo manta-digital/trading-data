@@ -1511,18 +1511,28 @@ Tick-bound prices have a zero median close change, so without it the
 threshold fell to about two ticks and marked slow real dips in illiquid names.
 """
 
-OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0017
+OFF_EXCHANGE_PRICE_BAND: Final = Decimal("0.005")
+"""How far an off-exchange trade before the open or after the close may lie from the
+exchanges' prices around it and still set a price (issue #114).
+
+Measured 2026-12-29 on 84,964 bars against the bid and ask: bars with a price more than
+0.5% outside fall from 604 to 142, more than 2% outside from 282 to 27. A 1% band left
+twice as many as 0.5% did, and 0.25% hardly fewer.
+"""
+
+OFF_TAPE_SHARE_FLOOR: Final[float] = 0.0055
 """Lowest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
 The check judges the newest session, so this is for bars built from trades, which
-are marked by sale condition. Half the lowest share (0.35%) measured 2026-12-26
-over three sessions: 2023-07-12, 2024-06-12 and 2026-12-08.
+are marked by sale condition, and by venue outside regular hours. Half the lowest
+share (1.11%) measured 2026-12-29 over three sessions: 2023-07-12, 2024-06-12 and
+2026-12-28.
 """
 
-OFF_TAPE_SHARE_CEILING: Final[float] = 0.0126
+OFF_TAPE_SHARE_CEILING: Final[float] = 0.029
 """Highest healthy share of a day's bars with an off-tape mark (slice 180 D2).
 
-Twice the highest share in the same measurement (0.63%).
+Twice the highest share in the same measurement (1.45%).
 """
 
 OFF_TAPE_SWEEP_LOCK_TIMEOUT: Final[str] = "30s"

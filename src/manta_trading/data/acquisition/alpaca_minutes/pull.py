@@ -42,7 +42,10 @@ from manta_trading.data.historical_minute.alpaca_trades import (
     TradesBySymbol,
 )
 from manta_trading.data.historical_minute.provider import MinuteProviderName
-from manta_trading.data.historical_minute.trade_bars import TradeBarBuilder
+from manta_trading.data.historical_minute.trade_bars import (
+    TradeBarBuilder,
+    TradingHours,
+)
 from manta_trading.data.quality.minute_volume import SessionWindow
 
 
@@ -106,7 +109,10 @@ def fetch_batch(
     client: TradesClient, task: BatchTask, should_continue: Callable[[], bool]
 ) -> PulledBatch:
     """The bars of one batch. The client's errors pass through."""
-    builder = TradeBarBuilder(task.window.close)
+    window = task.window
+    builder = TradeBarBuilder(
+        TradingHours(window.extended_open, window.open, window.close)
+    )
     answer = asyncio.run(
         client.fetch_batch(
             tuple(task.symbols),

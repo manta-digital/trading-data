@@ -82,14 +82,19 @@ def test_a_lower_share_replaces() -> None:
     assert judgement.share_after == Decimal("0.498")
 
 
-@pytest.mark.parametrize(
-    ("ratios", "after"), [(["2"], "0.5"), (["1.5"] * 251, "0.502")]
-)
-def test_an_equal_or_a_higher_share_keeps(ratios: list[str], after: str) -> None:
-    judgement = judge_replacement(HALF_WRONG, taken(ratios))
+def test_an_equal_share_replaces() -> None:
+    """A session loaded again for its prices has the volume it had (issue #114)."""
+    judgement = judge_replacement(HALF_WRONG, taken(["2"]))
+
+    assert judgement.replaced
+    assert judgement.share_after == judgement.share_before
+
+
+def test_a_higher_share_keeps() -> None:
+    judgement = judge_replacement(HALF_WRONG, taken(["1.5"] * 251))
 
     assert not judgement.replaced
-    assert judgement.share_after == Decimal(after)
+    assert judgement.share_after == Decimal("0.502")
 
 
 def test_nothing_taken_keeps() -> None:

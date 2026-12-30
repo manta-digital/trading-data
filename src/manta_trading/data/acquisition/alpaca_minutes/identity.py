@@ -2,7 +2,7 @@
 
 Alpaca is asked under today's tickers, and tickers are reused, so a symbol's
 staged bars are taken only when their prices fit its stored daily bar. The session
-is replaced only when that brings its minute volume closer to its daily volume.
+is replaced unless that takes its minute volume further from its daily volume.
 Nothing here writes.
 """
 
@@ -101,7 +101,9 @@ def judge_replacement(
     elif share_before is None:
         replaced = before.status is VolumeStatus.NO_MINUTE_BARS
     else:
-        replaced = share_after < share_before
+        # The same volume is no reason to keep the stored bars: a session is
+        # loaded again when a rule for prices has changed (issue #114).
+        replaced = bool(taken) and share_after <= share_before
     return SessionJudgement(replaced, tuple(sorted(taken)), share_before, share_after)
 
 

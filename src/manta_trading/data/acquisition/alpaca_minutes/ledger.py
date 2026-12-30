@@ -30,10 +30,10 @@ class SessionLoadStatus(StrEnum):
     """From 2026-12-07 on: there were no other bars worth keeping."""
 
     REPLACED = "replaced"
-    """History: the trade-built bars are better and took the stored ones' place."""
+    """History: the trade-built bars took the stored ones' place."""
 
     KEPT = "kept"
-    """History: the stored bars are at least as good. Not tried again."""
+    """History: the volume of the stored bars is better. Not tried again."""
 
 
 PUBLISHED_STATUSES = frozenset({SessionLoadStatus.LOADED, SessionLoadStatus.REPLACED})

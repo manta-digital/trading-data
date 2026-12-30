@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_114_off_exchange_prices.py <tag>`.
+
+### Fixed
+- Minute bars before the open and after the close had false highs and lows, often several percent off, because off-exchange trades are reported there at old prices. Such a trade now sets a price only within 0.5% of the exchanges' prices around it. In a sample of 84,964 bars, those with a price more than 2% outside the bid and ask fall from 282 to 27, and those more than 0.5% outside from 604 to 142. The cost is bars without a price, which are only in `prints=all`: 8% to 10% of all bars at those hours, mostly of thinly traded stocks, and 2.6% in the sample, which leans to larger ones. Migration 078 has the minute pass build every session since 2023-06-20 again, newest first; until a session's turn has come it keeps its old bars, and its bar at the extended close can say `closing_print: true` (#114).
+- The `off-tape share` line of `mt data health` has new bounds for it, 0.55% and 2.9%.
+
 ## [0.32.6] - 2026-12-29
 
 Deploy with `scripts/cutover_109_daily_prices.py <tag>`.

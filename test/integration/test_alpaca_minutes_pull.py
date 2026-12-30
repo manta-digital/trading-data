@@ -34,7 +34,10 @@ from manta_trading.data.historical_minute.alpaca_trades import (
     AlpacaPullStoppedError,
     AlpacaTradesError,
 )
-from manta_trading.data.historical_minute.trade_bars import TradeBarBuilder
+from manta_trading.data.historical_minute.trade_bars import (
+    TradeBarBuilder,
+    TradingHours,
+)
 
 SIF, TC, UG = (LoaderSymbol(i, s) for i, s in enumerate(("SIF", "TC", "UG"), 1))
 # SIF is in the first batch; TC and UG are in the second.
@@ -63,8 +66,11 @@ def client(conn: psycopg.Connection[Any]) -> FakeTradesClient:
     return FakeTradesClient(fixture_trades(), on_request=check)
 
 
+HOURS = TradingHours(WINDOW.extended_open, WINDOW.open, WINDOW.close)
+
+
 def bars_built(symbol: str) -> int:
-    builder = TradeBarBuilder(WINDOW.close)
+    builder = TradeBarBuilder(HOURS)
     builder.add(fixture_trades())
     return len(builder.bars(symbol))
 
@@ -74,7 +80,7 @@ def test_bars_are_staged_as_built(
 ) -> None:
     pull_session(conn, client, WINDOW, [SIF, UG], go_on)
 
-    builder = TradeBarBuilder(WINDOW.close)
+    builder = TradeBarBuilder(HOURS)
     builder.add(fixture_trades())
     rows = conn.execute(
         "SELECT instrument_id, time, open, high, low, close, volume, off_tape,"

@@ -5,6 +5,10 @@ a minute has (:class:`PriceKind`), because an odd lot or an average-price trade
 can lie far from the market. A minute without a trade that may set a price still
 gets a bar, so that volume adds up, with all four prices marked off-tape.
 
+Before the open and after the close, off-exchange trades are often reported at a
+price the market has left, and no sale condition says so. There such a trade may set
+a price only near those of the exchanges (issue #114; see ``_Symbol.settled``).
+
 On some days Alpaca lacks the closing auction's trade for hundreds of symbols, but
 has the exchange's official close report, which gives the auction's price and size.
 Then the report stands in for the trade (issue #88; see ``_Symbol.missing_auction``).
@@ -13,6 +17,7 @@ Then the report stands in for the trade (issue #88; see ``_Symbol.missing_auctio
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from copy import copy
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -20,11 +25,12 @@ from enum import IntEnum
 from functools import cache
 from typing import Final
 
-from manta_trading.constants import OffTape
+from manta_trading.constants import OFF_EXCHANGE_PRICE_BAND, OffTape
 from manta_trading.data.historical_minute.alpaca_trades import (
     AlpacaTrade,
     counts_toward_volume,
     is_closing_print,
+    is_off_exchange,
     is_official_close,
 )
 
@@ -64,6 +70,19 @@ def _price_kind(conditions: tuple[str, ...]) -> PriceKind:
     return PriceKind.ODD_LOT if _ODD_LOT in conditions else PriceKind.ROUND_LOT
 
 
+@dataclass(frozen=True, slots=True)
+class TradingHours:
+    """When a session's exchanges trade. Before ``extended_open`` it is overnight."""
+
+    extended_open: datetime
+    open: datetime
+    close: datetime
+
+    def is_extended(self, when: datetime) -> bool:
+        """Whether ``when`` is before the open or after the close, but not overnight."""
+        return self.extended_open <= when < self.open or when >= self.close
+
+
 class _Prices:
     """Open, high, low and close of one kind of trade within one minute."""
 
@@ -87,11 +106,44 @@ class _Prices:
 class _Minute:
     """A minute being built. The kinds stay apart: a better one can come later."""
 
-    __slots__ = ("prices", "volume")
+    __slots__ = ("held", "prices", "volume")
 
     def __init__(self) -> None:
         self.volume = 0
         self.prices: dict[PriceKind, _Prices] = {}
+        self.held: list[tuple[PriceKind, datetime, Decimal]] = []
+        """Off-exchange prices still to be compared with the exchanges'."""
+
+    def add(self, kind: PriceKind, when: datetime, price: Decimal) -> None:
+        known = self.prices.get(kind)
+        if known is None:
+            self.prices[kind] = _Prices(when, price)
+        else:
+            known.add(when, price)
+
+    def market(self) -> _Prices | None:
+        """The prices that others may be compared with, if the minute has any."""
+        kind = min(self.prices, default=PriceKind.OTHER)
+        return None if kind is PriceKind.OTHER else self.prices[kind]
+
+    def settled(self, near: Iterable[Decimal]) -> _Minute:
+        """This minute with each held price let in, or put with those that set none.
+
+        ``near`` are the exchanges' prices just before and after the minute.
+        """
+        minute = _Minute()
+        minute.volume = self.volume
+        minute.prices = {kind: copy(prices) for kind, prices in self.prices.items()}
+        own = self.market()
+        known = [*near, *((own.low, own.high) if own else ())]
+        for kind, when, price in self.held:
+            fits = bool(known) and (
+                min(known) * (1 - OFF_EXCHANGE_PRICE_BAND)
+                <= price
+                <= max(known) * (1 + OFF_EXCHANGE_PRICE_BAND)
+            )
+            minute.add(kind if fits else PriceKind.OTHER, when, price)
+        return minute
 
     def bar(self, when: datetime) -> TradeBar:
         kind = min(self.prices)
@@ -110,9 +162,10 @@ class _Minute:
 class _Symbol:
     """One symbol's session so far."""
 
-    __slots__ = ("minutes", "printed", "reports", "sizes")
+    __slots__ = ("hours", "minutes", "printed", "reports", "sizes")
 
-    def __init__(self) -> None:
+    def __init__(self, hours: TradingHours) -> None:
+        self.hours = hours
         self.minutes: dict[datetime, _Minute] = {}
         self.sizes: set[int] = set()
         """Every size a counted trade has."""
@@ -121,16 +174,64 @@ class _Symbol:
         self.reports: dict[str, AlpacaTrade] = {}
         """Each exchange's largest official close report."""
 
-    def add(self, trade: AlpacaTrade, close: datetime) -> None:
+    def add(self, trade: AlpacaTrade) -> None:
         if counts_toward_volume(trade):
-            _add_trade(self.minutes, trade)
+            self._add_counted(trade)
             self.sizes.add(trade.size)
             if is_closing_print(trade):
                 self.printed.add(trade.exchange)
-        elif is_official_close(trade) and trade.time >= close:
+        elif is_official_close(trade) and trade.time >= self.hours.close:
             known = self.reports.get(trade.exchange)
             if known is None or trade.size > known.size:
                 self.reports[trade.exchange] = trade
+
+    def _add_counted(self, trade: AlpacaTrade) -> None:
+        # Cut, never rounded: a trade in a minute's last nanosecond belongs to it.
+        when = trade.time.replace(second=0, microsecond=0)
+        minute = self.minutes.get(when)
+        if minute is None:
+            minute = self.minutes[when] = _Minute()
+        minute.volume += trade.size
+        kind = _price_kind(trade.conditions)
+        if (
+            kind is not PriceKind.OTHER
+            and is_off_exchange(trade)
+            and self.hours.is_extended(when)
+        ):
+            minute.held.append((kind, trade.time, trade.price))
+        else:
+            minute.add(kind, trade.time, trade.price)
+
+    def settled(self) -> dict[datetime, _Minute]:
+        """The minutes, oldest first, with every held price compared.
+
+        An off-exchange price is compared with the exchanges' prices in its own
+        minute, their last one before it and their first one after it. Overnight
+        minutes are left alone and compared with nothing: the exchanges are closed.
+        """
+        times = sorted(self.minutes)
+        before = self._nearest(times)
+        after = self._nearest(times[::-1])
+        return {
+            when: self.minutes[when].settled(
+                [
+                    *((before[when].close,) if when in before else ()),
+                    *((after[when].open,) if when in after else ()),
+                ]
+            )
+            for when in times
+        }
+
+    def _nearest(self, times: Iterable[datetime]) -> dict[datetime, _Prices]:
+        """For each minute, the prices of the last one in ``times`` that has any."""
+        nearest: dict[datetime, _Prices] = {}
+        last = None
+        for when in times:
+            if last is not None:
+                nearest[when] = last
+            if when >= self.hours.extended_open:
+                last = self.minutes[when].market() or last
+        return nearest
 
     def missing_auction(self) -> AlpacaTrade | None:
         """The report of an auction whose trade is not here, if there is one.
@@ -153,29 +254,27 @@ class _Symbol:
 class TradeBarBuilder:
     """Collects trades page by page and keeps only per-minute state."""
 
-    def __init__(self, close: datetime) -> None:
-        """``close`` is the end of the session's regular hours."""
-        self._close = close
+    def __init__(self, hours: TradingHours) -> None:
+        self._hours = hours
         self._symbols: dict[str, _Symbol] = {}
 
     def add(self, page: Mapping[str, Iterable[AlpacaTrade]]) -> None:
         """Take one page: trades by symbol."""
         for symbol, trades in page.items():
-            state = self._symbols.setdefault(symbol, _Symbol())
+            state = self._symbols.setdefault(symbol, _Symbol(self._hours))
             for trade in trades:
-                state.add(trade, self._close)
+                state.add(trade)
 
     def bars(self, symbol: str) -> list[TradeBar]:
         """The symbol's bars, oldest first; empty without a counted trade."""
         state = self._symbols.get(symbol)
         if state is None:
             return []
-        bars = {when: minute.bar(when) for when, minute in state.minutes.items()}
+        bars = {when: minute.bar(when) for when, minute in state.settled().items()}
         auction = state.missing_auction()
         if auction is not None:
-            bars[self._close] = _with_auction(
-                bars.get(self._close), self._close, auction
-            )
+            close = self._hours.close
+            bars[close] = _with_auction(bars.get(close), close, auction)
         return [bars[when] for when in sorted(bars)]
 
 
@@ -195,19 +294,4 @@ def _with_auction(
     )
 
 
-def _add_trade(minutes: dict[datetime, _Minute], trade: AlpacaTrade) -> None:
-    # Cut, never rounded: a trade in a minute's last nanosecond belongs to it.
-    when = trade.time.replace(second=0, microsecond=0)
-    minute = minutes.get(when)
-    if minute is None:
-        minute = minutes[when] = _Minute()
-    minute.volume += trade.size
-    kind = _price_kind(trade.conditions)
-    prices = minute.prices.get(kind)
-    if prices is None:
-        minute.prices[kind] = _Prices(trade.time, trade.price)
-    else:
-        prices.add(trade.time, trade.price)
-
-
-__all__ = ["PriceKind", "TradeBar", "TradeBarBuilder"]
+__all__ = ["PriceKind", "TradeBar", "TradeBarBuilder", "TradingHours"]
