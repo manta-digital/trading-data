@@ -1710,6 +1710,17 @@ MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.25")
 Daily revisions alone reach 8.1% (2026-12-04) and the least wrong faulty session
 measured is at 52.8% (2022-03-09)."""
 
+ACCURACY_PRICE_BAND: Final[Decimal] = Decimal("0.005")
+"""How far a minute price may lie from its reference before it counts as off: the
+daily high or low in regular hours, the bid and ask outside them (issue #1)."""
+
+ACCURACY_FAR_OFF: Final[Decimal] = Decimal("0.02")
+"""How far off an extended-hours price is a false signal on a chart (issue #1)."""
+
+ACCURACY_EXTENDED_SAMPLE: Final[int] = 3_000
+"""Extended-hours bars of a session held against the bid and ask (issue #1). About
+20 minutes of requests on Alpaca's free plan, half a minute on the paid one."""
+
 SCORECARD_REPEAT_MIN_DAILY_SHARE: Final[Decimal] = Decimal("0.005")
 """Least share of daily volume for an after-close minute to count as a possible
 copy of the closing auction (178 D6)."""
