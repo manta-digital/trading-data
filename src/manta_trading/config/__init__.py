@@ -161,6 +161,8 @@ class Settings(BaseSettings):
     alpaca_api_key: str | None = None
     alpaca_api_secret: str | None = None
     finnhub_api_key: str | None = None
+    # Polygon daily bars, what the nightly check holds minute bars against.
+    polygon_api_key: str | None = None
     # Kalshi authenticated mode (slice 261, TD 4a): a key ID plus the *path*
     # to the RSA private-key PEM file — never the key itself. Both or
     # neither; the client refuses a partial pair at construction.

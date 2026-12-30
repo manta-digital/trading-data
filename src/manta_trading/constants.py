@@ -1736,10 +1736,15 @@ ACCURACY_CHECK_WITHIN: Final[timedelta] = timedelta(days=3)
 ACCURACY_JUDGED_SESSIONS: Final[int] = 5
 """The newest checked sessions that ``mt data health`` judges (issue #1)."""
 
-ACCURACY_PRICES_MAX_OFF: Final[Decimal] = Decimal("0.06")
-"""Largest share of liquid symbols whose regular-hours minutes may miss the daily high
-or low by more than ``ACCURACY_PRICE_BAND`` (issue #1). Measured 2026-12-30 on nine
-sessions: 0.9% to 2.8%, and 4.4% on 2026-12-14, when the daily bars were at fault."""
+ACCURACY_VOLUME_MAX_OFF: Final[Decimal] = Decimal("0.03")
+"""Largest share of liquid symbols whose minute volume may miss Polygon's daily volume
+by more than 5%. Measured 2026-12-30 on twelve sessions: 0% to 0.1%, 0.9% on the newest
+one and 1.8% on 2026-12-17, when Alpaca lacked closing auctions."""
+
+ACCURACY_PRICES_MAX_OFF: Final[Decimal] = Decimal("0.04")
+"""Largest share of liquid symbols whose regular-hours minutes may miss Polygon's daily
+high or low by more than ``ACCURACY_PRICE_BAND``. Measured 2026-12-30 on twelve
+sessions: 0.1% to 0.8%, and 3.6% on 2026-12-14, when the daily bars were at fault."""
 
 ACCURACY_EXTENDED_MAX_OFF: Final[Decimal] = Decimal("0.005")
 """Largest share of sampled extended-hours bars that may lie outside the bid and ask by

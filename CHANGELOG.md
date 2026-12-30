@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The nightly accuracy check judges minute bars by Polygon's daily bars, not EODHD's, which are revised for days and rounded to the cent below $1. It needs `MT_POLYGON_API_KEY` (the free plan is enough); `deploy/install-production.sh` copies it from the checkout's `.env`. `minute prices vs daily` now fails above 4%, before 6%.
+
+### Added
+- `mt data health` has the line `minute volume vs Polygon`: it fails when more than 3% of liquid stocks are off by more than 5%.
+
 ## [0.32.9] - 2026-12-30
 
 Deploy with `scripts/cutover_1_accuracy_check.py <tag>`.

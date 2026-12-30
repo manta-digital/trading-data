@@ -118,13 +118,26 @@ Two safeguards keep a check from doing harm:
 |---|---|---|
 | EODHD | Daily bars, splits, dividends, symbol list | Old "raw" prices are rebuilt, not recorded. Splits late, missing or false. |
 | Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. Closing-auction trades missing on a few days. |
-| Polygon | Second judge for the repair, from a saved copy that ends 2026-12-21 | Subscription ended. |
+| Polygon | Judge of minute bars every night, on the free plan; second judge for the repair, from a saved copy | The free plan reaches back two years and has no indexes. |
+
+### EODHD and Polygon compared (2026-12-30)
+
+Stocks above a million shares a day. Volume more than 5% from the sum of Alpaca's trades:
+
+| Session | EODHD | Polygon |
+|---|---|---|
+| 2026-12-29 | 6.55% | 0.90% |
+| 2026-12-28 | 2.95% | 0.00% |
+| 2026-12-24 | 0.08% | 0.00% |
+
+- **EODHD revises for days.** Its volume for 2026-12-18 changed by more than 0.5% for 6.56% of the stocks between 12-21 and 12-30. Polygon's changed for none.
+- **EODHD rounds prices below $1 to the cent.** Of 1,241 closes below $1, 117 were more than 0.5% off Polygon and Alpaca, which agreed; from $1 up it was 1 of 20,840. The stored daily bars have the same rounding.
 
 No single source is right everywhere. The rule is: **the price as traded decides**.
 
 ## What is still open
 
-- **Minute bars** are checked every night since issue #1 (see `mt data health` in runbook 100): volume and regular-hours prices against the daily bars, extended-hours prices against the bid and ask. It finds errors and does not correct them.
+- **Minute bars** are checked every night since issue #1 (see `mt data health` in runbook 100): volume and regular-hours prices against Polygon's daily bars, extended-hours prices against the bid and ask. It finds errors and does not correct them.
 - **Before 2016** there is no second source. Splits that old prices contradict are being removed over the first month, some 650, because those prices are already adjusted. That makes adjusted prices smooth; it does not make the stored prices as traded.
 - **321 symbols** (43,000 bars) were left alone, because correcting them would have added jumps. For half of them that is fewer than 20 bars. The list is below.
 - **206,000 bars** more than 10% off belong to symbols where Alpaca seems to mean another company. They were not judged.

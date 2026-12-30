@@ -23,8 +23,8 @@
 # shellcheck source=SCRIPTDIR/env_value.sh
 . "$(dirname "${BASH_SOURCE[0]}")/env_value.sh"
 
-# What the minute pass needs to fetch.
-SERVICE_ENV_COPIED_KEYS=(MT_ALPACA_API_KEY MT_ALPACA_API_SECRET)
+# What the minute pass needs to fetch, and the nightly check to judge by.
+SERVICE_ENV_COPIED_KEYS=(MT_ALPACA_API_KEY MT_ALPACA_API_SECRET MT_POLYGON_API_KEY)
 # Must match REMOVED_SETTINGS in src/manta_trading/config/__init__.py, which
 # stops every command while one of them is set; a test holds the two together.
 SERVICE_ENV_REMOVED_KEYS=(

@@ -172,6 +172,8 @@ configuration source for the units — no `.env` file exists in
 - `MT_ALPACA_API_KEY` and `MT_ALPACA_API_SECRET` (slice 180), without which the
   minute pass exits 1. The install script copies each one that has no value here
   from the `.env` of the checkout it runs from, and prints only names
+- `MT_POLYGON_API_KEY`, for the nightly accuracy check; copied by the install script in
+  the same way. The free plan is enough
 - optional tuning: `MT_LOG_LEVEL`, `MT_DAILY_CYCLE_RETRY_MINUTES`
 - optional Kalshi tuning, all commented out in the skeleton:
   `MT_KALSHI_REQUESTS_PER_MINUTE` (lower it to ease 429s on `/events`;
@@ -477,21 +479,22 @@ EODHD revises daily volume for several sessions after it first publishes it, so
 `minute-volume` run a week later gives a slightly lower share than the row did that
 morning. Both commands only read.
 
-### `accuracy check`, `minute prices vs daily`, `extended-hours prices` (issue #1)
+### `accuracy check`, `minute volume vs Polygon`, `minute prices vs daily`, `extended-hours prices` (issue #1)
 
 After its price check, the daily pass holds every newly loaded session's minute bars
-against sources they were not built from, and stores one row a session in
+against Polygon's daily bars and Alpaca's quotes, and stores one row a session in
 `session_accuracy`. A session that is loaded again is checked again.
 
 | Row | What is compared | Fails above |
 |---|---|---|
-| `minute prices vs daily` | Regular-hours high and low of each stock that traded a million shares, with its daily bar | 6% of the stocks more than 0.5% off |
+| `minute volume vs Polygon` | Volume of each stock that traded a million shares, with its daily volume | 3% of the stocks more than 5% off |
+| `minute prices vs daily` | Their regular-hours high and low, with the daily high and low | 4% of the stocks more than 0.5% off |
 | `extended-hours prices` | High and low of 3,000 random bars before the open and after the close, with the bid and ask | 0.5% of the bars more than 0.5% outside |
 | `accuracy check` | Whether the check itself keeps up | A session unchecked 3 days after loading |
 
-The first two show the worst of the last five checked sessions, so a bad one keeps
-failing for a week, or until it is loaded again and checked. Normal is 1% to 3% and
-0.1% to 0.2%. A `FAIL` names the worst stocks and minutes. To see the trend:
+The first three show the worst of the last five checked sessions, so a bad one keeps
+failing for a week, or until it is loaded again and checked. Normal is 0% to 1%,
+0.1% to 1% and 0.1% to 0.2%. A `FAIL` names the worst stocks and minutes. To see the trend:
 
 ```sql
 SELECT session_date
@@ -505,8 +508,13 @@ LIMIT 30;
 ```
 
 The daily bar is not always right. On 2026-12-14 off-exchange derivative trades set the
-daily high or low of CSCO, GILD and PEP, and 4.4% of the stocks were off. Look at the
+daily high or low of CSCO, GILD and PEP, and 3.6% of the stocks were off. Look at the
 trades of a named stock before blaming the minute bars.
+
+Polygon and not EODHD, because EODHD revises volumes for days and rounds prices below $1
+to the cent (see daily-price-quality.md). `minute volume vs daily` still uses EODHD's bars,
+as stored. Polygon's free plan reaches back two years: the nightly check leaves older
+sessions alone, and `accuracy check` does not count them.
 
 A session takes about half a minute on Alpaca's paid plan and 20 minutes on the free
 one. A pass begins no new session after 45 minutes; the rest wait for the next pass.
@@ -1607,6 +1615,8 @@ runs unchanged against a newer additive schema.
 
 ## Revision Log
 
+- 2026-12-30: the accuracy check judges by Polygon's daily bars, has the row
+  `minute volume vs Polygon` and tighter limits, and needs `MT_POLYGON_API_KEY`.
 - 2026-12-30 (issue #1): the nightly accuracy check of minute bars and its three health
   rows; `minute volume vs daily` fails above 12%, before 25%.
 - 2026-12-26 (slice 180): minute bars from Alpaca's trades: the loader, its ledger
