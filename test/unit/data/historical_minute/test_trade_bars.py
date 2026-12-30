@@ -331,8 +331,11 @@ class TestOffExchangePrices:
         assert (bar.low, bar.high) == (Decimal("174.65"), Decimal("174.945"))
         assert (bar.volume, bar.off_tape) == (41, CLEAN)
 
-    def test_overnight_is_left_alone_and_compares_nothing(self) -> None:
-        overnight = replace(_early(0, "50", "D", "@"), time=_minute(8, 59))
+    @pytest.mark.parametrize("conditions", [("@",), ("@", "I")])
+    def test_overnight_is_left_alone_and_compares_nothing(
+        self, conditions: tuple[str, ...]
+    ) -> None:
+        overnight = replace(_early(0, "50", "D", *conditions), time=_minute(8, 59))
         first = replace(_early(0, "50", "D", "@"), time=_minute(9, 0))
         exchange = replace(_early(0, "100", "P", "@"), time=_minute(9, 1))
         bars = _bars("X", [overnight, first, exchange])
