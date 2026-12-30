@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261226
+dateUpdated: 20261230
 status: in_progress
 ---
 
@@ -43,6 +43,22 @@ provider, because no single one is correct for all of history (slice plan entrie
 *(Amended 2026-12-26, slice 180.)* Alpaca's trades are the source of stored minute bars from
 2023-06-20 on. EODHD's remain for earlier sessions, and for later ones until they are
 replaced. EODHD is no longer fetched for minutes.
+
+*(Amended 2026-12-30, slice 195; in force stage by stage as that slice is released.)* EODHD is
+replaced as the source of daily data:
+
+- **Daily stock bars** come from Polygon, read by session for the whole market. Alpaca's raw
+  daily bars fill the past of a symbol we never had, and holes in stored history since 2016. A
+  symbol has one source that keeps it current, named in `acquisition_state.provider`; the bars
+  carry no provider.
+- **Splits, dividends and the symbol list** come from Polygon, spin-offs from Alpaca. A company
+  is recognised by its FIGI, not by its ticker.
+- **Indexes** come from Polygon, Cboe and the US Treasury. `sources.yaml` names the source of
+  each; an index not in it is ended and marked so.
+- **Calculated series** are allowed in `daily_ohlcv`: the dollar index, and market breadth under
+  symbols ending in `.CALC`.
+- **Stored daily volume** stays in today's shares. Our code rescales it when a split is stored,
+  corrected or removed, in the same transaction.
 
 Tick data and futures are out of scope here — they re-use the same
 mechanisms under initiative 200.
@@ -411,6 +427,11 @@ rows for the chunk's range. The mapping is:
 | `empty` | gap rows in chunk range have `fetch_status = PROVIDER_HOLE`, `attempt_count++` |
 | `transient_failure` | gap rows in chunk range have `fetch_status = FAILED_RETRYABLE`, `attempt_count++` |
 
+*(Amended 2026-12-30, slice 195.)* Daily bars are read a session at a time for all
+symbols. The mapping holds per symbol and session: a stock absent from a session's
+answer is `empty`, and a session that could not be read is `transient_failure` for
+every active stock, so that later passes ask for it again.
+
 Both states are written in one transaction with the bar inserts for
 the chunk. The daemon and refetch never produce a state where the
 two disagree.
@@ -680,7 +701,8 @@ lists:
 - `mt data lists ls` — show defined lists with member counts
 - `mt data lists show NAME` — print the resolved symbol list
 - `mt data lists refresh-sp500` — refresh `config/lists/sp500-snapshot.txt`
-  from EODHD's `/fundamentals/GSPC.INDX` `Components` array (10 credits)
+  from EODHD's `/fundamentals/GSPC.INDX` `Components` array (10 credits).
+  *(Removed by slice 195, stage 5, with that snapshot file. The list `sp500` stays.)*
 
 Lists are **operator state**, not instrument state — there is no
 `priority_tier` column on `instruments`. The daemon resolves
@@ -693,6 +715,10 @@ mt data ca update [--since DAYS_OR_DATE] [--symbol SYMBOL | --list NAME]
 mt data ca show --symbol SYMBOL [--from DATE] [--to DATE]
 mt data ca list [--from DATE] [--to DATE]
 ```
+
+*(Amended 2026-12-30, slice 195.)* From its stage 4 on, `ca update` reads Polygon: the
+ex-dates of the last 30 days, or one symbol's full history with `--symbol`. The credit costs
+below end with EODHD.
 
 Splits and dividends from EODHD. The default action (`mt data ca
 update` with no flags) is **bulk-fetch yesterday's splits +
@@ -1672,6 +1698,10 @@ secondary in this design — multi-provider hole-filling is future work
 and explicitly not in scope here. Honest gaps are preferred to
 inherited stale data.
 
+*(Amended 2026-12-30, slice 195.)* One exception: a daily stock bar since 2016 that is missing
+here and present at Alpaca is stored, after a report, when both histories are the same company
+by the price check's test. It is a repair run by a script, not a fall-through in the daily pass.
+
 ## Out of scope
 
 The following were considered and dropped to keep the system at
@@ -1754,7 +1784,8 @@ dividend. Its open, high, low and close come from the period's adjusted daily ba
   audit, context) is deleted.
 - `daemon/ca_drift.py` and its CA-detection recompute cycle are deleted.
 - MarketDB is removed. `splits` and `dividends` live in TimescaleDB only.
-- AlphaVantage is removed. EODHD is the sole OHLCV provider.
+- AlphaVantage is removed. EODHD is the sole OHLCV provider. *(Until slices 180 and 195; see
+  Scope.)*
 - The `backtest/` directory is deleted.
 
 ### What stays
