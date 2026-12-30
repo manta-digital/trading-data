@@ -1,0 +1,159 @@
+"""The nightly accuracy check on a migrated database (issue #1)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import httpx
+import psycopg
+import pytest
+from alpaca_minutes_support import (
+    add_daily_bar,
+    add_instrument,
+    add_minute_bar,
+    emptied_database,
+)
+
+from manta_trading.data.acquisition.alpaca_minutes.ledger import (
+    SessionLoad,
+    SessionLoadStatus,
+    write_session_load,
+)
+from manta_trading.data.historical_minute.alpaca_quotes import (
+    QuoteRange,
+    QuotesClient,
+    QuotesError,
+)
+from manta_trading.data.quality import accuracy
+from manta_trading.data.quality.accuracy import (
+    check_accuracy,
+    read_due_sessions,
+    read_newest_results,
+)
+
+NEWER = date(2026, 12, 9)
+OLDER = date(2026, 12, 8)
+TODAY = date(2026, 12, 10)
+VOLUME = 1_000_000
+HOUR = timedelta(hours=1)
+
+
+class Quotes(QuotesClient):
+    """Every minute has a bid of 9.99 and an ask of 10.01."""
+
+    def __init__(self, broken: bool = False) -> None:
+        super().__init__("key", "secret")
+        self.broken = broken
+        self.asked: list[tuple[str, datetime]] = []
+
+    async def minute_range(
+        self, client: httpx.AsyncClient, symbol: str, minute: datetime
+    ) -> QuoteRange | None:
+        self.asked.append((symbol, minute))
+        if self.broken:
+            raise QuotesError("Alpaca answered 500")
+        return QuoteRange(Decimal("9.99"), Decimal("10.01"))
+
+
+def _open(session: date) -> datetime:
+    return datetime(session.year, session.month, session.day, 14, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def conn(
+    provisioned_roles: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> Iterator[psycopg.Connection[Any]]:
+    """Two loaded sessions of two symbols, all at 10."""
+    monkeypatch.setattr(accuracy, "MINUTE_VOLUME_MIN_SYMBOLS", 2)
+    for one in emptied_database(provisioned_roles[0]):
+        for symbol in ("AAA", "BBB"):
+            add_instrument(one, symbol)
+        for session in (OLDER, NEWER):
+            opened = _open(session)
+            for symbol in ("AAA", "BBB"):
+                add_daily_bar(one, symbol, session, volume=VOLUME)
+                add_minute_bar(one, symbol, opened, volume=VOLUME - 100, off_tape=0)
+                add_minute_bar(one, symbol, opened - HOUR, off_tape=0)
+            _load(one, session)
+        yield one
+
+
+def _load(conn: psycopg.Connection[Any], session: date) -> None:
+    opened = _open(session)
+    write_session_load(
+        conn,
+        SessionLoad(
+            session,
+            SessionLoadStatus.LOADED,
+            "alpaca",
+            opened - 5 * HOUR,
+            opened + 10 * HOUR,
+            2,
+            0,
+            4,
+        ),
+    )
+
+
+def test_sound_sessions_are_checked_once_newest_first(
+    conn: psycopg.Connection[Any],
+) -> None:
+    client = Quotes()
+    done = check_accuracy(conn, client, today=TODAY, budget=None)
+    assert [one.session for one in done] == [NEWER, OLDER]
+    first = done[0]
+    assert (first.volume_symbols, first.volume_off) == (2, 0)
+    assert (first.price_symbols, first.price_off) == (2, 0)
+    assert (first.extended_bars, first.extended_off) == (2, 0)
+    assert first.examples == "regular: none; extended: none"
+    assert {symbol for symbol, _ in client.asked} == {"AAA", "BBB"}
+    assert read_newest_results(conn, 5) == done
+    assert read_due_sessions(conn) == []
+
+    conn.execute(
+        "UPDATE minute_session_loads SET published_at = now() WHERE session_date = %s",
+        (OLDER,),
+    )
+    assert read_due_sessions(conn) == [OLDER]
+
+
+def test_false_prices_are_counted_and_named(conn: psycopg.Connection[Any]) -> None:
+    opened = _open(NEWER)
+    add_minute_bar(conn, "AAA", opened + HOUR, price=9, off_tape=0)
+    add_minute_bar(conn, "BBB", opened - 2 * HOUR, price=12, off_tape=0)
+    # Marked, so that no reader gets its price.
+    add_minute_bar(conn, "BBB", opened + HOUR, price=99, off_tape=15)
+    result = check_accuracy(conn, Quotes(), today=TODAY, budget=None)[0]
+    assert (result.price_symbols, result.price_off) == (2, 1)
+    assert (result.extended_bars, result.extended_off) == (3, 1)
+    assert result.extended_far_off == 1
+    assert result.examples == "regular: AAA 10.0%; extended: BBB 12:30 19.9%"
+
+
+def test_without_daily_bars_a_session_stays_due(conn: psycopg.Connection[Any]) -> None:
+    conn.execute(
+        "DELETE FROM daily_ohlcv WHERE time = %s",
+        (datetime(2026, 12, 9, tzinfo=UTC),),
+    )
+    done = check_accuracy(conn, Quotes(), today=TODAY, budget=None)
+    assert [one.session for one in done] == [OLDER]
+    assert read_due_sessions(conn) == [NEWER]
+
+
+def test_a_used_up_budget_and_a_stop_begin_no_session(
+    conn: psycopg.Connection[Any],
+) -> None:
+    assert check_accuracy(conn, Quotes(), today=TODAY, budget=timedelta(0)) == []
+    stopped = check_accuracy(
+        conn, Quotes(), today=TODAY, budget=None, should_continue=lambda: False
+    )
+    assert stopped == []
+
+
+def test_without_quotes_nothing_is_stored(conn: psycopg.Connection[Any]) -> None:
+    with pytest.raises(QuotesError, match="Alpaca answered 500"):
+        check_accuracy(conn, Quotes(broken=True), today=TODAY, budget=None)
+    assert read_newest_results(conn, 5) == []

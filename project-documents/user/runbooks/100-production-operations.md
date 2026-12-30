@@ -441,11 +441,11 @@ session mass` judges. The two agree when the minute bars hold every trade once. 
 symbols that traded at least 1,000,000 shares are judged. The rule and its limits are in
 architecture 140, "Minute volume against daily volume".
 
-- **`OK`**: at most 25% of those symbols are off by more than 5%. The daily bar's own
+- **`OK`**: at most 12% of those symbols are off by more than 5%. The daily bar's own
   later revisions account for up to about 8%.
 - **`INFO`** (`no minute bars to compare`): the session has daily bars and no minute bars
   at all. It does not count as a failure here: `minute session mass` fails then.
-- **`FAIL`, more than 25% off**: the detail says which way. Many symbols **above** means
+- **`FAIL`, more than 12% off**: the detail says which way. Many symbols **above** means
   volume stored more than once, as with EODHD's repeated closing auction. Many **below**
   means volume is missing.
 - **`FAIL`, `no daily bars to compare with`**: the daily pass did not store the session.
@@ -476,6 +476,43 @@ of one after-close volume, and a low ratio without a block is missing volume.
 EODHD revises daily volume for several sessions after it first publishes it, so
 `minute-volume` run a week later gives a slightly lower share than the row did that
 morning. Both commands only read.
+
+### `accuracy check`, `minute prices vs daily`, `extended-hours prices` (issue #1)
+
+After its price check, the daily pass holds every newly loaded session's minute bars
+against sources they were not built from, and stores one row a session in
+`session_accuracy`. A session that is loaded again is checked again.
+
+| Row | What is compared | Fails above |
+|---|---|---|
+| `minute prices vs daily` | Regular-hours high and low of each stock that traded a million shares, with its daily bar | 6% of the stocks more than 0.5% off |
+| `extended-hours prices` | High and low of 3,000 random bars before the open and after the close, with the bid and ask | 0.5% of the bars more than 0.5% outside |
+| `accuracy check` | Whether the check itself keeps up | A session unchecked 3 days after loading |
+
+The first two show the worst of the last five checked sessions, so a bad one keeps
+failing for a week, or until it is loaded again and checked. Normal is 1% to 3% and
+0.1% to 0.2%. A `FAIL` names the worst stocks and minutes. To see the trend:
+
+```sql
+SELECT session_date
+     , round(100.0 * volume_off / volume_symbols, 2) AS volume_off_pct
+     , round(100.0 * price_off / price_symbols, 2) AS price_off_pct
+     , round(100.0 * extended_off / nullif(extended_bars, 0), 2) AS extended_off_pct
+     , examples
+FROM session_accuracy
+ORDER BY session_date DESC
+LIMIT 30;
+```
+
+The daily bar is not always right. On 2026-12-14 off-exchange derivative trades set the
+daily high or low of CSCO, GILD and PEP, and 4.4% of the stocks were off. Look at the
+trades of a named stock before blaming the minute bars.
+
+A session takes about half a minute on Alpaca's paid plan and 20 minutes on the free
+one. A pass begins no new session after 45 minutes; the rest wait for the next pass.
+
+`scripts/claude_backup_alert.sh` puts every failing row of the last hourly run in front
+of Claude when a session starts, next to the backup flags.
 
 ### `minute session loads` (slice 180)
 
@@ -1570,6 +1607,8 @@ runs unchanged against a newer additive schema.
 
 ## Revision Log
 
+- 2026-12-30 (issue #1): the nightly accuracy check of minute bars and its three health
+  rows; `minute volume vs daily` fails above 12%, before 25%.
 - 2026-12-26 (slice 180): minute bars from Alpaca's trades: the loader, its ledger
   and refresh job, the `minute session loads` line, the 01:25 UTC firing, when a
   session is judged, new off-tape bounds, `--enable-timer`, the Alpaca keys and the

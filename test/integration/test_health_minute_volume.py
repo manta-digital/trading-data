@@ -37,7 +37,7 @@ AT = datetime(2026, 12, 9, 17, tzinfo=UTC)
 AFTER_SPLITS = datetime(2026, 12, 14, 17, tzinfo=UTC)
 FIXTURE_DETAIL = (
     "2026-12-08: 95.3% of 2,277 liquid symbols off daily volume by more than 5% "
-    "(limit 25%); 49 above, 2,122 below; median 0.66; 41 more without bars"
+    "(limit 12%); 49 above, 2,122 below; median 0.66; 41 more without bars"
 )
 
 

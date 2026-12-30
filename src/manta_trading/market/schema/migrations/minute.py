@@ -66,6 +66,7 @@ from manta_trading.market.schema.minute_rollup_refresh_sql import (
 from manta_trading.market.schema.minute_session_loads_sql import (
     minute_session_loads_sql,
 )
+from manta_trading.market.schema.session_accuracy_sql import session_accuracy_sql
 from manta_trading.market.schema.rename_symbol_rollups_sql import (
     rename_symbol_in_rollups_sql,
 )
@@ -3141,5 +3142,13 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
         "sql": """
             DELETE FROM minute_session_loads;
         """,
+    },
+    {
+        "id": "080_session_accuracy",
+        "description": (
+            "Create session_accuracy, what the nightly check of each session's "
+            "minute bars against daily bars, bid and ask found (issue #1)."
+        ),
+        "sql": session_accuracy_sql(APP_ROLE),
     },
 ]

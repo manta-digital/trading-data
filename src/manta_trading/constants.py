@@ -1710,10 +1710,11 @@ MINUTE_VOLUME_RATIO_MAX: Final[Decimal] = Decimal("1.05")
 on 1 for every provider. At 2% the daily bar's own later revisions would put
 about twice as many symbols above it as at 5%."""
 
-MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.25")
+MINUTE_VOLUME_MAX_OUT_OF_BAND: Final[Decimal] = Decimal("0.12")
 """Largest share of judged symbols outside the band in a sound session (178 D3).
 Daily revisions alone reach 8.1% (2026-12-04) and the least wrong faulty session
-measured is at 52.8% (2022-03-09)."""
+measured is at 52.8% (2022-03-09). Lowered from 25% by issue #1: bars built from
+trades are at 0% to 6%, so much could go wrong unseen."""
 
 ACCURACY_PRICE_BAND: Final[Decimal] = Decimal("0.005")
 """How far a minute price may lie from its reference before it counts as off: the
@@ -1725,6 +1726,25 @@ ACCURACY_FAR_OFF: Final[Decimal] = Decimal("0.02")
 ACCURACY_EXTENDED_SAMPLE: Final[int] = 3_000
 """Extended-hours bars of a session held against the bid and ask (issue #1). About
 20 minutes of requests on Alpaca's free plan, half a minute on the paid one."""
+
+ACCURACY_BUDGET: Final[timedelta] = timedelta(minutes=45)
+"""How long a nightly pass goes on beginning sessions to check (issue #1)."""
+
+ACCURACY_CHECK_WITHIN: Final[timedelta] = timedelta(days=3)
+"""How long a newly loaded session may wait for its check (issue #1)."""
+
+ACCURACY_JUDGED_SESSIONS: Final[int] = 5
+"""The newest checked sessions that ``mt data health`` judges (issue #1)."""
+
+ACCURACY_PRICES_MAX_OFF: Final[Decimal] = Decimal("0.06")
+"""Largest share of liquid symbols whose regular-hours minutes may miss the daily high
+or low by more than ``ACCURACY_PRICE_BAND`` (issue #1). Measured 2026-12-30 on nine
+sessions: 0.9% to 2.8%, and 4.4% on 2026-12-14, when the daily bars were at fault."""
+
+ACCURACY_EXTENDED_MAX_OFF: Final[Decimal] = Decimal("0.005")
+"""Largest share of sampled extended-hours bars that may lie outside the bid and ask by
+more than ``ACCURACY_PRICE_BAND`` (issue #1). Measured 2026-12-30 on eight sessions:
+0.07% to 0.21%; it was 0.71% before the fix of #114."""
 
 SCORECARD_REPEAT_MIN_DAILY_SHARE: Final[Decimal] = Decimal("0.005")
 """Least share of daily volume for an after-close minute to count as a possible

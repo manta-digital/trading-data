@@ -256,7 +256,8 @@ class TestMigrationsListIntegrity:
         # 79 -> 80 with issue #88's 077 (sessions without auctions reload).
         # 80 -> 81 with issue #114's 078 (trade-built sessions reload).
         # 81 -> 82 with issue #114's 079 (reload for odd lots in regular hours).
-        assert len(MIGRATIONS) == 82
+        # 82 -> 83 with issue #1's 080 (session_accuracy).
+        assert len(MIGRATIONS) == 83
 
 
 # ---------------------------------------------------------------------------
@@ -1353,7 +1354,7 @@ def test_chain_ends_at_074() -> None:
     (see ``POSITION_CRITICAL_IDS``), which is why the tip check names a later
     migration.
     """
-    assert MINUTE_MIGRATIONS[-1]["id"] == "079_reload_regular_hours_odd_lots"
+    assert MINUTE_MIGRATIONS[-1]["id"] == "080_session_accuracy"
 
 
 class TestMigration061WeeklyRefreshWindow:

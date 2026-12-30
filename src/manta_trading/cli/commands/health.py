@@ -215,6 +215,9 @@ def gather(
     from manta_trading.cli.commands.health_minute_loads import gather_minute_loads
 
     checks.append(gather_minute_loads(conn, now=at))
+    from manta_trading.cli.commands.health_accuracy import gather_accuracy
+
+    checks.extend(gather_accuracy(conn, now=at))
     from manta_trading.cli.commands.health_off_tape import gather_off_tape
 
     checks.extend(gather_off_tape(conn, judged))

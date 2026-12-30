@@ -908,13 +908,16 @@ def _refresh_histories(timescale_db_url: str, api_key: str, today: date) -> None
 def make_price_check_fn(
     settings: "Settings",
 ) -> Callable[[Callable[[], bool]], None]:
-    """The check of the daily bars against the traded prices (issue #109)."""
+    """The checks of the daily (issue #109) and then the minute bars (issue #1)."""
 
     def _run_price_check(should_continue: Callable[[], bool]) -> None:
         import psycopg
 
+        from manta_trading.constants import ACCURACY_BUDGET
         from manta_trading.data.adjustment.price_check import check_daily_prices
         from manta_trading.data.adjustment.traded_bars import TradedBarsClient
+        from manta_trading.data.historical_minute.alpaca_quotes import QuotesClient
+        from manta_trading.data.quality.accuracy import check_accuracy
 
         key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
         if not (settings.timescale_db_url and key and secret):
@@ -924,11 +927,20 @@ def make_price_check_fn(
                 "MT_ALPACA_API_SECRET is not set"
             )
             return
+        today = datetime.now(timezone.utc).date()
         with psycopg.connect(str(settings.timescale_db_url), autocommit=True) as conn:
             check_daily_prices(
                 conn,
                 TradedBarsClient(key, secret),
-                today=datetime.now(timezone.utc).date(),
+                today=today,
+                should_continue=should_continue,
+            )
+            # After it, so that the minutes are held against corrected daily bars.
+            check_accuracy(
+                conn,
+                QuotesClient(key, secret),
+                today=today,
+                budget=ACCURACY_BUDGET,
                 should_continue=should_continue,
             )
 

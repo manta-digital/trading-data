@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Deploy with `scripts/cutover_1_accuracy_check.py <tag>`.
+
+### Added
+- Every night the daily pass checks how accurate the newly loaded minute bars are: volume and regular-hours highs and lows against the daily bars, and 3,000 random bars before the open and after the close against the bid and ask. Results are kept per session in `session_accuracy` (migration 080), and `mt data health` has three new lines: `accuracy check`, `minute prices vs daily` and `extended-hours prices`. They fail when more prices are off than a sound session has, and name the worst stocks (#1).
+- The Claude Code session alert for backups now also shows every failing line of the last hourly `mt data health`.
+
+### Changed
+- `minute volume vs daily` fails when more than 12% of liquid stocks are off, before 25%. Sessions built from trades are at 0% to 6%.
+
 ## [0.32.8] - 2026-12-30
 
 Deploy with `scripts/cutover_114_regular_hours.py <tag>`.

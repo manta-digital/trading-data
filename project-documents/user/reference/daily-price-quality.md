@@ -124,6 +124,7 @@ No single source is right everywhere. The rule is: **the price as traded decides
 
 ## What is still open
 
+- **Minute bars** are checked every night since issue #1 (see `mt data health` in runbook 100): volume and regular-hours prices against the daily bars, extended-hours prices against the bid and ask. It finds errors and does not correct them.
 - **Before 2016** there is no second source. Splits that old prices contradict are being removed over the first month, some 650, because those prices are already adjusted. That makes adjusted prices smooth; it does not make the stored prices as traded.
 - **321 symbols** (43,000 bars) were left alone, because correcting them would have added jumps. For half of them that is fewer than 20 bars. The list is below.
 - **206,000 bars** more than 10% off belong to symbols where Alpaca seems to mean another company. They were not judged.

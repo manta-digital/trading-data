@@ -89,9 +89,7 @@ class ExtendedBar:
 
     def distance(self, quotes: QuoteRange) -> Decimal:
         """How far the bar reaches outside the bid and ask, as a share."""
-        return max(
-            self.high / quotes.ask - 1, 1 - self.low / quotes.bid, Decimal(0)
-        )
+        return max(self.high / quotes.ask - 1, 1 - self.low / quotes.bid, Decimal(0))
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +169,22 @@ ON CONFLICT (session_date) DO UPDATE SET
     extended_far_off = EXCLUDED.extended_far_off,
     examples = EXCLUDED.examples
 """
+
+
+_NEWEST = """
+SELECT session_date, checked_at, volume_symbols, volume_off, price_symbols, price_off,
+       extended_bars, extended_off, extended_far_off, examples
+FROM session_accuracy
+ORDER BY session_date DESC
+LIMIT %s
+"""
+
+
+def read_newest_results(
+    conn: psycopg.Connection[Any], sessions: int
+) -> list[SessionAccuracy]:
+    """The stored results of the newest checked sessions, newest first."""
+    return [SessionAccuracy(*row) for row in conn.execute(_NEWEST, (sessions,))]
 
 
 def read_due_sessions(conn: psycopg.Connection[Any]) -> list[date]:
@@ -345,4 +359,5 @@ __all__ = [
     "check_accuracy",
     "check_session",
     "read_due_sessions",
+    "read_newest_results",
 ]
