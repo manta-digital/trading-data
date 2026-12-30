@@ -304,7 +304,7 @@ WHERE ex_date > %(session)s
 """
 
 
-def _daily_time(session: date) -> datetime:
+def daily_bar_time(session: date) -> datetime:
     """The timestamp a session's daily bar is stored under."""
     return datetime.combine(session, time(0), tzinfo=UTC)
 
@@ -339,7 +339,7 @@ def read_symbol_volumes(
         {
             "start": window.start,
             "end": window.end,
-            "daily_time": _daily_time(window.session),
+            "daily_time": daily_bar_time(window.session),
             "index_type": EodhdType.INDEX,
         },
     ).fetchall()
@@ -359,7 +359,7 @@ def read_daily_volume(
 ) -> Decimal | None:
     """One symbol's as-traded daily volume; ``None`` without a daily bar."""
     row = conn.execute(
-        _DAILY_VOLUME, {"symbol": symbol, "daily_time": _daily_time(session)}
+        _DAILY_VOLUME, {"symbol": symbol, "daily_time": daily_bar_time(session)}
     ).fetchone()
     if row is None:
         return None

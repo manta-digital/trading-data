@@ -66,7 +66,6 @@ from manta_trading.market.schema.minute_rollup_refresh_sql import (
 from manta_trading.market.schema.minute_session_loads_sql import (
     minute_session_loads_sql,
 )
-from manta_trading.market.schema.session_accuracy_sql import session_accuracy_sql
 from manta_trading.market.schema.rename_symbol_rollups_sql import (
     rename_symbol_in_rollups_sql,
 )
@@ -77,6 +76,7 @@ from manta_trading.market.schema.seed_calendar import (
     generate_holidays,
     generate_holidays_insert_sql,
 )
+from manta_trading.market.schema.session_accuracy_sql import session_accuracy_sql
 
 
 def _minute_chunk_interval_sql() -> str:

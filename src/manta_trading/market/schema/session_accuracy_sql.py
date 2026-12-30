@@ -1,4 +1,4 @@
-"""SQL of migration 079: what the nightly accuracy check found (issue #1)."""
+"""SQL of migration 080: what the nightly accuracy check found (issue #1)."""
 
 from __future__ import annotations
 

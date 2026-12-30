@@ -19,6 +19,10 @@ HEALTH_UNIT=mt-health.service
 
 # The failing rows of the unit's last finished run. Backup rows are left out: the
 # flags above are their source. A row goes on over the lines that follow it.
+#   OK   splits    all 11987 listed symbols checked
+#   FAIL off-tape share    2026-12-28: 9.1% of bars    ->  FAIL off-tape share    2026-12-28: 9.1% of bars marked
+#   marked
+#   UNHEALTHY: 1 of 31 checks failing
 failing_checks() {
   systemctl cat "$HEALTH_UNIT" > /dev/null 2>&1 || return 0
   journalctl -u "$HEALTH_UNIT" --since '-3 hours' -o cat --no-pager 2> /dev/null | awk '

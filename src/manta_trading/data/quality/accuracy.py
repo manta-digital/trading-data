@@ -13,10 +13,10 @@ newest ones. A republished session is due again. Nothing here changes a bar.
 from __future__ import annotations
 
 import asyncio
-import time as clock
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
@@ -37,6 +37,7 @@ from manta_trading.data.historical_minute.alpaca_quotes import (
 )
 from manta_trading.data.quality.minute_volume import (
     SessionWindow,
+    daily_bar_time,
     judge_session_volume,
     read_session_windows,
     read_symbol_volumes,
@@ -206,9 +207,9 @@ def check_accuracy(
     must be in autocommit. Raises when the quotes cannot be read.
     """
     done: list[SessionAccuracy] = []
-    begun = clock.monotonic()
+    begun = time.monotonic()
     for session in read_due_sessions(conn):
-        used = timedelta(seconds=clock.monotonic() - begun)
+        used = timedelta(seconds=time.monotonic() - begun)
         if not should_continue() or (budget is not None and used >= budget):
             break
         result = check_session(conn, client, session, today=today)
@@ -287,7 +288,7 @@ def _read_pairs(
         {
             "open": window.open,
             "close": window.close,
-            "daily_time": datetime.combine(window.session, time(0), tzinfo=UTC),
+            "daily_time": daily_bar_time(window.session),
             "symbols": symbols,
         },
     )
