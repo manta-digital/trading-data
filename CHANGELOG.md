@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.8] - 2026-12-30
+
 Deploy with `scripts/cutover_114_regular_hours.py <tag>`.
 
 ### Fixed
