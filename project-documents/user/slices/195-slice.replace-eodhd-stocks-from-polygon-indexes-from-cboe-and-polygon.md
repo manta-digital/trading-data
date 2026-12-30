@@ -24,11 +24,8 @@ entry 195.
 
 ## Value
 
-- Daily volume is right the next morning. EODHD's was more than 5% off for 6.55% of liquid
-  stocks after one day, Polygon's for 0.90%, and for none after two days.
-- Closes below $1 are no longer rounded to the cent.
-- An index that stops being updated says so. Nothing goes stale silently.
-- The EODHD subscription can end, and the code that exists only for it goes.
+Correct daily volume and sub-dollar prices, an index that ends says so, and no subscription or
+code for a provider whose data we no longer trust.
 
 ## Technical Scope
 
@@ -58,7 +55,8 @@ Excluded:
 - Slice 176: the daily symbol-list run and `move_history`, which moves a ticker's stored data.
 - Slice 178 and the nightly accuracy check, which already reads Polygon's grouped daily bars.
 - Slice 180: the Alpaca client. The deploy, and anything heavy on the database, waits until its
-  minute history reload shows 0 sessions left. No implementation task waits for that.
+  minute history reload is done: `read_history_weeks` in
+  `data/acquisition/alpaca_minutes/plan.py` returns no week. No implementation task waits for that.
 
 ### Interfaces Required
 
@@ -82,42 +80,91 @@ session earlier.
 
 New modules, all under `src/manta_trading/`:
 
-| Module | Does |
-|---|---|
-| `api/polygon.py` | The one Polygon client (D1): async, like `api/http_retry.py`. Synchronous callers use `asyncio.run`, as `price_check.py` does. |
-| `data/acquisition/daily/market_day.py` | Turns a grouped answer into bars by our symbol. |
-| `data/adjustment/split_store.py` | The only writer of `splits`; rescales volume with it (D3). |
-| `data/acquisition/index_bars/` | `sources.yaml`, a reader each for Polygon, Cboe and the Treasury, `dollar_index.py`, `breadth.py`, and the step that runs them. |
-| `data/adjustment/providers/polygon.py`, `spin_offs.py` | Splits and dividends by ex-date window; spin-offs. |
-| `data/universe/polygon_symbols.py`, `ticker_changes.py` | The symbol list, and who holds a ticker now (D7). |
-| `cli/commands/health_daily_sources.py` | Health rows `stock bars`, `indexes`, `corporate actions`. |
+| Module | Stage | Does |
+|---|---|---|
+| `api/polygon.py` | 1 | The one Polygon client (D1). `PolygonDays`, `MarketDays`, `DailyBar` (with `open` added), `read_market_day`, `from_polygon_symbol` and `HISTORY` move here from `data/quality/polygon_daily.py`, which is deleted. Async; synchronous callers use `asyncio.run`, as `price_check.py` does. |
+| `data/adjustment/split_store.py` | 1 | The only writer of `splits`; rescales volume with it (D3) |
+| `data/acquisition/index_bars/` | 2 | `sources.yaml`, a reader each for Polygon, Cboe and the Treasury, `dollar_index.py`, `breadth.py`, and the step that runs them |
+| `data/adjustment/providers/polygon.py`, `providers/spin_offs.py` | 4 | Splits and dividends by ex-date window; spin-offs |
+| `data/universe/polygon_symbols.py`, `ticker_changes.py` | 4 | The symbol list with Polygon's exchange codes in our words, and who holds a ticker now (D7) |
+| `data/base/exchange_codes.py` | 4 | `with_exchange`, `EODHD_INDEX_EXCHANGE` and `EODHD_US_EXCHANGE`, moved from `data/eodhd_ticker.py` |
+| `cli/commands/health_daily_sources.py` | 1, 2, 4 | Health rows `stock bars`, `indexes`, `corporate actions` |
 
-Existing modules:
+Existing modules that change:
 
 | Module | Stage | Change |
 |---|---|---|
-| `daemon/daily.py` | 1, 4 | Bulk mode reads Polygon by session (D2). The per-symbol mode serves new symbols only: EODHD until stage 4, then Alpaca. |
-| `daemon/runner.py` | 1, 2, 4 | Order and failure handling of the steps; the index step; `run_ca_update` and its `__bulk_ca__` state row go in stage 4 |
-| `quality/polygon_daily.py` | 1 | Uses the new client; `DailyBar` gains `open` |
-| `acquisition/symbols.py`, `gaps/update_data_gaps.py`, `gaps/calendar_reconcile.py`, `providers/types.py` | 1 | Provider `polygon` for stock days; `update_data_gaps` loses its default provider |
-| `adjustment/split_refresh.py`, `ingest.py` | 1 | Write splits through `split_store` |
-| `split_refresh.py`, `dividend_refresh.py` | 4 | Keep the storing rules, lose the per-symbol reading |
-| `refresh_queue.py`, `health_rounds.py` | 4 | The rounds `splits` and `dividends` go; `daily_prices` stays |
-| `universe/symbol_list_update.py`, `symbol_list_diff.py`, `rebuild.py`, `move_history.py` | 4 | Read Polygon's list; the new move kind (D7) |
-| `adjustment/providers/{bulk_ca,eodhd}.py`, `universe/{eodhd_symbol_list_client,reused_tickers,populate_delisted_dates}.py` | 4 | Deleted; `ticker_changes.py` replaces `reused_tickers.py` |
-| `daily/provider.py`, `daily/providers/`, `adjustment/providers/__init__.py` (both provider protocols and their factories) | 4 | Deleted. One source each needs no selection. |
-| `api/eodhd_sync.py`, `api/eodhd_account.py`, `acquisition/quota.py`, `eodhd_ticker.py` | 5 | Deleted; the index suffix `.INDX` moves to `constants.py` |
-| `api/credit_report.py`, `cli/rendering/overview.py` | 5 | See D10 |
+| `daemon/daily.py` | 1, 2, 4 | Bulk mode reads Polygon by session (D2). The per-symbol mode serves new stocks, `mt data pull 1d` and, until stage 2, the indexes. It reads EODHD until stage 4, then Alpaca. |
+| `daemon/runner.py` | 1, 2, 4, 5 | 1: Polygon import, failure handling of the steps. 2: the index step. 4: `run_ca_update` reads Polygon and moves into the daily step (D8). 5: `QuotaBucket`, `CallType`, `QUOTA_BUCKET_VAR` go. |
+| `acquisition/symbols.py`, `gaps/calendar_reconcile.py`, `providers/types.py` | 1 | Provider `polygon` for the daily rows of stocks |
+| `gaps/update_data_gaps.py` | 1 | No default provider; `counts_attempt` (D2) |
+| `quality/accuracy.py` | 1 | Import only |
+| `adjustment/ingest.py`, `split_refresh.py` | 1, 4 | 1: write splits through `split_store`. 4: `Split` and `Dividend` come from `k_factor.py`; per-symbol reading goes, the storing rules stay. |
+| `adjustment/dividend_refresh.py` | 4 | The same |
+| `adjustment/providers/__init__.py` | 4 | Emptied: both protocols, factory and re-exports go |
+| `adjustment/refresh_queue.py`, `cli/commands/health_rounds.py` | 4 | The rounds `splits` and `dividends` go, `daily_prices` stays |
+| `universe/symbol_list_update.py`, `symbol_list_diff.py`, `symbol_list_daily.py` | 2, 4 | 2: indexes leave the symbol list (D5). 4: Polygon's list. |
+| `universe/symbol_list_outcome.py`, `symbol_list_report.py` | 4 | The error and refusal types they name come from `polygon_symbols.py` and `ticker_changes.py` |
+| `universe/rebuild.py` | 4 | Its EODHD list reading goes; `build_upsert_rows` and `--only-finnhub` stay |
+| `universe/move_history.py` | 4 | The new move kind (D7) |
+| `market/schema/migrations/index_symbols.py` | 4 | Import from `exchange_codes.py`; the SQL text stays the same |
+| `cli/commands/symbol_list.py` | 4, 5 | 4: Polygon's client and key. 5: no quota bucket. |
+| `cli/commands/data.py` | 4, 5 | See the commands below. `_validate_credentials` asks for the keys the command uses: Polygon's or Alpaca's from stage 4. |
+| `config/__init__.py` | 4, 5 | The settings named below |
+| `api/credit_report.py`, `api_server/models/operations.py`, `api_server/routes/operations.py`, `api_server/app.py`, `cli/commands/overview.py`, `cli/overview_types.py`, `cli/rendering/overview.py` | 5 | D10 |
+| `logging.py` | 5 | The comment that names `api_token`; the pin of httpx stays |
+
+`EodhdType` in `universe/eodhd_classification.py` stays: a dozen modules and a migration use it, and
+its values are the column's CHECK. `ProviderType.EODHD` stays too, because 2,870 minute state rows and
+older minute bars carry that name.
 
 Operator commands:
 
-| Command | From | Then |
+| Command | Stage | Then |
 |---|---|---|
-| `mt data pull 1d` | 1 | Reads the asked symbols from Polygon by session, at most `DAILY_OWED_SESSIONS_PER_PASS` sessions; a longer range is refused with the limit |
-| `mt data ca update` | 4 | Reads the ex-date window from Polygon; `--symbol` reads one full history |
-| `mt data ca show`, `list` | – | Unchanged; they read the tables |
-| `mt data instruments update`, `rebuild` | 4 | Polygon's list; `populate-delisted-dates` goes, since Polygon's list carries the date |
+| `mt data pull 1d` | 4 | Reads each symbol's history from Alpaca, from 2016 on, instead of EODHD. `--reset`, `--verify`, the skip of current symbols and the stop after a streak of refusals stay. An index is refused: its source is read whole every day. |
+| `mt data ca update` | 4 | Reads the ex-date window from Polygon; `--symbol` and `--list` read full histories |
+| `mt data instruments update` | 4 | Polygon's list |
+| `mt data instruments populate-delisted-dates` | 4 | Removed: Polygon's list carries the date |
 | `mt data lists refresh-sp500` | 5 | Removed (D11) |
+
+### What Is Deleted, and When
+
+**Rule:** a module, constant or setting is deleted in the stage that removes its last importer. What is
+still needed moves first, in that same stage. Each stage ends with `rg` for the deleted names over
+`src`, `test`, `scripts` and `deploy`, which must find nothing.
+
+| Deleted | Stage | Importers in `src`, all changed or deleted by then |
+|---|---|---|
+| `data/quality/polygon_daily.py` | 1 | `daemon/runner.py`, `quality/accuracy.py` |
+| `adjustment/providers/bulk_ca.py` | 4 | `cli/commands/data.py`, `runner.py`, `split_refresh.py` |
+| `adjustment/providers/eodhd.py` | 4 | `dividend_refresh.py`, `split_refresh.py`, `providers/__init__.py` |
+| `adjustment/providers/_http.py` | 4 | Both `providers/eodhd.py` |
+| `acquisition/daily/provider.py`, `daily/providers/` | 4 | `config/__init__.py` (`DailyProviderName`) and each other |
+| `universe/eodhd_symbol_list_client.py` | 4 | `cli/commands/symbol_list.py`, `rebuild.py`, `symbol_list_daily.py`, `symbol_list_outcome.py` |
+| `universe/reused_tickers.py` | 4 | `symbol_list_outcome.py`, `symbol_list_report.py`, `symbol_list_update.py` |
+| `universe/populate_delisted_dates.py` | 4 | `cli/commands/data.py` |
+| `data/eodhd_ticker.py` | 4 | `daemon/daily.py`, both `providers/eodhd.py`, `populate_delisted_dates.py`, `reused_tickers.py`; and, after the move to `exchange_codes.py`, `move_history.py`, `rebuild.py`, `migrations/index_symbols.py` |
+| `api/eodhd_account.py` | 5 | `credit_report.py`, `models/operations.py`, `cli/commands/overview.py`, `cli/overview_types.py` |
+| `api/eodhd_sync.py` | 5 | After stage 4 only `credit_report.py`, `eodhd_account.py` |
+| `acquisition/quota.py` | 5 | After stage 4 only `eodhd_sync.py`, `runner.py`, `cli/commands/data.py`, `cli/commands/symbol_list.py`, `daemon/daily.py` (the bucket, no longer filled) |
+| `quality/migrate_cold_start.py` | 5 | None; only its tests import it |
+| `scripts/probe_eodhd_adjustment.py` | 5 | None |
+| `SPLIT_REFRESH_*`, `DIVIDEND_REFRESH_*` in `constants.py`; `PRICE_CHECK_SYMBOLS_PER_DAY` gets its own number | 4 | `split_refresh.py`, `dividend_refresh.py` |
+| `EODHD_USER_ENDPOINT`, `EODHD_ACCOUNT_TIMEOUT_SECONDS`, `EODHD_DAILY_QUOTA`, `EODHD_PER_MINUTE_BURST`, `EODHD_EOD_CALL_COST`, `EODHD_BULK_EOD_BASE_COST` | 5 | `eodhd_account.py`, `quota.py`, `api_server/app.py`, `routes/operations.py` |
+| Settings `MT_DAILY_PROVIDER`, `MT_CORPORATE_ACTIONS_PROVIDER` | 4 | `config/__init__.py`, both provider packages |
+| Settings `MT_EODHD_API_KEY`, `MT_EODHD_DAILY_LIMIT` | 5 | After stage 4 only `credit_report.py`, `migrate_cold_start.py` |
+
+The tests that import these are in the table under Technical Requirements.
+
+**A removed setting** goes into `REMOVED_SETTINGS` and into `SERVICE_ENV_REMOVED_KEYS` in
+`deploy/lib/service_env.sh`; a test holds the two equal. Then every place that still sets it must lose
+it, because `mt` refuses to start with it:
+
+- the production env file: the installer does it;
+- the checkout's `.env`, which the other worktree links to. The cutover script of that stage runs
+  `env_remove_keys .env "$USER" {keys}` from `deploy/lib/env_add_keys.sh` before it installs;
+- `.env_sample`, `deploy/manta-trading.env.example` and `README.md`, in the same commit.
 
 ### Data Flow
 
@@ -131,9 +178,12 @@ then the symbol list, the bars and the price check. From stage 4 on:
    because the index sources publish overnight.
 5. The price check against Alpaca, then the accuracy check of the minute bars.
 
-Each step derives its own remaining work, so a second run asks for nothing it already has. A
-step that raises is logged, the later ones still run, and the pass is recorded as FAILED. Today
-an error in the bars also skips the price check; `_loop` changes for that.
+The symbol list is read at each firing, as today. Splits, dividends and spin-offs are read once per
+UTC day (D8). The other steps derive their own remaining work, so a second run asks for nothing it
+already has. All steps run inside the daily cycle, so its retry interval also covers a failed one,
+and `--stop-when-done` still ends the process: the next firing tries again. A step that raises is
+logged, the later ones still run, and the pass is recorded as FAILED. Today an error in the bars also
+skips the price check; `_loop` changes for that.
 
 A night needs about 45 Polygon calls, most of them pages of the ticker list and of 30 days of
 dividends: some ten minutes at five a minute. The accuracy check keeps its own budget
@@ -144,11 +194,14 @@ dividends: some ten minutes at five a minute. The accuracy check keeps its own b
 - **`acquisition_state.provider`** names who keeps a symbol's daily bars current. Each symbol
   has exactly one `daily` row, because the `data_status` view joins without the provider. So
   rows are renamed, never added: stage 1 renames those of stocks to `polygon`, stage 2 those of
-  indexes to the source in `sources.yaml`. The row `__bulk_ca__` keeps `eodhd` until stage 4
-  deletes it.
+  indexes to the source in `sources.yaml`. A stock added in stages 1 to 3 gets its row as
+  `polygon` at once, though its history was read from EODHD: Polygon keeps it current from then on,
+  and the daily pass selects its stocks by that name. The row `__bulk_ca__`, the once-a-day mark of
+  the corporate actions, is renamed in stage 4.
 - **Which source made a bar** follows from the date of the switch. The bars themselves carry no
   provider: a symbol has one daily source at a time, and the price check has replaced single
   bars with Alpaca's since #109.
+- **`daily_session_reads`** (new, D2) says which sessions Polygon has answered for.
 - **`data_gaps`** keeps its meaning and its mapping of outcomes (D2).
 - **`instruments`** gets three nullable columns: `close_only_from` (D5), `figi` and `cik` (D7).
 
@@ -160,14 +213,16 @@ Status: decided
 - **Limit.** The free plan allows 5 calls a minute for the account. The client spaces its calls
   by `POLYGON_CALL_INTERVAL` (12.5 s) and holds a session advisory lock,
   `POLYGON_LOCK_KEY`, while it is open. A second process says who has it and exits. The symbol
-  list run already locks this way. No shared counter is needed.
+  list run already locks this way. No shared counter is needed. The provider
+  comparison outside the repo cannot take the lock. It runs at 13:20 UTC, well after the 12:35 firing
+  has ended, and both sides wait out a 429.
 - **Answers.**
 
 | Answer | Then |
 |---|---|
 | 429, 502 to 504, timeout, lost connection | Retried after 15, 30, 60 and 60 s (today's policy), then the step fails |
-| 403 or an empty list for a session younger than `POLYGON_PUBLISH_DELAY` (24 h after its close) | Not published yet; asked again next pass |
-| 403 or an empty list for an older session, 403 elsewhere, any other status | Error: the step fails and its health row turns FAIL |
+| 403 or an empty list for a session that closed less than `POLYGON_PUBLISH_DELAY` (24 h) ago | Not published yet. Not an error; asked again next firing |
+| 403 or an empty list for an older session, 403 elsewhere, any other status | Error: the step fails and its health row turns FAIL. The session stays owed (D2) |
 | A page of several fails | Nothing of that read is stored; it is repeated whole next pass |
 
 - The accuracy check follows the same table. Its present rule, every 403 is an empty day, goes;
@@ -178,20 +233,30 @@ Status: decided
 Status: decided
 
 - **What is read.** The last `DAILY_REFRESH_TRAILING_SESSIONS` (5) sessions, and up to
-  `DAILY_OWED_SESSIONS_PER_PASS` (20) older ones, newest first. An older session is owed when an
-  active stock has an `UNKNOWN` or `FAILED_RETRYABLE` daily gap in it and it lies within
-  `DAILY_OWED_WINDOW` (60 days). One call returns the whole market.
+  `DAILY_OWED_SESSIONS_PER_PASS` (20) older ones that are owed, newest first.
+- **A session is owed until Polygon has answered for it.** The new table `daily_session_reads`
+  holds one row per answered session: date, time, number of bars. A trading session without a row is
+  owed. The row is written when the walk over all symbols has ended, so a killed pass repeats the
+  session. The migration marks the sessions before the switch as answered; EODHD served them.
 - **What is written.** As in today's bulk mode, one transaction per symbol under its one
-  `(symbol, daily)` lock: the bars of all sessions read, `first_data_date`, the gap rows of
-  those sessions, and `acquisition_state`. The pass opens its walk anchor as before. A killed
-  pass resumes with the symbols not yet stamped.
-- **Gaps.** A stock absent from a session's answer has zero bars there, so it is a gap. The
-  architecture's mapping applies: outcome `empty`, status `PROVIDER_HOLE`. Usually it did not
-  trade. A session that failed or was not published leaves `FAILED_RETRYABLE` for every active
-  stock, which is what makes it owed later. A session the host slept through is `UNKNOWN` and
-  owed the same way.
-- **When the newest session is not published yet**, symbols are not stamped, so the firing at
-  12:35 UTC asks again.
+  `(symbol, daily)` lock: the bars of all sessions read, `first_data_date`, the gap rows of each of
+  those sessions, and `acquisition_state`. The pass opens its walk anchor as before. A killed pass
+  resumes with the symbols not yet stamped.
+- **Gaps** follow the architecture's mapping, per stock and session:
+
+| Session | Stock | Gap row |
+|---|---|---|
+| Answered | Has a bar | Removed |
+| Answered | Absent | `PROVIDER_HOLE`. Usually it did not trade. |
+| Not published yet | All | None; the session is not expected yet |
+| Failed | All | `FAILED_RETRYABLE` |
+
+- **No attempt is counted.** `update_data_gaps` turns a daily gap into `RETRY_EXHAUSTED` at the fifth
+  attempt. That fits a read per symbol. Here one refusal concerns every stock, and a stock that
+  rarely trades is absent from five readings within a week. So the session read passes
+  `counts_attempt=False`, and such a gap never becomes exhausted.
+- **When the newest session is not published yet,** the firing writes nothing and closes as
+  INCOMPLETE. The one at 12:35 UTC reads everything.
 - **New symbols** cannot be read one by one from Polygon: 12,000 at 5 calls a minute take 40
   hours, and it reaches back two years. Until stage 4 they get their history from EODHD, as
   today. EODHD gives a renamed company its full history under the new ticker, so stages 1 to 3
@@ -229,8 +294,7 @@ here in `/data/polygon-daily-snapshot` (one grouped answer per session). Later s
 from the API.
 
 - `--dry-run` prints the number of bars by year and writes nothing.
-- The old rows go to `/data/backup/195-prices-{stamp}.csv` before the first write. A re-run
-  finds repaired prices equal and skips them.
+- The old rows go to `/data/backup/195-prices-{stamp}.csv` before the first write.
 - It runs with the daily timer held, as the cutover scripts do. Volume is not touched.
 - Weekly to quarterly bars follow by the nightly jobs of migration 076, which cover all of
   history. The script then runs `mt data caggs rebuild-coverage --verify` for the daily family,
@@ -255,8 +319,11 @@ index that is not in the file is not collected. Of our 905 active indexes, 288 c
   that builds the file runs the check and writes the reasons. Known so far: `US3M` up to 0.08
   points, since the Treasury quotes another yield; `NCI`, `NQROBO` and `NQEM` at Polygon,
   0.09% to 0.84%, cause not found. A candidate with neither ends like any index without a source.
+- **Indexes leave the symbol list.** From stage 2 the nightly update neither reads EODHD's index list
+  nor compares rows of type INDEX. Otherwise it would mark ended indexes active again and `.CALC` rows
+  delisted. `sources.yaml` alone says which index is active.
 - **An index without a source ends.** Its last bar becomes `delisted_date` and the delisted flag
-  is set, so the API shows `active: false`. That is about 617, mostly S&P sectors, bonds and
+  is set, so the API shows `active: false`. That is 617, mostly S&P sectors, bonds and
   commodities, and `MOVE`. The list goes to `/data/backup/195-ended-indexes-{stamp}.csv` first.
 - **Sectors** are served by the eleven sector ETFs, all active in our list since 2018 or earlier:
   XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY. They get their bars in stage 1.
@@ -264,9 +331,15 @@ index that is not in the file is not collected. Of our 905 active indexes, 288 c
   and some 20 others, and so does the Treasury. Open, high and low are stored equal to the close,
   as for 53 of our indexes today. `close_only_from` holds the first such date.
 - **Volume** of an index is 0. No free source has it.
-- **Reading.** Files are read whole and only missing or changed sessions are written. A file that
-  does not parse, lacks an expected column or ends before our newest bar is an error for that
-  source; the others go on.
+- **Reading.** Files are read whole and only missing or changed sessions are written. A source that
+  fails stops only itself:
+
+| Source | Refused, 5xx or no connection | Answer is behind | Answer is broken |
+|---|---|---|---|
+| Cboe | 3 tries, then the file is skipped until the next firing | One session: late, which is usual in the evening. The `indexes` row names it from the second on. | Does not parse, a column is missing, or it ends before our newest bar: error, nothing stored from it |
+| Treasury | The same | The same; no yield on a bond holiday | The same |
+| Alpaca, raw bars and corporate actions | Its client's policy: 4 tries over about 2 minutes, a 429 waited out (200 calls a minute) | Asked again next day | Nothing stored; `corporate actions` fails after two days. In D12 the script stops and can be run again. |
+
 - **Who reads what.** In the last 30 days the API was asked for `VIX`, `NDX`, `GSPC`, `DJI` and
   `^TNX` only. All have a source; `^TNX` gets the same one as `TNX`.
 
@@ -293,8 +366,7 @@ EODHD named the former holder of a ticker `X_old`, and gave a renamed company it
 under the new ticker. Polygon does neither, but gives each listing an ID that stays with it: NXTC
 and AVRX share one FIGI. No two of 11,547 active tickers share one, and 90% have one.
 
-The first run stores FIGI and CIK (the company's SEC number) for every active row, in one
-transaction per batch; a re-run fills what is missing. From then on:
+The first run stores FIGI and CIK (the company's SEC number) for every active row. From then on:
 
 | Polygon shows | Means | Action |
 |---|---|---|
@@ -303,9 +375,10 @@ transaction per batch; a re-run fills what is missing. From then on:
 | Another FIGI under our ticker, the CIK also differs, and ours is listed as ended | Ticker reused | Move the old company to `X_old`, add a new row |
 | Another FIGI, same CIK | Same company, new ID | Store the new FIGI |
 
-- **`move_history`** gains `MoveKind.TICKER_CHANGE`: like `RENAME` without a cutoff, but the row
-  stays active. `RENAME` keeps marking the row delisted. The twin row becomes provider-neutral,
-  and the guard that asks for EODHD's delisted list goes.
+- **`move_history`** gains `MoveKind.TICKER_CHANGE`. It moves everything, so it has no cutoff day:
+  `TickerMove` then requires a cutoff exactly for `SPLIT`. In `_move_instrument` it renames the row
+  and leaves `delisted_at_eodhd` false, where `RENAME` sets it. The twin row becomes provider-neutral,
+  and the guard that asks for EODHD's delisted list goes. `project_moves` learns the new kind.
 - **Pairs that already exist.** EODHD's way left some companies stored twice, such as NXTC and
   AVRX. When the new ticker already has a row with the same FIGI, the cutover of stage 4 keeps
   the new one, moves over only days it lacks, and marks the old row delisted. The list is in the
@@ -313,16 +386,25 @@ transaction per batch; a re-run fills what is missing. From then on:
 - **Without a FIGI,** the CIK decides if exactly one active common stock has it. Otherwise
   nothing moves, and the report names the ticker.
 - **Types and exchanges** keep our present words, because the API serves them. New rows are added
-  for the Polygon types CS, ADRC, OS, GDR, NYRS (common stock) and ETF, ETN, ETV, ETS (ETF), with
-  Polygon's exchange translated by `venue_mapping.py`. A row we have stays whatever its type.
+  for the Polygon types CS, ADRC, OS, GDR, NYRS (common stock) and ETF, ETN, ETV, ETS (ETF). A row we
+  have stays whatever its type. A new row holds:
+
+| Row | `eodhd_type` | `eodhd_exchange` | `venue`, calendar |
+|---|---|---|---|
+| Stock | `Common Stock` or `ETF` | XNYS `NYSE`, XNAS `NASDAQ`, ARCX `NYSE ARCA`, BATS `BATS`, XASE `NYSE MKT`, others `US` | `US`, NYSE, as today |
+| Breadth | `INDEX` | `CALC` | `CALC`, NYSE |
+
+  No other index row is added: every index in `sources.yaml` exists.
 - 379 of our 11,973 active stock rows are not in Polygon's list and are marked delisted. That is
   3%, below `SYMBOL_LIST_MAX_DELIST_FRACTION` (20%), at which the run refuses to write.
 
 ### D8 — Splits and dividends are read by date, and prices still decide
 Status: decided
 
-- **Each night** reads the ex-dates of the last `CORPORATE_ACTIONS_WINDOW` (30 days), all pages,
-  then writes. There is no cursor: the window is the same every night. A newly added symbol gets
+- **Once per UTC day** the pass reads the ex-dates of the last `CORPORATE_ACTIONS_WINDOW` (30 days),
+  all pages, then writes. `ca_update_due` stays the gate and reads the row `__bulk_ca__`, now with
+  provider `polygon`. The row advances only when splits, dividends and spin-offs are all stored, so
+  a failed read is repeated at the 12:35 firing. A newly added symbol gets
   its full list once, two calls, before its bars.
 - **Not repeated:** the present round through all symbols (2,400 calls a night, 8 hours at this
   limit). So a correction Polygon makes more than 30 days after the ex-date is not picked up by
@@ -331,7 +413,7 @@ Status: decided
   one is removed only if prices contradict it or it moved, and a row corrected from another
   source is never overwritten. An action filed under a ticker that changed is stored under the
   company's present one.
-- Several dividends on one ex-date are added up. EODHD often left out a special one.
+- Several dividends on one ex-date are added up.
 - A dividend in another currency (3% of rows) is converted at the rate of the session before.
   The cutover check compares these with EODHD's amounts. If they are not within
   `FOREIGN_DIVIDEND_AGREES` (1%), such rows are skipped and counted instead.
@@ -347,7 +429,7 @@ Status: decided
 
 `scripts/cutover_195_corporate_actions.py --evidence DIR` reads the daily comparison, which saves
 the raw answers of all three providers each weekday from 2026-12-31 into
-`/data/provider-compare/{date}/`. It refuses to switch while
+`/data/provider-compare/{date}/`. It is already installed: `~/provider-compare/compare.py`, by cron. It refuses to switch while
 
 - fewer than `SWITCH_EVIDENCE_MORNINGS` (10) such dated folders are complete. The folder
   `history-2026-10-01-2026-12-29` is a single read and does not count; or
@@ -356,18 +438,19 @@ the raw answers of all three providers each weekday from 2026-12-31 into
   (ticker change, spin-off, rounding, currency, Alpaca's majority). The agent doing the task
   looks up the rest and fills in the `cause` column.
 
-This keeps the plan's two weeks without a task that waits for them. The old `splits`, `dividends`
-and `instruments` rows go to `/data/backup/195-corporate-actions-{stamp}/` before the switch, and
-the comparison folders are copied there too.
+This keeps the plan's two weeks without a task that waits for them. After the switch the script copies
+the folders to `/data/backup/195-provider-compare/`, removes the cron line and deletes
+`~/provider-compare`.
 
 Rejected: a setting that chooses the provider. Two live paths would both need tests.
 
 ### D10 — `/api/v1/credits` stays and reports nothing
 Status: decided
 
-No provider we keep sells credits. The route already allows `credits: null` with a text in
-`error`, so `read_credits` answers that way with a new text and no client breaks. The credits line
-in `mt data overview` goes.
+No provider we keep sells credits. The route already allows `credits: null` with a text in `error`,
+so no client breaks. `read_credits` reads no key and makes no call; it returns the new text. The
+`CreditsRecord` model keeps its fields and loses `from_usage`. The credits line in
+`mt data overview` goes.
 
 ### D11 — The S&P 500 snapshot list goes
 Status: decided
@@ -382,31 +465,33 @@ Status: decided
 `scripts/check_195_daily_holes.py` compares stored daily bars of stocks since 2016 with Alpaca's,
 session by session, and writes `/data/backup/195-daily-holes-{stamp}.csv`: symbol, day, Alpaca's
 bar, and whether both histories are the same company by the price check's test. `--fill FILE`
-stores the listed bars that pass that test, volume rescaled by D3, and removes their gap rows. Days
-neither source has stay as they are. It skips bars already there, so it can be run again, and ends
-with the two coverage commands of D4.
+stores the listed bars that pass that test, volume rescaled by D3. Bars, gap rows and state change in
+one transaction per symbol under its lock, through `update_data_gaps` with `force_reset_terminal`, as
+everywhere. Its window is the filled days, widened to the whole gap row that holds them. Days neither
+source has stay as they are. It ends with the two coverage commands of D4.
 
 ## Implementation Details
 
 ### Migration Plan
 
-| Stage | Switches | Saved first | Going back |
+Each stage has a cutover script, `scripts/cutover_195_{prices,indexes,corporate_actions,remove}.py`, and
+stage 3 its hole script. `scripts/undo_195.py --stage N` reverses one. Files are in `/data/backup/`; a
+script opens and counts what it saved before its first write.
+
+| Stage | Switches | Saved first | `undo_195.py` does |
 |---|---|---|---|
-| 1 | Stock bars; state rows to `polygon` | `195-prices` | Run the migration's stated reverse (state rows to `eodhd`), then install the previous version; load the saved prices |
-| 2 | Indexes, breadth; state rows by source | `195-ended-indexes` | The same reverse for indexes; clear the end marks of the saved list |
-| 3 | Nothing; adds missing bars | `195-daily-holes` | Delete the listed bars |
-| 4 | Splits, dividends, symbol list | `195-corporate-actions`, `195-merged-tickers` | Load the saved rows, then install the previous version |
-| 5 | Removes EODHD | Final copy of the indexes | None needed: EODHD is unused since stage 4 |
+| 1 | Stock bars; state rows to `polygon` | `195-prices-{stamp}.csv`: symbol, day and old prices of each repaired bar | State rows back to `eodhd`; old prices back; installs the previous version. Volume needs nothing: both versions keep it in today's shares. |
+| 2 | Indexes, breadth; index state rows by source | `195-ended-indexes-{stamp}.csv`: symbol, old flag and end date | State rows back; flags and dates back; `.CALC` rows marked ended; previous version |
+| 3 | Nothing; adds missing bars | `195-daily-holes-{stamp}.csv`: each bar and the status of the gap row it filled | Deletes those bars and writes their gaps again through `update_data_gaps` |
+| 4 | Splits, dividends, symbol list | `195-corporate-actions-{stamp}/`: all of `splits`, `dividends` and `instruments`, the moves made, and the daily bars moved in a merge | Reverses the moves with `move_history`; writes the old splits through `split_store`, which scales the volumes back; old dividends and instruments back; the two settings may be set again; previous version |
+| 5 | Removes EODHD | The key and the final copy of the indexes | Puts the key back into `.env` and the production env; previous version |
 
-Every saved file is in `/data/backup/`, and each script opens and counts it before its first write.
-The reverse statements stand in the migration's description.
-
-**Stage 5** adds `MT_EODHD_API_KEY`, `MT_EODHD_DAILY_LIMIT`, `MT_DAILY_PROVIDER` and
-`MT_CORPORATE_ACTIONS_PROVIDER` to `REMOVED_SETTINGS` and to `SERVICE_ENV_REMOVED_KEYS` in
-`deploy/lib/service_env.sh`; a test holds the two equal. It removes the active lines from
-`.env_sample` and `deploy/manta-trading.env.example`, which would otherwise stop a clean start, and
-the rows from `README.md`. The subscription can be cancelled once one production pass has run
-without the key.
+- Stage 4's undo covers the cutover. A ticker change of a later night needs none: it is right for the
+  previous version too.
+- **The key** is copied by stage 5's script to `~/.config/manta-trading/eodhd.env`, readable by the
+  owner only, before it is removed anywhere. The copy is deleted when the subscription is cancelled,
+  which can happen once one production pass has run without the key. After that, stage 5 and with it
+  stage 4 can no longer be undone.
 
 ### API Contracts
 
@@ -419,10 +504,12 @@ without the key.
 
 ### Database / Storage Schema
 
-- Stage 1: stock state rows to `polygon`, by instrument type, without `__bulk_ca__`.
+- Stage 1: table `daily_session_reads` (`session_date date` primary key, `answered_at timestamptz`,
+  `bars integer`), filled for the past sessions; stock state rows to `polygon`, by instrument type,
+  without `__bulk_ca__`.
 - Stage 2: `instruments.close_only_from date`; index state rows to their source.
 - Stage 4: `instruments.figi text`, `instruments.cik text`; the state rows of the rounds `splits` and
-  `dividends` and `__bulk_ca__` deleted; the default `'eodhd'` of `splits.source` and
+  `dividends` deleted, `__bulk_ca__` to `polygon`; the default `'eodhd'` of `splits.source` and
   `dividends.source` dropped, so that every writer names its source.
 
 ## Integration Points
@@ -436,7 +523,9 @@ without the key.
 - `move_history` (176), the price check and the split evidence (#107, #109), the accuracy check.
 - trading-engine and trading-ui: before the release of stage 2, its task sends both agents the list
   of ended indexes, `close_only_from` and `.CALC`, and asks which indexes they read. An index one of
-  them needs is kept or named in the report before anything ends.
+  them needs is kept or named in the report before anything ends. The answers are recorded in
+  `project-documents/user/notes/195-index-readers.md`; an agent that has not answered by the release
+  counts as reading the five indexes of D5.
 
 ## Success Criteria
 
@@ -451,35 +540,38 @@ without the key.
 - A ticker change in Polygon's list moves the stored daily and minute bars, and the company stays
   active.
 - The four spin-offs of autumn 2026 (CTVA, MSGK, ENVX, IP) get a ratio the prices do not contradict.
-- After stage 5, `rg -i "eodhd\.com|api_token" src/` finds nothing, a clean start from the shipped
-  env files works, and the services run without the key.
+- After stage 5, `rg -i "eodhd\.com|api_token" src/` finds nothing, `mt` starts in the existing checkout
+  and in a clean one from the shipped env files, and the services run without the key.
 
 ### Technical Requirements
 
 - Tests use saved real answers of each source. No test calls a provider.
 - Format, lint, types and the touched tests pass. Thresholds are constants in `constants.py`.
-- `test/load/test_167_data_status_nfr.py` still passes: ended indexes stay in the status view.
+- `test/load/test_167_data_status_nfr.py` still passes: the full status read stays under 3.9 s, half of
+  the 7.8 s it once took. Ended indexes stay in that view.
 - Updated: `project-documents/user/reference/daily-price-quality.md`,
   `project-documents/user/runbooks/100-production-operations.md`, `.env_sample`, `README.md`.
 
-Existing tests that change:
+Existing tests that change (`unit/` and `integration/` as in `test/`; found by `rg` for the importers):
 
 | Stage | Tests | Change |
 |---|---|---|
-| 1 | `quality/test_polygon_daily.py` (403) | New rule of D1 |
-| 1 | `daemon/test_daily*.py`, `test_review_fixes_912.py`, integration `test_daily_mode_selection_sql.py`, `test_daily_volume_refresh.py`, `test_final_daily_fetch.py`, `cli/commands/test_data_pull.py` | Bulk reading from Polygon |
-| 1 | integration `test_split_refresh.py` | Volume rescaled with the split |
-| 4 | `test_corporate_actions_provider.py`, `test_eodhd_corporate_actions_provider.py`, `daily/test_provider_eodhd.py`, `universe/test_reused_tickers.py`, `test_eodhd_symbol_list_client.py`, `test_populate_delisted_dates.py` | Removed with their modules |
-| 4 | `universe/test_symbol_list_diff.py`, integration `test_symbol_list_*.py`, `test_runner_ca_update.py`, `cli/commands/test_data_ca.py`, `test_data_instruments_update.py` | Rewritten for Polygon's list and the date window |
-| 4 | `test/quote_support/seed.py` and the integration tests that insert splits or dividends without a source | Name the source |
-| 5 | `api/test_credit_report.py`, `api_server/test_operations*.py`, `test_api_docs.py`, `test_openapi_operations_schema.py`, `cli/commands/test_overview*.py`, integration `test_operations_serving.py`, `test_overview_gather.py`, load `test_189_operations_nfr.py` | The new text; no EODHD call to measure |
-| 5 | `data/test_lists.py`, integration `test_cli_lists.py` | The `refresh-sp500` cases go |
-| 5 | `test_settings.py`, `deploy/test_install_production.py` | Four more removed settings |
-| 5 | `test_eodhd_account.py`, `test_eodhd_retry.py`, `test_quota.py` | Removed |
+| 1 | `unit/data/quality/test_polygon_daily.py`, `integration/test_accuracy_check.py` | New import; the 403 rule of D1 |
+| 1 | `unit/data/acquisition/daemon/`: `test_daily.py`, `test_daily_bulk_eod.py`, `test_daily_completion_flag.py`, `test_daily_cycle_work_gating.py`, `test_daily_resume_behavior.py`, `test_review_fixes_912.py`; `integration/`: `test_daily_mode_selection_sql.py`, `test_daily_volume_refresh.py`, `test_final_daily_fetch.py` | Bulk reading from Polygon |
+| 1 | `integration/test_split_refresh.py`, `test_price_check.py` | Volume rescaled with the split |
+| 4 | `unit/test_corporate_actions_provider.py`, `unit/test_eodhd_corporate_actions_provider.py`, `unit/data/acquisition/daily/test_provider_eodhd.py`, `unit/universe/`: `test_reused_tickers.py`, `test_eodhd_symbol_list_client.py`, `test_populate_delisted_dates.py`; `unit/cli/commands/test_data_instruments_populate_delisted_dates.py`; `unit/data/test_eodhd_ticker.py` | Removed with their modules; the case of `with_exchange` moves |
+| 4 | `unit/universe/`: `test_symbol_list_diff.py`, `test_symbol_list_report.py`, `test_universe_upsert_rows.py`; `integration/data/test_symbol_list_{cli,outcomes,run,update}.py`, `integration/symbol_list_support.py`; `unit/cli/commands/`: `test_data_ca.py`, `test_data_instruments_update.py`, `test_data_pull.py`, `test_symbol_list_hook.py`; `integration/test_ca_update.py`, `test_runner_ca_update.py`; `unit/data/acquisition/daemon/test_runner_histories.py` | Polygon's list, the date window, Alpaca for `pull` |
+| 4 | `test/quote_support/seed.py`, and `integration/`: `test_adjusted_rollup_bars.py`, `test_adjustment_local_date.py`, `test_eligible_minute_read.py`, `test_minute_volume_query.py`, `test_session_bars.py`, `test_migrations_029_036.py` | Name the source of a split or dividend; `seed.py` also imports `exchange_codes` |
+| 4, 5 | `unit/test_settings.py`, `unit/deploy/test_install_production.py` | Two more removed settings each |
+| 5 | `unit/api/test_credit_report.py`, `unit/api_server/`: `test_operations.py`, `test_operations_models.py`, `test_api_docs.py`, `test_openapi_operations_schema.py`; `unit/cli/commands/test_overview*.py`; `integration/test_operations_serving.py`, `test_overview_gather.py`; `load/test_189_operations_nfr.py`, `test_922_overview_nfr.py` | The new text; no EODHD call |
+| 5 | `unit/data/test_lists.py`, `integration/test_cli_lists.py` | The `refresh-sp500` cases go |
+| 5 | `unit/api/test_eodhd_account.py`, `unit/data/acquisition/test_eodhd_retry.py`, `test_quota.py`, `unit/data/quality/test_migrate_cold_start.py` | Removed; `integration/test_migrations_046_047.py` loses its cold-start case |
+| 5 | The rest that builds a `QuotaBucket`: `unit/data/acquisition/daemon/test_runner*.py`, `test_stop_when_done_invocations.py`, the daemon tests of stage 1; `integration/test_minute_pass_runs.py`, `test_runner_sigterm.py`; `load/test_146_part1_nfrs.py`, `test_146_part2_nfrs.py` | No bucket |
+| 5 | Those that set or ask for `MT_EODHD_API_KEY`: `unit/test_provider_auth.py`, `unit/cli/commands/`: `test_data_health.py`, `test_data_init.py`, `test_health_accounting_pass_runs.py`; `integration/`: `test_auto_extend_daemon.py`, `test_daemon_run.py`, `test_daemon_list_drains.py` | Another key, or none |
 
 ### Integration Requirements
 
-- The minute pass and the accuracy check are not touched beyond D1. The minute volume rule gives the
+- The minute pass is not touched, the accuracy check only by D1. The minute volume rule gives the
   same verdict for a session before and after a later split.
 - `mt data health` has three new rows. `stock bars` fails when the last session has under
   `STOCK_BARS_MIN_SHARE` (90%) of the symbols of the one before, and shows how many active stocks had
@@ -519,11 +611,16 @@ Commands marked *new* do not exist yet. Production steps run in Phase 7, by the 
    curl -s "http://127.0.0.1:8100/api/v1/bars/GSPC.INDX?granularity=1d&limit=1"
    ```
    Expected: the new rows pass, and the bar is at most one session old.
-6. After stage 5, a clean start in an empty folder with `.env_sample` as `.env`:
+6. After stage 5, in the checkout, and again in an empty folder with `.env_sample` as `.env`:
    ```bash
-   mt --version && rg -i "eodhd\.com|api_token" src/
+   mt data migrate status; rg -i "eodhd\.com|api_token" src/
    ```
-   Expected: the version, no complaint about a removed setting, and no match.
+   Expected: the list of migrations, no complaint about a removed setting, and no match.
+7. The undo of a stage, against a test database (*new*):
+   ```bash
+   python scripts/undo_195.py --stage 4 --dry-run
+   ```
+   Expected: the files found, the rows and moves it would restore, and 0 written.
 
 ### Test Cases
 
@@ -533,14 +630,24 @@ Reading:
   the next firing.
 - The same for a session two days old: the step fails, its stocks get `FAILED_RETRYABLE`, and the
   next pass asks for it.
-- A session missed for a week is read once Polygon answers again.
+- That session fails ten passes in a row, then Polygon answers: it is read, and no gap was ever
+  `RETRY_EXHAUSTED`.
+- A stock absent from the same five sessions in six passes stays `PROVIDER_HOLE`.
+- A stock added in stage 1: its history comes from EODHD, it has one daily state row, `polygon`, and the
+  next pass reads it from Polygon.
+- The symbol list runs after stage 2: ended indexes stay ended, `.CALC` rows stay active.
 - A stock absent from a session's answer gets a `PROVIDER_HOLE` gap, and the health row counts it.
 - A last session with 89% of the previous one's symbols fails the `stock bars` row.
 - A 429 is waited out. A dividend read whose third page fails stores nothing.
 - A second process finds the Polygon lock taken and exits with a message.
 - A pass killed half way resumes with the symbols left.
-- Cboe's file ends a session early, is cut off, or has another header: the first is late, the others
-  fail that source only, and no bar is invented.
+- Cboe's file is one session behind: late, no error. It ends before our newest bar or has another header:
+  that source fails, the others go on, nothing is stored from it.
+- Alpaca refuses the corporate actions: splits and dividends are stored, the day's mark does not advance,
+  and the health row fails after two days.
+- The corporate actions fail at 00:35: read again at 12:35, and `--stop-when-done` ends both processes.
+- Repeating the price repair or the hole fill changes nothing. A filled hole has no gap row, and its undo
+  brings it back.
 - An index missing from Polygon's answer for three sessions: the `indexes` row names it.
 - A Treasury holiday that is a trading day: no yield for that day, and the row stays green.
 
@@ -567,7 +674,8 @@ Companies (fixtures in `test/integration/symbol_list_support.py`):
 ### Technical Risks
 
 - **The free plans may shrink.** Alpaca's corporate actions have not been tried without the paid
-  plan; they carry the spin-offs, about ten a month.
+  plan; they carry the spin-offs, about ten a month. If they are refused, spin-offs stop and the health
+  row says so; everything else runs without the paid plan.
 - **A wrong move mixes two companies' prices.** That is hard to see afterwards.
 
 ### Mitigation Strategies
@@ -586,11 +694,10 @@ Companies (fixtures in `test/integration/symbol_list_support.py`):
 - Run stage 3 while the paid Alpaca plan is active. The free one works too, only slower.
 - Stage 4 is the hardest. Write `ticker_changes.py` first, as pure functions over saved lists.
 - Before stage 5, save all index histories from EODHD to
-  `/data/backup/eodhd-indexes-final-{date}/` (907 calls of the 100,000 a day) and check that every
-  file opens.
-- The daily comparison (`~/provider-compare` and its cron line, 12:50 UTC) shares the Polygon limit
-  without the lock. The daily pass and it sit out each other's 429s. The release of stage 4 removes it,
-  after D9 has copied its files.
+  `/data/backup/eodhd-indexes-final-{date}/` (one call for each of our 905) and check that every file
+  opens.
+- Stage 5 also amends the parts of `140-arch` that still describe EODHD's backfill, refetch, constants
+  and known data limitations.
 - Relative effort: 4 of 5.
 
 ### Special Considerations

@@ -38,7 +38,7 @@ equity trades this way, to check minute volume against daily volume.
 
 *(Amended 2026-12-26, slice 179.)* Stored minute bars may come from more than one
 provider, because no single one is correct for all of history (slice plan entries 179 and
-180). Each bar has one provider, named in `minute_ohlcv.provider`. Daily bars keep one.
+180). Each bar has one provider, named in `minute_ohlcv.provider`. Daily bars carry none.
 
 *(Amended 2026-12-26, slice 180.)* Alpaca's trades are the source of stored minute bars from
 2023-06-20 on. EODHD's remain for earlier sessions, and for later ones until they are
@@ -54,9 +54,9 @@ replaced as the source of daily data:
 - **Splits, dividends and the symbol list** come from Polygon, spin-offs from Alpaca. A company
   is recognised by its FIGI, not by its ticker.
 - **Indexes** come from Polygon, Cboe and the US Treasury. `sources.yaml` names the source of
-  each; an index not in it is ended and marked so.
+  each; an index not in it is ended and marked so. Indexes are no longer part of the symbol list.
 - **Calculated series** are allowed in `daily_ohlcv`: the dollar index, and market breadth under
-  symbols ending in `.CALC`.
+  symbols ending in `.CALC`, with `CALC` as their venue and the NYSE calendar.
 - **Stored daily volume** stays in today's shares. Our code rescales it when a split is stored,
   corrected or removed, in the same transaction.
 
@@ -430,7 +430,9 @@ rows for the chunk's range. The mapping is:
 *(Amended 2026-12-30, slice 195.)* Daily bars are read a session at a time for all
 symbols. The mapping holds per symbol and session: a stock absent from a session's
 answer is `empty`, and a session that could not be read is `transient_failure` for
-every active stock, so that later passes ask for it again.
+every active stock. Such a read does not raise `attempt_count`, because one refusal concerns
+all stocks: the gap never becomes `RETRY_EXHAUSTED`. `daily_session_reads` holds the sessions
+Polygon has answered for, and a session without a row there is asked for again.
 
 Both states are written in one transaction with the bar inserts for
 the chunk. The daemon and refetch never produce a state where the
