@@ -1,10 +1,11 @@
-"""Migrations 077 (issue #88) and 078 (issue #114): loaded sessions become due."""
+"""Migrations 077 (issue #88), 078 and 079 (#114): loaded sessions become due."""
 
 from __future__ import annotations
 
 from datetime import date
 
 import psycopg
+import pytest
 from psycopg_pool import ConnectionPool
 
 from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
@@ -41,5 +42,9 @@ def test_only_the_named_sessions_leave_the_ledger(ephemeral_db: str) -> None:
     assert left == [OTHER]
 
 
-def test_every_session_leaves_the_ledger(ephemeral_db: str) -> None:
-    assert _left_after(ephemeral_db, "078_reload_trade_built_sessions") == []
+@pytest.mark.parametrize(
+    "migration",
+    ["078_reload_trade_built_sessions", "079_reload_regular_hours_odd_lots"],
+)
+def test_every_session_leaves_the_ledger(ephemeral_db: str, migration: str) -> None:
+    assert _left_after(ephemeral_db, migration) == []

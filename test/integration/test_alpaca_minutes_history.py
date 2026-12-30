@@ -333,7 +333,7 @@ def test_2026_12_04_after_the_next_session(market: Market) -> None:
     [monday] = read_session_windows(market.app, date(2026, 12, 7), date(2026, 12, 7))
     market.store(week.windows)
     compress_minutes(market.admin)
-    template = fixture_trades()["UG"][0]
+    template = replace(fixture_trades()["UG"][0], exchange="N")
     trades = {
         symbol: [
             replace(template, time=when, price=Decimal(10), size=size)

@@ -77,7 +77,7 @@ def make_client(
     conn: psycopg.Connection[Any], *sessions: date, price: int = 10
 ) -> FakeTradesClient:
     """One trade of each symbol at each session's open."""
-    template = fixture_trades()["UG"][0]
+    template = replace(fixture_trades()["UG"][0], exchange="N")
     trades = [
         replace(
             template,

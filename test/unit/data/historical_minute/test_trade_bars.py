@@ -67,8 +67,18 @@ class TestWhichTradesSetPrices:
         assert bar.off_tape == CLEAN
 
     def test_odd_lots_only(self) -> None:
-        bar = _sif_bar(15, 25)
+        trades = [
+            _trade(second, price, 5, "I")
+            for second, price in ((37, "17.24"), (41, "17.49"), (59, "17.24"))
+        ]
+        (bar,) = _bars("X", trades)
         assert _prices(bar) == tuple(map(Decimal, ("17.24", "17.49", "17.24", "17.24")))
+        assert (bar.volume, bar.off_tape) == (15, CLEAN)
+
+    def test_off_exchange_odd_lots_only(self) -> None:
+        """SIF, bid 17.18 and ask 17.49: only the prices near the last trade count."""
+        bar = _sif_bar(15, 25)
+        assert _prices(bar) == (Decimal("17.49"),) * 4
         assert (bar.volume, bar.off_tape) == (70, CLEAN)
 
     def test_average_price_trades_only_are_stored_and_marked(self) -> None:
@@ -302,9 +312,24 @@ class TestOffExchangePrices:
         trades = [_early(1, "100", "P", "@"), _early(2, "120", "Q", "@")]
         assert _bars("X", trades)[0].high == Decimal(120)
 
-    def test_regular_hours_are_left_alone(self) -> None:
+    def test_a_regular_round_lot_is_left_alone(self) -> None:
         trades = [_trade(1, "100", 100), replace(_trade(2, "120", 100), exchange="D")]
         assert _bars("X", trades)[0].high == Decimal(120)
+
+    def test_the_false_low_in_regular_hours(self) -> None:
+        """DASH on 2026-12-29 at 09:41 ET: 10 shares at 161.35, the day's low 173.88."""
+        trades = [
+            replace(_trade(second, price, size, "@", "I"), exchange=exchange)
+            for second, price, size, exchange in (
+                (1, "174.945", 29, "D"),
+                (4, "161.35", 10, "D"),
+                (5, "174.945", 1, "Q"),
+                (24, "174.65", 1, "D"),
+            )
+        ]
+        (bar,) = _bars("DASH", trades)
+        assert (bar.low, bar.high) == (Decimal("174.65"), Decimal("174.945"))
+        assert (bar.volume, bar.off_tape) == (41, CLEAN)
 
     def test_overnight_is_left_alone_and_compares_nothing(self) -> None:
         overnight = replace(_early(0, "50", "D", "@"), time=_minute(8, 59))
