@@ -57,6 +57,7 @@ replaced as the source of daily data:
   each; an index not in it is ended and marked so. Indexes are no longer part of the symbol list.
 - **Calculated series** are allowed in `daily_ohlcv`: the dollar index, and market breadth under
   symbols ending in `.CALC`, with `CALC` as their venue and the NYSE calendar.
+- **Each symbol has one daily state row**, enforced by a unique index.
 - **Stored daily volume** stays in today's shares. Our code rescales it when a split is stored,
   corrected or removed, in the same transaction.
 
