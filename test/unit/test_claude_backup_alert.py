@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -47,13 +48,25 @@ def hook(tmp_path: Path) -> Path:
     return copy
 
 
-def _run(hook: Path) -> str:
+def _run(hook: Path, journal: str = "Starting x\nhealthy\n") -> str:
+    """Run the hook with ``journal`` as the health unit's log."""
+    (hook.parent / "journal").write_text(journal)
+    commands = hook.parent / "bin"
+    commands.mkdir(exist_ok=True)
+    for name, body in (
+        ("systemctl", "exit 0"),
+        ("journalctl", f"cat {hook.parent}/journal"),
+    ):
+        command = commands / name
+        command.write_text(f"#!/bin/sh\n{body}\n")
+        command.chmod(0o755)
     result = subprocess.run(
         [str(hook)],
         input=_HOOK_INPUT,
         capture_output=True,
         text=True,
         timeout=30,
+        env={**os.environ, "PATH": f"{commands}:{os.environ['PATH']}"},
         check=True,
     )
     return result.stdout
@@ -71,3 +84,36 @@ def test_a_growth_flag_is_reported(hook: Path) -> None:
 
 def test_no_flags_no_output(hook: Path) -> None:
     assert _run(hook) == ""
+
+
+_ROW = "OK   minute data   newest bar\nlimit 10 d\n"
+_BAD_ROWS = (
+    "FAIL extended-hours prices   worst of the last 5\nsessions, 2026-12-29: 0.71%\n"
+    "FAIL backup /data/backup     GROWTH-ANOMALY since\n2026-12-30\n"
+    "FAIL splits   3 listed symbols never checked\n"
+)
+_END = "UNHEALTHY: 3 of 31 checks failing\nmt-health.service: Failed with result\n"
+
+
+def _context(output: str) -> str:
+    return json.loads(output)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_failing_checks_are_reported_without_the_backup_rows(hook: Path) -> None:
+    context = _context(_run(hook, f"Starting x\n{_ROW}{_BAD_ROWS}{_ROW}{_END}"))
+    assert "DATA HEALTH FAILING" in context
+    assert "BACKUP HEALTH FAILING" not in context
+    assert context.splitlines()[1:] == [
+        "FAIL extended-hours prices   worst of the last 5 sessions, 2026-12-29: 0.71%",
+        "FAIL splits   3 listed symbols never checked",
+    ]
+
+
+@pytest.mark.parametrize("newer", ["", f"Starting x\n{_BAD_ROWS}"])
+def test_only_the_last_finished_run_counts(hook: Path, newer: str) -> None:
+    older = f"Starting x\n{_BAD_ROWS}{_END}"
+    assert _run(hook, f"{older}Starting x\n{_ROW}healthy\n{newer}") == ""
+
+
+def test_a_health_check_that_stopped_running_is_reported(hook: Path) -> None:
+    assert "no health check has finished" in _context(_run(hook, ""))

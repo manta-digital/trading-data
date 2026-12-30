@@ -43,6 +43,7 @@ WRITE_TABLES = (
     "dividends",
     "rollup_refresh_pending",
     "minute_session_loads",
+    "session_accuracy",
     "minute_stage_bars",
     "minute_stage_symbols",
 )

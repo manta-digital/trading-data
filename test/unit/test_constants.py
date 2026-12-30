@@ -434,7 +434,7 @@ def test_minute_volume_band_and_limit_are_exact_decimals() -> None:
     assert isinstance(MINUTE_VOLUME_RATIO_MIN, Decimal)
     assert MINUTE_VOLUME_RATIO_MIN == Decimal("0.95")
     assert MINUTE_VOLUME_RATIO_MAX == Decimal("1.05")
-    assert MINUTE_VOLUME_MAX_OUT_OF_BAND == Decimal("0.25")
+    assert MINUTE_VOLUME_MAX_OUT_OF_BAND == Decimal("0.12")
 
 
 def test_minute_volume_limit_sits_between_its_measurements() -> None:

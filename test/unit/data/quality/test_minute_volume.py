@@ -175,11 +175,11 @@ class TestJudgeRule:
         verdict = judge_session_volume(volumes(*["0.949999", "1.050001"] * 250))
         assert (verdict.above, verdict.below) == (250, 250)
 
-    def test_exactly_a_quarter_out_of_band_passes_and_one_more_fails(self) -> None:
-        at_limit = volumes(*["1.2"] * 125, *["1"] * 375)
-        assert judge_session_volume(at_limit).out_of_band_share == Decimal("0.25")
+    def test_exactly_the_limit_out_of_band_passes_and_one_more_fails(self) -> None:
+        at_limit = volumes(*["1.2"] * 60, *["1"] * 440)
+        assert judge_session_volume(at_limit).out_of_band_share == Decimal("0.12")
         assert judge_session_volume(at_limit).status is VolumeStatus.IN_BAND
-        over = volumes(*["1.2"] * 126, *["1"] * 374)
+        over = volumes(*["1.2"] * 61, *["1"] * 439)
         assert judge_session_volume(over).status is VolumeStatus.OUT_OF_BAND
 
     def test_a_liquid_symbol_without_bars_is_counted_not_judged(self) -> None:

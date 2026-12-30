@@ -76,6 +76,7 @@ from manta_trading.market.schema.seed_calendar import (
     generate_holidays,
     generate_holidays_insert_sql,
 )
+from manta_trading.market.schema.session_accuracy_sql import session_accuracy_sql
 
 
 def _minute_chunk_interval_sql() -> str:
@@ -3141,5 +3142,13 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
         "sql": """
             DELETE FROM minute_session_loads;
         """,
+    },
+    {
+        "id": "080_session_accuracy",
+        "description": (
+            "Create session_accuracy, what the nightly check of each session's "
+            "minute bars against daily bars, bid and ask found (issue #1)."
+        ),
+        "sql": session_accuracy_sql(APP_ROLE),
     },
 ]

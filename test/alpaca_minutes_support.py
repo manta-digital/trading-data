@@ -110,6 +110,7 @@ _USED_TABLES = (
     "daily_ohlcv",
     "data_gaps",
     "acquisition_state",
+    "session_accuracy",
     "minute_session_loads",
     "minute_stage_bars",
     "minute_stage_symbols",

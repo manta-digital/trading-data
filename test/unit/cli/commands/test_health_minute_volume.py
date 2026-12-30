@@ -65,7 +65,7 @@ def _verdict(status: VolumeStatus) -> SessionVerdict:
             _verdict(VolumeStatus.OUT_OF_BAND),
             "FAIL",
             "2026-12-08: 30.0% of 1,000 liquid symbols off daily volume by more "
-            "than 5% (limit 25%); 200 above, 100 below; median 1.00; 7 more "
+            "than 5% (limit 12%); 200 above, 100 below; median 1.00; 7 more "
             "without bars",
             "UNHEALTHY: 1 of 2 checks failing",
         ),
@@ -73,7 +73,7 @@ def _verdict(status: VolumeStatus) -> SessionVerdict:
             SessionVerdict(VolumeStatus.IN_BAND, 1000, 20, 10, 7, Decimal("1.004")),
             "OK",
             "2026-12-08: 3.0% of 1,000 liquid symbols off daily volume by more "
-            "than 5% (limit 25%); 20 above, 10 below; median 1.00; 7 more "
+            "than 5% (limit 12%); 20 above, 10 below; median 1.00; 7 more "
             "without bars",
             "healthy",
         ),
@@ -95,13 +95,13 @@ def test_each_state(
         (
             date(2026, 12, 4),
             "OK   minute volume vs daily  2026-12-04: 8.1% of 2,247 liquid symbols "
-            "off daily volume by more than 5% (limit 25%); 152 above, 29 below; "
+            "off daily volume by more than 5% (limit 12%); 152 above, 29 below; "
             "median 1.00; 36 more without bars",
         ),
         (
             date(2026, 12, 8),
             "FAIL minute volume vs daily  2026-12-08: 95.3% of 2,277 liquid symbols "
-            "off daily volume by more than 5% (limit 25%); 49 above, 2,122 below; "
+            "off daily volume by more than 5% (limit 12%); 49 above, 2,122 below; "
             "median 0.66; 41 more without bars",
         ),
     ],

@@ -77,6 +77,7 @@ EXPECTED_TABLES: tuple[str, ...] = (
     "minute_ohlcv",
     "daemon_heartbeat",
     "minute_session_loads",
+    "session_accuracy",
     "minute_stage_bars",
     "minute_stage_symbols",
 )
@@ -208,17 +209,17 @@ class TestColdStartProducesWorkingSchema:
                         f"cagg '{view}' missing after cold-start"
                     )
 
-                # Cagg refresh policies installed: one per cagg, plus
-                # daily_coverage's history policy (migration 069)
+                # Cagg refresh policies installed: one per cagg, plus the history
+                # policies of daily_coverage (069) and three daily rollups (076)
                 cur.execute(
                     "SELECT COUNT(*) FROM timescaledb_information.jobs "
                     "WHERE proc_name = 'policy_refresh_continuous_aggregate'"
                 )
                 row = cur.fetchone()
                 assert row is not None
-                assert int(row[0]) == len(EXPECTED_CAGGS) + 1, (
-                    "expected one refresh policy per cagg plus the daily "
-                    "coverage history policy"
+                assert int(row[0]) == len(EXPECTED_CAGGS) + 4, (
+                    "expected one refresh policy per cagg plus four history "
+                    "policies"
                 )
 
                 # Minute caggs land at the slice-163 chunk interval and have
