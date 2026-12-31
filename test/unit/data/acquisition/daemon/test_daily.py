@@ -96,9 +96,9 @@ class TestRunDailyCycleHappyPath:
             patch("manta_trading.data.acquisition.daemon.daily.classify_outcome", return_value=outcome),
             patch("manta_trading.data.acquisition.daemon.daily.outcome_to_fetch_status", return_value=None),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
-            patch("manta_trading.data.acquisition.daemon.daily._insert_daily_bars"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_first_data_date"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_delisted_date_if_needed"),
+            patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_delisted_date_if_needed"),
             patch("manta_trading.data.acquisition.daemon.daily.advisory_lock"),
         ):
             mock_pool = MagicMock()
@@ -156,9 +156,9 @@ class TestRunDailyCycleFailurePaths:
             patch("manta_trading.data.acquisition.daemon.daily._last_completed_session", return_value=_dt(2024, 12, 31)),
             patch("manta_trading.data.acquisition.daemon.daily.pending_daily_symbols", _all_pending),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
-            patch("manta_trading.data.acquisition.daemon.daily._insert_daily_bars"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_first_data_date"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_delisted_date_if_needed"),
+            patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_delisted_date_if_needed"),
             patch("manta_trading.data.acquisition.daemon.daily.advisory_lock"),
         ):
             mock_pool = MagicMock()
@@ -245,9 +245,9 @@ class TestDoDailySymbolExtensions:
             patch("manta_trading.data.acquisition.daemon.daily.outcome_to_fetch_status", return_value=None),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
             patch("manta_trading.data.acquisition.daemon.daily.coalesce_data_gaps", mock_coalesce),
-            patch("manta_trading.data.acquisition.daemon.daily._insert_daily_bars"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_first_data_date"),
-            patch("manta_trading.data.acquisition.daemon.daily._update_delisted_date_if_needed"),
+            patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
+            patch("manta_trading.data.acquisition.daemon.daily.update_delisted_date_if_needed"),
             patch("manta_trading.data.acquisition.daemon.daily.advisory_lock"),
             patch("manta_trading.data.acquisition.daemon.daily.eodhd_get", return_value=_mock_response(200, [_bar("2024-12-31")])),
         ):
@@ -442,12 +442,12 @@ class TestInsertDailyBarsPriceGuard:
             "close": 10.7, "volume": 1200}
 
     def _written_rows(self, bars: list[dict]) -> list[tuple]:
-        from manta_trading.data.acquisition.daemon.daily import _insert_daily_bars
+        from manta_trading.data.acquisition.daemon.daily import insert_daily_bars
 
         conn = MagicMock()
         cur = conn.cursor.return_value.__enter__.return_value
         copy = cur.copy.return_value.__enter__.return_value
-        _insert_daily_bars(conn, "CVR", bars)
+        insert_daily_bars(conn, "CVR", bars)
         return [c.args[0] for c in copy.write_row.call_args_list]
 
     @pytest.mark.parametrize(

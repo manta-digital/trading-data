@@ -72,11 +72,11 @@ def _run(*, should_continue=None, bars=None, get=None) -> CycleReport:
             "manta_trading.data.acquisition.daemon.daily._last_completed_session",
             return_value=_T0,
         ),
-        patch("manta_trading.data.acquisition.daemon.daily._insert_daily_bars"),
-        patch("manta_trading.data.acquisition.daemon.daily._update_first_data_date"),
+        patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
+        patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
         patch(
             "manta_trading.data.acquisition.daemon.daily"
-            "._update_delisted_date_if_needed"
+            ".update_delisted_date_if_needed"
         ),
         patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps"),
         patch("manta_trading.data.acquisition.daemon.daily.advisory_lock"),

@@ -1849,5 +1849,10 @@ POLYGON_PUBLISH_DELAY: Final[timedelta] = timedelta(hours=24)
 """How long after a session's close Polygon may be without its bars (195 D1). It had
 them 2 h 15 min after the close on 2026-12-30; its indexes come overnight."""
 
+DAILY_OWED_SESSIONS_PER_PASS: Final[int] = 20
+"""Older sessions Polygon still owes that one daily pass reads besides the trailing ones
+(195 D2). At ``POLYGON_CALL_INTERVAL`` they add some four minutes to a pass; a month
+without a pass is caught up by the next one."""
+
 POLYGON_LOCK_KEY: Final[int] = 195_000_001
 """Session advisory lock of the one process that may call Polygon (195 D1)."""

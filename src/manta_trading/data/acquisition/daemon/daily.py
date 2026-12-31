@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 import httpx
 import psycopg
@@ -15,8 +15,6 @@ from manta_trading.config import Settings
 from manta_trading.constants import (
     DAEMON_LOCK_TIMEOUT,
     DAILY_HISTORY_FLOOR,
-    DAILY_BAR_REVISION_DAYS,
-    DAILY_OHLCV_TABLE,
     DAILY_REFRESH_TRAILING_SESSIONS,
     DB_BULK_SESSION,
     CycleGranularity,
@@ -24,11 +22,12 @@ from manta_trading.constants import (
     FetchEntryPoint,
 )
 from manta_trading.market.db_session import make_configure_connection
-from manta_trading.data.acquisition.daemon.bar_prices import (
-    UNUSABLE_BAR_ERRORS,
-    parse_ohlc_prices,
-)
 from manta_trading.data.acquisition.daemon.cadence import daily_pass_boundary
+from manta_trading.data.acquisition.daemon.daily_bars import (
+    insert_daily_bars,
+    update_delisted_date_if_needed,
+    update_first_data_date,
+)
 from manta_trading.data.acquisition.quota import CallType, QuotaWaitAborted
 from manta_trading.data.acquisition.outcomes import (
     ProviderResponseError,
@@ -658,13 +657,13 @@ def _run_steady_state_cycle(
                     ):
                         refresh_bars = refresh_by_symbol.get(sym, [])
                         if sym_bars or refresh_bars:
-                            _insert_daily_bars(conn, sym, sym_bars + refresh_bars)
+                            insert_daily_bars(conn, sym, sym_bars + refresh_bars)
                         if sym_bars:
-                            _update_first_data_date(conn, sym, sym_bars)
-                            _update_delisted_date_if_needed(conn, sym, sym_bars)
+                            update_first_data_date(conn, sym, sym_bars)
+                            update_delisted_date_if_needed(conn, sym, sym_bars)
                         elif bulk_parsed:
                             # EODHD answered with nothing for this symbol (D5).
-                            _update_delisted_date_if_needed(conn, sym, [])
+                            update_delisted_date_if_needed(conn, sym, [])
                         update_data_gaps(
                             conn,
                             sym,
@@ -908,13 +907,13 @@ def _do_daily_symbol(
                 conn, symbol, _DAILY_GRANULARITY, timeout=DAEMON_LOCK_TIMEOUT
             ):
                 if bars:
-                    _insert_daily_bars(conn, symbol, bars)
-                    _update_first_data_date(conn, symbol, bars)
-                    _update_delisted_date_if_needed(conn, symbol, bars)
+                    insert_daily_bars(conn, symbol, bars)
+                    update_first_data_date(conn, symbol, bars)
+                    update_delisted_date_if_needed(conn, symbol, bars)
                 elif outcome == LastAttemptOutcome.EMPTY:
                     # EODHD answered with nothing (a failed call or an unreadable
                     # body is not EMPTY), so a delisted row ends at its last bar (D5).
-                    _update_delisted_date_if_needed(conn, symbol, [])
+                    update_delisted_date_if_needed(conn, symbol, [])
 
                 update_data_gaps(
                     conn,
@@ -1024,132 +1023,6 @@ def _last_completed_session(conn: psycopg.Connection, symbol: str) -> datetime |
     if row is None or row[0] is None:
         return None
     return row[0]
-
-
-def _insert_daily_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) -> None:
-    """Store daily bars via COPY; a recent stored bar takes the provider's new values.
-
-    A session's bar is preliminary when first fetched, so within
-    ``DAILY_BAR_REVISION_DAYS`` of the newest bar in ``bars`` the provider's
-    later answer wins. Older stored bars are never rewritten, and only rows
-    whose values differ are.
-    """
-    by_time: dict[datetime, tuple] = {}
-    for bar in bars:
-        try:
-            bar_date = date.fromisoformat(bar["date"])
-            bar_ts = datetime(bar_date.year, bar_date.month, bar_date.day, tzinfo=_UTC)
-            prices = parse_ohlc_prices(bar)
-            # Keyed by session: one statement may not write a row twice.
-            by_time[bar_ts] = (
-                bar_ts,
-                symbol,
-                prices["open"],
-                prices["high"],
-                prices["low"],
-                prices["close"],
-                int(bar.get("volume") or 0),
-            )
-        except UNUSABLE_BAR_ERRORS:
-            _logger.warning("Skipping malformed daily bar for %s: %r", symbol, bar)
-
-    rows = list(by_time.values())
-    if not rows:
-        return
-    revise_from = max(by_time) - timedelta(days=DAILY_BAR_REVISION_DAYS)
-
-    with conn.cursor() as cur:
-        cur.execute("""
-            CREATE TEMP TABLE IF NOT EXISTS _daily_stage (
-                time    TIMESTAMPTZ NOT NULL,
-                symbol  TEXT        NOT NULL,
-                open    NUMERIC,
-                high    NUMERIC,
-                low     NUMERIC,
-                close   NUMERIC,
-                volume  BIGINT
-            ) ON COMMIT DROP
-        """)
-        with cur.copy(
-            "COPY _daily_stage (time, symbol, open, high, low, close, volume) FROM STDIN"
-        ) as copy:
-            for row in rows:
-                copy.write_row(row)
-        cur.execute(
-            """
-            INSERT INTO daily_ohlcv (time, symbol, open, high, low, close, volume)
-            SELECT time, symbol, open, high, low, close, volume FROM _daily_stage
-            ON CONFLICT (symbol, time) DO UPDATE
-               SET open = EXCLUDED.open,
-                   high = EXCLUDED.high,
-                   low = EXCLUDED.low,
-                   close = EXCLUDED.close,
-                   volume = EXCLUDED.volume
-             WHERE daily_ohlcv.time >= %s
-               AND (daily_ohlcv.open, daily_ohlcv.high, daily_ohlcv.low,
-                    daily_ohlcv.close, daily_ohlcv.volume)
-                   IS DISTINCT FROM
-                   (EXCLUDED.open, EXCLUDED.high, EXCLUDED.low,
-                    EXCLUDED.close, EXCLUDED.volume)
-            """,
-            (revise_from,),
-        )
-
-
-def _update_first_data_date(
-    conn: psycopg.Connection, symbol: str, bars: list[dict]
-) -> None:
-    dates = [bar["date"] for bar in bars if "date" in bar]
-    if not dates:
-        return
-    with conn.cursor() as cur:
-        cur.execute(
-            "UPDATE instruments SET first_data_date = %s WHERE symbol = %s AND first_data_date IS NULL",
-            (date.fromisoformat(min(dates)), symbol),
-        )
-
-
-def _update_delisted_date_if_needed(
-    conn: psycopg.Connection, symbol: str, bars: list[dict]
-) -> None:
-    """Set ``delisted_date`` on a delisted row that has none.
-
-    The date is the last bar EODHD returned; with no bars (EODHD returned
-    nothing) it is the last stored daily bar, the column's definition (D5). A
-    row with no bar at all keeps a NULL date.
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT delisted_at_eodhd FROM instruments WHERE symbol = %s", (symbol,)
-        )
-        row = cur.fetchone()
-    if row is None or not row[0]:
-        return
-    dates = [bar["date"] for bar in bars if "date" in bar]
-    if dates:
-        last_bar: date | None = date.fromisoformat(max(dates))
-    elif bars:
-        return
-    else:
-        last_bar = _last_stored_daily_bar(conn, symbol)
-    if last_bar is None:
-        return
-    with conn.cursor() as cur:
-        cur.execute(
-            "UPDATE instruments SET delisted_date = %s WHERE symbol = %s AND delisted_date IS NULL",
-            (last_bar, symbol),
-        )
-
-
-def _last_stored_daily_bar(conn: psycopg.Connection, symbol: str) -> date | None:
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT (time AT TIME ZONE 'UTC')::date FROM {DAILY_OHLCV_TABLE} "
-            "WHERE symbol = %s ORDER BY time DESC LIMIT 1",
-            (symbol,),
-        )
-        row = cur.fetchone()
-    return None if row is None else row[0]
 
 
 def _first_data_date(conn: psycopg.Connection, symbol: str) -> date:

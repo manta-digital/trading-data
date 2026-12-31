@@ -1,6 +1,6 @@
 """The final daily fetch ends a delisted row at its last stored bar (slice 176 D5).
 
-Both call sites of ``_update_delisted_date_if_needed`` in ``daemon/daily.py``,
+Both call sites of ``update_delisted_date_if_needed`` in ``daemon/daily.py``,
 against a real database with EODHD mocked at the HTTP boundary.
 """
 

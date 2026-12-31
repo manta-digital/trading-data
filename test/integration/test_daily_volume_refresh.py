@@ -128,7 +128,7 @@ def test_a_later_answer_overwrites_the_stored_bar(
     pool: ConnectionPool, migrated_db: str, stored_early: str
 ) -> None:
     with pool.connection() as conn, conn.transaction():
-        daily._insert_daily_bars(
+        daily.insert_daily_bars(
             conn, stored_early, [_bar(stored_early, LATEST, FINAL_VOLUME)]
         )
     volumes = _volumes(migrated_db, stored_early)
@@ -141,7 +141,7 @@ def test_an_old_bar_keeps_its_stored_values(
 ) -> None:
     """A full-history fetch restates old bars; only the recent ones are taken."""
     with pool.connection() as conn, conn.transaction():
-        daily._insert_daily_bars(
+        daily.insert_daily_bars(
             conn,
             stored_early,
             [

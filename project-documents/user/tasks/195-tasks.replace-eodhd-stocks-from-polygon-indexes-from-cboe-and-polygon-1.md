@@ -186,35 +186,47 @@ After this task the stocks' rows say `polygon` while their bars still come from 
 
 Number 6 is not used: that task is the first item here.
 
-- [ ] **Add `counts_attempt` to `update_data_gaps`** (D2, "No attempt is counted"), true by default. When false, no attempt is added and no row becomes `RETRY_EXHAUSTED`
-- [ ] **Add the function that takes sessions out of a symbol's gap rows** to `data/gaps/daily_gap_reconcile.py`, whose `_replace` already writes a row's remaining ranges with the row's own state
-- [ ] **Write the per-stock part of `data/acquisition/daemon/market_days.py`** (D2, "What is written" and "Gaps"): one transaction under the stock's lock
-  - [ ] The bars of all sessions read, volume times the factor of Task 7, rounded; `first_data_date`; the delisted date as today.
-  - [ ] The sessions read leave the gap rows. Then one `update_data_gaps` call for each session without a bar, by the table of D2, with `counts_attempt=False`. A stock with a bar in every session gets one call for the newest, which stamps its state row.
-- [ ] **Test it** (integration)
-  - [ ] Ten failed calls with `counts_attempt=False` leave `FAILED_RETRYABLE` and the count unchanged; with true the fifth still exhausts the row.
-  - [ ] A stock absent from a session's answer gets a `PROVIDER_HOLE` gap. Absent from the same five sessions in six passes, it stays `PROVIDER_HOLE`.
-  - [ ] A bar for one day inside a `PROVIDER_HOLE` row and one inside a `RETRY_EXHAUSTED` row of five days: that day is gone, the other four keep status, count and time.
-  - [ ] A `FAILED_RETRYABLE` row of three days, one of them now answered without a bar: that day is `PROVIDER_HOLE`, the other two stay as they were.
-  - [ ] A bar of a day before a stored split is stored in today's shares.
+- [x] **Add `counts_attempt` to `update_data_gaps`** (D2, "No attempt is counted"), true by default. When false, no attempt is added and no row becomes `RETRY_EXHAUSTED`
+- [x] **Add the function that takes sessions out of a symbol's gap rows** to `data/gaps/daily_gap_reconcile.py`, whose `_replace` already writes a row's remaining ranges with the row's own state
+- [x] **Write the per-stock part of `data/acquisition/daemon/market_days.py`** (D2, "What is written" and "Gaps"): one transaction under the stock's lock
+  - [x] The bars of all sessions read, volume times the factor of Task 7, rounded; `first_data_date`; the delisted date as today.
+  - [x] The sessions read leave the gap rows. Then one `update_data_gaps` call for each session without a bar, by the table of D2, with `counts_attempt=False`. A stock with a bar in every session gets one call for the newest, which stamps its state row.
+- [x] **Test it** (integration)
+  - [x] Ten failed calls with `counts_attempt=False` leave `FAILED_RETRYABLE` and the count unchanged; with true the fifth still exhausts the row.
+  - [x] A stock absent from a session's answer gets a `PROVIDER_HOLE` gap. Absent from the same five sessions in six passes, it stays `PROVIDER_HOLE`.
+  - [x] A bar for one day inside a `PROVIDER_HOLE` row and one inside a `RETRY_EXHAUSTED` row of five days: that day is gone, the other four keep status, count and time.
+  - [x] A `FAILED_RETRYABLE` row of three days, one of them now answered without a bar: that day is `PROVIDER_HOLE`, the other two stay as they were.
+  - [x] A bar of a day before a stored split is stored in today's shares.
+
+*Note:* The helpers that write a symbol's bars and dates moved from `daemon/daily.py` to `daemon/daily_bars.py`, because `market_days.py` needs them and `daily.py` will import it.
+
+*Note:* The call for the newest answered session always comes last, also when another session had no bar, so that the state row says how the newest one ended. Otherwise a stock absent on Monday and present on Friday would read `empty`.
 
 ### Task 8b: Read whole sessions (effort 3)
 
-- [ ] **Write the walk in `market_days.py`** (D2, "What is read")
-  - [ ] Which sessions to read: the last `DAILY_REFRESH_TRAILING_SESSIONS` completed NYSE sessions, and up to `DAILY_OWED_SESSIONS_PER_PASS` older owed ones, newest first.
-  - [ ] Which stocks still have to be done, by the rule in the Context Summary, never an instrument of type `INDEX`. New stocks are left out and counted.
-  - [ ] Read the sessions before the first write. If the newest is not published yet, write nothing and report the pass as incomplete.
-  - [ ] A session that fails does not stop the others. In its transaction (Task 8a) each stock also gets a `FAILED_RETRYABLE` gap for every failed session, by `update_data_gaps` with `counts_attempt=False`.
-  - [ ] When no stock is left to do, write the rows of `daily_session_reads`, with `bars` from the one counting query of the Context Summary (Task 5), not the number of bars Polygon sent. A new stock whose own read failed does not hold them back. Then raise if a session had failed, so that the step counts as failed.
-- [ ] **Test it** (integration, Polygon served from the fixtures)
-  - [ ] Polygon refuses or returns nothing for the newest session: no error, symbols not stamped, read at the next firing.
-  - [ ] The same for a session two days old: the step fails, its stocks get `FAILED_RETRYABLE`, and the next firing asks for it.
-  - [ ] That session fails ten passes in a row, then Polygon answers: it is read, and no gap was ever `RETRY_EXHAUSTED`.
-  - [ ] A pass killed half way resumes with the symbols left, and only then the session counts as answered. The same when one of its sessions had failed.
-  - [ ] A run limited to two symbols leaves the session owed.
-  - [ ] A stock without a state row is not touched, even if the answer has its bar.
-  - [ ] Polygon's answer has bars of symbols we do not have, and an index bar is stored for that day: `bars` counts neither.
-  - [ ] 25 owed sessions: 20 in the first pass, the rest in the next. A session older than `HISTORY` is not asked for.
+- [x] **Write the walk in `market_days.py`** (D2, "What is read")
+  - [x] Which sessions to read: the last `DAILY_REFRESH_TRAILING_SESSIONS` completed NYSE sessions, and up to `DAILY_OWED_SESSIONS_PER_PASS` older owed ones, newest first.
+  - [x] Which stocks still have to be done, by the rule in the Context Summary, never an instrument of type `INDEX`. New stocks are left out and counted.
+  - [x] Read the sessions before the first write. If the newest is not published yet, write nothing and report the pass as incomplete.
+  - [x] A session that fails does not stop the others. In its transaction (Task 8a) each stock also gets a `FAILED_RETRYABLE` gap for every failed session, by `update_data_gaps` with `counts_attempt=False`.
+  - [x] When no stock is left to do, write the rows of `daily_session_reads`, with `bars` from the one counting query of the Context Summary (Task 5), not the number of bars Polygon sent. A new stock whose own read failed does not hold them back. Then raise if a session had failed, so that the step counts as failed.
+- [x] **Test it** (integration, Polygon served from the fixtures)
+  - [x] Polygon refuses or returns nothing for the newest session: no error, symbols not stamped, read at the next firing.
+  - [x] The same for a session two days old: the step fails, its stocks get `FAILED_RETRYABLE`, and the next firing asks for it.
+  - [x] That session fails ten passes in a row, then Polygon answers: it is read, and no gap was ever `RETRY_EXHAUSTED`.
+  - [x] A pass killed half way resumes with the symbols left, and only then the session counts as answered. The same when one of its sessions had failed.
+  - [x] A run limited to two symbols leaves the session owed.
+  - [x] A stock without a state row is not touched, even if the answer has its bar.
+  - [x] Polygon's answer has bars of symbols we do not have, and an index bar is stored for that day: `bars` counts neither.
+  - [x] 25 owed sessions: 20 in the first pass, the rest in the next. A session older than `HISTORY` is not asked for.
+
+*Note:* The queries for the remaining work are in `daemon/session_work.py`, the walk in `market_days.py`; both stay under 300 lines.
+
+*Note:* When a repeated read of an answered session fails, the step fails but the stocks keep their verdicts: the first answer still holds, and after the session leaves the last five nobody would ask again.
+
+*Note:* A stamp older than the newest `answered_at` does not count while a session is owed. Otherwise the sessions beyond the first 20 would be marked as answered at the second firing without being stored.
+
+*Note:* The caller raises for failed sessions (`WalkReport.raise_if_failed`), so that `run_daily_cycle` can finish its report first.
 
 **Commit**: `feat: store daily stock bars by whole sessions`
 

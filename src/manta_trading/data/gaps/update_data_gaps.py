@@ -56,6 +56,7 @@ def update_data_gaps(
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
     provider: str,
+    counts_attempt: bool = True,
 ) -> UpdateResult:
     """Synchronize data_gaps and acquisition_state for one (symbol, granularity) window.
 
@@ -91,6 +92,10 @@ def update_data_gaps(
                                   as, so the combination is a caller error.
         provider:                 Whose acquisition_state row records the outcome.
                                   For a daily row, ask daily_provider.
+        counts_attempt:           Daily only: whether this answer uses up one of the
+                                  MAX_RETRY_COUNT attempts. False keeps the count
+                                  and never exhausts a row: one refusal of a whole
+                                  session concerns every stock (slice 195 D2).
 
     Returns:
         UpdateResult with counts of inserted, promoted, and reset rows.
@@ -122,6 +127,7 @@ def update_data_gaps(
         outcome=outcome,
         precomputed_ranges=precomputed_ranges,
         provider=provider,
+        counts_attempt=counts_attempt,
     )
 
 
@@ -137,6 +143,7 @@ def _do_update(
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
     provider: str,
+    counts_attempt: bool,
 ) -> UpdateResult:
     terminal_rows_reset = 0
 
@@ -202,7 +209,7 @@ def _do_update(
     # having asked a provider, so incrementing there would count retries that
     # never happened (7,755 rows were promoted to RETRY_EXHAUSTED that way on
     # production 2026-09-07). They carry the prior count forward unchanged.
-    seed_consumes_retry = granularity != _MINUTE_GRANULARITY
+    seed_consumes_retry = counts_attempt and granularity != _MINUTE_GRANULARITY
 
     if fetch_status_for_unfilled is not None:
         for gap in gap_ranges:
