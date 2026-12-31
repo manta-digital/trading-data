@@ -80,7 +80,7 @@ class TestDaemonRunHappyPath:
                 "--stop-when-done",
                 "--daily",
             ],
-            env=os.environ,
+            env={"MT_POLYGON_API_KEY": "not-a-key", **os.environ},
             timeout=300,
             capture_output=True,
             text=True,

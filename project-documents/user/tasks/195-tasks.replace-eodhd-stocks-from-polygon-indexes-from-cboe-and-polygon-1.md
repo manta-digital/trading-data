@@ -234,17 +234,21 @@ Number 6 is not used: that task is the first item here.
 
 The bars still come from EODHD after this task.
 
-- [ ] **Change the runner's `_loop`** (Data Flow). `Runner` gets one new parameter, a factory for the Polygon session. Its default opens nothing, like the defaults of the price check and the symbol list, so the tests that build a `Runner` without it stay as they are; `daemon_run` always passes `polygon_session`
-  - [ ] The daily pass opens the session once around the cycle, the price check and the accuracy check, and hands the client to the price check function as an argument. `run_daily_cycle` gets it in Task 9b, where it first needs it. `make_price_check_fn` makes no `PolygonDays` of its own and no longer reads the key.
-  - [ ] Each step runs in its own `try`. A step that raises is logged and the later ones run. `_check_prices` no longer swallows the error. So the price check also runs after a failed cycle.
-  - [ ] The pass row is closed after the last step. It is FAILED if one raised, and `detail` names the step and the error's type (`daily cycle: RuntimeError`). It has no error text, which could hold an address with a key.
-  - [ ] The one exception is a taken lock: it closes the pass as FAILED with the lock error's own message, which names only the holder. The next firing tries again.
-- [ ] **Ask for the key in `daemon_run`** (`cli/commands/data.py`), beside its check of the database URL: a run with the daily granularity and without `MT_POLYGON_API_KEY` ends with a message and exit code 1
-- [ ] **Test it**
-  - [ ] The cycle raises: the price check still ran, the pass row says FAILED. The accuracy check raises: the same.
-  - [ ] The lock is taken: no step ran, the row says FAILED and names the holder.
-  - [ ] The price check and the accuracy check get the client of the pass. `daemon run --daily` without the key is refused; `--minute` is not.
-- [ ] **Update the existing tests**: `test_runner_pass_runs.py`, where the detail `RuntimeError` gets the step's name. `test_runner_histories.py`: its case without a Polygon key goes, because the pass now needs the key (D1); in its place the accuracy check gets the client it was given; its other call of the price check function gets the new argument. The `runner_class` fixture of `test_daemon_run_scope.py` sets `MT_POLYGON_API_KEY`, because `test_a_daily_run_takes_symbols` runs with `--daily` (D1), and so do the integration tests that start `mt data daemon run` with the daily granularity: `test_daemon_run.py`, `test_daemon_list_drains.py`, `test_auto_extend_daemon.py`, `test_runner_ca_update.py`, `test_daemon_concurrency.py`.
+- [x] **Change the runner's `_loop`** (Data Flow). `Runner` gets one new parameter, a factory for the Polygon session. Its default opens nothing, like the defaults of the price check and the symbol list, so the tests that build a `Runner` without it stay as they are; `daemon_run` always passes `polygon_session`
+  - [x] The daily pass opens the session once around the cycle, the price check and the accuracy check, and hands the client to the price check function as an argument. `run_daily_cycle` gets it in Task 9b, where it first needs it. `make_price_check_fn` makes no `PolygonDays` of its own and no longer reads the key.
+  - [x] Each step runs in its own `try`. A step that raises is logged and the later ones run. `_check_prices` no longer swallows the error. So the price check also runs after a failed cycle.
+  - [x] The pass row is closed after the last step. It is FAILED if one raised, and `detail` names the step and the error's type (`daily cycle: RuntimeError`). It has no error text, which could hold an address with a key.
+  - [x] The one exception is a taken lock: it closes the pass as FAILED with the lock error's own message, which names only the holder. The next firing tries again.
+- [x] **Ask for the key in `daemon_run`** (`cli/commands/data.py`), beside its check of the database URL: a run with the daily granularity and without `MT_POLYGON_API_KEY` ends with a message and exit code 1
+- [x] **Test it**
+  - [x] The cycle raises: the price check still ran, the pass row says FAILED. The accuracy check raises: the same.
+  - [x] The lock is taken: no step ran, the row says FAILED and names the holder.
+  - [x] The price check and the accuracy check get the client of the pass. `daemon run --daily` without the key is refused; `--minute` is not.
+- [x] **Update the existing tests**: `test_runner_pass_runs.py`, where the detail `RuntimeError` gets the step's name. `test_runner_histories.py`: its case without a Polygon key goes, because the pass now needs the key (D1); in its place the accuracy check gets the client it was given; its other call of the price check function gets the new argument. The `runner_class` fixture of `test_daemon_run_scope.py` sets `MT_POLYGON_API_KEY`, because `test_a_daily_run_takes_symbols` runs with `--daily` (D1), and so do the integration tests that start `mt data daemon run` with the daily granularity: `test_daemon_run.py`, `test_daemon_list_drains.py`, `test_auto_extend_daemon.py`, `test_runner_ca_update.py`, `test_daemon_concurrency.py`.
+
+*Note:* The price check and the accuracy check stay one step, `price check`, as they are one function. Inside it an error in the first no longer stops the second. An error while the Polygon session opens that is not a taken lock also fails the pass, as `Polygon session: OperationalError`.
+
+*Note:* The five integration tests set the key only when the environment has none, so a live run uses the real one.
 
 **Commit**: `feat: run every daily step and record a failed one`
 

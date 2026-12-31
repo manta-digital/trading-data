@@ -17,6 +17,7 @@ as abandoned and the operator would see a failure with no cause attached.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
@@ -32,6 +33,7 @@ from manta_trading.data.acquisition.daemon.runner import (
 )
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.acquisition.quota import QuotaBucket
+from manta_trading.data.polygon_session import PolygonLockHeldError
 
 from ._harness import FakeRecorder
 
@@ -59,6 +61,7 @@ def _runner(
     granularities: frozenset[str],
     daily_func: Any = None,
     scope: Any = SCOPE_ALL_ACTIVE,
+    **kwargs: Any,
 ) -> Runner:
     return Runner(
         config=RunnerConfig(
@@ -73,6 +76,7 @@ def _runner(
         run_ca_update=MagicMock(),
         clock=lambda: now,
         pass_run_recorder=recorder,  # type: ignore[arg-type]
+        **kwargs,
     )
 
 
@@ -145,10 +149,79 @@ class TestDailyWriter:
         code = runner.start()
         _, outcome, exit_code, detail = rec.closed[0]
         assert outcome is PassRunOutcome.FAILED
-        assert detail == "RuntimeError"
+        assert detail == "daily cycle: RuntimeError"
         # Decision 5: a daily failure does not colour the process exit code.
         assert exit_code is None
         assert code == 0
+
+
+class TestDailySteps:
+    """Slice 195: each step runs, and a failed one is recorded by name."""
+
+    def _run(self, **kwargs: Any) -> FakeRecorder:
+        rec = FakeRecorder()
+        runner = _runner(
+            recorder=rec, now=_SATURDAY, granularities=frozenset({"daily"}), **kwargs
+        )
+        assert runner.start() == DAILY_EXIT_OK
+        assert len(rec.closed) == 1
+        return rec
+
+    def test_the_price_check_runs_after_a_failed_cycle(self) -> None:
+        check = MagicMock()
+        rec = self._run(
+            daily_func=MagicMock(side_effect=RuntimeError("key=secret")),
+            run_price_check=check,
+        )
+        check.assert_called_once()
+        assert rec.closed[0][1:] == (
+            PassRunOutcome.FAILED,
+            None,
+            "daily cycle: RuntimeError",
+        )
+
+    def test_a_failed_price_check_fails_the_pass(self) -> None:
+        cycle = MagicMock(return_value=CycleReport(daily_pass_completed=True))
+        rec = self._run(
+            daily_func=cycle, run_price_check=MagicMock(side_effect=ValueError("x"))
+        )
+        cycle.assert_called_once()
+        assert rec.closed[0][1:] == (
+            PassRunOutcome.FAILED,
+            None,
+            "price check: ValueError",
+        )
+
+    def test_every_failed_step_is_named(self) -> None:
+        rec = self._run(
+            daily_func=MagicMock(side_effect=RuntimeError),
+            run_price_check=MagicMock(side_effect=ValueError),
+        )
+        assert rec.closed[0][3] == "daily cycle: RuntimeError; price check: ValueError"
+
+    def test_one_client_serves_the_pass(self) -> None:
+        client, check = object(), MagicMock()
+        open_polygon = MagicMock(return_value=nullcontext(client))
+        self._run(open_polygon=open_polygon, run_price_check=check)
+        open_polygon.assert_called_once_with()
+        assert check.call_args.args[1] is client
+
+    def test_a_taken_lock_runs_no_step_and_names_the_holder(self) -> None:
+        cycle, check = MagicMock(), MagicMock()
+        message = "another process is calling Polygon: mt data ca (database pid 7)"
+        rec = self._run(
+            daily_func=cycle,
+            run_price_check=check,
+            open_polygon=MagicMock(side_effect=PolygonLockHeldError(message)),
+        )
+        cycle.assert_not_called()
+        check.assert_not_called()
+        assert rec.closed[0][1:] == (PassRunOutcome.FAILED, None, message)
+
+    def test_a_session_that_cannot_open_fails_the_pass(self) -> None:
+        rec = self._run(open_polygon=MagicMock(side_effect=OSError("secret host")))
+        assert rec.closed[0][1] is PassRunOutcome.FAILED
+        assert rec.closed[0][3] == "Polygon session: OSError"
 
 
 class TestExplicitScopeWritesNothing:

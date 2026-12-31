@@ -1529,6 +1529,7 @@ def daemon_run(
     """
     import sys
     from datetime import timedelta
+    from functools import partial
 
     from manta_trading.cli.commands._minute_pass import build_minute_pass
     from manta_trading.constants import CycleGranularity
@@ -1544,6 +1545,7 @@ def daemon_run(
         AlpacaTradesError,
         build_trades_client,
     )
+    from manta_trading.data.polygon_session import polygon_session
 
     settings = ctx.obj["settings"]
 
@@ -1604,6 +1606,10 @@ def daemon_run(
 
     if not settings.timescale_db_url:
         print_error("MT_TIMESCALE_DB_URL is not set.", json_mode=False)
+        raise typer.Exit(1)
+
+    if CycleGranularity.DAILY in granularities and not settings.polygon_api_key:
+        print_error("MT_POLYGON_API_KEY is not set.", json_mode=False)
         raise typer.Exit(1)
 
     trades_client = None
@@ -1670,6 +1676,9 @@ def daemon_run(
             pass_run_recorder,
             pass_run_pool,
             all_active=not config_obj.is_explicit_scope(),
+        ),
+        open_polygon=partial(
+            polygon_session, str(settings.timescale_db_url), settings.polygon_api_key
         ),
     )
 
