@@ -99,33 +99,41 @@ revision_number: 4
 
 ### Task 17: The Polygon index reader (effort 1)
 
-- [ ] **Add reading of the grouped indexes and currency rates** to `api/polygon.py`, with the answers of Task 14
-- [ ] **Write the reader**: rows of one session to our bars, by code and scale, volume 0
-- [ ] **Test it**: the fixture; an index missing from the answer gives no bar and no error; an unpublished session gives "not published yet".
+- [x] **Add reading of the grouped indexes and currency rates** to `api/polygon.py`, with the answers of Task 14
+- [x] **Write the reader**: rows of one session to our bars, by code and scale, volume 0
+- [x] **Test it**: the fixture; an index missing from the answer gives no bar and no error; an unpublished session gives "not published yet".
 
 ### Task 18: The Cboe reader (effort 2)
 
-- [ ] **Write the reader** (D5, table of failures): one file per index, whole, three tries, `follow_redirects=True` (httpx follows none by default)
-  - [ ] A file with only a close gives open, high and low equal to it. The volume is 0, whatever the file has.
-  - [ ] Match columns by name, whatever their case and order.
-  - [ ] The result says whether the file is current, behind or broken.
-- [ ] **Test it**
-  - [ ] The four fixtures of Task 14, with the scale of the yields and `DJI` as 100 times `DJX`.
-  - [ ] One session behind: late, no error, also when our newest bar is EODHD's of the session after. It ends two sessions before our newest bar, has another header, or is an HTML page: an error for that index only.
-  - [ ] A 301 to the file is followed.
-  - [ ] A header in lower case and another order of columns: read all the same.
+- [x] **Write the reader** (D5, table of failures): one file per index, whole, three tries, `follow_redirects=True` (httpx follows none by default)
+  - [x] A file with only a close gives open, high and low equal to it. The volume is 0, whatever the file has.
+  - [x] Match columns by name, whatever their case and order.
+  - [x] The result says whether the file is current, behind or broken.
+- [x] **Test it**
+  - [x] The four fixtures of Task 14, with the scale of the yields and `DJI` as 100 times `DJX`.
+  - [x] One session behind: late, no error, also when our newest bar is EODHD's of the session after. It ends two sessions before our newest bar, has another header, or is an HTML page: an error for that index only.
+  - [x] A 301 to the file is followed.
+  - [x] A header in lower case and another order of columns: read all the same.
+
+*Note:* The files are fetched eight at once. If Cboe does not answer at all, 41 files that time out three times each would otherwise take half an hour.
+
+*Note:* A refusal (403) is also tried three times, here and at the Treasury.
 
 ### Task 19: The Treasury reader (effort 1)
 
-- [ ] **Write the reader**: the current year's file, and the year before when a wanted session lies in it; nine yields, close only, volume 0. Refused or no connection: three tries, then an error, and the next firing asks again
-- [ ] **Test it**: the fixture; the first session of a year; a trading day without a yield because of a bond holiday gives no bar and no error; a missing column is an error; refused three times is an error of this source.
+- [x] **Write the reader**: the current year's file, and the year before when a wanted session lies in it; nine yields, close only, volume 0. Refused or no connection: three tries, then an error, and the next firing asks again
+- [x] **Test it**: the fixture; the first session of a year; a trading day without a yield because of a bond holiday gives no bar and no error; a missing column is an error; refused three times is an error of this source.
+
+*Note:* A new year has no file (404) until its first yields are out. That is no error if the file of the year before was read.
 
 ### Task 20: The dollar index (effort 1)
 
-- [ ] **Write `dollar_index.py`**: the published six-currency formula on one session's closes, close only, volume 0. Weights and constant are named, with their source.
-- [ ] **Test it**
-  - [ ] A value calculated by hand from the fixture. Rates quoted the other way round are inverted.
-  - [ ] One of the six currencies is missing: no `DXY` bar that day, and no error.
+- [x] **Write `dollar_index.py`**: the published six-currency formula on one session's closes, close only, volume 0. Weights and constant are named, with their source.
+- [x] **Test it**
+  - [x] A value calculated by hand from the fixture. Rates quoted the other way round are inverted.
+  - [x] One of the six currencies is missing: no `DXY` bar that day, and no error.
+
+*Note:* On 2026-12-17 the formula gives 106.032 where EODHD has 106.045; on 12-18 106.454 against 106.292. Polygon's currency day ends at midnight UTC. Task 23b judges it.
 
 **Commit**: `feat: read indexes from Polygon, Cboe and the Treasury`
 
