@@ -49,11 +49,13 @@ revision_number: 4
 
 ### Task 14: Real answers of the index sources (effort 2)
 
-- [ ] **Add subcommands to `scripts/cut_195_fixtures.py`**
-  - [ ] `indexes`: Polygon's indexes and currency rates of two sessions, cut to some 20 rows and all pairs `DXY` needs.
-  - [ ] `cboe`: the last 30 lines of files with four prices (`VIX`), with only a close (`SPX`, `DJX`), and of a yield (`TNX`), with their real headers. Follow the redirect.
-  - [ ] `treasury`: one year's file, cut to 30 days that hold a bond holiday on which the stock market was open, and the last five days of the year before.
-- [ ] **Write a README** in `test/fixtures/cboe/` and `treasury/`, and extend Polygon's
+- [x] **Add subcommands to `scripts/cut_195_fixtures.py`**
+  - [x] `indexes`: Polygon's indexes and currency rates of two sessions, cut to some 20 rows and all pairs `DXY` needs.
+  - [x] `cboe`: the last 30 lines of files with four prices (`VIX`), with only a close (`SPX`, `DJX`), and of a yield (`TNX`), with their real headers. Follow the redirect.
+  - [x] `treasury`: one year's file, cut to 30 days that hold a bond holiday on which the stock market was open, and the last five days of the year before.
+- [x] **Write a README** in `test/fixtures/cboe/` and `treasury/`, and extend Polygon's
+
+*Note:* Cboe has 41 of the codes tried: the 38, `SPX`, `DJX` and `MGTN`, which we also hold as `^MGTN`.
 
 **Commit**: `test: add real answers of the index sources`
 
