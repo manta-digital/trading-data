@@ -64,7 +64,8 @@ _LIST_FILTERED_SQL = """
 
 _INSTRUMENT_SQL = """
     SELECT symbol, eodhd_exchange, eodhd_type, asset_class,
-           NOT delisted_at_eodhd AS active, name, trading_calendar_id
+           NOT delisted_at_eodhd AS active, name, trading_calendar_id,
+           close_only_from
     FROM instruments
     WHERE symbol = %s
 """
@@ -135,9 +136,7 @@ async def get_symbol(
 ) -> SymbolDetail:
     """Return full metadata and available data ranges for a single symbol."""
     # `available` is the coverage floor merged with a bounded head probe (D2),
-    # not a live MIN/MAX. The response shape is unchanged — only how the ranges
-    # are computed — so docs/api/openapi.json must show no diff for this route.
-    # Kept as a comment rather than in the docstring for exactly that reason:
+    # not a live MIN/MAX. Kept as a comment rather than in the docstring because
     # FastAPI publishes the docstring as the route's public `description`, and
     # internal decision references do not belong in the client-facing spec.
     # See queries.merge_available_ranges for why the COALESCE order is what it is.
@@ -181,5 +180,6 @@ async def get_symbol(
         active=row[4],
         name=row[5],
         calendar=row[6],
+        close_only_from=row[7],
         available=available,
     )

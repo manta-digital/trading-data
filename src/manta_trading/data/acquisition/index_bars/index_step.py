@@ -48,7 +48,11 @@ from manta_trading.data.acquisition.index_bars.sources import (
     IndexSources,
     index_sources,
 )
-from manta_trading.data.acquisition.index_bars.store import IndexCalendar, store_index
+from manta_trading.data.acquisition.index_bars.store import (
+    IndexCalendar,
+    last_bars,
+    store_index,
+)
 from manta_trading.data.acquisition.index_bars.treasury import read_treasury_yields
 from manta_trading.logging import get_logger
 from manta_trading.providers.types import ProviderType
@@ -90,10 +94,10 @@ def run_index_step(
     with pool.connection() as conn:
         _require_cut_over(conn, kept)
         sessions = completed_sessions(conn, now, BREADTH_FIRST_SESSION)
-        last_bars = _last_bars(conn, list(kept))
+        newest_bars = last_bars(conn, list(kept))
     if not sessions:
         return
-    step = _IndexStep(pool, kept, sessions, last_bars, should_continue)
+    step = _IndexStep(pool, kept, sessions, newest_bars, should_continue)
     download = {"transport": transport, "policy": policy}
     step.run("Polygon", lambda: step.polygon_indexes(polygon))
     step.run("the dollar index", lambda: step.dollar(polygon))
@@ -293,23 +297,6 @@ def _require_cut_over(conn: psycopg.Connection[Any], kept: IndexSources) -> None
             f"{len(rows)} kept indexes still belong to EODHD, {rows[0][0]} among them:"
             f" run {CUTOVER_SCRIPT}"
         )
-
-
-def _last_bars(
-    conn: psycopg.Connection[Any], symbols: Sequence[str]
-) -> dict[str, date | None]:
-    """The day of each index's newest bar."""
-    rows = conn.execute(
-        """
-        SELECT kept.symbol, (bar.time AT TIME ZONE 'UTC')::date
-        FROM unnest(%s::text[]) AS kept(symbol)
-        LEFT JOIN LATERAL (SELECT time FROM daily_ohlcv
-                           WHERE symbol = kept.symbol
-                           ORDER BY time DESC LIMIT 1) AS bar ON true
-        """,
-        (list(symbols),),
-    ).fetchall()
-    return dict(rows)
 
 
 __all__ = [

@@ -265,13 +265,15 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 24: Serve and watch the indexes (effort 2)
 
-- [ ] **Add `close_only_from` to `GET /api/v1/symbols/{symbol}`** (API Contracts): at the end of `_INSTRUMENT_SQL`, which is read by position, and in `SymbolDetail`. The field is `close_only_from: date | None = None`, so `test_symbol_detail_available_empty` stays as it is. In `get_symbol`, the comment's sentence "The response shape is unchanged … no diff for this route." goes, and "for exactly that reason:" after it becomes "because"
-- [ ] **Update `docs/api/reference.md` and `agents.md`, and write `openapi.json` with `scripts/dump_openapi.py`.** The reference gets the table of index sources and says what `.CALC` counts.
-- [ ] **Add the health row `indexes`** to `health_daily_sources.py` and call it in `health.py`: it names every index of `sources.yaml` that is more than one session late, and no ended one; a failed source counts as late from the second session on
-- [ ] **Test them**
-  - [ ] The field for a close-only index, and null for a stock. An ended index has `active: false`, a `.CALC` symbol `active: true`.
-  - [ ] An index missing from Polygon's answer for three sessions is named. One session late passes. `DXY` without a currency for two sessions is named.
-  - [ ] The row stays green after a Treasury holiday that is a trading day, and with an ended index whose last bar is a year old.
+- [x] **Add `close_only_from` to `GET /api/v1/symbols/{symbol}`** (API Contracts): at the end of `_INSTRUMENT_SQL`, which is read by position, and in `SymbolDetail`. The field is `close_only_from: date | None = None`, so `test_symbol_detail_available_empty` stays as it is. In `get_symbol`, the comment's sentence "The response shape is unchanged … no diff for this route." goes, and "for exactly that reason:" after it becomes "because"
+- [x] **Update `docs/api/reference.md` and `agents.md`, and write `openapi.json` with `scripts/dump_openapi.py`.** The reference gets the table of index sources and says what `.CALC` counts.
+- [x] **Add the health row `indexes`** to `health_daily_sources.py` and call it in `health.py`: it names every index of `sources.yaml` that is more than one session late, and no ended one; a failed source counts as late from the second session on
+- [x] **Test them**
+  - [x] The field for a close-only index, and null for a stock. An ended index has `active: false`, a `.CALC` symbol `active: true`.
+  - [x] An index missing from Polygon's answer for three sessions is named. One session late passes. `DXY` without a currency for two sessions is named.
+  - [x] The row stays green after a Treasury holiday that is a trading day, and with an ended index whose last bar is a year old.
+
+*Note:* A session counts six hours after its close (`INDEX_PASS_ALLOWANCE`), when the 00:35 UTC pass has read it. Otherwise the hourly health run would fail on every evening after a bond holiday.
 
 **Commit**: `feat: serve and watch the new index sources`
 

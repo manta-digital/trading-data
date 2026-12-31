@@ -193,8 +193,25 @@ def _record(
     )
 
 
+def last_bars(
+    conn: psycopg.Connection[Any], symbols: Sequence[str]
+) -> dict[str, date | None]:
+    """The day of each index's newest bar."""
+    rows = conn.execute(
+        """
+        SELECT kept.symbol, (bar.time AT TIME ZONE 'UTC')::date
+        FROM unnest(%s::text[]) AS kept(symbol)
+        LEFT JOIN LATERAL (SELECT time FROM daily_ohlcv
+                           WHERE symbol = kept.symbol
+                           ORDER BY time DESC LIMIT 1) AS bar ON true
+        """,
+        (list(symbols),),
+    ).fetchall()
+    return dict(rows)
+
+
 def _midnight(day: date) -> datetime:
     return datetime.combine(day, time(), UTC)
 
 
-__all__ = ["IndexCalendar", "store_index"]
+__all__ = ["IndexCalendar", "last_bars", "store_index"]

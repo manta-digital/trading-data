@@ -5152,6 +5152,18 @@
             ],
             "title": "Calendar"
           },
+          "close_only_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Only From"
+          },
           "exchange": {
             "anyOf": [
               {
@@ -5631,7 +5643,7 @@
   "info": {
     "description": "Data serving API for OHLCV bars, symbol metadata, gap status, the Kalshi prediction-market catalog and time series, and operations coverage: pass state, source freshness and provider credits.",
     "title": "Manta Trading API",
-    "version": "0.31.0"
+    "version": "0.32.10"
   },
   "openapi": "3.1.0",
   "paths": {

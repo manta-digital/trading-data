@@ -1862,5 +1862,9 @@ INDEX_YIELD_AGREES: Final[Decimal] = Decimal("0.02")
 """How far a yield may be from the stored one, in percentage points (195 D5). Yields
 near zero would make a share of them meaningless."""
 
+INDEX_PASS_ALLOWANCE: Final = timedelta(hours=6)
+"""How long after its close a session does not count as missing from an index. The pass
+at 00:35 UTC starts 3.6 to 4.6 hours after the close and reads for about an hour."""
+
 POLYGON_LOCK_KEY: Final[int] = 195_000_001
 """Session advisory lock of the one process that may call Polygon (195 D1)."""
