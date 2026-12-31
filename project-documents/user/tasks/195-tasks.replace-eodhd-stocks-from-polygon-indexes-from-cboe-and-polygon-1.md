@@ -298,21 +298,25 @@ The bars still come from EODHD after this task.
 
 ### Task 10: `mt data daily market-day` (effort 1)
 
-- [ ] **Add the command** in `cli/commands/market_day.py`, in a new command group `mt data daily`, added to `data_app` with `add_typer` in `cli/commands/data.py`
-  - [ ] `--dry-run` reads one session and prints bars read, bars matching an active symbol, how many of those are not stored, active stocks absent, 0 written.
-  - [ ] Without it the session is stored through Task 8b.
-  - [ ] It runs inside `polygon_session`. A date that is no completed session, or is older than `HISTORY`, is refused before the call.
-- [ ] **Test it**: the five numbers from the fixture, one of them after a stored bar was deleted, no write in a dry run, a stored session, both refusals, and a taken lock ending with a message and exit code 1.
+- [x] **Add the command** in `cli/commands/market_day.py`, in a new command group `mt data daily`, added to `data_app` with `add_typer` in `cli/commands/data.py`
+  - [x] `--dry-run` reads one session and prints bars read, bars matching an active symbol, how many of those are not stored, active stocks absent, 0 written.
+  - [x] Without it the session is stored through Task 8b.
+  - [x] It runs inside `polygon_session`. A date that is no completed session, or is older than `HISTORY`, is refused before the call.
+- [x] **Test it**: the five numbers from the fixture, one of them after a stored bar was deleted, no write in a dry run, a stored session, both refusals, and a taken lock ending with a message and exit code 1.
+
+*Note:* Polygon is asked once, and its answer is stored by `store_answers`, split off from `store_sessions` of Task 8b. The dry run does not read `daily_session_reads`, so it also runs before migration 081. A new stock is left out and counted: the pass reads its history first.
 
 ### Task 11: Health row `stock bars` (effort 2)
 
-- [ ] **Write `cli/commands/health_daily_sources.py`** with the row `stock bars` and call it in `health.py`
-  - [ ] It fails when the last answered session has under `STOCK_BARS_MIN_SHARE` (90%) of the symbols of the one before, or when a session closed longer than `POLYGON_PUBLISH_DELAY` ago is still owed. The text names the session.
-  - [ ] It shows how many active stocks had no bar in the last session.
-- [ ] **Test it** (integration)
-  - [ ] A last session with 89% of the previous one's symbols fails; with 90% it passes.
-  - [ ] The stocks with a `PROVIDER_HOLE` gap are counted in the text.
-  - [ ] An owed session of two days ago fails. An unpublished newest one does not.
+- [x] **Write `cli/commands/health_daily_sources.py`** with the row `stock bars` and call it in `health.py`
+  - [x] It fails when the last answered session has under `STOCK_BARS_MIN_SHARE` (90%) of the symbols of the one before, or when a session closed longer than `POLYGON_PUBLISH_DELAY` ago is still owed. The text names the session.
+  - [x] It shows how many active stocks had no bar in the last session.
+- [x] **Test it** (integration)
+  - [x] A last session with 89% of the previous one's symbols fails; with 90% it passes.
+  - [x] The stocks with a `PROVIDER_HOLE` gap are counted in the text.
+  - [x] An owed session of two days ago fails. An unpublished newest one does not.
+
+*Note:* The numbers of bars compared are those that `daily_session_reads` holds.
 
 **Commit**: `feat: add mt data daily market-day and the stock bars health row`
 

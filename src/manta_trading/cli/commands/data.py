@@ -154,6 +154,10 @@ data_app.add_typer(tick_app, name="tick")
 from manta_trading.cli.commands.off_tape import off_tape_app  # noqa: E402
 
 data_app.add_typer(off_tape_app, name="off-tape")
+# `mt data daily` (slice 195): whole sessions of daily bars by hand.
+from manta_trading.cli.commands.market_day import daily_app  # noqa: E402
+
+data_app.add_typer(daily_app, name="daily")
 
 
 _DEFAULT_LISTS_CONFIG: Path = Path("config/symbol-lists.yaml")

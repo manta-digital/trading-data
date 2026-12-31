@@ -69,32 +69,14 @@ def sessions_to_read(
         ORDER BY day DESC
         """,
         {
-            **_bounds(now),
+            "calendar": US_EQUITY_CALENDAR_ID,
+            "now": now,
+            "oldest": now.date() - HISTORY,
             "latest": DAILY_REFRESH_TRAILING_SESSIONS,
             "older": DAILY_OWED_SESSIONS_PER_PASS,
         },
     ).fetchall()
     return [SessionToRead(*row) for row in rows]
-
-
-def completed_session(
-    conn: psycopg.Connection[Any], day: date, now: datetime
-) -> SessionToRead | None:
-    """The session of ``day``, or ``None`` if Polygon has no answer for that day:
-    no session, one that has not closed, or one older than its plan reaches."""
-    row = conn.execute(
-        f"SELECT * FROM ({_COMPLETED}) AS completed WHERE day = %(day)s",
-        {**_bounds(now), "day": day},
-    ).fetchone()
-    return None if row is None else SessionToRead(*row)
-
-
-def _bounds(now: datetime) -> dict[str, object]:
-    return {
-        "calendar": US_EQUITY_CALENDAR_ID,
-        "now": now,
-        "oldest": now.date() - HISTORY,
-    }
 
 
 def new_stocks(conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[str]:
@@ -201,7 +183,6 @@ def mark_answered(conn: psycopg.Connection[Any], days: Sequence[date]) -> None:
 
 __all__ = [
     "SessionToRead",
-    "completed_session",
     "mark_answered",
     "new_stocks",
     "one_by_one",

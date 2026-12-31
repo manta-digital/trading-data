@@ -142,7 +142,22 @@ def store_sessions(
     if not (read.answers or read.failed or read.failed_again):
         report.unpublished = sessions[0].day
         return report
-    report.failed = [*read.failed, *read.failed_again]
+    return store_answers(
+        pool, read, stocks, covers_all=covers_all, should_continue=should_continue
+    )
+
+
+def store_answers(
+    pool: ConnectionPool,
+    read: SessionsRead,
+    stocks: Sequence[str],
+    *,
+    covers_all: bool,
+    should_continue: Callable[[], bool] = lambda: True,
+) -> WalkReport:
+    """Store what Polygon said for each of ``stocks``. With ``covers_all`` the
+    answered sessions count as answered once every stock has them."""
+    report = WalkReport(failed=[*read.failed, *read.failed_again])
     for symbol in stocks:
         if not should_continue():
             return report
@@ -283,6 +298,7 @@ __all__ = [
     "SessionsFailedError",
     "SessionsRead",
     "WalkReport",
+    "store_answers",
     "store_sessions",
     "store_stock",
     "walk_owed_sessions",
