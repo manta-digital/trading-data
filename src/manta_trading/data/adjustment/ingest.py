@@ -4,7 +4,7 @@ Slice 128 split this module into:
   * Fetch + parse — :mod:`manta_trading.data.adjustment.providers.eodhd`
     (and any future provider) implementing
     :class:`~manta_trading.data.adjustment.providers.ICorporateActionsProvider`.
-  * Persist — this module's :func:`upsert_splits` /
+  * Persist — this module's :func:`upsert_splits` (through ``split_store``) and
     :func:`upsert_dividends`, which UPSERT into the ``splits``
     and ``dividends`` tables on TimescaleDB.
 
@@ -28,9 +28,13 @@ from manta_trading.data.adjustment.providers import (
     Split,
     build_corporate_actions_provider,
 )
+from manta_trading.data.adjustment.split_store import new_york_today, store_splits
 from manta_trading.logging import get_logger
+from manta_trading.providers.types import ProviderType
 
 _logger = get_logger(__name__)
+
+_SOURCE = str(ProviderType.EODHD)
 
 
 @dataclass(frozen=True)
@@ -115,39 +119,26 @@ def upsert_splits(
     db_url: str,
     rows: list[Split],
 ) -> tuple[int, int]:
-    """Upsert :class:`Split` records into TimescaleDB. Returns ``(added, updated)`` counts."""
-    if not rows:
+    """Store :class:`Split` records. Returns ``(added, updated)`` counts.
+
+    Splits whose ex-date has not come are left out: they are stored on that day.
+    Each symbol's stored volume follows its splits (``split_store``).
+    """
+    today = new_york_today()
+    by_symbol: dict[str, list[tuple[Split, str]]] = {}
+    for split in rows:
+        if split.ex_date <= today:
+            by_symbol.setdefault(split.symbol, []).append((split, _SOURCE))
+    if not by_symbol:
         return 0, 0
 
     import psycopg
 
-    params = [
-        (s.symbol, s.ex_date, s.ratio_to, s.ratio_from)
-        for s in rows
-    ]
-    with psycopg.connect(db_url) as conn:
-        with conn.cursor() as cur:
-            cur.executemany(
-                """
-                INSERT INTO splits
-                    (symbol, ex_date, ratio_to, ratio_from, source, fetched_at)
-                VALUES (%s, %s, %s, %s, 'eodhd', NOW())
-                ON CONFLICT (symbol, ex_date) DO UPDATE SET
-                    ratio_to   = EXCLUDED.ratio_to,
-                    ratio_from = EXCLUDED.ratio_from,
-                    source     = EXCLUDED.source,
-                    fetched_at = NOW()
-                RETURNING (xmax = 0) AS was_inserted
-                """,
-                params,
-                returning=True,
-            )
-            results = [cur.fetchone() for _ in params]
-        conn.commit()
-
-    added = sum(1 for r in results if r and r[0])
-    updated = sum(1 for r in results if r and not r[0])
-    return added, updated
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        changes = [
+            store_splits(conn, symbol, splits) for symbol, splits in by_symbol.items()
+        ]
+    return sum(one.added for one in changes), sum(one.rewritten for one in changes)
 
 
 def upsert_dividends(

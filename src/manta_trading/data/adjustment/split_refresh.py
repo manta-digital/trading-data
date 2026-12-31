@@ -21,7 +21,7 @@ EODHD's history also lacks real splits and lists some that never happened:
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final
@@ -49,6 +49,7 @@ from manta_trading.data.adjustment.split_evidence import (
     is_contradicted,
     is_moved,
 )
+from manta_trading.data.adjustment.split_store import read_splits, store_splits
 from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.logging import get_logger
 from manta_trading.providers.errors import ProviderPermanentError
@@ -106,9 +107,13 @@ def store_split_history(
     history: Sequence[Split],
     report: SplitRefreshReport,
 ) -> None:
-    """Bring ``symbol``'s stored splits in line with ``history``; stamp the re-read."""
+    """Bring ``symbol``'s stored splits in line with ``history``; stamp the re-read.
+
+    The stored volumes follow (``split_store``). ``history`` holds no announced
+    split.
+    """
     with conn.transaction():
-        stored = _read_splits(conn, symbol)
+        stored = read_splits(conn, symbol)
         listed = {one.ex_date: one for one in history}
         news = [one for day, one in listed.items() if stored.get(day) != one]
         refused = [one for one in news if _is_contradicted(conn, one)]
@@ -119,14 +124,16 @@ def store_split_history(
             if _is_contradicted(conn, one)
             or (day not in listed and is_moved(one, accepted))
         ]
-        taken = [one for one in news if one not in refused]
-        changed = sum(1 for one in taken if one.ex_date in stored)
-        _delete(conn, symbol, [one.ex_date for one in gone])
-        _upsert(conn, taken)
+        changes = store_splits(
+            conn,
+            symbol,
+            [(one, SPLITS.provider) for one in news if one not in refused],
+            [one.ex_date for one in gone],
+        )
         stamp_turn(conn, SPLITS, [symbol])
     report.symbols += 1
-    report.added += len(taken) - changed
-    report.changed += changed
+    report.added += changes.added
+    report.changed += changes.rewritten
     report.removed += len(gone)
     report.refused += len(refused)
 
@@ -201,48 +208,6 @@ def _is_contradicted(conn: psycopg.Connection[Any], split: Split) -> bool:
     ).fetchall()
     prices = [DailyPrice(day, float(open_), float(close)) for day, open_, close in rows]
     return is_contradicted(split, prices)
-
-
-def _read_splits(conn: psycopg.Connection[Any], symbol: str) -> dict[date, Split]:
-    rows = conn.execute(
-        "SELECT ex_date, ratio_to, ratio_from FROM splits WHERE symbol = %s", (symbol,)
-    ).fetchall()
-    return {row[0]: Split(symbol, *row) for row in rows}
-
-
-def _delete(
-    conn: psycopg.Connection[Any], symbol: str, ex_dates: Iterable[date]
-) -> None:
-    conn.execute(
-        "DELETE FROM splits WHERE symbol = %s AND ex_date = ANY(%s)",
-        (symbol, list(ex_dates)),
-    )
-
-
-def _upsert(conn: psycopg.Connection[Any], splits: Sequence[Split]) -> None:
-    with conn.cursor() as cur:
-        cur.executemany(
-            """
-            INSERT INTO splits
-                (symbol, ex_date, ratio_to, ratio_from, source, fetched_at)
-            VALUES (%s, %s, %s, %s, %s, NOW())
-            ON CONFLICT (symbol, ex_date) DO UPDATE SET
-                ratio_to   = EXCLUDED.ratio_to,
-                ratio_from = EXCLUDED.ratio_from,
-                source     = EXCLUDED.source,
-                fetched_at = NOW()
-            """,
-            [
-                (
-                    one.symbol,
-                    one.ex_date,
-                    one.ratio_to,
-                    one.ratio_from,
-                    SPLITS.provider,
-                )
-                for one in splits
-            ],
-        )
 
 
 __all__ = [

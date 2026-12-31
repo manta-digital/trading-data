@@ -839,6 +839,7 @@ def make_ca_update_fn(
             fetch_bulk_dividends,
             fetch_bulk_splits,
         )
+        from manta_trading.data.adjustment.split_store import new_york_today
 
         yesterday = date.today() - timedelta(days=1)
         api_key = settings.eodhd_api_key
@@ -872,7 +873,8 @@ def make_ca_update_fn(
             len(splits),
             len(divs),
         )
-        _refresh_histories(str(settings.timescale_db_url), api_key, date.today())
+        # An ex-date begins with the day in New York, whatever this host's zone is.
+        _refresh_histories(str(settings.timescale_db_url), api_key, new_york_today())
 
     return _run_ca_update
 

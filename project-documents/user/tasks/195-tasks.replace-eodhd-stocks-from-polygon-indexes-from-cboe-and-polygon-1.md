@@ -157,24 +157,28 @@ After this task the stocks' rows say `polygon` while their bars still come from 
 
 ### Task 7: The one writer of splits (effort 4)
 
-- [ ] **Write `data/adjustment/split_store.py`** (D3, volume in today's shares)
-  - [ ] A pure function gives the factor of a day: the product of `to/from` of the splits after it.
-  - [ ] The store function takes one symbol, the splits to add or change and the dates to remove, each split with its source. In one transaction under the `(symbol, daily)` lock it writes them and multiplies each stored volume by new factor over old, rounded. Days with a quotient of 1 are not touched.
-  - [ ] It raises for a split whose ex-date has not come (New York date). The callers leave such splits out first, so one of them does not stop the others.
-  - [ ] Compressed chunks are updated as in `price_check.py`, which lifts the decompression limit for its transaction.
-- [ ] **Write all splits through it**
-  - [ ] `ingest.upsert_splits`. It leaves out splits whose ex-date has not come, and so does not depend on what the provider announces.
-  - [ ] `split_refresh.store_split_history`. The rules for what is accepted and removed stay; the turn is stamped in the same transaction.
-  - [ ] `price_check.py` needs no change. Confirm that it still finds the symbols by `splits.fetched_at`.
-- [ ] **Test it** (unit for the factor, integration for the store)
-  - [ ] A split added, then read again, then corrected, then removed: the volumes end as they began. Use volumes the ratios divide.
-  - [ ] The same with a 1-for-20 reverse split and volumes it does not divide: the difference is within the stated rounding.
-  - [ ] Bars before 2016 and in a compressed chunk are rescaled. Bars from the ex-date on are not.
-  - [ ] An error after the split is written leaves split and volumes as they were.
-  - [ ] The minute volume rule gives the same verdict for a session before and after a later split.
-- [ ] **Update the existing tests**: `test_split_refresh.py` and `test_price_check.py` now see rescaled volumes (D3).
-- [ ] **Success criteria**
-  - [ ] `rg "INSERT INTO splits|DELETE FROM splits|UPDATE splits" src` finds only `split_store.py` and the migrations. The move of a ticker's rows builds its SQL from a table list and is not a match.
+- [x] **Write `data/adjustment/split_store.py`** (D3, volume in today's shares)
+  - [x] A pure function gives the factor of a day: the product of `to/from` of the splits after it.
+  - [x] The store function takes one symbol, the splits to add or change and the dates to remove, each split with its source. In one transaction under the `(symbol, daily)` lock it writes them and multiplies each stored volume by new factor over old, rounded. Days with a quotient of 1 are not touched.
+  - [x] It raises for a split whose ex-date has not come (New York date). The callers leave such splits out first, so one of them does not stop the others.
+  - [x] Compressed chunks are updated as in `price_check.py`, which lifts the decompression limit for its transaction.
+- [x] **Write all splits through it**
+  - [x] `ingest.upsert_splits`. It leaves out splits whose ex-date has not come, and so does not depend on what the provider announces.
+  - [x] `split_refresh.store_split_history`. The rules for what is accepted and removed stay; the turn is stamped in the same transaction.
+  - [x] `price_check.py` needs no change. Confirm that it still finds the symbols by `splits.fetched_at`.
+- [x] **Test it** (unit for the factor, integration for the store)
+  - [x] A split added, then read again, then corrected, then removed: the volumes end as they began. Use volumes the ratios divide.
+  - [x] The same with a 1-for-20 reverse split and volumes it does not divide: the difference is within the stated rounding.
+  - [x] Bars before 2016 and in a compressed chunk are rescaled. Bars from the ex-date on are not.
+  - [x] An error after the split is written leaves split and volumes as they were.
+  - [x] The minute volume rule gives the same verdict for a session before and after a later split.
+- [x] **Update the existing tests**: `test_split_refresh.py` and `test_price_check.py` now see rescaled volumes (D3).
+- [x] **Success criteria**
+  - [x] `rg "INSERT INTO splits|DELETE FROM splits|UPDATE splits" src` finds only `split_store.py` and the migrations. The move of a ticker's rows builds its SQL from a table list and is not a match.
+
+*Note:* Decided: `test_split_refresh.py` and `test_price_check.py` asserted no volume, so no assertion changed; the first got one case that follows the volume.
+
+*Note:* Decided: the runner passes the New York date to the refresh, and a bulk split whose ratio is not positive is skipped like any other malformed entry.
 
 **Commit**: `feat: rescale stored volume whenever a split changes`
 

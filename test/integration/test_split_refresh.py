@@ -256,3 +256,27 @@ def test_health_fails_until_every_listed_symbol_is_read(
     eodhd.refresh(conn)
     assert splits_check(conn, now + timedelta(days=4)).ok
     assert not splits_check(conn, now + timedelta(days=50)).ok
+
+
+def test_the_stored_volume_follows_the_history(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    """A split that comes, then goes again because the prices speak against it."""
+    add_instrument(conn, "XLE")
+    add_daily_bar(conn, "XLE", date(2025, 12, 4), volume=100)
+    eodhd.history["XLE"] = [("2025-12-05", "2.000000/1.000000")]
+    eodhd.refresh(conn)
+    assert volumes(conn, "XLE") == [200]
+    add_daily_bar(conn, "XLE", date(2025, 12, 5), volume=100)
+    for day in (3, 8):
+        add_daily_bar(conn, "XLE", date(2025, 12, day), volume=0)
+    eodhd.refresh(conn)
+    assert stored(conn, "XLE") == []
+    assert volumes(conn, "XLE") == [0, 100, 100, 0]
+
+
+def volumes(conn: psycopg.Connection[Any], symbol: str) -> list[int]:
+    rows = conn.execute(
+        "SELECT volume FROM daily_ohlcv WHERE symbol = %s ORDER BY time", (symbol,)
+    ).fetchall()
+    return [row[0] for row in rows]

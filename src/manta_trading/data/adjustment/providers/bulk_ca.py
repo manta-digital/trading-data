@@ -53,11 +53,14 @@ def _parse_split_ratio(raw: str, ticker: str) -> tuple[Decimal, Decimal]:
             f"unexpected split ratio format for {ticker}: {raw!r}"
         )
     try:
-        return Decimal(parts[0].strip()), Decimal(parts[1].strip())
+        ratio_to, ratio_from = Decimal(parts[0].strip()), Decimal(parts[1].strip())
     except InvalidOperation as exc:
         raise ProviderPermanentError(
             f"non-numeric split ratio for {ticker}: {raw!r}"
         ) from exc
+    if ratio_to <= 0 or ratio_from <= 0:
+        raise ProviderPermanentError(f"split ratio of {ticker} not positive: {raw!r}")
+    return ratio_to, ratio_from
 
 
 def _parse_date(raw: str, ticker: str) -> date:
