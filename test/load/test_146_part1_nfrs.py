@@ -135,7 +135,7 @@ def test_sigterm_to_exit_latency_within_1_2x_symbol_time():
     SYMBOL_TIME = 0.5  # seconds of "work" per symbol
     bucket = QuotaBucket()
 
-    def fake_run_daily_cycle(*, symbols, should_continue):
+    def fake_run_daily_cycle(*, symbols, should_continue, polygon):
         from manta_trading.data.acquisition.daemon.daily import CycleReport
 
         report = CycleReport()

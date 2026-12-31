@@ -9,20 +9,27 @@ and that unactionable symbols are reported once rather than per symbol.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from unittest.mock import MagicMock, patch
 
 import pytest
+from market_day_support import WEEK, FakeDays
 
-from manta_trading.constants import DailyMode
 from manta_trading.data.acquisition.daemon.daily import (
+    CycleReport,
     DailyWorkList,
     run_daily_cycle,
 )
+from manta_trading.data.acquisition.daemon.market_days import WalkReport
+from manta_trading.data.acquisition.daemon.session_work import SessionToRead
 from manta_trading.data.acquisition.quota import QuotaBucket
 
 _UTC = UTC
 _MOD = "manta_trading.data.acquisition.daemon.daily"
+_WALK = "manta_trading.data.acquisition.daemon.market_days"
+_OWED = SessionToRead(
+    WEEK[-1], datetime.combine(WEEK[-1], time(21), UTC), owed=True
+)
 
 
 @pytest.fixture(autouse=True)
@@ -90,23 +97,44 @@ def _work(
     )
 
 
-def test_drained_scope_makes_no_provider_call():
-    """Every symbol already attempted this pass → return without touching HTTP."""
+def _cycle(
+    work,
+    *,
+    symbols: list[str] | None,
+    owed: list[SessionToRead],
+    days: FakeDays,
+) -> CycleReport:
+    """One cycle with the given work list and owed sessions, and no use of EODHD."""
     with (
         patch(f"{_MOD}.Settings", return_value=_FakeSettings()),
         patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
         patch(f"{_MOD}.httpx.Client", _ExplodingHTTPClient),
-        patch(f"{_MOD}.pending_daily_symbols", _work([])),
-        patch(f"{_MOD}._select_daily_mode") as mode,
-        patch(f"{_MOD}._run_steady_state_cycle") as steady,
-        patch(f"{_MOD}._process_daily_symbol") as per_sym,
+        patch(f"{_MOD}.pending_daily_symbols", work),
+        patch(f"{_WALK}.sessions_to_read", return_value=owed),
+        patch(f"{_WALK}.stocks_to_do", return_value=[]),
     ):
-        report = run_daily_cycle(symbols=["AAPL", "MSFT"])
+        return run_daily_cycle(symbols=symbols, polygon=days)
+
+
+def test_drained_scope_makes_no_provider_call():
+    """Every symbol already attempted this pass → return without touching HTTP."""
+    days = FakeDays()
+    with patch(f"{_MOD}._process_daily_symbol") as per_sym:
+        report = _cycle(_work([]), symbols=["AAPL", "MSFT"], owed=[], days=days)
 
     assert report.nothing_actionable is True
-    mode.assert_not_called()
-    steady.assert_not_called()
+    assert report.daily_pass_completed is True
+    assert days.asked == []
     per_sym.assert_not_called()
+
+
+def test_an_owed_session_is_work_for_a_drained_scope():
+    """Slice 195 D2: a session Polygon has not answered for is still to do."""
+    days = FakeDays()
+    report = _cycle(_work([]), symbols=None, owed=[_OWED], days=days)
+
+    assert report.nothing_actionable is False
+    assert days.asked == [_OWED.day]
 
 
 def test_drained_scope_reports_zero_outcomes():
@@ -117,40 +145,34 @@ def test_drained_scope_reports_zero_outcomes():
         patch(f"{_MOD}.httpx.Client", _ExplodingHTTPClient),
         patch(f"{_MOD}.pending_daily_symbols", _work([])),
     ):
-        report = run_daily_cycle(symbols=["AAPL"])
+        report = run_daily_cycle(symbols=["AAPL"], polygon=FakeDays())
 
     assert report.total == 0
     assert report.symbol_outcomes == {}
 
 
 def test_partial_scope_narrows_to_pending_only():
-    """A resumed pass hands only the unreached symbols downstream."""
+    """A resumed pass reads only the unreached symbols one by one."""
     with (
         patch(f"{_MOD}.Settings", return_value=_FakeSettings()),
         patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
         patch(f"{_MOD}.httpx.Client"),
         patch(
             f"{_MOD}.pending_daily_symbols",
-            _work(["DE", "EOG"]),
+            _work(["DE", "EOG"], ["NOCAL"], ["GHOST"]),
         ),
-        patch(
-            f"{_MOD}._select_daily_mode",
-            return_value=DailyMode.STEADY_STATE,
-        ) as mode,
-        patch(
-            f"{_MOD}._run_steady_state_cycle",
-            return_value=MagicMock(
-                success_count=2, partial_count=0, empty_count=0,
-                transient_failure_count=0, wall_clock_seconds=0.1, symbol_outcomes={},
-            ),
-        ) as steady,
+        patch(f"{_MOD}.one_by_one", return_value={}) as singles,
+        patch(f"{_MOD}.walk_owed_sessions", return_value=WalkReport()) as walk,
     ):
-        run_daily_cycle(symbols=["AAPL", "BAC", "CAT", "DE", "EOG"])
+        run_daily_cycle(
+            symbols=["AAPL", "BAC", "CAT", "DE", "EOG", "NOCAL", "GHOST"],
+            polygon=FakeDays(),
+        )
 
-    # Mode selection sees pending, not the full scope — a resumed pass should
-    # not be pushed into BACKFILL by symbols it already finished.
-    assert mode.call_args.args[1] == ["DE", "EOG"]
-    assert steady.call_args.kwargs["symbol_list"] == ["DE", "EOG"]
+    assert singles.call_args.args[1] == ["DE", "EOG"]
+    # The walk derives by itself which stocks still lack a session.
+    assert walk.call_args.args[2] == ["AAPL", "BAC", "CAT", "DE", "EOG"]
+    assert walk.call_args.kwargs["covers_all"] is False
 
 
 def test_unactionable_symbols_warn_once_not_per_symbol(caplog):
@@ -166,7 +188,7 @@ def test_unactionable_symbols_warn_once_not_per_symbol(caplog):
         ),
         caplog.at_level(logging.WARNING, logger=_MOD),
     ):
-        report = run_daily_cycle(symbols=unactionable)
+        report = run_daily_cycle(symbols=unactionable, polygon=FakeDays())
 
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1, f"expected one aggregate warning, got {len(warnings)}"
@@ -177,18 +199,19 @@ def test_unactionable_symbols_warn_once_not_per_symbol(caplog):
 def test_all_unactionable_scope_terminates_without_provider_call():
     """The non-termination D6 prevents: these must not stay pending forever."""
     unactionable = ["NOCAL1", "NOCAL2"]
-    with (
-        patch(f"{_MOD}.Settings", return_value=_FakeSettings()),
-        patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
-        patch(f"{_MOD}.httpx.Client", _ExplodingHTTPClient),
-        patch(
-            f"{_MOD}.pending_daily_symbols",
-            _work([], unactionable),
-        ),
-    ):
-        report = run_daily_cycle(symbols=unactionable)
+    days = FakeDays()
+    report = _cycle(_work([], unactionable), symbols=unactionable, owed=[], days=days)
 
     assert report.nothing_actionable is True
+    assert report.unactionable_no_calendar == 2
+    assert days.asked == []
+
+
+def test_an_owed_session_is_work_beside_unactionable_symbols():
+    report = _cycle(
+        _work([], ["NOCAL1", "NOCAL2"]), symbols=None, owed=[_OWED], days=FakeDays()
+    )
+    assert report.nothing_actionable is False
     assert report.unactionable_no_calendar == 2
 
 
@@ -208,7 +231,7 @@ def test_pass_boundary_is_derived_from_cycle_start():
         patch(f"{_MOD}.httpx.Client", _ExplodingHTTPClient),
         patch(f"{_MOD}.pending_daily_symbols", _capture),
     ):
-        run_daily_cycle(symbols=["AAPL"])
+        run_daily_cycle(symbols=["AAPL"], polygon=FakeDays())
 
     boundary = captured["boundary"]
     today = datetime.now(UTC).date()

@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+from market_day_support import FakeDays
 
 from manta_trading.constants import FetchEntryPoint
 from manta_trading.data.acquisition.daemon.daily import (
@@ -78,6 +79,11 @@ def _all_pending(_conn, symbol_list, _boundary) -> DailyWorkList:
     )
 
 
+def _all_singles(_conn, symbol_list) -> dict[str, bool]:
+    """Every symbol is read one by one from EODHD, as an index is."""
+    return dict.fromkeys(symbol_list, False)
+
+
 class TestRunDailyCycleHappyPath:
     def _run(
         self,
@@ -93,6 +99,7 @@ class TestRunDailyCycleHappyPath:
             patch("manta_trading.data.acquisition.daemon.daily.httpx.Client") as mock_http_cls,
             patch("manta_trading.data.acquisition.daemon.daily._last_completed_session", return_value=_dt(2024, 12, 31)),
             patch("manta_trading.data.acquisition.daemon.daily.pending_daily_symbols", _all_pending),
+            patch("manta_trading.data.acquisition.daemon.daily.one_by_one", _all_singles),
             patch("manta_trading.data.acquisition.daemon.daily.classify_outcome", return_value=outcome),
             patch("manta_trading.data.acquisition.daemon.daily.outcome_to_fetch_status", return_value=None),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
@@ -118,7 +125,7 @@ class TestRunDailyCycleHappyPath:
             mock_http_cls.return_value.__exit__ = MagicMock(return_value=False)
             mock_http.get.return_value = _mock_response(200, bars)
 
-            report = run_daily_cycle(symbols=symbols)
+            report = run_daily_cycle(symbols=symbols, polygon=FakeDays())
 
         return report, mock_update_gaps
 
@@ -155,6 +162,7 @@ class TestRunDailyCycleFailurePaths:
             patch("manta_trading.data.acquisition.daemon.daily.httpx.Client") as mock_http_cls,
             patch("manta_trading.data.acquisition.daemon.daily._last_completed_session", return_value=_dt(2024, 12, 31)),
             patch("manta_trading.data.acquisition.daemon.daily.pending_daily_symbols", _all_pending),
+            patch("manta_trading.data.acquisition.daemon.daily.one_by_one", _all_singles),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
             patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
             patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
@@ -177,7 +185,7 @@ class TestRunDailyCycleFailurePaths:
             mock_http_cls.return_value.__exit__ = MagicMock(return_value=False)
             mock_http.get.return_value = resp_mock
 
-            return run_daily_cycle(symbols=["AAPL"])
+            return run_daily_cycle(symbols=["AAPL"], polygon=FakeDays())
 
     @pytest.mark.parametrize("status", [500, 503])
     def test_5xx_recorded_as_transient_failure(self, status: int) -> None:

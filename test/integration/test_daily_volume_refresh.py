@@ -3,27 +3,23 @@
 The nightly pass runs a few hours after the close, when EODHD's volume is
 still short of the final figure (JPM 2026-12-01: 5,293,775 stored the next
 morning, 5,735,172 final). The bar used to be stored once and never touched
-again. These tests drive the real insert and the real steady-state pass
-against a real database, with EODHD mocked at the HTTP boundary.
+again. These tests drive the real insert and the real walk over the sessions
+against a real database, with a stand-in for Polygon.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
-from types import SimpleNamespace
-from urllib.parse import parse_qs, urlparse
 
-import httpx
 import psycopg
 import pytest
+from market_day_support import FakeDays, answer_all_before, bar, read_before
 from psycopg_pool import ConnectionPool
-from pytest import MonkeyPatch
 
 from manta_trading.constants import DAILY_REFRESH_TRAILING_SESSIONS
 from manta_trading.data.acquisition.daemon import daily
-from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
-from manta_trading.data.acquisition.quota import QuotaBucket
+from manta_trading.data.acquisition.daemon.market_days import walk_owed_sessions
 
 SESSIONS = [date(2024, 1, day) for day in (8, 9, 10, 11, 12)]
 LATEST = SESSIONS[-1]
@@ -39,18 +35,6 @@ def pool(migrated_db: str) -> Iterator[ConnectionPool]:
         migrated_db, min_size=1, max_size=2, open=True
     ) as connection_pool:
         yield connection_pool
-
-
-@pytest.fixture(autouse=True)
-def _env(monkeypatch: MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(
-        daily,
-        "_last_completed_session",
-        lambda _conn, _sym: datetime(2024, 1, 12, 14, 30, tzinfo=UTC),
-    )
-    token = QUOTA_BUCKET_VAR.set(QuotaBucket())
-    yield
-    QUOTA_BUCKET_VAR.reset(token)
 
 
 @pytest.fixture
@@ -157,29 +141,23 @@ def test_an_old_bar_keeps_its_stored_values(
 def test_the_nightly_pass_rereads_the_trailing_sessions(
     pool: ConnectionPool, migrated_db: str, stored_early: str
 ) -> None:
-    requested: list[str | None] = []
+    with psycopg.connect(migrated_db, autocommit=True) as conn:
+        read_before(conn, stored_early)
+        answer_all_before(conn, SESSIONS[0])
+    final = {stored_early: bar(FINAL_VOLUME)}
+    days = FakeDays(bars=dict.fromkeys(SESSIONS, final))
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        day = parse_qs(urlparse(str(request.url)).query).get("date", [None])[0]
-        requested.append(day)
-        bar_day = LATEST if day is None else date.fromisoformat(day)
-        return httpx.Response(200, json=[_bar(stored_early, bar_day, FINAL_VOLUME)])
-
-    daily._run_steady_state_cycle(
-        report=daily.CycleReport(),
-        symbol_list=[stored_early],
-        pool=pool,
-        http=httpx.Client(transport=httpx.MockTransport(handler)),
-        settings=SimpleNamespace(eodhd_api_key="k"),  # type: ignore[arg-type]
-        should_continue=None,
-        t0=PASS_TIME,
+    walk_owed_sessions(
+        pool,
+        days,
+        [stored_early],
+        pass_start=PASS_TIME,
+        now=PASS_TIME,
+        covers_all=False,
     )
 
     assert DAILY_REFRESH_TRAILING_SESSIONS == len(SESSIONS)
-    # The latest session comes from the undated call; the four before it are re-read.
-    assert sorted(day for day in requested if day is not None) == [
-        day.isoformat() for day in SESSIONS[:-1]
-    ]
+    assert days.asked == SESSIONS[::-1]
     volumes = _volumes(migrated_db, stored_early)
     assert {day: volumes[day] for day in SESSIONS} == {
         day: FINAL_VOLUME for day in SESSIONS

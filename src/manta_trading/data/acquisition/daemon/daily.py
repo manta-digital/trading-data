@@ -1,8 +1,8 @@
-"""Daily data acquisition daemon — data_gaps-driven cycle (slice 145/154)."""
+"""Daily data acquisition daemon (slices 145, 154, 195)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
@@ -11,6 +11,7 @@ import psycopg
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 from manta_trading.api.eodhd_sync import eodhd_get
+from manta_trading.api.polygon import MarketDays
 from manta_trading.config import Settings
 from manta_trading.constants import (
     DAEMON_LOCK_TIMEOUT,
@@ -28,6 +29,8 @@ from manta_trading.data.acquisition.daemon.daily_bars import (
     update_delisted_date_if_needed,
     update_first_data_date,
 )
+from manta_trading.data.acquisition.daemon.market_days import walk_owed_sessions
+from manta_trading.data.acquisition.daemon.session_work import one_by_one
 from manta_trading.data.acquisition.quota import CallType, QuotaWaitAborted
 from manta_trading.data.acquisition.outcomes import (
     ProviderResponseError,
@@ -38,10 +41,16 @@ from manta_trading.data.acquisition.state import (
     LastAttemptOutcome,
 )
 from manta_trading.data.acquisition.symbols import iter_active_instruments
+from manta_trading.data.adjustment.split_refresh import (
+    SplitRefreshReport,
+    refresh_symbol,
+)
+from manta_trading.data.adjustment.split_store import new_york_today
 from manta_trading.data.eodhd_ticker import eodhd_ticker
 from manta_trading.data.gaps import coalesce_data_gaps, update_data_gaps
 from manta_trading.data.gaps.daily_provider import daily_provider
 from manta_trading.data.locking import advisory_lock
+from manta_trading.data.quality.fetch_status import FetchStatus
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -49,6 +58,8 @@ _logger = get_logger(__name__)
 _UTC = timezone.utc
 _EODHD_BASE = "https://eodhd.com/api"
 _REQUEST_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=10.0, pool=5.0)
+
+type OnSymbol = Callable[[str, str, datetime | None, datetime | None, int], None]
 
 _DAILY_GRANULARITY: str = str(CycleGranularity.DAILY)
 """The granularity token this module writes and reads, as the DB stores it.
@@ -97,18 +108,18 @@ class CycleReport:
     """True when a DAILY pass walked its pending list to the end (slice 922).
 
     False means the pass stopped early — a shutdown between symbols, or an
-    aborted quota wait — so the remaining symbols were never attempted. A
-    pass with nothing actionable completed by definition: there was nothing
-    left to walk.
+    aborted quota wait — so the remaining symbols were never attempted, or that
+    the newest session is not published yet. A pass with nothing actionable
+    completed by definition: there was nothing left to walk.
 
     The daily exit code does not read this (Decision 5): it stays 0, as it
     was before pass_runs existed. This only distinguishes COMPLETE from
     INCOMPLETE in the recorded row."""
 
     nothing_actionable: bool = False
-    """True when the cycle derived an empty work list and made no provider
-    call. Lets the runner distinguish a drained scope from a closed cadence
-    gate without re-deriving the work list (912 D4)."""
+    """True when the cycle derived an empty work list, no session is owed, and it
+    made no provider call. Lets the runner distinguish a drained scope from a
+    closed cadence gate without re-deriving the work list (912 D4)."""
 
     @property
     def total(self) -> int:
@@ -137,7 +148,7 @@ class DailyWorkList:
     """Symbols whose calendar resolves to no completed trading session, so no
     fetch window can be computed for them. Excluded from ``pending``
     deliberately: leaving them there would make the work list non-terminating,
-    re-triggering the billable bulk EOD call on every cadence tick. Reported,
+    re-triggering billable calls on every cadence tick. Reported,
     not retried — fixing them is GitHub issue #4's job, not this slice's."""
 
     unknown_symbols: list[str]
@@ -204,8 +215,8 @@ as ``_last_completed_session``, which applies that same bound. Without it a
 calendar holding only *future* sessions satisfies this query and fails that
 one, so the symbol lands in ``pending``, gets skipped by the cycle for want of
 a fetch window, is never stamped, and returns to ``pending`` on the next
-cadence tick — a work list that cannot terminate, re-issuing the billable bulk
-EOD call every tick (912 review F002). The two must agree, and now do by
+cadence tick — a work list that cannot terminate, re-issuing billable
+calls every tick (912 review F002). The two must agree, and now do by
 construction rather than by coincidence.
 
 ``WHERE i.symbol = ANY(...)`` bounds the aggregate to the requested scope.
@@ -231,10 +242,10 @@ def pending_daily_symbols(
     symbols it never reached, and a process restart changes nothing.
 
     The signal is ``acquisition_state.last_attempt_ts``, which
-    ``update_data_gaps`` already writes on both the STEADY_STATE and BACKFILL
-    paths. A symbol legitimately carrying no bar for the session is stamped
-    ``empty`` and drops out, which is what makes the derived list terminate —
-    see D1 for why coverage-versus-session was rejected in its favour.
+    ``update_data_gaps`` already writes in both ways of reading. A symbol legitimately
+    carrying no bar for the session is stamped ``empty`` and drops out, which is what
+    makes the derived list terminate — see D1 for why coverage-versus-session was
+    rejected in its favour.
 
     Args:
         conn:          Open psycopg connection.
@@ -287,201 +298,215 @@ def pending_daily_symbols(
 
 def run_daily_cycle(
     *,
+    polygon: MarketDays,
     symbols: list[str] | None = None,
     should_continue: Callable[[], bool] | None = None,
-    on_symbol: Callable[[str, str, "datetime | None", "datetime | None", int], None]
-    | None = None,
+    on_symbol: OnSymbol | None = None,
 ) -> CycleReport:
     """Drive one daily-data acquisition pass over the instrument universe.
 
-    Reads MT_TIMESCALE_DB_URL and MT_EODHD_API_KEY from the environment.
-    Per-symbol transient failures are caught and recorded; HTTP 4xx (non-429)
-    propagates and crashes the cycle.
+    Two ways of reading, chosen per symbol (slice 195 D2):
 
-    Mode selection (slice 154):
-    - STEADY_STATE: all scope symbols have no UNKNOWN gaps → one bulk
-      /eod-bulk-last-day call for the full US exchange.
-    - BACKFILL: any symbol has UNKNOWN gaps → per-symbol /eod calls.
+    - one by one from EODHD: the indexes, and each stock whose history was never
+      answered. Its failures are recorded per symbol and do not end the pass;
+    - by session from Polygon: every other stock (``market_days``).
+
+    An error in one way does not stop the other; the cycle raises at the end. Reads
+    MT_TIMESCALE_DB_URL and MT_EODHD_API_KEY from the environment.
 
     Args:
+        polygon: Answers one session for every stock.
         symbols: Optional explicit scope; defaults to ``iter_active_instruments``.
-        should_continue: Optional zero-arg callable polled at the top of each
-            per-symbol iteration. When it returns False the cycle exits
-            cleanly between symbols. Default ``None`` preserves the slice 145
-            behavior (cycle always processes its full scope). The slice 146
-            runner supplies a callback that flips on SIGTERM.
-        on_symbol: Optional callback invoked after each symbol completes in
-            BACKFILL mode. Receives (symbol, outcome_str, None, None) — the
-            trailing Nones match the minute cycle's chunk window signature so
-            the same callback works for both. Not called in STEADY_STATE.
+        should_continue: Optional zero-arg callable polled between symbols and
+            sessions. When it returns False the cycle exits cleanly.
+        on_symbol: Optional callback for each symbol attempted. Receives
+            (symbol, outcome_str, None, None, 0); the Nones match the minute
+            cycle's chunk window signature so the same callback works for both.
     """
     t0 = datetime.now(_UTC)
     settings = Settings()
     report = CycleReport()
+    go_on = should_continue or (lambda: True)
 
     if not settings.timescale_db_url:
         raise RuntimeError("MT_TIMESCALE_DB_URL is not set")
     if not settings.eodhd_api_key:
         raise RuntimeError("MT_EODHD_API_KEY is not set")
 
-    with ConnectionPool(
-        settings.timescale_db_url,
-        min_size=1,
-        max_size=4,
-        configure=make_configure_connection(DB_BULK_SESSION),
-    ) as pool:
-        with httpx.Client(timeout=_REQUEST_TIMEOUT) as http:
-            if symbols is not None:
-                symbol_list = symbols
-            else:
-                with pool.connection() as conn:
-                    symbol_list = [
-                        row.symbol
-                        for row in iter_active_instruments(
-                            conn,
-                            ordering="most_stale_first",
-                            granularity=_DAILY_GRANULARITY,
-                        )
-                    ]
+    errors: list[Exception] = []
+    with (
+        ConnectionPool(
+            settings.timescale_db_url,
+            min_size=1,
+            max_size=4,
+            configure=make_configure_connection(DB_BULK_SESSION),
+        ) as pool,
+        httpx.Client(timeout=_REQUEST_TIMEOUT) as http,
+    ):
+        scope = symbols if symbols is not None else _active_symbols(pool)
+        # Remaining work is derived from durable per-symbol state (912 D1): an
+        # interrupted pass resumes at exactly the symbols it never reached.
+        with pool.connection() as conn:
+            work = pending_daily_symbols(conn, scope, daily_pass_boundary(t0))
+            singles = one_by_one(conn, work.pending)
+        _report_unactionable(report, work, len(scope))
 
-            # Derive remaining work from durable per-symbol state (912 D1).
-            # An interrupted pass resumes here at exactly the symbols it never
-            # reached; a restart changes nothing, because nothing is tracked.
-            with pool.connection() as conn:
-                work = pending_daily_symbols(conn, symbol_list, daily_pass_boundary(t0))
-
-            scope_size = len(symbol_list)
-            # From here on, `symbol_list` is the *pending* set: every downstream
-            # loop, count, and remaining-work message should describe work still
-            # to do, not the full scope. `scope_size` keeps the original for
-            # logging.
-            symbol_list = work.pending
-
-            report.unactionable_no_calendar = len(work.unactionable_no_calendar)
-            report.unknown_symbols = len(work.unknown_symbols)
-            # One line per cycle each, never one per symbol (912 D6): ~906
-            # instruments are in this state on prod, and per-symbol warnings are
-            # precisely how the condition stayed invisible. The two causes get
-            # their own message because they need different actions from the
-            # operator (912 review F008).
-            if work.unactionable_no_calendar:
-                _logger.warning(
-                    "run_daily_cycle: %d of %d scope symbols have no completed "
-                    "trading session on their calendar and cannot be fetched "
-                    "(e.g. %s) — see issue #4",
-                    len(work.unactionable_no_calendar),
-                    scope_size,
-                    ", ".join(work.unactionable_no_calendar[:5]),
-                )
-            if work.unknown_symbols:
-                _logger.warning(
-                    "run_daily_cycle: %d of %d requested symbols are not in "
-                    "`instruments` and were skipped (e.g. %s) — check the "
-                    "symbol list or seed the universe; unrelated to issue #4",
-                    len(work.unknown_symbols),
-                    scope_size,
-                    ", ".join(work.unknown_symbols[:5]),
-                )
-
-            if not symbol_list:
-                report.nothing_actionable = True
-                # Nothing to walk is a walk that finished (slice 922).
-                report.daily_pass_completed = True
-                report.wall_clock_seconds = (datetime.now(_UTC) - t0).total_seconds()
-                _logger.info(
-                    "run_daily_cycle: no actionable work — %d scope symbols "
-                    "all attempted this pass or unactionable (%d no calendar, "
-                    "%d unknown); no provider call made",
-                    scope_size,
-                    len(work.unactionable_no_calendar),
-                    len(work.unknown_symbols),
-                )
-                return report
-
-            # Determine mode: STEADY_STATE iff all pending symbols are caught up.
-            with pool.connection() as conn:
-                mode = _select_daily_mode(conn, symbol_list)
-
-            _logger.info(
-                "run_daily_cycle: mode=%s scope=%d symbols "
-                "(%d pending, %d unactionable)",
-                mode,
-                scope_size,
-                len(symbol_list),
-                len(work.unactionable_no_calendar),
+        singles_done, walk = False, None
+        try:
+            singles_done = _read_one_by_one(
+                singles,
+                report,
+                pool=pool,
+                http=http,
+                settings=settings,
+                should_continue=go_on,
+                on_symbol=on_symbol,
             )
+        except Exception as exc:
+            _logger.exception("run_daily_cycle: the read one by one ended early")
+            errors.append(exc)
+        try:
+            unactionable = set(work.unactionable)
+            walk = walk_owed_sessions(
+                pool,
+                polygon,
+                [symbol for symbol in scope if symbol not in unactionable],
+                pass_start=daily_pass_boundary(t0),
+                now=t0,
+                covers_all=symbols is None,
+                should_continue=go_on,
+            )
+            for symbol, outcome in walk.outcomes.items():
+                _count_outcome(report, symbol, outcome, on_symbol)
+            walk.raise_if_failed()
+        except Exception as exc:
+            _logger.exception("run_daily_cycle: the read by session failed")
+            errors.append(exc)
 
-            if mode == DailyMode.STEADY_STATE:
-                # Mutates the caller's report rather than returning a new one:
-                # rebinding here discarded the un-actionable counts set above,
-                # while the BACKFILL branch below preserved them, so the two
-                # modes disagreed on what a report contained (912 review F001).
-                try:
-                    # Completion is set inside the helper, at the one point
-                    # where the walk actually ran to the end. Setting it
-                    # here marked an interrupted pass COMPLETE: the helper
-                    # returns early on a shutdown check and on a failed bulk
-                    # call, and breaks mid-loop on shutdown, and a plain
-                    # return is indistinguishable from a full walk
-                    # (922 review F004).
-                    _run_steady_state_cycle(
-                        report=report,
-                        symbol_list=symbol_list,
-                        pool=pool,
-                        http=http,
-                        settings=settings,
-                        should_continue=should_continue,
-                        t0=t0,
-                    )
-                except QuotaWaitAborted:
-                    _logger.info(
-                        "run_daily_cycle: quota wait aborted by shutdown — exiting"
-                    )
-            else:
-                for sym in symbol_list:
-                    if should_continue is not None and not should_continue():
-                        _logger.info(
-                            "run_daily_cycle: should_continue=False — exiting "
-                            "between symbols (processed=%d, remaining=%d)",
-                            report.total,
-                            len(symbol_list) - report.total,
-                        )
-                        break
-                    try:
-                        outcome = _process_daily_symbol(
-                            sym,
-                            pool=pool,
-                            http=http,
-                            settings=settings,
-                            via=FetchEntryPoint.CYCLE,
-                        )
-                    except QuotaWaitAborted:
-                        _logger.info(
-                            "run_daily_cycle: quota wait aborted by shutdown — "
-                            "exiting (processed=%d, remaining=%d)",
-                            report.total,
-                            len(symbol_list) - report.total,
-                        )
-                        break
-                    report.symbol_outcomes[sym] = str(outcome)
-                    if outcome == LastAttemptOutcome.SUCCESS:
-                        report.success_count += 1
-                    elif outcome == LastAttemptOutcome.PARTIAL:
-                        report.partial_count += 1
-                    elif outcome == LastAttemptOutcome.EMPTY:
-                        report.empty_count += 1
-                    else:
-                        report.transient_failure_count += 1
-                    if on_symbol is not None:
-                        on_symbol(sym, str(outcome), None, None, 0)
-                else:
-                    # No break: every pending symbol was attempted. A `break`
-                    # above (shutdown, or an aborted quota wait) skips this and
-                    # leaves the pass INCOMPLETE (slice 922).
-                    report.daily_pass_completed = True
-
+    if walk is not None:
+        # An owed session is work, also when every symbol is stamped.
+        report.nothing_actionable = not singles and not walk.had_work
+        report.daily_pass_completed = singles_done and walk.completed
+        if walk.unpublished is not None:
+            _logger.info(
+                "run_daily_cycle: Polygon has no bars of %s yet; the next firing "
+                "asks again",
+                walk.unpublished,
+            )
     report.wall_clock_seconds = (datetime.now(_UTC) - t0).total_seconds()
+    _logger.info(
+        "run_daily_cycle: %d of %d scope symbols attempted (%d one by one)",
+        report.total,
+        len(scope),
+        len(singles),
+    )
+    if len(errors) > 1:
+        raise ExceptionGroup("both ways of reading daily bars failed", errors)
+    if errors:
+        raise errors[0]
     return report
+
+
+def _active_symbols(pool: ConnectionPool) -> list[str]:
+    with pool.connection() as conn:
+        rows = iter_active_instruments(
+            conn, ordering="most_stale_first", granularity=_DAILY_GRANULARITY
+        )
+        return [row.symbol for row in rows]
+
+
+def _report_unactionable(
+    report: CycleReport, work: DailyWorkList, scope_size: int
+) -> None:
+    """Count what the cycle cannot act on, with one line per cause (912 D6).
+
+    Never one per symbol: ~906 instruments are in this state on prod, and per-symbol
+    warnings are precisely how the condition stayed invisible. The two causes need
+    different actions from the operator (912 review F008).
+    """
+    report.unactionable_no_calendar = len(work.unactionable_no_calendar)
+    report.unknown_symbols = len(work.unknown_symbols)
+    if work.unactionable_no_calendar:
+        _logger.warning(
+            "run_daily_cycle: %d of %d scope symbols have no completed "
+            "trading session on their calendar and cannot be fetched "
+            "(e.g. %s) — see issue #4",
+            len(work.unactionable_no_calendar),
+            scope_size,
+            ", ".join(work.unactionable_no_calendar[:5]),
+        )
+    if work.unknown_symbols:
+        _logger.warning(
+            "run_daily_cycle: %d of %d requested symbols are not in "
+            "`instruments` and were skipped (e.g. %s) — check the "
+            "symbol list or seed the universe; unrelated to issue #4",
+            len(work.unknown_symbols),
+            scope_size,
+            ", ".join(work.unknown_symbols[:5]),
+        )
+
+
+def _count_outcome(
+    report: CycleReport,
+    symbol: str,
+    outcome: LastAttemptOutcome,
+    on_symbol: OnSymbol | None,
+) -> None:
+    report.symbol_outcomes[symbol] = str(outcome)
+    if outcome == LastAttemptOutcome.SUCCESS:
+        report.success_count += 1
+    elif outcome == LastAttemptOutcome.PARTIAL:
+        report.partial_count += 1
+    elif outcome == LastAttemptOutcome.EMPTY:
+        report.empty_count += 1
+    else:
+        report.transient_failure_count += 1
+    if on_symbol is not None:
+        on_symbol(symbol, str(outcome), None, None, 0)
+
+
+def _read_one_by_one(
+    singles: Mapping[str, bool],
+    report: CycleReport,
+    *,
+    pool: ConnectionPool,
+    http: httpx.Client,
+    settings: Settings,
+    should_continue: Callable[[], bool],
+    on_symbol: OnSymbol | None,
+) -> bool:
+    """Read each symbol's whole history from EODHD; False if stopped in between.
+
+    ``singles`` says of each symbol whether it is a new stock.
+    """
+    for symbol, is_new_stock in singles.items():
+        if not should_continue():
+            _logger.info(
+                "run_daily_cycle: should_continue=False — exiting "
+                "between symbols (processed=%d, remaining=%d)",
+                report.total,
+                len(singles) - report.total,
+            )
+            return False
+        try:
+            outcome = _process_daily_symbol(
+                symbol,
+                pool=pool,
+                http=http,
+                settings=settings,
+                via=FetchEntryPoint.CYCLE,
+                new_stock=is_new_stock,
+            )
+        except QuotaWaitAborted:
+            _logger.info(
+                "run_daily_cycle: quota wait aborted by shutdown — "
+                "exiting (processed=%d, remaining=%d)",
+                report.total,
+                len(singles) - report.total,
+            )
+            return False
+        _count_outcome(report, symbol, outcome, on_symbol)
+    return True
 
 
 def _select_daily_mode(conn: psycopg.Connection, symbol_list: list[str]) -> DailyMode:
@@ -796,10 +821,28 @@ def _process_daily_symbol(
     http: httpx.Client,
     settings: Settings,
     via: FetchEntryPoint,
+    new_stock: bool = False,
 ) -> LastAttemptOutcome:
     try:
+        if new_stock:
+            # EODHD's volume is in today's shares, so a split that came after the
+            # bars would rescale them a second time (slice 195 D2).
+            with pool.connection() as conn:
+                refresh_symbol(
+                    conn,
+                    http,
+                    symbol,
+                    SplitRefreshReport(),
+                    api_key=str(settings.eodhd_api_key),
+                    today=new_york_today(),
+                )
         return _do_daily_symbol(
-            symbol, pool=pool, http=http, settings=settings, via=via
+            symbol,
+            pool=pool,
+            http=http,
+            settings=settings,
+            via=via,
+            absent_is_hole=new_stock,
         )
     except QuotaWaitAborted:
         # Shutdown, not a failure — must reach the cycle loop, so it cannot
@@ -849,7 +892,13 @@ def _do_daily_symbol(
     via: FetchEntryPoint,
     force_reset_terminal: bool = False,
     window: tuple[date, date] | None = None,
+    absent_is_hole: bool = False,
 ) -> LastAttemptOutcome:
+    """Read one symbol's history from EODHD and store it in one transaction.
+
+    ``absent_is_hole``: a whole history is an answer for each of its days, so a day
+    without a bar is a ``PROVIDER_HOLE`` whatever else came (slice 195 D2).
+    """
     with pool.connection() as conn:
         target_end = _last_completed_session(conn, symbol)
     if target_end is None:
@@ -893,6 +942,8 @@ def _do_daily_symbol(
     response = eodhd_get(http, url, CallType.EOD)
     outcome = classify_outcome(response, target_start, target_end)
     fetch_status = outcome_to_fetch_status(outcome)
+    if absent_is_hole and outcome != LastAttemptOutcome.TRANSIENT_FAILURE:
+        fetch_status = FetchStatus.PROVIDER_HOLE
 
     bars: list[dict] = []
     if outcome not in (LastAttemptOutcome.TRANSIENT_FAILURE, LastAttemptOutcome.EMPTY):

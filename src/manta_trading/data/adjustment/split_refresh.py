@@ -160,16 +160,12 @@ def refresh_splits(
         changed = []
     for symbol in dict.fromkeys([*changed, *read_due_symbols(conn, SPLITS, limit)]):
         try:
-            history = _fetch_history(client, symbol, api_key)
+            refresh_symbol(conn, client, symbol, report, api_key=api_key, today=today)
         except ProviderPermanentError as exc:
             # One unreadable answer must not stop the other symbols. It is
             # reported, and the symbol is due again in the next pass.
             _logger.error("split refresh: %s: %s", symbol, exc)
             report.failed.append(symbol)
-            continue
-        # An announced split is stored once its ex-date has come (issue #109).
-        past = [one for one in history if one.ex_date <= today]
-        store_split_history(conn, symbol, past, report)
     _logger.info(
         "split refresh: %d symbols; %d splits added, %d changed, %d removed; "
         "%d refused, %d symbols failed",
@@ -181,6 +177,25 @@ def refresh_splits(
         len(report.failed),
     )
     return report
+
+
+def refresh_symbol(
+    conn: psycopg.Connection[Any],
+    client: httpx.Client,
+    symbol: str,
+    report: SplitRefreshReport,
+    *,
+    api_key: str,
+    today: date,
+) -> None:
+    """Re-read the split history of one symbol, in a transaction of its own.
+
+    Raises ``ProviderPermanentError`` when EODHD's answer cannot be read.
+    """
+    history = _fetch_history(client, symbol, api_key)
+    # An announced split is stored once its ex-date has come (issue #109).
+    past = [one for one in history if one.ex_date <= today]
+    store_split_history(conn, symbol, past, report)
 
 
 def _fetch_history(client: httpx.Client, symbol: str, api_key: str) -> list[Split]:
@@ -213,6 +228,7 @@ def _is_contradicted(conn: psycopg.Connection[Any], split: Split) -> bool:
 __all__ = [
     "SplitRefreshReport",
     "read_changed_symbols",
+    "refresh_symbol",
     "refresh_splits",
     "store_split_history",
 ]

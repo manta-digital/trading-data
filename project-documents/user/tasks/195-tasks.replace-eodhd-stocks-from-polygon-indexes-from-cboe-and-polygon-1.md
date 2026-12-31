@@ -254,27 +254,35 @@ The bars still come from EODHD after this task.
 
 ### Task 9b: The daily cycle reads by session (effort 3)
 
-- [ ] **Change `run_daily_cycle`** (`daemon/daily.py`). It gets the Polygon client as a required keyword argument, `polygon`, and the runner passes it. The choice between the two ways of reading is made per symbol, no longer once for the whole list
-  - [ ] First the new stocks and, until file 2, the indexes: the per-symbol read from EODHD. Then the stocks with an answered history: Task 8b.
-  - [ ] A new stock's splits are read and stored first, through `split_refresh`. Its bars, its gap rows and its state row, named `polygon`, follow in one transaction. Days EODHD does not have become `PROVIDER_HOLE`.
-  - [ ] An owed or failed session is work, also when every symbol is stamped: `nothing_actionable` is then false.
-  - [ ] An error in one way of reading does not stop the other. The cycle raises at the end.
-  - [ ] An unpublished newest session closes the pass as INCOMPLETE.
-- [ ] **Test it**
-  - [ ] A stock added in stage 1: its history comes from EODHD, it has one daily state row, `polygon`, and the next pass reads it from Polygon.
-  - [ ] A new stock with a split in its history: the volume before the split equals EODHD's, before and after the next split refresh.
-  - [ ] A new stock whose history read is killed, also between its splits and its bars, is read again as new. One with an empty answer is not.
-  - [ ] An index and a stock in the same cycle each use their own source.
-  - [ ] No new stock and no index, and an EODHD client that fails on every request: the pass is COMPLETE. An old `UNKNOWN` gap row does not change that.
-  - [ ] With `--stop-when-done` a pass with an unpublished session ends the process.
-- [ ] **Update the existing tests** (D2). After this task only `test_daily_mode_selection_sql.py` still uses a name that Task 9c deletes
-  - [ ] Every direct call of `run_daily_cycle` passes a client: `test_daily.py`, `test_daily_completion_flag.py`, `test_daily_cycle_work_gating.py`, `test_review_fixes_912.py`. The fakes of it accept the argument: `RecordingDailyCycle` in `_harness.py`, those in `test_runner_sigterm.py`, `load/test_146_part1_nfrs.py` and `load/test_146_part2_nfrs.py`, and any other that names its arguments.
-  - [ ] `test_daily_bulk_eod.py` goes: it reads in bulk through `run_daily_cycle`.
-  - [ ] `test_daily_completion_flag.py` keeps its cases and tests the session walk in place of `_run_steady_state_cycle`: a full walk is complete; a stop before the read, a failed read and a stop between symbols are not. Its import of `DailyMode`, its patch of `_select_daily_mode` and the text at its head that names the old function go.
-  - [ ] `test_steady_state_preserves_unactionable_counts` in `test_review_fixes_912.py` patches the session walk, no longer the mode, and its docstring says so. `test_warnings_name_the_right_cause` patches the query for owed sessions with none. The rest of that file stays.
-  - [ ] In `integration/`, `test_the_nightly_pass_rereads_the_trailing_sessions` (`test_daily_volume_refresh.py`) and the helper `_bulk` (`test_final_daily_fetch.py`) call the session walk with a fake client.
-  - [ ] `test_daily_cycle_work_gating.py` patches `_select_daily_mode` and `_run_steady_state_cycle`. It patches the session walk instead, and the query for owed sessions.
-  - [ ] D2 reverses two of its cases, `test_drained_scope_makes_no_provider_call` and `test_all_unactionable_scope_terminates_without_provider_call`: `nothing_actionable` is true only while no session is owed. Each keeps its assertion with no owed session and gets a second case with one, where it is false.
+- [x] **Change `run_daily_cycle`** (`daemon/daily.py`). It gets the Polygon client as a required keyword argument, `polygon`, and the runner passes it. The choice between the two ways of reading is made per symbol, no longer once for the whole list
+  - [x] First the new stocks and, until file 2, the indexes: the per-symbol read from EODHD. Then the stocks with an answered history: Task 8b.
+  - [x] A new stock's splits are read and stored first, through `split_refresh`. Its bars, its gap rows and its state row, named `polygon`, follow in one transaction. Days EODHD does not have become `PROVIDER_HOLE`.
+  - [x] An owed or failed session is work, also when every symbol is stamped: `nothing_actionable` is then false.
+  - [x] An error in one way of reading does not stop the other. The cycle raises at the end.
+  - [x] An unpublished newest session closes the pass as INCOMPLETE.
+- [x] **Test it**
+  - [x] A stock added in stage 1: its history comes from EODHD, it has one daily state row, `polygon`, and the next pass reads it from Polygon.
+  - [x] A new stock with a split in its history: the volume before the split equals EODHD's, before and after the next split refresh.
+  - [x] A new stock whose history read is killed, also between its splits and its bars, is read again as new. One with an empty answer is not.
+  - [x] An index and a stock in the same cycle each use their own source.
+  - [x] No new stock and no index, and an EODHD client that fails on every request: the pass is COMPLETE. An old `UNKNOWN` gap row does not change that.
+  - [x] With `--stop-when-done` a pass with an unpublished session ends the process.
+- [x] **Update the existing tests** (D2). After this task only `test_daily_mode_selection_sql.py` still uses a name that Task 9c deletes
+  - [x] Every direct call of `run_daily_cycle` passes a client: `test_daily.py`, `test_daily_completion_flag.py`, `test_daily_cycle_work_gating.py`, `test_review_fixes_912.py`. The fakes of it accept the argument: `RecordingDailyCycle` in `_harness.py`, those in `test_runner_sigterm.py`, `load/test_146_part1_nfrs.py` and `load/test_146_part2_nfrs.py`, and any other that names its arguments.
+  - [x] `test_daily_bulk_eod.py` goes: it reads in bulk through `run_daily_cycle`.
+  - [x] `test_daily_completion_flag.py` keeps its cases and tests the session walk in place of `_run_steady_state_cycle`: a full walk is complete; a stop before the read, a failed read and a stop between symbols are not. Its import of `DailyMode`, its patch of `_select_daily_mode` and the text at its head that names the old function go.
+  - [x] `test_steady_state_preserves_unactionable_counts` in `test_review_fixes_912.py` patches the session walk, no longer the mode, and its docstring says so. `test_warnings_name_the_right_cause` patches the query for owed sessions with none. The rest of that file stays.
+  - [x] In `integration/`, `test_the_nightly_pass_rereads_the_trailing_sessions` (`test_daily_volume_refresh.py`) and the helper `_bulk` (`test_final_daily_fetch.py`) call the session walk with a fake client.
+  - [x] `test_daily_cycle_work_gating.py` patches `_select_daily_mode` and `_run_steady_state_cycle`. It patches the session walk instead, and the query for owed sessions.
+  - [x] D2 reverses two of its cases, `test_drained_scope_makes_no_provider_call` and `test_all_unactionable_scope_terminates_without_provider_call`: `nothing_actionable` is true only while no session is owed. Each keeps its assertion with no owed session and gets a second case with one, where it is false.
+
+*Note:* `run_daily_cycle` was split into functions of its own while it changed. A verbose run now prints a line per stock of the session read too.
+
+*Note:* A stock without a trading calendar and an unknown symbol are left out of the session read, as they are of the read one by one.
+
+*Note:* Bars of a new stock are read one by one in the pass that finds it, so a session owed in that pass is counted without its Polygon bar. The re-read of the trailing sessions stores it in the next pass.
+
+*Note:* In `test_daily_completion_flag.py` a failed read raises, so the pass is recorded as FAILED; the test says that. Its two cases of a helper that stopped or finished are now the same cases as those of the walk, because the whole of `run_daily_cycle` is driven.
 
 **Commit**: `feat: read daily stock bars from Polygon`
 

@@ -1,7 +1,7 @@
 """The final daily fetch ends a delisted row at its last stored bar (slice 176 D5).
 
-Both call sites of ``update_delisted_date_if_needed`` in ``daemon/daily.py``,
-against a real database with EODHD mocked at the HTTP boundary.
+Both reads that call ``update_delisted_date_if_needed``, one by one and by session,
+against a real database with the provider mocked.
 """
 
 from __future__ import annotations
@@ -14,12 +14,15 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from market_day_support import FakeDays
 from psycopg_pool import ConnectionPool
 from pytest import MonkeyPatch
 
 from manta_trading.constants import FetchEntryPoint
 from manta_trading.data.acquisition.daemon import daily
+from manta_trading.data.acquisition.daemon.market_days import store_sessions
 from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
+from manta_trading.data.acquisition.daemon.session_work import SessionToRead
 from manta_trading.data.acquisition.outcomes import LastAttemptOutcome
 from manta_trading.data.acquisition.quota import QuotaBucket
 
@@ -108,16 +111,9 @@ def _per_symbol(
     )
 
 
-def _bulk(pool: ConnectionPool, http: httpx.Client, symbol: str) -> None:
-    daily._run_steady_state_cycle(
-        report=daily.CycleReport(),
-        symbol_list=[symbol],
-        pool=pool,
-        http=http,
-        settings=SimpleNamespace(eodhd_api_key="k"),  # type: ignore[arg-type]
-        should_continue=None,
-        t0=SESSION_END,
-    )
+def _by_session(pool: ConnectionPool, days: FakeDays, symbol: str) -> None:
+    session = SessionToRead(SESSION_END.date(), SESSION_END, owed=True)
+    store_sessions(pool, days, [session], [symbol], covers_all=False)
 
 
 def test_per_symbol_fetch_with_no_bars_ends_the_row_at_its_last_bar(
@@ -133,7 +129,7 @@ def test_every_pass_stamps_the_one_row_of_the_stock(
     pool: ConnectionPool, migrated_db: str, delisted: str
 ) -> None:
     _per_symbol(pool, _client(200, []), delisted)
-    _bulk(pool, _client(200, []), delisted)
+    _by_session(pool, FakeDays(), delisted)
     with psycopg.connect(migrated_db) as conn:
         rows = conn.execute(
             "SELECT granularity, provider FROM acquisition_state WHERE symbol = %s",
@@ -157,16 +153,16 @@ def test_per_symbol_failed_call_leaves_the_date_null(
     assert _delisted_date(migrated_db, delisted) is None
 
 
-def test_bulk_fetch_with_no_bars_ends_the_row_at_its_last_bar(
+def test_session_without_a_bar_ends_the_row_at_its_last_bar(
     pool: ConnectionPool, migrated_db: str, delisted: str
 ) -> None:
-    _bulk(pool, _client(200, []), delisted)
+    _by_session(pool, FakeDays(), delisted)
     assert _delisted_date(migrated_db, delisted) == LAST_BAR
     assert _gaps_after_the_last_bar(migrated_db, delisted) == 0
 
 
-def test_bulk_response_that_fails_to_parse_changes_no_date(
+def test_a_session_that_failed_changes_no_date(
     pool: ConnectionPool, migrated_db: str, delisted: str
 ) -> None:
-    _bulk(pool, _client(200, b"<html>not json</html>"), delisted)
+    _by_session(pool, FakeDays(refused=[SESSION_END.date()]), delisted)
     assert _delisted_date(migrated_db, delisted) is None

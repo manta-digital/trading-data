@@ -172,6 +172,7 @@ class RecordingDailyCycle:
         symbols: list[str] | None = None,
         should_continue: Callable[[], bool] | None = None,
         on_symbol: Callable[..., None] | None = None,
+        polygon: Any = None,
     ) -> CycleReport:
         self.ran_at.append(self.clock())
         scope = list(symbols or [])

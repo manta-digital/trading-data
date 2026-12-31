@@ -107,7 +107,7 @@ def test_single_symbol_fast_path_wall_clock_under_120s() -> None:
     fake_report = CycleReport(success_count=1)
 
     def fast_daily_cycle(
-        *, symbols: list[str] | None, should_continue: object
+        *, symbols: list[str] | None, should_continue: object, polygon: object
     ) -> CycleReport:
         return fake_report
 
@@ -144,7 +144,7 @@ def test_memory_rss_increase_under_200mb_one_pass() -> None:
     fake_report = CycleReport(success_count=500)
 
     def noop_daily(
-        *, symbols: list[str] | None, should_continue: object
+        *, symbols: list[str] | None, should_continue: object, polygon: object
     ) -> CycleReport:
         return fake_report
 

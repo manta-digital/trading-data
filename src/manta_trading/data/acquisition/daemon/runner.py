@@ -113,8 +113,8 @@ class RunnerConfig:
     ``daily_retry_interval``: how soon after a daily cycle ends the next may
     start. Operator-tunable via ``MT_DAILY_CYCLE_RETRY_MINUTES`` because the
     right value is an empirical trade — short enough that an interrupted pass
-    resumes promptly, long enough that a provider outage does not re-issue the
-    100-credit bulk EOD call on every tick for the rest of the day (912
+    resumes promptly, long enough that a provider outage does not repeat
+    its calls on every tick for the rest of the day (912
     review F002).
     """
 
@@ -573,7 +573,9 @@ class Runner:
                 report = steps.run(
                     "daily cycle",
                     lambda: self._run_daily_cycle(
-                        symbols=symbols, should_continue=self._should_continue
+                        symbols=symbols,
+                        should_continue=self._should_continue,
+                        polygon=polygon,
                     ),
                 )
                 steps.run(

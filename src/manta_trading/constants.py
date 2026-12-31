@@ -419,8 +419,8 @@ Only the **default**: the operator overrides it with
 ``MT_DAILY_CYCLE_RETRY_MINUTES`` or ``--daily-retry-minutes``. It is tunable
 because the right value is empirical, not derivable — a shorter interval
 resumes an interrupted pass sooner, while a longer one spends fewer credits
-when the provider is failing, since each retry re-issues the bulk EOD call and
-``eodhd_get`` consumes the bucket once per retry attempt.
+when the provider is failing, since each retry asks again and ``eodhd_get``
+consumes the bucket once per retry attempt.
 
 Raised from 15 to 30 minutes after the slice 912 code review (F002): observed
 catch-up once a provider recovers is under two hours, so polling every 15
@@ -1014,14 +1014,14 @@ flat 100 credits.
 """
 
 DAILY_REFRESH_TRAILING_SESSIONS: int = 5
-"""Completed sessions the steady-state daily pass re-reads on every run.
+"""Completed sessions the daily pass re-reads on every run.
 
 EODHD's volume for a session is not final when the pass first stores it, a
 few hours after the close: of the bars stored one day after their session,
 16% to 52% of the large names were more than 0.5% short of the final figure
 (five sessions, 2026-09 to 2026-12), while bars stored three or more days
-after were right. Each re-read session is one dated bulk call
-(``EODHD_BULK_EOD_BASE_COST`` credits).
+after were right. Since slice 195 Polygon answers, one call a session. How long it
+revises a session has not been measured, so the window stays.
 """
 
 DAILY_BAR_REVISION_DAYS: int = 14
