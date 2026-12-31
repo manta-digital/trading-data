@@ -4,14 +4,20 @@ slice: replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon
 project: trading-data
 lld: user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md
 parent: user/architecture/140-slices.data-quality-operations.md
-dependencies: [176, 178, 180]
-projectState: >
-  State when this file starts, on the slice branch: files 1 and 2 are done. Stock bars and indexes no longer come
-  from EODHD. EODHD still gives the symbol list, splits, dividends and the history of
-  a new stock. The minute migration track ends at 082.
+dependencies:
+- 176
+- 178
+- 180
+projectState: 'State when this file starts, on the slice branch: files 1 and 2 are
+  done. Stock bars and indexes no longer come from EODHD. EODHD still gives the symbol
+  list, splits, dividends and the history of a new stock. The minute migration track
+  ends at 082.
+
+  '
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
+revision_number: 1
 ---
 
 # Tasks: Replace EODHD (3 of 5: the symbol list)

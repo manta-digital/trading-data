@@ -4,15 +4,20 @@ slice: replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon
 project: trading-data
 lld: user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md
 parent: user/architecture/140-slices.data-quality-operations.md
-dependencies: [176, 178, 180]
-projectState: >
-  State when this file starts, on the slice branch: files 1 to 4 are done. No nightly step and no operator command
-  asks EODHD for data any more, except refresh-sp500. Its account route, the credits
-  in the API and the overview, the quota code and the key are still there. The minute
-  migration track ends at 084.
+dependencies:
+- 176
+- 178
+- 180
+projectState: 'State when this file starts, on the slice branch: files 1 to 4 are
+  done. No nightly step and no operator command asks EODHD for data any more, except
+  refresh-sp500. Its account route, the credits in the API and the overview, the quota
+  code and the key are still there. The minute migration track ends at 084.
+
+  '
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
+revision_number: 1
 ---
 
 # Tasks: Replace EODHD (5 of 5: the removal)

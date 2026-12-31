@@ -4,15 +4,20 @@ slice: replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon
 project: trading-data
 lld: user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md
 parent: user/architecture/140-slices.data-quality-operations.md
-dependencies: [176, 178, 180]
-projectState: >
-  State when this file starts, on the slice branch: file 1 is done. Stock bars come
-  from Polygon by session, the stocks' daily state rows say polygon, and splits
-  rescale volume. The indexes are still read one by one from EODHD. The minute
+dependencies:
+- 176
+- 178
+- 180
+projectState: 'State when this file starts, on the slice branch: file 1 is done. Stock
+  bars come from Polygon by session, the stocks'' daily state rows say polygon, and
+  splits rescale volume. The indexes are still read one by one from EODHD. The minute
   migration track ends at 081.
+
+  '
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
+revision_number: 1
 ---
 
 # Tasks: Replace EODHD (2 of 5: indexes and the hole check)

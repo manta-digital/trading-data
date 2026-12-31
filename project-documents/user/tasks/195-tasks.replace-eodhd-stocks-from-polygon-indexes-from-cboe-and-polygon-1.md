@@ -4,15 +4,20 @@ slice: replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon
 project: trading-data
 lld: user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md
 parent: user/architecture/140-slices.data-quality-operations.md
-dependencies: [176, 178, 180]
-projectState: >
-  Release 0.32.10 is in production. EODHD supplies the daily stock bars, splits,
-  dividends, symbol list and indexes; the nightly checks against Alpaca and Polygon
-  run since 0.32.6. The minute migration track ends at 080. The comparison of the
-  providers has saved its first morning, 2026-12-31.
+dependencies:
+- 176
+- 178
+- 180
+projectState: 'Release 0.32.10 is in production. EODHD supplies the daily stock bars,
+  splits, dividends, symbol list and indexes; the nightly checks against Alpaca and
+  Polygon run since 0.32.6. The minute migration track ends at 080. The comparison
+  of the providers has saved its first morning, 2026-12-31.
+
+  '
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
+revision_number: 1
 ---
 
 # Tasks: Replace EODHD (1 of 5: stock bars)
