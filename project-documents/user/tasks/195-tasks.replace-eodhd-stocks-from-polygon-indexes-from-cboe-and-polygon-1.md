@@ -322,46 +322,56 @@ The bars still come from EODHD after this task.
 
 ### Task 12a: What the cutovers share (effort 2)
 
-- [ ] **Write `scripts/cutover_195_common.py`**, which the four cutovers of this slice share, on top of `cutover_common.py`
-  - [ ] Hold and release: `hold_timers` of `upgrade_production.py`, and `release_all` of `cutover_180_alpaca_minutes.py`. The second starts every enabled timer that is not active, so a rerun also starts what a killed run left stopped.
-  - [ ] Each cutover ends by writing its report `project-documents/user/notes/{stamp}-195-{name}-cutover.md`, as `cutover_180` does, with PASS or FAIL. The names are `prices`, `indexes`, `holes` (the filling of stage 3), `corporate-actions` and `remove`. An `--undo` writes one too, with UNDONE. `require_passed(name)` refuses unless the newest report of that name says PASS. That is how a later stage knows that an earlier one is done.
-  - [ ] One function gives a run its `{stamp}`, UTC as `%Y%m%dT%H%M%SZ`, for the report and for the backup files. The report's name begins with it, so the last name is the newest report.
-  - [ ] Backup files and folders: written under a temporary name and renamed when complete. One function finds *the backup in force* of a name: the oldest whose `{stamp}` is later than that of the cutover's newest UNDONE report, or the oldest of all if there is none. A run that finds one uses it and writes none, whether the run before was killed, failed or passed. So the values from before the first write are never replaced, and a cutover after an `--undo` saves them anew. `--undo` reads the backup in force; if there is none, it says that there is nothing to undo and changes nothing.
-  - [ ] Rollups: `CALL run_job` for the three jobs of migration 076, found by view name and empty `start_offset` as `cutover_069_coverage_history.py` does. They cover all of history and stop before the open period. Then `mt data caggs rebuild-coverage --family daily --verify`, and `repair-coverage --family daily` if that reports a difference.
-- [ ] **Test it** (host commands replaced)
-  - [ ] `require_passed`: no report, the newest says PASS, FAIL and UNDONE, and a PASS older than an UNDONE.
-  - [ ] A backup stopped while it was written leaves no file under the final name. A rerun uses the finished one, also after a FAIL and after a PASS. After an UNDONE a new one is written, and the next `--undo` reads that one.
-  - [ ] `release_all` starts a timer that a killed run left stopped, and not a disabled one.
+- [x] **Write `scripts/cutover_195_common.py`**, which the four cutovers of this slice share, on top of `cutover_common.py`
+  - [x] Hold and release: `hold_timers` of `upgrade_production.py`, and `release_all` of `cutover_180_alpaca_minutes.py`. The second starts every enabled timer that is not active, so a rerun also starts what a killed run left stopped.
+  - [x] Each cutover ends by writing its report `project-documents/user/notes/{stamp}-195-{name}-cutover.md`, as `cutover_180` does, with PASS or FAIL. The names are `prices`, `indexes`, `holes` (the filling of stage 3), `corporate-actions` and `remove`. An `--undo` writes one too, with UNDONE. `require_passed(name)` refuses unless the newest report of that name says PASS. That is how a later stage knows that an earlier one is done.
+  - [x] One function gives a run its `{stamp}`, UTC as `%Y%m%dT%H%M%SZ`, for the report and for the backup files. The report's name begins with it, so the last name is the newest report.
+  - [x] Backup files and folders: written under a temporary name and renamed when complete. One function finds *the backup in force* of a name: the oldest whose `{stamp}` is later than that of the cutover's newest UNDONE report, or the oldest of all if there is none. A run that finds one uses it and writes none, whether the run before was killed, failed or passed. So the values from before the first write are never replaced, and a cutover after an `--undo` saves them anew. `--undo` reads the backup in force; if there is none, it says that there is nothing to undo and changes nothing.
+  - [x] Rollups: `CALL run_job` for the three jobs of migration 076, found by view name and empty `start_offset` as `cutover_069_coverage_history.py` does. They cover all of history and stop before the open period. Then `mt data caggs rebuild-coverage --family daily --verify`, and `repair-coverage --family daily` if that reports a difference.
+- [x] **Test it** (host commands replaced)
+  - [x] `require_passed`: no report, the newest says PASS, FAIL and UNDONE, and a PASS older than an UNDONE.
+  - [x] A backup stopped while it was written leaves no file under the final name. A rerun uses the finished one, also after a FAIL and after a PASS. After an UNDONE a new one is written, and the next `--undo` reads that one.
+  - [x] `release_all` starts a timer that a killed run left stopped, and not a disabled one.
+
+*Note:* A run closes its Polygon session before the timers start again: a pass that is due starts at once and would find the lock taken.
 
 ### Task 12b: Which prices are repaired (effort 2)
 
-- [ ] **Write the repair rule** (D4, rounded closes) in `scripts/cutover_195_price_rule.py`, as pure functions over the stored, Polygon's and Alpaca's bars
-  - [ ] It covers 2021-12-22 to the last session. A bar is repaired when at least one of its four stored prices is below $1 and more than `ROUNDED_PRICE_OFF` from Polygon's, and Alpaca agrees with Polygon within `PRICE_SOURCES_AGREE` on every price of the bar that is off by that much.
-  - [ ] Then all four prices become Polygon's, so that they fit each other.
-- [ ] **Write the reading** in `scripts/cutover_195_prices.py`: Polygon's bars from `/data/polygon-daily-snapshot` (`{session}.json.gz`, one grouped answer each), later sessions from the API. Alpaca's come from `TradedBarsClient.fetch`, only for symbols with such a price, `ALPACA_SYMBOLS_PER_REQUEST` at a time
-- [ ] **Add `--dry-run`**: it prints the bars to repair by year. It needs no install and writes nothing. It reads the sessions after the snapshot from Polygon and so takes the Polygon lock: if a pass holds it, the dry run ends with the lock message. It does not look at `read_history_weeks`: the minute history may still be loading
-- [ ] **Test it**
-  - [ ] The three-way rule: Alpaca agrees, disagrees, has no bar. A bar with every price at $1 or more, and one with every price within 0.4%, stay. A bar with one price that is off gets all four of Polygon's; one with two that are off, of which Alpaca confirms one, stays.
-  - [ ] A bar from before 2021-12-22 is not looked at.
-  - [ ] `--dry-run` runs with a week of minute history left, but not while the lock is held, and leaves the database as it was.
+- [x] **Write the repair rule** (D4, rounded closes) in `scripts/cutover_195_price_rule.py`, as pure functions over the stored, Polygon's and Alpaca's bars
+  - [x] It covers 2021-12-22 to the last session. A bar is repaired when at least one of its four stored prices is below $1 and more than `ROUNDED_PRICE_OFF` from Polygon's, and Alpaca agrees with Polygon within `PRICE_SOURCES_AGREE` on every price of the bar that is off by that much.
+  - [x] Then all four prices become Polygon's, so that they fit each other.
+- [x] **Write the reading** in `scripts/cutover_195_prices.py`: Polygon's bars from `/data/polygon-daily-snapshot` (`{session}.json.gz`, one grouped answer each), later sessions from the API. Alpaca's come from `TradedBarsClient.fetch`, only for symbols with such a price, `ALPACA_SYMBOLS_PER_REQUEST` at a time
+- [x] **Add `--dry-run`**: it prints the bars to repair by year. It needs no install and writes nothing. It reads the sessions after the snapshot from Polygon and so takes the Polygon lock: if a pass holds it, the dry run ends with the lock message. It does not look at `read_history_weeks`: the minute history may still be loading
+- [x] **Test it**
+  - [x] The three-way rule: Alpaca agrees, disagrees, has no bar. A bar with every price at $1 or more, and one with every price within 0.4%, stay. A bar with one price that is off gets all four of Polygon's; one with two that are off, of which Alpaca confirms one, stays.
+  - [x] A bar from before 2021-12-22 is not looked at.
+  - [x] `--dry-run` runs with a week of minute history left, but not while the lock is held, and leaves the database as it was.
+
+*Note:* The reading is in `cutover_195_price_bars.py` beside the script, so that no file grows past 300 lines. `daily_ohlcv` keeps four decimals, so prices are compared rounded to four; without that a bar Polygon gives as 0.00015 would be repaired again on every run.
+
+*Note:* The dry run against production on 2026-12-31: 2021: 203, 2022: 8,965, 2023: 10,884, 2024: 11,007, 2025: 9,136, 2026: 14,665, in all 54,860 bars; it took five minutes.
 
 ### Task 12c: The cutover of stage 1 (effort 3)
 
-- [ ] **Write the steps of `scripts/cutover_195_prices.py`** (Migration Plan). It takes the release tag
-  - [ ] Step 1: Refuse while `read_history_weeks` returns a week. Open one `polygon_session` for the whole run.
-  - [ ] Step 2: Hold the timers, install the release, apply migration 081. Then run its named rename of the stock state rows (Task 5) once more: after an `--undo` the migration counts as applied.
-  - [ ] Step 3: Find the bars to repair (Task 12b).
-  - [ ] Step 4: Write `195-prices-{stamp}.csv`, open it again and count it, unless one is in force.
-  - [ ] Step 5: Set the prices, one transaction per session, with the decompression limit lifted as in `price_check.py`. Volume is not touched.
-  - [ ] Step 6: The rollups.
-  - [ ] Step 7: Restart the services and release the timers, also after an error. Then write the report `prices`.
-  - [ ] `--undo PREVIOUS_TAG`: old prices back from the file in force, stock state rows to `eodhd`, then `install` with that tag, and the report with UNDONE.
-- [ ] **Test it** (throwaway database, host commands replaced)
-  - [ ] Killed after every step and run again: the end state is that of an undisturbed run.
-  - [ ] Repeating the repair changes nothing. `--undo` restores prices and state rows, also when it was killed half way and run again. After an UNDONE it changes nothing.
-  - [ ] It refuses with a week of minute history left, before touching anything.
-  - [ ] An `--undo`, then the cutover again: the state rows say `polygon`.
-  - [ ] A price in a compressed chunk is repaired.
+- [x] **Write the steps of `scripts/cutover_195_prices.py`** (Migration Plan). It takes the release tag
+  - [x] Step 1: Refuse while `read_history_weeks` returns a week. Open one `polygon_session` for the whole run.
+  - [x] Step 2: Hold the timers, install the release, apply migration 081. Then run its named rename of the stock state rows (Task 5) once more: after an `--undo` the migration counts as applied.
+  - [x] Step 3: Find the bars to repair (Task 12b).
+  - [x] Step 4: Write `195-prices-{stamp}.csv`, open it again and count it, unless one is in force.
+  - [x] Step 5: Set the prices, one transaction per session, with the decompression limit lifted as in `price_check.py`. Volume is not touched.
+  - [x] Step 6: The rollups.
+  - [x] Step 7: Restart the services and release the timers, also after an error. Then write the report `prices`.
+  - [x] `--undo PREVIOUS_TAG`: old prices back from the file in force, stock state rows to `eodhd`, then `install` with that tag, and the report with UNDONE.
+- [x] **Test it** (throwaway database, host commands replaced)
+  - [x] Killed after every step and run again: the end state is that of an undisturbed run.
+  - [x] Repeating the repair changes nothing. `--undo` restores prices and state rows, also when it was killed half way and run again. After an UNDONE it changes nothing.
+  - [x] It refuses with a week of minute history left, before touching anything.
+  - [x] An `--undo`, then the cutover again: the state rows say `polygon`.
+  - [x] A price in a compressed chunk is repaired.
+
+*Note:* A bar that a rerun finds and the file in force does not hold stays as it is and is counted in the report: an undo could not bring it back.
+
+*Note:* `--undo` refreshes the rollups too, before it installs the previous release.
 
 **Commit**: `feat: add the cutover to Polygon's stock bars`
 
