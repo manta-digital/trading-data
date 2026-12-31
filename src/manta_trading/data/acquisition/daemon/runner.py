@@ -32,6 +32,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from manta_trading.constants import (
+    CA_UPDATE_SENTINEL_SYMBOL,
     DAILY_CYCLE_RETRY_INTERVAL,
     RUNNER_WAIT_PROGRESS_INTERVAL,
     CycleGranularity,
@@ -59,10 +60,6 @@ if TYPE_CHECKING:
 _logger = get_logger(__name__)
 
 _UTC = timezone.utc
-
-CA_UPDATE_SENTINEL_SYMBOL: str = "__bulk_ca__"
-"""Sentinel symbol whose acquisition_state row stores the once-per-UTC-day
-CA-update gate timestamp (Decision G)."""
 
 CA_UPDATE_SENTINEL_GRANULARITY: str = str(CycleGranularity.DAILY)
 """Derived from the enum, not re-typed (912 review F005): this value is a SQL

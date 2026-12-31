@@ -131,23 +131,27 @@ revision_number: 4
 
 After this task the stocks' rows say `polygon` while their bars still come from EODHD. Task 9b changes the reading.
 
-- [ ] **Add `ProviderType.POLYGON`** and one function that names the provider of a daily row: `polygon` for a stock, `eodhd` for an index until file 2
-- [ ] **Write migration 081** (Database / Storage Schema, stage 1), in its own SQL module like `session_accuracy_sql.py`. The rename of the stock state rows is a statement of its own there, with a name: Task 12c runs it again after an `--undo`, when the migration counts as applied
-  - [ ] Create `daily_session_reads` and grant it to the application role.
-  - [ ] Fill it with every NYSE session up to the newest one that has stock bars, `bars` as the Context Summary says. On an empty database it stays empty.
-  - [ ] Delete the leftover row `AAPL` / `daily` / `test_provider`, and the daily rows whose symbol has no instrument, except `__bulk_ca__`.
-  - [ ] Rename the daily rows of all instruments that are not of type `INDEX` to `polygon`, listed or delisted. `__bulk_ca__` stays as it is.
-  - [ ] Create the partial unique index on `symbol` for `daily` rows.
-- [ ] **Change every reader and writer of these rows in the same commit**
-  - [ ] `update_data_gaps` has no default provider; all callers pass one: both calls in `daemon/daily.py` (`_do_daily_symbol` and the bulk read) and `calendar_reconcile.py` for a daily row by the function above, `scripts/minute_restore_gaps.py` its minute provider.
-  - [ ] `pending_daily_symbols` and `iter_active_instruments` join the one daily row of a symbol without naming a provider. `iter_active_instruments` does so only for `daily`; for another granularity its join stays as it is, because a symbol can have several minute rows.
-  - [ ] `calendar_reconcile.py` accepts `polygon`.
-  - [ ] Look for others with `rg "'eodhd'|ProviderType.EODHD" src scripts`. Minute rows, the monthly rounds, the mark `__bulk_ca__` (`ca_update_due`, `_advance_ca_sentinel`) and the `source` of splits and dividends keep `eodhd` until stage 4.
-- [ ] **Test it** (integration)
-  - [ ] The migration on a database with stock, index, delisted, orphan, `__bulk_ca__` and `test_provider` rows, run twice. An index bar is not counted in `bars`; the sixth newest session has null.
-  - [ ] A second daily state row for a symbol is refused by the database.
-  - [ ] A stock's pass stamps its `polygon` row and creates no second one.
-- [ ] **Update the existing tests**: those that seed daily rows, such as `test_calendar_gap_reconcile.py` and `test_update_data_gaps.py`, and the pinned member count in `test_provider_types.py`. `test_chain_ends_at_052` in `test_migration_051_052.py` loses its last assertion, that 052 is the newest migration: `test_schema_migrations.py` pins the newest one.
+- [x] **Add `ProviderType.POLYGON`** and one function that names the provider of a daily row: `polygon` for a stock, `eodhd` for an index until file 2
+- [x] **Write migration 081** (Database / Storage Schema, stage 1), in its own SQL module like `session_accuracy_sql.py`. The rename of the stock state rows is a statement of its own there, with a name: Task 12c runs it again after an `--undo`, when the migration counts as applied
+  - [x] Create `daily_session_reads` and grant it to the application role.
+  - [x] Fill it with every NYSE session up to the newest one that has stock bars, `bars` as the Context Summary says. On an empty database it stays empty.
+  - [x] Delete the leftover row `AAPL` / `daily` / `test_provider`, and the daily rows whose symbol has no instrument, except `__bulk_ca__`.
+  - [x] Rename the daily rows of all instruments that are not of type `INDEX` to `polygon`, listed or delisted. `__bulk_ca__` stays as it is.
+  - [x] Create the partial unique index on `symbol` for `daily` rows.
+- [x] **Change every reader and writer of these rows in the same commit**
+  - [x] `update_data_gaps` has no default provider; all callers pass one: both calls in `daemon/daily.py` (`_do_daily_symbol` and the bulk read) and `calendar_reconcile.py` for a daily row by the function above, `scripts/minute_restore_gaps.py` its minute provider.
+  - [x] `pending_daily_symbols` and `iter_active_instruments` join the one daily row of a symbol without naming a provider. `iter_active_instruments` does so only for `daily`; for another granularity its join stays as it is, because a symbol can have several minute rows.
+  - [x] `calendar_reconcile.py` accepts `polygon`.
+  - [x] Look for others with `rg "'eodhd'|ProviderType.EODHD" src scripts`. Minute rows, the monthly rounds, the mark `__bulk_ca__` (`ca_update_due`, `_advance_ca_sentinel`) and the `source` of splits and dividends keep `eodhd` until stage 4.
+- [x] **Test it** (integration)
+  - [x] The migration on a database with stock, index, delisted, orphan, `__bulk_ca__` and `test_provider` rows, run twice. An index bar is not counted in `bars`; the sixth newest session has null.
+  - [x] A second daily state row for a symbol is refused by the database.
+  - [x] A stock's pass stamps its `polygon` row and creates no second one.
+- [x] **Update the existing tests**: those that seed daily rows, such as `test_calendar_gap_reconcile.py` and `test_update_data_gaps.py`, and the pinned member count in `test_provider_types.py`. `test_chain_ends_at_052` in `test_migration_051_052.py` loses its last assertion, that 052 is the newest migration: `test_schema_migrations.py` pins the newest one.
+
+*Note:* Decided: `calendar_reconcile.py` passes the provider of the row it read, for daily rows too. The unique index makes that the same as asking `daily_provider`, and it can never create a second row.
+
+*Note:* Decided: on a table that already has rows the migration's fill does nothing, so running it again never marks an owed session as answered.
 
 **Commit**: `feat: name the daily provider of each symbol`
 

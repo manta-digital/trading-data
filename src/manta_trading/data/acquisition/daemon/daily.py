@@ -24,7 +24,6 @@ from manta_trading.constants import (
     FetchEntryPoint,
 )
 from manta_trading.market.db_session import make_configure_connection
-from manta_trading.providers.types import ProviderType
 from manta_trading.data.acquisition.daemon.bar_prices import (
     UNUSABLE_BAR_ERRORS,
     parse_ohlc_prices,
@@ -42,6 +41,7 @@ from manta_trading.data.acquisition.state import (
 from manta_trading.data.acquisition.symbols import iter_active_instruments
 from manta_trading.data.eodhd_ticker import eodhd_ticker
 from manta_trading.data.gaps import coalesce_data_gaps, update_data_gaps
+from manta_trading.data.gaps.daily_provider import daily_provider
 from manta_trading.data.locking import advisory_lock
 from manta_trading.logging import get_logger
 
@@ -185,7 +185,6 @@ _PENDING_DAILY_SYMBOLS_SQL = """
       LEFT JOIN acquisition_state a
              ON a.symbol = s.symbol
             AND a.granularity = %(granularity)s
-            AND a.provider = %(provider)s
      ORDER BY s.ord
 """
 """Exactly one row per scope entry, by construction.
@@ -215,8 +214,8 @@ Without it a ``--symbols AAPL`` invocation grouped the entire instrument
 universe before the scope restriction was applied by the join, on every tick
 under the new cadence (912 review F007).
 
-``acquisition_state`` cannot fan out: ``(symbol, granularity, provider)`` is its
-primary key.
+``acquisition_state`` cannot fan out: a symbol has one ``daily`` row, whoever
+supplies its bars (unique index of migration 081).
 """
 
 
@@ -263,7 +262,6 @@ def pending_daily_symbols(
             {
                 "symbols": list(symbol_list),
                 "granularity": _DAILY_GRANULARITY,
-                "provider": str(ProviderType.EODHD),
             },
         )
         rows = cur.fetchall()
@@ -676,6 +674,7 @@ def _run_steady_state_cycle(
                             fetch_status,
                             force_reset_terminal=False,
                             outcome=outcome,
+                            provider=daily_provider(conn, sym),
                         )
 
             report.symbol_outcomes[sym] = str(outcome)
@@ -926,6 +925,7 @@ def _do_daily_symbol(
                     fetch_status,
                     force_reset_terminal=force_reset_terminal,
                     outcome=outcome,
+                    provider=daily_provider(conn, symbol),
                 )
 
     return outcome

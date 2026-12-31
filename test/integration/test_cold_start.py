@@ -78,6 +78,7 @@ EXPECTED_TABLES: tuple[str, ...] = (
     "daemon_heartbeat",
     "minute_session_loads",
     "session_accuracy",
+    "daily_session_reads",
     "minute_stage_bars",
     "minute_stage_symbols",
 )

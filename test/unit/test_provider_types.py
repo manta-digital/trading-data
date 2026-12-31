@@ -18,7 +18,7 @@ class TestProviderType:
         assert issubclass(ProviderType, StrEnum)
 
     def test_has_four_members(self):
-        assert len(ProviderType) == 4
+        assert len(ProviderType) == 5
 
     def test_values_are_lowercase_strings(self):
         for member in ProviderType:

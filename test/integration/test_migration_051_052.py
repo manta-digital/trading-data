@@ -178,12 +178,11 @@ def migrated(ephemeral_db: str) -> str:
 class TestChainAppliesOnColdStart:
     """D.3 / criterion 3."""
 
-    def test_chain_ends_at_052(self, migrated: str) -> None:
+    def test_chain_includes_051_and_052(self, migrated: str) -> None:
         with psycopg.connect(migrated) as conn:
             applied = _applied_ids(conn)
         assert _MIGRATION_051_ID in applied
         assert _MIGRATION_052_ID in applied
-        assert applied[-1] == _MIGRATION_052_ID
 
     def test_both_coverage_caggs_exist(self, migrated: str) -> None:
         with psycopg.connect(migrated) as conn:

@@ -46,8 +46,14 @@ def _state(conn: psycopg.Connection[Any], symbol: str, outcome: str | None) -> N
     for granularity in ("minute", "daily"):
         conn.execute(
             "INSERT INTO acquisition_state (symbol, granularity, provider, "
-            "last_attempt_outcome, last_attempt_ts) VALUES (%s, %s, 'eodhd', %s, %s)",
-            (symbol, granularity, outcome, LAST_ATTEMPT if outcome else None),
+            "last_attempt_outcome, last_attempt_ts) VALUES (%s, %s, %s, %s, %s)",
+            (
+                symbol,
+                granularity,
+                "polygon" if granularity == "daily" else "eodhd",
+                outcome,
+                LAST_ATTEMPT if outcome else None,
+            ),
         )
 
 

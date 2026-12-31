@@ -1579,6 +1579,10 @@ OHLCV_CAGG_VIEWS: Final[tuple[str, ...]] = tuple(
 judged through ``check_coverage_freshness`` (their source is not in
 ``GRANULARITY_SOURCE``)."""
 
+CA_UPDATE_SENTINEL_SYMBOL: str = "__bulk_ca__"
+"""Sentinel symbol whose acquisition_state row stores the once-per-UTC-day
+CA-update gate timestamp (Decision G). Its daily row has no instrument."""
+
 SYMBOL_MOVED_TABLES: Final[tuple[str, ...]] = (
     "daily_ohlcv",
     "minute_ohlcv",

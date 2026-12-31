@@ -129,6 +129,19 @@ def test_per_symbol_fetch_with_no_bars_ends_the_row_at_its_last_bar(
     assert _gaps_after_the_last_bar(migrated_db, delisted) == 0
 
 
+def test_every_pass_stamps_the_one_row_of_the_stock(
+    pool: ConnectionPool, migrated_db: str, delisted: str
+) -> None:
+    _per_symbol(pool, _client(200, []), delisted)
+    _bulk(pool, _client(200, []), delisted)
+    with psycopg.connect(migrated_db) as conn:
+        rows = conn.execute(
+            "SELECT granularity, provider FROM acquisition_state WHERE symbol = %s",
+            (delisted,),
+        ).fetchall()
+    assert rows == [("daily", "polygon")]
+
+
 def test_per_symbol_404_is_an_answer_too(
     pool: ConnectionPool, migrated_db: str, delisted: str
 ) -> None:

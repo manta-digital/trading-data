@@ -25,7 +25,6 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     compute_missing_ranges,
 )
 from manta_trading.data.quality.fetch_status import FetchStatus
-from manta_trading.providers.types import ProviderType
 
 if TYPE_CHECKING:
     import psycopg
@@ -56,7 +55,7 @@ def update_data_gaps(
     force_reset_terminal: bool = False,
     outcome: LastAttemptOutcome,
     precomputed_ranges: list[GapRange] | None = None,
-    provider: str = ProviderType.EODHD,
+    provider: str,
 ) -> UpdateResult:
     """Synchronize data_gaps and acquisition_state for one (symbol, granularity) window.
 
@@ -91,6 +90,7 @@ def update_data_gaps(
                                   status there is nothing to insert the ranges
                                   as, so the combination is a caller error.
         provider:                 Whose acquisition_state row records the outcome.
+                                  For a daily row, ask daily_provider.
 
     Returns:
         UpdateResult with counts of inserted, promoted, and reset rows.
