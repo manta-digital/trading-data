@@ -1036,24 +1036,13 @@ rewrite of older history would leave them stale with nothing to say so.
 """
 
 
-class DailyMode(StrEnum):
-    """Operating mode for the daemon's daily acquisition cycle."""
-
-    BACKFILL = "BACKFILL"
-    """Per-symbol /eod calls: used when any scope member has unresolved gaps."""
-
-    STEADY_STATE = "STEADY_STATE"
-    """One /eod-bulk-last-day call for the full exchange: used when all scope
-    members are caught up (no UNKNOWN gaps)."""
-
-
 class FetchEntryPoint(StrEnum):
     """Which entry point drove a daemon fetch — the `via=` log marker (slice 165).
 
     A log-field discriminator only: nothing branches on it. StrEnum rather
     than bare str so the two valid values live in one place and a typo'd
     call site is a type error, not a silently wrong log field
-    (code review 165 F002; same pattern as DailyMode above).
+    (code review 165 F002).
     """
 
     CYCLE = "cycle"

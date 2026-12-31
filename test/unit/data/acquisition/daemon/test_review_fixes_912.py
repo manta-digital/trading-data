@@ -44,7 +44,7 @@ _WALK = "manta_trading.data.acquisition.daemon.market_days"
 
 
 # ---------------------------------------------------------------------------
-# F001 — the STEADY_STATE path must not discard the caller's counts
+# F001 — the read by session must not discard the caller's counts
 # ---------------------------------------------------------------------------
 
 

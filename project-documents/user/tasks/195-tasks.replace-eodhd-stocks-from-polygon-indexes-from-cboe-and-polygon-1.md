@@ -288,11 +288,11 @@ The bars still come from EODHD after this task.
 
 ### Task 9c: The bulk reading goes (effort 1)
 
-- [ ] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` in `constants.py` with the words "same pattern as DailyMode above" in the docstring of `FetchEntryPoint`, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
-- [ ] **Delete the last test of the deleted functions**, `integration/test_daily_mode_selection_sql.py`
-- [ ] **Success criteria**
-  - [ ] `rg` for each deleted name over `src`, `test`, `scripts` and `deploy` finds nothing.
-  - [ ] `rg "eodhd_get\(" src/manta_trading/data/acquisition` finds one call, the one in `_do_daily_symbol`. It serves new stocks, `mt data pull 1d` and, until file 2, the indexes.
+- [x] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` in `constants.py` with the words "same pattern as DailyMode above" in the docstring of `FetchEntryPoint`, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
+- [x] **Delete the last test of the deleted functions**, `integration/test_daily_mode_selection_sql.py`
+- [x] **Success criteria**
+  - [x] `rg` for each deleted name over `src`, `test`, `scripts` and `deploy` finds nothing.
+  - [x] `rg "eodhd_get\(" src/manta_trading/data/acquisition` finds one call, the one in `_do_daily_symbol`. It serves new stocks, `mt data pull 1d` and, until file 2, the indexes.
 
 **Commit**: `refactor: delete the bulk reading of EODHD`
 
