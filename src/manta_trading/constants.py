@@ -1847,5 +1847,9 @@ STOCK_BARS_MIN_SHARE: Final[Decimal] = Decimal("0.9")
 """Least stock bars of the newest session, against the session before (195 D2). The
 sessions up to 2026-12-30 have 11,500 to 11,850, so a tenth less is no quiet day."""
 
+BREADTH_FIRST_SESSION: Final[date] = date(2025, 1, 2)
+"""Where the breadth series we calculate start (195 D6): the first session of 2025. The
+years before are in EODHD's series, which end."""
+
 POLYGON_LOCK_KEY: Final[int] = 195_000_001
 """Session advisory lock of the one process that may call Polygon (195 D1)."""

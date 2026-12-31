@@ -139,40 +139,58 @@ revision_number: 4
 
 ### Task 21: Breadth (effort 3)
 
-- [ ] **Write `breadth.py`** (D6): the 12 series for a range of sessions, in one query over the daily bars
-  - [ ] Common stocks (`eodhd_type` is `Common Stock`) by listing exchange, as the Context Summary says, delisted ones on the days they traded. The close before is adjusted for a split on the day itself.
-  - [ ] TRIN is (up / down) / (volume up / volume down). If a divisor is zero, that day has no TRIN.
-  - [ ] It starts on 2025-01-02 (`BREADTH_FIRST_SESSION`) and calculates a session only when its stock bars are answered (`daily_session_reads`).
-- [ ] **Test it** (integration)
-  - [ ] Up, down and unchanged on both exchanges; a split day that would look like a fall; a stock delisted the next day; a stock without a bar the day before; an ETF and an index are not counted.
-  - [ ] One stock each on `NYSE ARCA`, `NYSE MKT`, `AMEX` and `BATS`: counted in neither.
-  - [ ] No stock down: no TRIN, the other five are there.
-  - [ ] A session not answered yet is not calculated.
+- [x] **Write `breadth.py`** (D6): the 12 series for a range of sessions, in one query over the daily bars
+  - [x] Common stocks (`eodhd_type` is `Common Stock`) by listing exchange, as the Context Summary says, delisted ones on the days they traded. The close before is adjusted for a split on the day itself.
+  - [x] TRIN is (up / down) / (volume up / volume down). If a divisor is zero, that day has no TRIN.
+  - [x] It starts on 2025-01-02 (`BREADTH_FIRST_SESSION`) and calculates a session only when its stock bars are answered (`daily_session_reads`).
+- [x] **Test it** (integration)
+  - [x] Up, down and unchanged on both exchanges; a split day that would look like a fall; a stock delisted the next day; a stock without a bar the day before; an ETF and an index are not counted.
+  - [x] One stock each on `NYSE ARCA`, `NYSE MKT`, `AMEX` and `BATS`: counted in neither.
+  - [x] No stock down: no TRIN, the other five are there.
+  - [x] A session not answered yet is not calculated.
+
+*Note:* Volumes are in millions of shares, as in EODHD's series: `daily_ohlcv` has eight digits before the point, and NYSE alone trades some four billion shares a day. The names of those four series say so.
+
+*Note:* Volume is counted as traded: a split after the day is taken out of the stored one.
+
+*Note:* A session is calculated once the one before it is answered too, because the close before comes from there.
+
+*Note:* Measured on production: 882 NYSE stocks up on 2026-12-28, as in the design. All 500 sessions since 2025-01-02 take 20 seconds, the last six 1 second.
 
 ### Task 22a: Store one index (effort 3)
 
-- [ ] **Write the function that stores what a source says about one index** (D5, Reading): one transaction under the index's lock, with the decompression limit lifted as in `price_check.py`, because the first breadth run writes two years
-  - [ ] The sessions after its last stored bar and the re-read ones are written, if missing or changed. For a series without any bar, which only breadth has, the start is `BREADTH_FIRST_SESSION`.
-  - [ ] Gap rows as in Task 8a. A session without a value gets `PROVIDER_HOLE` only once a later one of that index is stored, by the rule in the Context Summary.
-  - [ ] The state row under the source's name from `sources.yaml`; `close_only_from` when it is empty and the first close-only session is stored.
-- [ ] **Test it** (integration)
-  - [ ] The same answer twice writes nothing the second time. A corrected value of one of the last five sessions is written; one from last year is not.
-  - [ ] A Treasury holiday that is a trading day: no yield for that day. After the next day's yields it has a `PROVIDER_HOLE` row, and nothing is left to do.
-  - [ ] A currency is missing: no gap row for `DXY`. The next session has all six: the day before becomes `PROVIDER_HOLE`.
-  - [ ] `close_only_from` is the first close-only session, and a later run does not change it.
+- [x] **Write the function that stores what a source says about one index** (D5, Reading): one transaction under the index's lock, with the decompression limit lifted as in `price_check.py`, because the first breadth run writes two years
+  - [x] The sessions after its last stored bar and the re-read ones are written, if missing or changed. For a series without any bar, which only breadth has, the start is `BREADTH_FIRST_SESSION`.
+  - [x] Gap rows as in Task 8a. A session without a value gets `PROVIDER_HOLE` only once a later one of that index is stored, by the rule in the Context Summary.
+  - [x] The state row under the source's name from `sources.yaml`; `close_only_from` when it is empty and the first close-only session is stored.
+- [x] **Test it** (integration)
+  - [x] The same answer twice writes nothing the second time. A corrected value of one of the last five sessions is written; one from last year is not.
+  - [x] A Treasury holiday that is a trading day: no yield for that day. After the next day's yields it has a `PROVIDER_HOLE` row, and nothing is left to do.
+  - [x] A currency is missing: no gap row for `DXY`. The next session has all six: the day before becomes `PROVIDER_HOLE`.
+  - [x] `close_only_from` is the first close-only session, and a later run does not change it.
+
+*Note:* An index may have the value 0: a yield, or the number of falling stocks. `insert_daily_bars` takes it when asked to; a stock's price of 0 stays unusable.
+
+*Note:* A session the source has not answered for (Polygon refused it, or the stock bars for breadth are owed) is no hole, also when a later one is stored.
+
+*Note:* If `sources.yaml` names another source for an index later, the next run renames its state row.
 
 ### Task 22b: The step that runs all sources (effort 3)
 
-- [ ] **Write the step** (D5, table of failures; Data Flow item 4). It gets the Polygon client from its caller and opens no session of its own
-  - [ ] It works when a kept index lacks a completed session, and at each daily pass for the re-read sessions. For those breadth is calculated again too, after the stock bars.
-  - [ ] Each source on its own: one that fails is logged and the others go on. A broken Cboe file stops that index only. The step raises at the end and names what failed.
-  - [ ] A kept index whose daily row still says `eodhd` stops the whole step before it reads anything, with a message that names `scripts/cutover_195_indexes.py`.
-- [ ] **Test it** (integration)
-  - [ ] One Cboe file ends two sessions before our newest bar: nothing is stored for that index, the other Cboe files and the other sources are, and the step fails.
-  - [ ] Cboe does not answer at all: Polygon, Treasury and breadth are stored. The same with the Treasury refusing: only the yields are missing.
-  - [ ] A stock's bar of a re-read session is corrected from up to down: `ADVN` and `DECN` of that day change.
-  - [ ] Killed between two indexes and run again: all are stored once.
-  - [ ] A kept index still on `eodhd`: the message, and nothing read or written. An ended one on `eodhd` does not matter.
+- [x] **Write the step** (D5, table of failures; Data Flow item 4). It gets the Polygon client from its caller and opens no session of its own
+  - [x] It works when a kept index lacks a completed session, and at each daily pass for the re-read sessions. For those breadth is calculated again too, after the stock bars.
+  - [x] Each source on its own: one that fails is logged and the others go on. A broken Cboe file stops that index only. The step raises at the end and names what failed.
+  - [x] A kept index whose daily row still says `eodhd` stops the whole step before it reads anything, with a message that names `scripts/cutover_195_indexes.py`.
+- [x] **Test it** (integration)
+  - [x] One Cboe file ends two sessions before our newest bar: nothing is stored for that index, the other Cboe files and the other sources are, and the step fails.
+  - [x] Cboe does not answer at all: Polygon, Treasury and breadth are stored. The same with the Treasury refusing: only the yields are missing.
+  - [x] A stock's bar of a re-read session is corrected from up to down: `ADVN` and `DECN` of that day change.
+  - [x] Killed between two indexes and run again: all are stored once.
+  - [x] A kept index still on `eodhd`: the message, and nothing read or written. An ended one on `eodhd` does not matter.
+
+*Note:* Polygon's sessions are read oldest first. The first refusal of one we do not hold ends the reading, or a later one would be stored and nothing would ask for it again.
+
+*Note:* An index that lacks more than `DAILY_OWED_SESSIONS_PER_PASS` of the sessions the source's other indexes have is taken as gone from it. Otherwise each pass would ask Polygon for all of them again. The health row names it.
 
 **Commit**: `feat: read every index from its own source`
 

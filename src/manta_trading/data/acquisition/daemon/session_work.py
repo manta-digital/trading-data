@@ -79,6 +79,17 @@ def sessions_to_read(
     return [SessionToRead(*row) for row in rows]
 
 
+def completed_sessions(
+    conn: psycopg.Connection[Any], now: datetime, since: date
+) -> list[SessionToRead]:
+    """Every session from ``since`` on that has closed, oldest first."""
+    rows = conn.execute(
+        f"{_COMPLETED} ORDER BY day",
+        {"calendar": US_EQUITY_CALENDAR_ID, "now": now, "oldest": since},
+    ).fetchall()
+    return [SessionToRead(*row) for row in rows]
+
+
 def new_stocks(conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[str]:
     """Those of ``symbols`` that are stocks whose history was never answered.
 
@@ -191,6 +202,7 @@ def mark_answered(conn: psycopg.Connection[Any], days: Sequence[date]) -> None:
 
 __all__ = [
     "SessionToRead",
+    "completed_sessions",
     "mark_answered",
     "new_stocks",
     "one_by_one",
