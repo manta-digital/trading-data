@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator
 from contextlib import nullcontext
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import date
 from functools import partial
-from typing import Any, Self
+from typing import Any
 from unittest.mock import MagicMock
 
 import httpx
 import psycopg
 import pytest
 from alpaca_minutes_support import add_instrument, emptied_database
+from daily_cycle_support import Cycle, Eodhd, Killed, eod, open_cycle
+from index_support import add_index
 from market_day_support import (
     NIGHT,
     WEEK,
@@ -30,9 +31,7 @@ from market_day_support import (
 
 from manta_trading.constants import CycleGranularity
 from manta_trading.data.acquisition.daemon import daily
-from manta_trading.data.acquisition.daemon.daily import CycleReport, run_daily_cycle
 from manta_trading.data.acquisition.daemon.runner import (
-    QUOTA_BUCKET_VAR,
     Runner,
     RunnerConfig,
 )
@@ -42,48 +41,9 @@ from manta_trading.data.adjustment.split_refresh import (
     SplitRefreshReport,
     refresh_symbol,
 )
-from manta_trading.data.universe.eodhd_classification import EodhdType
 
 MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY = WEEK
 KNOWN, NEW, INDEX = "AAPL", "NEWS", "GSPC.INDX"
-
-
-class Killed(BaseException):
-    """The process ends here."""
-
-
-class Night(datetime):
-    """The clock of the pass."""
-
-    @classmethod
-    def now(cls, tz: Any = None) -> Self:
-        return cls.fromtimestamp(NIGHT.timestamp(), tz)
-
-
-@dataclass
-class Eodhd:
-    """EODHD's answers by ticker. An unknown one is a 404."""
-
-    bars: Mapping[str, list[dict[str, Any]]] = field(default_factory=dict)
-    splits: Mapping[str, list[dict[str, str]]] = field(default_factory=dict)
-    killed_at: str | None = None
-    status: int = 200
-    asked: list[str] = field(default_factory=list)
-
-    def answer(self, request: httpx.Request) -> httpx.Response:
-        _, _api, kind, ticker = request.url.path.split("/")
-        self.asked.append(f"{kind} {ticker}")
-        if kind == self.killed_at:
-            raise Killed
-        body = (self.splits if kind == "splits" else self.bars).get(ticker)
-        if self.status != httpx.codes.OK:
-            return httpx.Response(self.status)
-        return httpx.Response(404) if body is None else httpx.Response(200, json=body)
-
-
-def eod(day: date, volume: int, price: int = 10) -> dict[str, Any]:
-    prices = dict.fromkeys(("open", "high", "low", "close"), price)
-    return {"date": day.isoformat(), "volume": volume, **prices}
 
 
 @pytest.fixture
@@ -96,34 +56,13 @@ def conn(session_migrated_db: str) -> Iterator[psycopg.Connection[Any]]:
         one.execute("DELETE FROM splits WHERE symbol = %s", (NEW,))
 
 
-type Cycle = Callable[..., CycleReport]
-
-
 @pytest.fixture
 def cycle(
     session_migrated_db: str,
     conn: psycopg.Connection[Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[Cycle]:
-    """One cycle over all active symbols with the given sources."""
-    settings = MagicMock(timescale_db_url=session_migrated_db, eodhd_api_key="k")
-    monkeypatch.setattr(daily, "Settings", lambda: settings)
-    monkeypatch.setattr(daily, "datetime", Night)
-    monkeypatch.setattr(
-        daily,
-        "_last_completed_session",
-        lambda _conn, _symbol: datetime.combine(FRIDAY, time(14, 30), UTC),
-    )
-    client = httpx.Client
-
-    def run(eodhd: Eodhd, days: FakeDays, **kwargs: Any) -> CycleReport:
-        transport = httpx.MockTransport(eodhd.answer)
-        monkeypatch.setattr(httpx, "Client", partial(client, transport=transport))
-        return run_daily_cycle(**{"polygon": days, **kwargs})
-
-    token = QUOTA_BUCKET_VAR.set(QuotaBucket(now=lambda: 0.0, sleep=lambda _s: None))
-    yield run
-    QUOTA_BUCKET_VAR.reset(token)
+    yield from open_cycle(session_migrated_db, monkeypatch)
 
 
 def state_rows(conn: psycopg.Connection[Any], symbol: str) -> list[tuple[str, str]]:
@@ -227,22 +166,28 @@ def test_an_empty_history_is_an_answer(
     assert stored_days(conn, NEW) == WEEK
 
 
-def test_an_index_and_a_stock_use_their_own_source(
-    conn: psycopg.Connection[Any], cycle: Cycle
+@pytest.mark.parametrize("symbols", [None, [INDEX, KNOWN]], ids=["all", "named"])
+@pytest.mark.parametrize("provider", ["polygon", "eodhd", None])
+def test_an_index_is_not_read_as_a_stock(
+    provider: str | None,
+    symbols: list[str] | None,
+    conn: psycopg.Connection[Any],
+    cycle: Cycle,
 ) -> None:
-    add_instrument(conn, INDEX, kind=EodhdType.INDEX)
+    add_index(conn, INDEX, provider)
+    states = state_rows(conn, INDEX)
     eodhd = Eodhd(bars={INDEX: [eod(d, 0) for d in WEEK]})
     days = FakeDays(bars={d: {KNOWN: bar(), INDEX: bar(7)} for d in WEEK})
-    report = cycle(eodhd, days)
-    assert eodhd.asked == [f"eod {INDEX}"]
-    assert volumes(conn, INDEX) == [0] * 5
+    report = cycle(eodhd, days, symbols=symbols)
+    assert eodhd.asked == []
+    assert volumes(conn, INDEX) == []
+    assert state_rows(conn, INDEX) == states
     assert volumes(conn, KNOWN) == [100] * 5
-    assert state_rows(conn, INDEX) == [("eodhd", "success")]
-    assert state_rows(conn, KNOWN) == [("polygon", "success")]
-    assert report.symbol_outcomes == {INDEX: "success", KNOWN: "success"}
+    assert report.symbol_outcomes == {KNOWN: "success"}
+    assert report.unknown_symbols == (0 if symbols is None else 1)
 
 
-def test_without_new_stock_and_index_eodhd_is_not_needed(
+def test_without_a_new_stock_eodhd_is_not_needed(
     conn: psycopg.Connection[Any], cycle: Cycle
 ) -> None:
     add_gap(conn, KNOWN, date(2026, 11, 2), date(2026, 11, 3), "UNKNOWN", 1)

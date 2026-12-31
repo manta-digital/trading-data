@@ -79,9 +79,9 @@ def _all_pending(_conn, symbol_list, _boundary) -> DailyWorkList:
     )
 
 
-def _all_singles(_conn, symbol_list) -> dict[str, bool]:
-    """Every symbol is read one by one from EODHD, as an index is."""
-    return dict.fromkeys(symbol_list, False)
+def _all_new(_conn, symbol_list) -> list[str]:
+    """Every symbol is a new stock, read one by one from EODHD."""
+    return list(symbol_list)
 
 
 class TestRunDailyCycleHappyPath:
@@ -99,7 +99,8 @@ class TestRunDailyCycleHappyPath:
             patch("manta_trading.data.acquisition.daemon.daily.httpx.Client") as mock_http_cls,
             patch("manta_trading.data.acquisition.daemon.daily._last_completed_session", return_value=_dt(2024, 12, 31)),
             patch("manta_trading.data.acquisition.daemon.daily.pending_daily_symbols", _all_pending),
-            patch("manta_trading.data.acquisition.daemon.daily.one_by_one", _all_singles),
+            patch("manta_trading.data.acquisition.daemon.daily.new_stocks", _all_new),
+            patch("manta_trading.data.acquisition.daemon.daily.refresh_symbol"),
             patch("manta_trading.data.acquisition.daemon.daily.classify_outcome", return_value=outcome),
             patch("manta_trading.data.acquisition.daemon.daily.outcome_to_fetch_status", return_value=None),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
@@ -162,7 +163,8 @@ class TestRunDailyCycleFailurePaths:
             patch("manta_trading.data.acquisition.daemon.daily.httpx.Client") as mock_http_cls,
             patch("manta_trading.data.acquisition.daemon.daily._last_completed_session", return_value=_dt(2024, 12, 31)),
             patch("manta_trading.data.acquisition.daemon.daily.pending_daily_symbols", _all_pending),
-            patch("manta_trading.data.acquisition.daemon.daily.one_by_one", _all_singles),
+            patch("manta_trading.data.acquisition.daemon.daily.new_stocks", _all_new),
+            patch("manta_trading.data.acquisition.daemon.daily.refresh_symbol"),
             patch("manta_trading.data.acquisition.daemon.daily.update_data_gaps", mock_update_gaps),
             patch("manta_trading.data.acquisition.daemon.daily.insert_daily_bars"),
             patch("manta_trading.data.acquisition.daemon.daily.update_first_data_date"),
@@ -322,9 +324,12 @@ class TestViaMarkerThreading:
         )
 
         mock_do = MagicMock(return_value=LastAttemptOutcome.SUCCESS)
-        with patch(
-            "manta_trading.data.acquisition.daemon.daily._do_daily_symbol",
-            mock_do,
+        with (
+            patch("manta_trading.data.acquisition.daemon.daily.refresh_symbol"),
+            patch(
+                "manta_trading.data.acquisition.daemon.daily._do_daily_symbol",
+                mock_do,
+            ),
         ):
             _process_daily_symbol(
                 "AAPL",
@@ -341,6 +346,7 @@ class TestViaMarkerThreading:
         )
 
         with (
+            patch("manta_trading.data.acquisition.daemon.daily.refresh_symbol"),
             patch(
                 "manta_trading.data.acquisition.daemon.daily._do_daily_symbol",
                 side_effect=RuntimeError("boom"),

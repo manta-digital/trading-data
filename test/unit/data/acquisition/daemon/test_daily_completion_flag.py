@@ -47,7 +47,7 @@ def _one_owed_session() -> Iterator[None]:
             f"{_DAILY}.Settings": MagicMock(return_value=settings),
             f"{_DAILY}.ConnectionPool": MagicMock(),
             f"{_DAILY}.pending_daily_symbols": MagicMock(return_value=work),
-            f"{_DAILY}.one_by_one": MagicMock(return_value={}),
+            f"{_DAILY}.new_stocks": MagicMock(return_value=[]),
             f"{_WALK}.sessions_to_read": MagicMock(return_value=[owed]),
             f"{_WALK}.new_stocks": MagicMock(return_value=[]),
             f"{_WALK}.stocks_to_do": MagicMock(return_value=_SYMBOLS),

@@ -114,21 +114,6 @@ def new_stocks(conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[st
     return [row[0] for row in rows]
 
 
-def one_by_one(
-    conn: psycopg.Connection[Any], symbols: Sequence[str]
-) -> dict[str, bool]:
-    """Those of ``symbols`` that cannot be read by session: the new stocks (true) and
-    what is no stock, the indexes (false). In the order given."""
-    rows = conn.execute(
-        f"SELECT symbol FROM unnest(%s::text[]) AS scope(symbol)"
-        f" WHERE NOT {has_stock_sql('scope.symbol')}",
-        (list(symbols),),
-    ).fetchall()
-    indexes = {row[0] for row in rows}
-    new = set(new_stocks(conn, symbols))
-    return {symbol: symbol in new for symbol in symbols if symbol in new | indexes}
-
-
 def stocks_to_do(
     conn: psycopg.Connection[Any],
     symbols: Sequence[str],
@@ -205,7 +190,6 @@ __all__ = [
     "completed_sessions",
     "mark_answered",
     "new_stocks",
-    "one_by_one",
     "sessions_to_read",
     "stocks_to_do",
 ]

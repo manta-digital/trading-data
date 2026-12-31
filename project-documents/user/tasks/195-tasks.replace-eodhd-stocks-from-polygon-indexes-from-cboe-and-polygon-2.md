@@ -198,28 +198,32 @@ revision_number: 4
 
 Tasks 22c and 22d are one commit: with only one of them an index would be read twice or not at all.
 
-- [ ] **Wire it into the runner** as the steps of Task 9a are: a new parameter `run_index_step` of `Runner`, whose default does nothing, so the tests that build a `Runner` without it stay as they are. `daemon_run` passes the real step, but not in a run limited to some symbols
-  - [ ] `_loop` calls it with the client of the pass, in its own `try`, after the daily cycle and before the price check. The pass row is closed after both.
-  - [ ] It runs at both firings, also when the cycle reports that no stock was left to do (`nothing_actionable`).
-- [ ] **The function of Task 5 that names the provider of a daily row** takes an index's from `sources.yaml` and no longer says `eodhd`. For an index that is not in the file it raises
-- [ ] **Test it** (integration)
-  - [ ] A whole pass with an EODHD client that fails on every index symbol: COMPLETE, all indexes stored.
-  - [ ] No stock is left to do at 12:35 UTC: the index step runs all the same, and `--stop-when-done` ends the process after it.
-  - [ ] The index step fails: the stock bars are stored, the price check runs, the pass is FAILED. The same before the cutover.
+- [x] **Wire it into the runner** as the steps of Task 9a are: a new parameter `run_index_step` of `Runner`, whose default does nothing, so the tests that build a `Runner` without it stay as they are. `daemon_run` passes the real step, but not in a run limited to some symbols
+  - [x] `_loop` calls it with the client of the pass, in its own `try`, after the daily cycle and before the price check. The pass row is closed after both.
+  - [x] It runs at both firings, also when the cycle reports that no stock was left to do (`nothing_actionable`).
+- [x] **The function of Task 5 that names the provider of a daily row** takes an index's from `sources.yaml` and no longer says `eodhd`. For an index that is not in the file it raises
+- [x] **Test it** (integration)
+  - [x] A whole pass with an EODHD client that fails on every index symbol: COMPLETE, all indexes stored.
+  - [x] No stock is left to do at 12:35 UTC: the index step runs all the same, and `--stop-when-done` ends the process after it.
+  - [x] The index step fails: the stock bars are stored, the price check runs, the pass is FAILED. The same before the cutover.
+
+*Note:* Decided: the step gets the time at which the pass began, like the anchor of the pass row, and has its own connections (`daemon/index_pass.py`). The provider names in `test_migration_081_daily_sources.py` follow `sources.yaml`.
 
 ### Task 22d: The old ways leave the indexes alone (effort 3)
 
-- [ ] **The per-symbol read and the stock session read** no longer select type `INDEX`: `iter_active_instruments` in `data/acquisition/symbols.py` and `pending_daily_symbols` in `daemon/daily.py`. The session read leaves them out since Task 8b
-- [ ] **The symbol-list update** no longer fetches EODHD's index list and compares no row of type `INDEX`: `fetch_v1_universe` in `universe/rebuild.py`, the `SymbolListSource` protocol in `universe/symbol_list_update.py`, and `fetch_indx` of the client
-  - [ ] `_load_instruments` in `symbol_list_update.py` leaves out the rows of type `INDEX`. Otherwise `diff_symbol_list` would mark every index delisted, because the list no longer holds it. The number of active rows for the delist guard then counts stocks only.
-- [ ] **`mt data pull 1d`**: an index named by `--symbol`, `--symbols` or `--list` refuses the whole run before anything is read, names the index and says its source is read whole every day. `--universe` leaves the indexes out, also with `--include-delisted`
-- [ ] **Test it** (integration)
-  - [ ] An index whose row says `polygon` is not read as a stock.
-  - [ ] The symbol list runs after stage 2: ended indexes stay ended, kept ones and `.CALC` rows stay active, and the count of active rows holds no index.
-  - [ ] `pull 1d` with a stock and an index in `--symbols`, and in a list: refused, nothing read. With `--universe` and an active index row: the stocks are read, the index is not.
-- [ ] **Update the existing tests.** D5 reverses `test_index_code_comes_out_as_code_dot_indx` in `test_symbol_list_diff.py`: the symbol list inserts no index any more, so it goes. `test_fetch_indx_returns_list` goes with its method, and so does the `fetch_indx` of the fakes in `unit/universe/conftest.py` and `integration/symbol_list_support.py`, with the fixture `eodhd_indx_response` and the `INDX` branch in `test_no_difference_yields_no_changes`.
-- [ ] **Success criteria**
-  - [ ] `rg "fetch_indx" src test` finds nothing.
+- [x] **The per-symbol read and the stock session read** no longer select type `INDEX`: `iter_active_instruments` in `data/acquisition/symbols.py` and `pending_daily_symbols` in `daemon/daily.py`. The session read leaves them out since Task 8b
+- [x] **The symbol-list update** no longer fetches EODHD's index list and compares no row of type `INDEX`: `fetch_v1_universe` in `universe/rebuild.py`, the `SymbolListSource` protocol in `universe/symbol_list_update.py`, and `fetch_indx` of the client
+  - [x] `_load_instruments` in `symbol_list_update.py` leaves out the rows of type `INDEX`. Otherwise `diff_symbol_list` would mark every index delisted, because the list no longer holds it. The number of active rows for the delist guard then counts stocks only.
+- [x] **`mt data pull 1d`**: an index named by `--symbol`, `--symbols` or `--list` refuses the whole run before anything is read, names the index and says its source is read whole every day. `--universe` leaves the indexes out, also with `--include-delisted`
+- [x] **Test it** (integration)
+  - [x] An index whose row says `polygon` is not read as a stock.
+  - [x] The symbol list runs after stage 2: ended indexes stay ended, kept ones and `.CALC` rows stay active, and the count of active rows holds no index.
+  - [x] `pull 1d` with a stock and an index in `--symbols`, and in a list: refused, nothing read. With `--universe` and an active index row: the stocks are read, the index is not.
+- [x] **Update the existing tests.** D5 reverses `test_index_code_comes_out_as_code_dot_indx` in `test_symbol_list_diff.py`: the symbol list inserts no index any more, so it goes. `test_fetch_indx_returns_list` goes with its method, and so does the `fetch_indx` of the fakes in `unit/universe/conftest.py` and `integration/symbol_list_support.py`, with the fixture `eodhd_indx_response` and the `INDX` branch in `test_no_difference_yields_no_changes`.
+- [x] **Success criteria**
+  - [x] `rg "fetch_indx" src test` finds nothing.
+
+*Note:* Decided: an index named in `mt data daemon run --symbols` is counted and logged with the symbols that are no known stock. `one_by_one` is gone, because only new stocks are read one by one. `mt data pull 1d` refuses a named index also with `--verify` and `--dry-run`; `--universe` leaves the indexes out for `1m` too, which have no minute bars. The symbol-list test exists since Task 15.
 
 **Commit**: `feat: move the indexes off EODHD`
 
