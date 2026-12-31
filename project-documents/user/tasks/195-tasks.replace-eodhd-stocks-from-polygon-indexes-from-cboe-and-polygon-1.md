@@ -98,30 +98,32 @@ revision_number: 4
 
 ### Task 3: The Polygon client (effort 3)
 
-- [ ] **Let `RetryPolicy` name the errors it retries** (`api/http_retry.py`). The default is today's three; no other caller changes.
-- [ ] **Write `api/polygon.py`** (D1, one client)
-  - [ ] Move `HISTORY`, `MarketDays`, `MarketDayError`, `DailyBar`, `PolygonDays`, `read_market_day` and `from_polygon_symbol` from `data/quality/polygon_daily.py`, and delete that file. `DailyBar` gains `open`, which `read_market_day` takes from Polygon's `o`.
-  - [ ] Space the calls by `POLYGON_CALL_INTERVAL` (12.5 s), counted from the last call of the same client. Take the clock and the sleep as parameters.
-  - [ ] Retry by the table of D1. The key goes only into the header.
-  - [ ] A session's answer is one of three: bars, "not published yet" (403 or empty, closed less than `POLYGON_PUBLISH_DELAY` ago), or an error. The caller passes the session's close.
-- [ ] **Update the importers**: `daemon/runner.py`, `data/quality/accuracy.py`
-  - [ ] The rule that every 403 is an empty day goes from `PolygonDays.read`. The accuracy check gets the new answers: it skips a session that is not published yet, which stays due, and an error reaches its caller.
-- [ ] **Test it** (`test/unit/api/test_polygon.py`)
-  - [ ] A 429 is waited out: two of them, then the answer. Also a lost connection.
-  - [ ] Five refusals in a row raise an error that names path and status and not the key.
-  - [ ] 403 and an empty list, each for a session closed 23 h and one closed 25 h ago.
-  - [ ] Calls are spaced, also across two `asyncio.run`.
-  - [ ] A retry of the default policy does not cover a connection error, as today.
-- [ ] **Update the existing tests**: `test_polygon_daily.py` moves to the new module. Its `test_a_day_without_bars_or_outside_the_plan_is_empty` is reversed by D1: for a session older than `POLYGON_PUBLISH_DELAY` both answers are now errors. The `Days` fake in `test_accuracy_check.py` returns the new answers.
-- [ ] **Success criteria**
-  - [ ] `rg polygon_daily src test scripts deploy` finds nothing.
+- [x] **Let `RetryPolicy` name the errors it retries** (`api/http_retry.py`). The default is today's three; no other caller changes.
+- [x] **Write `api/polygon.py`** (D1, one client)
+  - [x] Move `HISTORY`, `MarketDays`, `MarketDayError`, `DailyBar`, `PolygonDays`, `read_market_day` and `from_polygon_symbol` from `data/quality/polygon_daily.py`, and delete that file. `DailyBar` gains `open`, which `read_market_day` takes from Polygon's `o`.
+  - [x] Space the calls by `POLYGON_CALL_INTERVAL` (12.5 s), counted from the last call of the same client. Take the clock and the sleep as parameters.
+  - [x] Retry by the table of D1. The key goes only into the header.
+  - [x] A session's answer is one of three: bars, "not published yet" (403 or empty, closed less than `POLYGON_PUBLISH_DELAY` ago), or an error. The caller passes the session's close.
+- [x] **Update the importers**: `daemon/runner.py`, `data/quality/accuracy.py`
+  - [x] The rule that every 403 is an empty day goes from `PolygonDays.read`. The accuracy check gets the new answers: it skips a session that is not published yet, which stays due, and an error reaches its caller.
+- [x] **Test it** (`test/unit/api/test_polygon.py`)
+  - [x] A 429 is waited out: two of them, then the answer. Also a lost connection.
+  - [x] Five refusals in a row raise an error that names path and status and not the key.
+  - [x] 403 and an empty list, each for a session closed 23 h and one closed 25 h ago.
+  - [x] Calls are spaced, also across two `asyncio.run`.
+  - [x] A retry of the default policy does not cover a connection error, as today.
+- [x] **Update the existing tests**: `test_polygon_daily.py` moves to the new module. Its `test_a_day_without_bars_or_outside_the_plan_is_empty` is reversed by D1: for a session older than `POLYGON_PUBLISH_DELAY` both answers are now errors. The `Days` fake in `test_accuracy_check.py` returns the new answers.
+- [x] **Success criteria**
+  - [x] `rg polygon_daily src test scripts deploy` finds nothing.
+
+*Note:* The client is one class, `PolygonClient`; its `read` replaces `PolygonDays.read`, and `PolygonError` replaces `MarketDayError`, because the later stages read more than sessions with it. A session that has not closed counts as not published and is not asked for: Polygon answers it with the bars so far. In `test_accuracy_check.py` the case without daily bars became one that is not published and one that is refused (D1).
 
 ### Task 4: One process at a time (effort 1)
 
-- [ ] **Write `data/polygon_session.py`** (D1): `polygon_session(database_url, api_key)` opens a connection of its own, holds `POLYGON_LOCK_KEY` on it, yields the client and releases both, also after an error
-  - [ ] If the lock is taken it raises `PolygonLockHeldError`, naming the holder: process id and application name, from `pg_locks` joined to `pg_stat_activity`. No connection of ours sets an application name today, so this one sets the first words of its command line (`mt data daemon run`).
-- [ ] **Test it** (integration)
-  - [ ] A second process finds the lock taken and gets the message with the first one's name. After the first ends, or is killed, the second gets the lock.
+- [x] **Write `data/polygon_session.py`** (D1): `polygon_session(database_url, api_key)` opens a connection of its own, holds `POLYGON_LOCK_KEY` on it, yields the client and releases both, also after an error
+  - [x] If the lock is taken it raises `PolygonLockHeldError`, naming the holder: process id and application name, from `pg_locks` joined to `pg_stat_activity`. No connection of ours sets an application name today, so this one sets the first words of its command line (`mt data daemon run`).
+- [x] **Test it** (integration)
+  - [x] A second process finds the lock taken and gets the message with the first one's name. After the first ends, or is killed, the second gets the lock.
 
 **Commit**: `feat: add one Polygon client that one process at a time uses`
 

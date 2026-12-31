@@ -27,6 +27,7 @@ class RetryPolicy:
         retries:         Maximum number of retry attempts after first failure.
         backoff_seconds: Wait times between retries (length must equal retries).
         retryable_status_codes: HTTP status codes that warrant a retry.
+        retryable_errors: httpx errors that warrant a retry.
     """
 
     connect_timeout: float = 10.0
@@ -35,6 +36,11 @@ class RetryPolicy:
     backoff_seconds: list[float] = field(default_factory=lambda: [1.0, 2.0, 4.0])
     retryable_status_codes: frozenset[int] = field(
         default_factory=lambda: frozenset({429, 502, 503, 504})
+    )
+    retryable_errors: tuple[type[httpx.TransportError], ...] = (
+        httpx.ConnectTimeout,
+        httpx.ReadTimeout,
+        httpx.RemoteProtocolError,
     )
 
     def timeout(self) -> httpx.Timeout:
@@ -51,7 +57,7 @@ async def request_with_retry(
     """Execute an HTTP request with retry logic from RetryPolicy.
 
     Retryable conditions (per D11):
-    - httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError
+    - policy.retryable_errors
     - Response status in policy.retryable_status_codes
 
     Non-retryable: 400, 401, 403, 404, other 5xx, malformed JSON.
@@ -91,7 +97,7 @@ async def request_with_retry(
 
             return resp
 
-        except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError) as exc:
+        except policy.retryable_errors as exc:
             last_exc = exc
             if attempt < policy.retries:
                 wait = policy.backoff_seconds[min(attempt, len(policy.backoff_seconds) - 1)]

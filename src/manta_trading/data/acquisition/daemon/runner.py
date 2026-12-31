@@ -911,12 +911,12 @@ def make_price_check_fn(
     def _run_price_check(should_continue: Callable[[], bool]) -> None:
         import psycopg
 
+        from manta_trading.api.polygon import HISTORY, PolygonClient
         from manta_trading.constants import ACCURACY_BUDGET
         from manta_trading.data.adjustment.price_check import check_daily_prices
         from manta_trading.data.adjustment.traded_bars import TradedBarsClient
         from manta_trading.data.historical_minute.alpaca_quotes import QuotesClient
         from manta_trading.data.quality.accuracy import check_accuracy
-        from manta_trading.data.quality.polygon_daily import HISTORY, PolygonDays
 
         key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
         if not (settings.timescale_db_url and key and secret):
@@ -943,7 +943,7 @@ def make_price_check_fn(
             check_accuracy(
                 conn,
                 QuotesClient(key, secret),
-                PolygonDays(settings.polygon_api_key),
+                PolygonClient(settings.polygon_api_key),
                 since=today - HISTORY,
                 budget=ACCURACY_BUDGET,
                 should_continue=should_continue,

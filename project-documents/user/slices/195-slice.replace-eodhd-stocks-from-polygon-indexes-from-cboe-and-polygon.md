@@ -82,7 +82,7 @@ New modules, all under `src/manta_trading/`:
 
 | Module | Stage | Does |
 |---|---|---|
-| `api/polygon.py` | 1 | The one Polygon client (D1). `PolygonDays`, `MarketDays`, `DailyBar` (with `open` added), `read_market_day`, `from_polygon_symbol` and `HISTORY` move here from `data/quality/polygon_daily.py`, which is deleted. Async; synchronous callers use `asyncio.run`, as `price_check.py` does. |
+| `api/polygon.py` | 1 | The one Polygon client (D1), `PolygonClient`, which replaces `PolygonDays`. `MarketDays`, `DailyBar` (with `open` added), `read_market_day`, `from_polygon_symbol` and `HISTORY` move here from `data/quality/polygon_daily.py`, which is deleted. Async; synchronous callers use `asyncio.run`, as `price_check.py` does. |
 | `data/polygon_session.py` | 1 | The context manager that holds the lock and opens the client (D1) |
 | `data/adjustment/split_store.py` | 1 | The only writer of `splits`; rescales volume with it (D3) |
 | `data/acquisition/daemon/market_days.py` | 1 | Reads and stores the stock bars of whole sessions (D2) |
@@ -244,6 +244,7 @@ Status: decided
 | Answer | Then |
 |---|---|
 | 429, 502 to 504, timeout, lost connection | Retried after 15, 30, 60 and 60 s (today's policy), then the step fails |
+| Not asked: the session has not closed. Polygon answers a session that is still trading with the bars so far | Not published yet |
 | 403 or an empty list for a session that closed less than `POLYGON_PUBLISH_DELAY` (24 h) ago | Not published yet. Not an error; asked again next firing |
 | 403 or an empty list for an older session, 403 elsewhere, any other status | Error: the step fails and its health row turns FAIL. The session stays owed (D2) |
 | A page of several fails | Nothing of that read is stored; it is repeated whole next pass |

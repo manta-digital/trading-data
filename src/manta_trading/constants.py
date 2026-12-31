@@ -1836,3 +1836,14 @@ running after this is stuck, and the pass must not wait for it until the next fi
 MINUTE_LOAD_MAX_PUBLISH_TRIES: Final[int] = 5
 """Times a session or week is pulled and published before the loader gives up. A
 try fails when a ticker changed since its bars were staged, which is rare."""
+
+POLYGON_CALL_INTERVAL: Final[timedelta] = timedelta(seconds=12.5)
+"""Between two calls to Polygon (195 D1). Its free plan allows five a minute for the
+whole account; half a second more leaves room for how its minute is counted."""
+
+POLYGON_PUBLISH_DELAY: Final[timedelta] = timedelta(hours=24)
+"""How long after a session's close Polygon may be without its bars (195 D1). It had
+them 2 h 15 min after the close on 2026-12-30; its indexes come overnight."""
+
+POLYGON_LOCK_KEY: Final[int] = 195_000_001
+"""Session advisory lock of the one process that may call Polygon (195 D1)."""
