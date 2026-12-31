@@ -18,9 +18,11 @@ __all__ = [
     "ASSET_CLASS_MARKET",
     "KALSHI_CURRENCY",
     "KALSHI_TIMEZONE",
+    "MARKET_MULTIPLIER",
     "MONEY_MULTIPLIER_UNITS",
     "PROFILES",
     "TICKS_TOKEN",
+    "UNIT_MULTIPLIER",
     "FieldSpec",
     "MarketProfile",
 ]
@@ -38,6 +40,20 @@ MONEY_MULTIPLIER_UNITS = frozenset({"IPNT", "TRYOZ"})
 """Units of measure whose quantity is money per point: index points and troy
 ounces are quoted in the contract's currency per unit. Grains, quoted in cents
 per bushel, would be wrong by 100, so any other unit gives no multiplier."""
+
+UNIT_MULTIPLIER = "1"
+"""Money per point where a price is already money for one unit: one share, or
+one Kalshi contract, both priced in dollars."""
+
+MARKET_MULTIPLIER: Mapping[MarketId, str | None] = MappingProxyType(
+    {
+        MarketId.US_EQUITY: UNIT_MULTIPLIER,
+        MarketId.INDEX: None,
+        MarketId.KALSHI: UNIT_MULTIPLIER,
+    }
+)
+"""The multiplier of a market that has one for all its instruments. An index is
+not traded, so it has none; a futures contract carries its own."""
 
 
 @dataclass(frozen=True)

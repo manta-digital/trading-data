@@ -17,6 +17,7 @@ from manta_trading.api_server.instrument_profiles import (
     ASSET_CLASS_MARKET,
     KALSHI_CURRENCY,
     KALSHI_TIMEZONE,
+    MARKET_MULTIPLIER,
     MONEY_MULTIPLIER_UNITS,
     PROFILES,
     TICKS_TOKEN,
@@ -188,7 +189,7 @@ def equity_instrument(
         terms=InstrumentTerms(
             tick_size=_decimal_text(facts.tick_size),
             lot_size=_decimal_text(facts.lot_size),
-            multiplier=None,
+            multiplier=MARKET_MULTIPLIER[market_id],
             currency=facts.currency,
         ),
         lifecycle=InstrumentLifecycle(
@@ -324,7 +325,7 @@ def kalshi_instrument(market: MarketRow, facts: KalshiFacts) -> InstrumentRespon
         terms=InstrumentTerms(
             tick_size=_shared(facts.price_steps),
             lot_size=None,
-            multiplier=None,
+            multiplier=MARKET_MULTIPLIER[market_id],
             currency=KALSHI_CURRENCY,
         ),
         lifecycle=InstrumentLifecycle(

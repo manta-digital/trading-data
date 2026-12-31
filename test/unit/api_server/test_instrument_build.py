@@ -93,11 +93,13 @@ def test_an_equity_states_its_market_and_calendar() -> None:
     assert body["continuous"] is False
 
 
-def test_an_index_differs_from_an_equity_only_in_its_market_id() -> None:
+def test_an_index_differs_from_an_equity_in_its_market_id_and_multiplier() -> None:
     index = _equity(replace(STOCK, asset_class=AssetClass.INDEX))
     assert index["market"].pop("market_id") == "index"
     equity = _equity()
     equity["market"].pop("market_id")
+    assert index["terms"].pop("multiplier") is None
+    assert equity["terms"].pop("multiplier") == "1"
     assert index == equity
 
 
@@ -164,7 +166,7 @@ def test_equity_terms_are_plain_decimal_text() -> None:
     assert terms == {
         "tick_size": "0.01000000",
         "lot_size": "0.00000000",
-        "multiplier": None,
+        "multiplier": "1",
         "currency": "USD",
     }
 
@@ -390,7 +392,7 @@ def test_the_tick_size_is_the_only_price_step(
     steps: list[str], tick: str | None
 ) -> None:
     assert _kalshi(facts=replace(KALSHI, price_steps=steps))["terms"] == _terms(
-        tick, None
+        tick, "1"
     )
 
 

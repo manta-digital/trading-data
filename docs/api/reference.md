@@ -1438,12 +1438,14 @@ known or does not apply.
 |---|---|---|---|---|
 | `tick_size` | as stored; `null` today | the definition's `min_price_increment` | the value its outrights share, else `null` | the market's price step; `null` when it has a different step per price range |
 | `lot_size` | as stored; `null` today | `null` | `null` | `null` |
-| `multiplier` | `null` | the unit quantity, when the price is money per unit | the value its outrights share, else `null` | `null` |
+| `multiplier` | `1` for an equity; `null` for an index, which is not traded | the unit quantity, when the price is money per unit | the value its outrights share, else `null` | `1` |
 | `currency` | as stored | the definition's | the value its outrights share, else `null` | `USD` |
 
-The futures multiplier is the definition's `unit_of_measure_qty` (§6.3) for index
-points and troy ounces. Any other unit gives `null`: a price in cents per bushel
-would make it wrong by 100. A spread has none.
+An equity's price is dollars per share and a Kalshi price is dollars per contract,
+so one point of price is one dollar. The futures multiplier is the definition's
+`unit_of_measure_qty` (§6.3) for index points and troy ounces. Any other unit
+gives `null`: a price in cents per bushel would make it wrong by 100. A spread
+has none.
 
 **Lifecycle**
 
@@ -1515,7 +1517,7 @@ curl 'http://127.0.0.1:8137/api/v1/instruments/SPY'
     "adjustment_bases": ["raw", "split_dividend"],
     "continuity": "adjusted"
   },
-  "terms": {"tick_size": null, "lot_size": null, "multiplier": null, "currency": "USD"},
+  "terms": {"tick_size": null, "lot_size": null, "multiplier": "1", "currency": "USD"},
   "lifecycle": {"end_of_life": null, "events": [{"kind": "listing", "time": null}]},
   "continuous": false,
   "fields": [{"name": "open", "value_type": "float64", "is_price": true}],
@@ -1571,7 +1573,7 @@ curl 'http://127.0.0.1:8137/api/v1/instruments/KXSPOTIFYALBUMW-26JUN25-ICE'
     "adjustment_bases": ["raw"],
     "continuity": "expiring"
   },
-  "terms": {"tick_size": "0.0100", "lot_size": null, "multiplier": null, "currency": "USD"},
+  "terms": {"tick_size": "0.0100", "lot_size": null, "multiplier": "1", "currency": "USD"},
   "lifecycle": {
     "end_of_life": {"kind": "result", "time": "2026-06-30T19:00:01.929017Z", "price": "0.0000"},
     "events": [{"kind": "trading_open", "time": "2026-06-19T16:30:00Z"}, {"kind": "trading_close", "time": "2026-06-26T03:59:00Z"}]
