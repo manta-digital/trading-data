@@ -10,8 +10,8 @@ dependencies:
 - 180
 projectState: 'State when this file starts, on the slice branch: file 1 is done. Stock
   bars come from Polygon by session, the stocks'' daily state rows say polygon, and
-  splits rescale volume. The indexes are still read one by one from EODHD. The minute
-  migration track ends at 081.
+  splits rescale volume. The indexes are still read one by one from EODHD. File 1 has
+  added 081 to the minute migration track, whose last entry it now is.
 
   '
 dateCreated: 20261231
@@ -37,8 +37,10 @@ revision_number: 1
 - *Breadth symbols* keep the codes EODHD uses, with the new ending: `ADVN`, `DECN`, `UNCN` (NYSE stocks up, down, unchanged), `AVVN`, `DVCN` (volume up, down), `TRIN`; for NASDAQ `ADVQ`, `DECQ`, `UNCQ`, `AVVQ`, `DVCQ`, `TRINQ`.
 - *Exchanges in breadth.* `eodhd_exchange` is exactly `NYSE` or `NASDAQ`. `NYSE ARCA`, `NYSE MKT` and `AMEX` are other exchanges. On 2026-12-28 that gives 882 NYSE stocks up. `trading_calendar_id` does not tell them apart.
 - *The index step never writes older history.* It writes the sessions after an index's last stored bar, and the last `DAILY_REFRESH_TRAILING_SESSIONS` again. Otherwise a file with only closes would replace EODHD's open, high and low. So the file needs no first date per index.
-- *Before the cutover the index step does not run.* While a kept index's daily row still says `eodhd`, the step fails with a message that names the cutover script. Stock bars are stored all the same.
+- *Before the cutover the index step stops.* While a kept index's daily row still says `eodhd`, the step fails with a message that names the cutover script. Stock bars are stored all the same.
 - *Breadth is calculated again* for the sessions the stock bars re-read, because a bar may have been revised.
+- *A session without a value.* It is a hole only when the source has a later value for that index; then it gets `PROVIDER_HOLE`. Until then there is no gap row and the index is late. This holds for every source: a bond holiday at the Treasury, an index missing from Polygon's answer, a currency missing for `DXY`. *Late* counts the sessions after an index's last stored bar.
+- *Cboe's file may end one session before our newest bar.* EODHD's bar can be the newer one at the first run. The file is broken only when it ends more than one session before it.
 - *An answer from trading-engine or mt-ui that comes later* is added to the note and to `sources.yaml` before the cutover. If none has come, the API's own log decides, which D5 records.
 
 ## Tasks
@@ -90,15 +92,15 @@ revision_number: 1
   - [ ] The result says whether the file is current, behind or broken.
 - [ ] **Test it**
   - [ ] The three fixtures, with the scale of the yields and `DJI` as 100 times `DJX`.
-  - [ ] One session behind: late, no error. It ends before our newest bar, has another header, or is an HTML page: an error for that index only.
+  - [ ] One session behind: late, no error, also when our newest bar is EODHD's of the session after. It ends two sessions before our newest bar, has another header, or is an HTML page: an error for that index only.
   - [ ] A 301 to the file is followed.
 
 **Commit**: `feat: read indexes from Cboe`
 
 ### Task 19: The Treasury reader (effort 1)
 
-- [ ] **Write the reader**: the current year's file, and the year before when a wanted session lies in it; nine yields, close only
-- [ ] **Test it**: the fixture; the first session of a year; a trading day without a yield because of a bond holiday is answered and empty, not late; a missing column is an error.
+- [ ] **Write the reader**: the current year's file, and the year before when a wanted session lies in it; nine yields, close only. Refused or no connection: three tries, then an error, and the next firing asks again
+- [ ] **Test it**: the fixture; the first session of a year; a trading day without a yield because of a bond holiday gives no bar and no error; a missing column is an error; refused three times is an error of this source.
 
 **Commit**: `feat: read Treasury yields`
 
@@ -107,7 +109,7 @@ revision_number: 1
 - [ ] **Write `dollar_index.py`**: the published six-currency formula on one session's closes, close only. Weights and constant are named, with their source.
 - [ ] **Test it**
   - [ ] A value calculated by hand from the fixture. Rates quoted the other way round are inverted.
-  - [ ] One of the six currencies is missing: no `DXY` bar that day, and the day counts as late.
+  - [ ] One of the six currencies is missing: no `DXY` bar that day, and no error.
 
 **Commit**: `feat: calculate the dollar index`
 
@@ -128,17 +130,19 @@ revision_number: 1
 ### Task 22a: The index step (effort 3)
 
 - [ ] **Write the step** that runs all sources (D5, Reading; Data Flow item 4)
-  - [ ] It works when a kept index lacks a completed session, and at each daily pass for the re-read sessions.
+  - [ ] It works when a kept index lacks a completed session, and at each daily pass for the re-read sessions. For those breadth is calculated again too, after the stock bars.
   - [ ] Each source on its own: one that fails is logged and the others go on. A broken Cboe file stops that index only. The step raises at the end and names what failed.
   - [ ] A kept index whose daily row still says `eodhd` stops the whole step before it reads anything, with a message that names `scripts/cutover_195_indexes.py`.
   - [ ] Per index one transaction under its lock: the sessions after its last stored bar and the re-read ones are written, if missing or changed; gap rows as in Task 8a; the state row under the source's name; `close_only_from` when it is empty and the first close-only session is stored.
-  - [ ] A session its source has not reached yet gets no gap row. One the source passed without a value gets `PROVIDER_HOLE`.
+  - [ ] A session without a value gets `PROVIDER_HOLE` only once a later one of that index is stored, by the rule in the Context Summary.
 - [ ] **Name the provider of an index's daily row** from `sources.yaml` in the function of Task 5 that names the provider of a stock's
 - [ ] **Test it** (integration)
-  - [ ] One Cboe file ends before our newest bar: nothing is stored for that index, the other Cboe files and the other sources are, and the step fails.
-  - [ ] Cboe does not answer at all: Polygon, Treasury and breadth are stored.
+  - [ ] One Cboe file ends two sessions before our newest bar: nothing is stored for that index, the other Cboe files and the other sources are, and the step fails.
+  - [ ] Cboe does not answer at all: Polygon, Treasury and breadth are stored. The same with the Treasury refusing: only the yields are missing.
   - [ ] A second run with the same answers writes nothing. A corrected value of one of the last five sessions is written; one from last year is not.
-  - [ ] A Treasury holiday that is a trading day: no yield for that day, a `PROVIDER_HOLE` row, and nothing to do afterwards.
+  - [ ] A stock's bar of a re-read session is corrected from up to down: `ADVN` and `DECN` of that day change.
+  - [ ] A Treasury holiday that is a trading day: no yield for that day. After the next day's yields it has a `PROVIDER_HOLE` row, and nothing is left to do.
+  - [ ] A currency is missing: no gap row for `DXY`. The next session has all six: the day before becomes `PROVIDER_HOLE`.
   - [ ] Killed between two indexes and run again: all are stored once.
   - [ ] A kept index still on `eodhd`: the message, and nothing read or written. An ended one on `eodhd` does not matter.
 
@@ -146,22 +150,24 @@ revision_number: 1
 
 ### Task 22b: The daily pass uses it (effort 3)
 
-- [ ] **Wire it into the runner** after the stock bars, inside `polygon_session`. At 12:35 UTC it runs when the stock bars are complete. A run limited to some symbols skips it.
+- [ ] **Wire it into the runner** after the stock bars, inside `polygon_session`. It runs at both firings, at 12:35 UTC also when the stock bars are already complete. A run limited to some symbols skips it.
 - [ ] **Take the indexes out of the old ways** in the same commit
   - [ ] The per-symbol read and the stock session read no longer select type `INDEX`: `iter_active_instruments` in `data/acquisition/symbols.py` and `pending_daily_symbols` in `daemon/daily.py`.
   - [ ] The symbol-list update no longer fetches EODHD's index list and compares no row of type `INDEX`: `fetch_v1_universe` in `universe/rebuild.py`, the `SymbolListSource` protocol in `universe/symbol_list_update.py`, and `fetch_indx` of the client.
+  - [ ] `_load_instruments` in `symbol_list_update.py` leaves out the rows of type `INDEX`. Otherwise `diff_symbol_list` would mark every index delisted, because the list no longer holds it. The number of active rows for the delist guard then counts stocks only.
   - [ ] `mt data pull 1d` refuses an index and says its source is read whole every day.
 - [ ] **Test it** (integration)
   - [ ] An index whose row says `polygon` is not read as a stock.
   - [ ] A whole pass with an EODHD client that fails on every index symbol: COMPLETE, all indexes stored.
-  - [ ] The symbol list runs after stage 2: ended indexes stay ended, `.CALC` rows stay active.
+  - [ ] The symbol list runs after stage 2: ended indexes stay ended, kept ones and `.CALC` rows stay active, and the count of active rows holds no index.
   - [ ] The index step fails: the stock bars are stored, the price check runs, the pass is FAILED. The same before the cutover.
+- [ ] **Update the existing tests.** D5 reverses `test_index_code_comes_out_as_code_dot_indx` in `test_symbol_list_diff.py`: the symbol list inserts no index any more, so it goes. `test_fetch_indx_returns_list` goes with its method, and so does the `fetch_indx` of the fakes in `unit/universe/conftest.py` and `integration/symbol_list_support.py`.
 - [ ] **Success criteria**
-  - [ ] `rg "fetch_indx" src` finds nothing.
+  - [ ] `rg "fetch_indx" src test` finds nothing.
 
 **Commit**: `feat: move the indexes off EODHD`
 
-### Task 23: `mt data indexes check` and the final `sources.yaml` (effort 3)
+### Task 23a: `mt data indexes check` (effort 2)
 
 - [ ] **Write the command** in `cli/commands/indexes.py` (D5, Entry rule): per index the closes of the last `INDEX_CHECK_SESSIONS` sessions against the stored ones, within `INDEX_CLOSE_AGREES` (yields: `INDEX_YIELD_AGREES`, 0.02 points)
   - [ ] It prints per source the number compared, the number that differ, and the reason in the file for each. Exit code 1 while one differs without a reason.
@@ -169,27 +175,33 @@ revision_number: 1
   - [ ] It reads the sources itself, through the readers of Tasks 17 to 20, inside `polygon_session`. The database is only read. The calculated breadth has nothing to be compared with and is left out.
   - [ ] It also lists the active indexes that are not in the file. Those end at the cutover.
 - [ ] **Test it**: agreeing, differing with and without a reason, a yield 0.01 and one 0.03 points off, no stored bar, an active index without a line.
-- [ ] **Run it against production's stored closes and finish the file**
-  - [ ] Find the cause of each difference and write it into the index's line. `US3M`, `NCI`, `NQROBO` and `NQEM` are known.
-  - [ ] An index whose difference has no cause leaves the file, and so ends.
-  - [ ] Note under this task: numbers per source, reasons written, indexes that left.
-- [ ] **Success criteria**
-  - [ ] The command exits 0 for the committed file.
 
 **Commit**: `feat: add mt data indexes check`
 
-### Task 24: Tell the readers, the API and the health check (effort 3)
+### Task 23b: Which indexes stay (effort 2)
 
-- [ ] **Ask trading-engine and mt-ui which indexes they read** (Integration Points)
-  - [ ] Send both: the list of indexes that end, as Task 23's command prints it, `close_only_from`, and the `.CALC` series. Find the sessions with `ListAgents`; if none answers there, open an issue in their repository.
-  - [ ] Record in `project-documents/user/notes/195-index-readers.md` what was sent, when, and what was answered. The note has a list `needed`, one stored symbol per line, which may be empty. A needed index gets a source and a line in `sources.yaml`.
+- [ ] **Run the command against production's stored closes** and look for the cause of each difference. Write it into the index's line. The cause is known for `US3M`; for `NCI`, `NQROBO` and `NQEM` only the size of the difference is.
+- [ ] **Then ask trading-engine and mt-ui which indexes they read** (Integration Points), before any index leaves the file
+  - [ ] Send both: the active indexes without a line, those whose difference has no cause, `close_only_from`, and the `.CALC` series. Find the sessions with `ListAgents`; if none answers there, open an issue in their repository.
+  - [ ] Record in `project-documents/user/notes/195-index-readers.md` what was sent, when, and what was answered. The note has a list `needed`, one stored symbol per line, which may be empty.
+- [ ] **Finish the file**
+  - [ ] A needed index gets a source and a line. If its difference has no cause, it stays all the same, and its line gives the size of the difference and who reads it. If no free source has it, the reader is told so, with the nearest index we keep, and it leaves `needed`.
+  - [ ] Any other index whose difference has no cause leaves the file, and so ends.
+  - [ ] Note under this task: numbers per source, reasons written, indexes that left.
+- [ ] **Success criteria**
+  - [ ] The command exits 0 for the committed file, and every symbol of `needed` is in it.
+
+**Commit**: `feat: settle which indexes stay`
+
+### Task 24: Serve and watch the indexes (effort 2)
+
 - [ ] **Add `close_only_from` to `GET /api/v1/symbols/{symbol}`** (API Contracts): at the end of `_INSTRUMENT_SQL`, which is read by position, and in `SymbolDetail`. Correct the comment in `get_symbol` that says the schema must not change
 - [ ] **Update `docs/api/reference.md` and `agents.md`, and write `openapi.json` with `scripts/dump_openapi.py`.** The reference gets the table of index sources and says what `.CALC` counts.
-- [ ] **Add the health row `indexes`**: it names every index more than one session late; a failed source counts as late from the second session on
+- [ ] **Add the health row `indexes`**: it names every index of `sources.yaml` that is more than one session late, and no ended one; a failed source counts as late from the second session on
 - [ ] **Test them**
   - [ ] The field for a close-only index, and null for a stock. An ended index has `active: false`, a `.CALC` symbol `active: true`.
   - [ ] An index missing from Polygon's answer for three sessions is named. One session late passes. `DXY` without a currency for two sessions is named.
-  - [ ] The row stays green after a Treasury holiday that is a trading day.
+  - [ ] The row stays green after a Treasury holiday that is a trading day, and with an ended index whose last bar is a year old.
 
 **Commit**: `feat: serve and watch the new index sources`
 
@@ -197,8 +209,8 @@ revision_number: 1
 
 - [ ] **Write `scripts/cutover_195_indexes.py`** (Migration Plan). Its steps:
   - [ ] Step 1: Refuse while `read_history_weeks` returns a week, unless `require_passed("prices")`, without `195-index-readers.md`, or while an index of its list `needed` is not in `sources.yaml`. Take the Polygon lock.
-  - [ ] Step 2: Hold the timers, install the release, apply migration 082.
-  - [ ] Step 3: Write `195-ended-indexes-{stamp}.csv` with the flag and end date of every index row, open it and count it. If one exists, use it: after Step 5 the old values are only there.
+  - [ ] Step 2: Hold the timers. Write `195-ended-indexes-{stamp}.csv` with the flag and end date of every index row, open it and count it. If one exists, use it: after Step 5 the old values are only there.
+  - [ ] Step 3: Install the release, apply migration 082. The file is written before, so it holds no `.CALC` row.
   - [ ] Step 4: Rename the state rows of the kept indexes to their source.
   - [ ] Step 5: End every other index: the flag, and its last bar as `delisted_date`.
   - [ ] Step 6: Run the index step once, breadth from 2025-01-02 included. Then the rollups, by `cutover_195_common.py`.
@@ -211,7 +223,7 @@ revision_number: 1
   - [ ] `--undo` restores flags, dates and state rows, also when run twice, and after a run that was killed after Step 5 and run again. A stock's state row is untouched.
   - [ ] Each refusal, before anything is touched.
 - [ ] **Update the documents**: runbook, `CHANGELOG.md`, `README.md`, `reference/daily-price-quality.md`
-- [ ] **Run the closing checks**: unit tier, integration tier, format, lint, types and `test/load/test_167_data_status_nfr.py`. Compare with Task 1; nothing new fails
+- [ ] **Run the closing checks**: unit tier, integration tier, format, lint, types and `test/load/test_167_data_status_nfr.py`. Compare with Task 1 of file 1; nothing new fails
 
 **Commit**: `feat: add the cutover to the new index sources`
 
@@ -231,13 +243,14 @@ revision_number: 1
 ### Task 27: Filling the holes (effort 3)
 
 - [ ] **Add `--fill FILE`** (D12)
-  - [ ] Refuse while `read_history_weeks` returns a week. Take only a finished `.csv`, not a folder.
+  - [ ] Refuse while `read_history_weeks` returns a week, and unless `require_passed("indexes")`. Take only a finished `.csv`, not a folder.
   - [ ] Per symbol one transaction under its lock: the bars that pass the test, volume by the splits after the day; `first_data_date`; the filled days taken out of the gap rows by the function of Task 8a, the other days keep their status; the decompression limit lifted.
-  - [ ] Give the old `UNKNOWN` rows of active stocks their verdict: the days since 2016-01-04 that the report compared and that are still empty become `PROVIDER_HOLE`.
-  - [ ] Then the rollups, by `cutover_195_common.py`.
+  - [ ] Give the old `UNKNOWN` rows of all stocks, delisted ones too, their verdict: the days since 2016-01-04 that the report compared and that are still empty become `PROVIDER_HOLE`.
+  - [ ] Then the rollups and the report `holes`, by `cutover_195_common.py`. Stage 4's cutover asks for that report.
 - [ ] **Test it**
+  - [ ] Without a PASS of the index cutover it refuses, and nothing is written.
   - [ ] Repeating the fill changes nothing. A filled hole has no gap row.
-  - [ ] One day filled inside a gap row of five: four days remain as they were. The same row as `UNKNOWN`: those four are `PROVIDER_HOLE`.
+  - [ ] One day filled inside a gap row of five: four days remain as they were. The same row as `UNKNOWN`: those four are `PROVIDER_HOLE`, also for a delisted stock.
   - [ ] A symbol of a batch Alpaca refused keeps its `UNKNOWN` row.
   - [ ] A split after the hole: the volume is in today's shares.
   - [ ] Killed between two symbols and run again. An existing bar is never changed.

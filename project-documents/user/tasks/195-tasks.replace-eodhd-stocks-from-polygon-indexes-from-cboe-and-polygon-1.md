@@ -64,8 +64,8 @@ revision_number: 1
 - Thresholds are the constants the design names, defined once in `constants.py` with a comment saying where the number comes from.
 - Files stay near 300 lines, functions near 50. New code goes into the design's new modules; `cli/commands/data.py` and `daemon/daily.py` only get smaller or call it.
 - Migrations are idempotent. Each new one is added to the pinned counts and chain tests, and a new table also to `scripts/provision_roles.sql` and the table lists of `test_cold_start.py` and `test_role_privileges.py`.
-- One commit marker per task, the process guide's default. At each one the tree works: the pass runs and both tiers pass, also where a new module has no caller yet.
-- The load tests need a database, which CI does not have, and the release skill does not run them. So the task that closes a stage runs them, and that run is the gate.
+- One commit marker per task, and one for a task that only adds fixtures: the process guide's Commit Strategy sets both. At each one the tree works: the pass runs and both tiers pass, also where a new module has no caller yet.
+- The load tests need a database, which CI does not have, and the release skill does not run them. So the task that closes a stage runs them, and that run is the gate, by hand and not in CI.
 - The section "In Phase 7" of each file: releasing means tagging and pushing. The stage's cutover script is what installs the release, and nothing installs it before.
 - New files are fully formatted. Edit existing files by hand and check `git diff` for unrelated changes before each commit. `ruff check` and `uv run --extra dev mypy` report nothing new on touched files.
 - **Existing tests.** A mechanical update (changed signature, moved name, pinned count or text) is made in the task that causes it. A test changes what it asserts only where a named design decision reverses it, and each such test is noted under the task. The design's table of existing tests and the names below are examples, not a complete list.
@@ -115,9 +115,9 @@ revision_number: 1
 ### Task 4: One process at a time (effort 1)
 
 - [ ] **Write `data/polygon_session.py`** (D1): `polygon_session(database_url, api_key)` opens a connection of its own, holds `POLYGON_LOCK_KEY` on it, yields the client and releases both, also after an error
-  - [ ] If the lock is taken it raises an error naming the holder (process id and application name from `pg_stat_activity`).
+  - [ ] If the lock is taken it raises an error naming the holder: process id and application name, from `pg_locks` joined to `pg_stat_activity`. No connection of ours sets an application name today, so this one sets the first words of its command line (`mt data daemon run`).
 - [ ] **Test it** (integration)
-  - [ ] A second process finds the lock taken and gets the message. After the first ends, or is killed, the second gets the lock.
+  - [ ] A second process finds the lock taken and gets the message with the first one's name. After the first ends, or is killed, the second gets the lock.
 
 **Commit**: `feat: allow one process at a time to call Polygon`
 
@@ -134,7 +134,7 @@ After this task the stocks' rows say `polygon` while their bars still come from 
   - [ ] Create the partial unique index on `symbol` for `daily` rows.
 - [ ] **Change every reader and writer of these rows in the same commit**
   - [ ] `update_data_gaps` has no default provider; all callers pass one, also `scripts/minute_restore_gaps.py`.
-  - [ ] `pending_daily_symbols` and `iter_active_instruments` join the one daily row of a symbol without naming a provider.
+  - [ ] `pending_daily_symbols` and `iter_active_instruments` join the one daily row of a symbol without naming a provider. `iter_active_instruments` does so only for `daily`; for another granularity its join stays as it is, because a symbol can have several minute rows.
   - [ ] `calendar_reconcile.py` accepts `polygon`.
   - [ ] Look for others with `rg "'eodhd'|ProviderType.EODHD" src scripts`. Minute rows and the monthly rounds keep their names.
 - [ ] **Test it** (integration)
@@ -196,6 +196,7 @@ After this task the stocks' rows say `polygon` while their bars still come from 
   - [ ] Which sessions to read: the last `DAILY_REFRESH_TRAILING_SESSIONS` completed NYSE sessions, and up to `DAILY_OWED_SESSIONS_PER_PASS` older owed ones, newest first.
   - [ ] Which stocks still have to be done, by the rule in the Context Summary. New stocks are left out and counted.
   - [ ] Read the sessions before the first write. If the newest is not published yet, write nothing and report the pass as incomplete.
+  - [ ] A session that fails does not stop the others. In its transaction (Task 8a) each stock also gets a `FAILED_RETRYABLE` gap for every failed session, by `update_data_gaps` with `counts_attempt=False`.
   - [ ] When no stock is left to do, write the rows of `daily_session_reads`. A new stock whose own read failed does not hold them back. Then raise if a session had failed, so that the step counts as failed.
 - [ ] **Test it** (integration, Polygon served from the fixtures)
   - [ ] Polygon refuses or returns nothing for the newest session: no error, symbols not stamped, read at the next firing.
@@ -216,7 +217,7 @@ The bars still come from EODHD after this task.
   - [ ] The daily pass opens the session once around the cycle, the price check and the accuracy check, and hands the client to `run_daily_cycle` and to the price check function as an argument. `make_price_check_fn` makes no `PolygonDays` of its own and no longer reads the key.
   - [ ] Each step runs in its own `try`. A step that raises is logged and the later ones run. `_check_prices` no longer swallows the error. So the price check also runs after a failed cycle.
   - [ ] The pass row is closed after the last step. It is FAILED if one raised, and `detail` names the step and the error's type (`daily cycle: RuntimeError`). It has no error text, which could hold an address with a key.
-  - [ ] A taken lock closes the pass as FAILED with the lock error's own message, which names the holder. The next firing tries again.
+  - [ ] The one exception is a taken lock: it closes the pass as FAILED with the lock error's own message, which names only the holder. The next firing tries again.
 - [ ] **Ask for the key in `daemon_run`** (`cli/commands/data.py`), beside its check of the database URL: a run with the daily granularity and without `MT_POLYGON_API_KEY` ends with a message and exit code 1
 - [ ] **Test it**
   - [ ] The cycle raises: the price check still ran, the pass row says FAILED. The accuracy check raises: the same.
@@ -242,12 +243,14 @@ The bars still come from EODHD after this task.
   - [ ] No new stock and no index, and an EODHD client that fails on every request: the pass is COMPLETE. An old `UNKNOWN` gap row does not change that.
   - [ ] With `--stop-when-done` a pass with an unpublished session ends the process.
 - [ ] **Update the existing tests** in `test/unit/data/acquisition/daemon/`, `test_daily_volume_refresh.py` and `test_final_daily_fetch.py` (D2).
+  - [ ] `test_daily_cycle_work_gating.py` patches `_select_daily_mode` and `_run_steady_state_cycle`. It patches the session walk instead, and the query for owed sessions.
+  - [ ] D2 reverses two of its cases, `test_drained_scope_makes_no_provider_call` and `test_all_unactionable_scope_terminates_without_provider_call`: `nothing_actionable` is true only while no session is owed. Each keeps its assertion with no owed session and gets a second case with one, where it is false.
 
 **Commit**: `feat: read daily stock bars from Polygon`
 
 ### Task 9c: The bulk reading goes (effort 1)
 
-- [ ] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` if nothing else reads it, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
+- [ ] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` in `constants.py` if nothing else reads it, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
 - [ ] **Delete the tests of the deleted functions**, among them `test_daily_mode_selection_sql.py` and `test_daily_bulk_eod.py`
 - [ ] **Success criteria**
   - [ ] `rg` for each deleted name over `src`, `test`, `scripts` and `deploy` finds nothing.
@@ -277,13 +280,22 @@ The bars still come from EODHD after this task.
 
 **Commit**: `feat: add the stock bars health row`
 
-### Task 12: The cutover of stage 1 (effort 4)
+### Task 12a: What the cutovers share (effort 2)
 
 - [ ] **Write `scripts/cutover_195_common.py`**, which the four cutovers of this slice share, on top of `cutover_common.py`
   - [ ] Hold and release: `hold_timers` of `upgrade_production.py`, and `release_all` of `cutover_180_alpaca_minutes.py`. The second starts every enabled timer that is not active, so a rerun also starts what a killed run left stopped.
-  - [ ] Each cutover writes its report `project-documents/user/notes/{stamp}-195-{name}-cutover.md`, as `cutover_180` does. An `--undo` writes one too, with UNDONE. `require_passed(name)` refuses unless the newest report of that name says PASS. That is how a later stage knows that an earlier one is done.
+  - [ ] Each cutover ends by writing its report `project-documents/user/notes/{stamp}-195-{name}-cutover.md`, as `cutover_180` does, with PASS or FAIL. The names are `prices`, `indexes`, `holes` (the filling of stage 3), `corporate-actions` and `remove`. An `--undo` writes one too, with UNDONE. `require_passed(name)` refuses unless the newest report of that name says PASS. That is how a later stage knows that an earlier one is done.
   - [ ] Backup files: written under a temporary name and renamed when complete. If one of that name pattern exists, a rerun uses it.
   - [ ] Rollups: `CALL run_job` for the three jobs of migration 076, found by view name and empty `start_offset` as `cutover_069_coverage_history.py` does. They cover all of history and stop before the open period. Then `mt data caggs rebuild-coverage --family daily --verify`, and `repair-coverage --family daily` if that reports a difference.
+- [ ] **Test it** (host commands replaced)
+  - [ ] `require_passed`: no report, the newest says PASS, FAIL and UNDONE, and a PASS older than an UNDONE.
+  - [ ] A backup stopped while it was written leaves no file under the final name. A rerun uses the finished one.
+  - [ ] `release_all` starts a timer that a killed run left stopped, and not a disabled one.
+
+**Commit**: `feat: add the shared parts of the slice's cutovers`
+
+### Task 12b: The cutover of stage 1 (effort 3)
+
 - [ ] **Write `scripts/cutover_195_prices.py`** (D4, rounded closes; Migration Plan). It takes the release tag. Its steps:
   - [ ] Step 1: Refuse while `read_history_weeks` returns a week. Take the Polygon lock.
   - [ ] Step 2: Hold the timers, install the release, apply migration 081. Then run its rename of the stock state rows once more: after an `--undo` the migration counts as applied.
@@ -292,13 +304,13 @@ The bars still come from EODHD after this task.
   - [ ] Step 5: Update the four prices, one transaction per session, with the decompression limit lifted as in `price_check.py`. Volume is not touched.
   - [ ] Step 6: The rollups.
   - [ ] Step 7: Restart the services and release the timers, also after an error.
-  - [ ] `--dry-run` prints the bars to repair by year. It needs no install, refuses nothing and writes nothing.
+  - [ ] `--dry-run` prints the bars to repair by year. It needs no install and writes nothing. It reads the sessions after the snapshot from Polygon and so takes the Polygon lock: if a pass holds it, the dry run ends with the lock message. It skips the other refusal of Step 1.
   - [ ] `--undo PREVIOUS_TAG`: old prices back from the file, stock state rows to `eodhd`, then `install` with that tag.
 - [ ] **Test it** (throwaway database, host commands replaced)
   - [ ] The three-way rule: Alpaca agrees, disagrees, has no bar. A price of $1 or more, and one 0.4% off, stay.
   - [ ] Killed after every step and run again: the end state is that of an undisturbed run.
   - [ ] Repeating the repair changes nothing. `--undo` restores prices and state rows, also when run twice.
-  - [ ] It refuses with a week of minute history left, before touching anything.
+  - [ ] It refuses with a week of minute history left, before touching anything. `--dry-run` runs all the same, but not while the lock is held.
   - [ ] An `--undo`, then the cutover again: the state rows say `polygon`.
   - [ ] A price in a compressed chunk is repaired. A bar from before 2021-12-22 is not looked at.
 
