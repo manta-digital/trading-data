@@ -176,8 +176,8 @@ The tests that import these are in the table under Technical Requirements.
 it, because `mt` refuses to start with it:
 
 - the production env file: the installer does it;
-- the main checkout's `.env`, which the API worktree links to. The slice's own worktree gets a copy without the
-  settings of stage 5, because the cutover still needs the key in the main one. The cutover script of that stage runs
+- the main checkout's `.env`, which the API worktree links to. The slice's own worktree has a separate one, which
+  loses the key in stage 5; the cutover still needs the key in the main one, and reads that file as text. The cutover script of that stage runs
   `env_remove_keys .env "$USER" {keys}` from `deploy/lib/env_add_keys.sh` before it installs;
 - `.env_sample`, `deploy/manta-trading.env.example` and `README.md`, in the same commit.
 
@@ -503,14 +503,15 @@ Status: decided
   C the parent's previous close, O the new security's first open, r the shares handed out per share held
   (Alpaca's `new_rate` / `source_rate`). It is
   stored as a split with source `alpaca`, as EODHD's were, so it also scales volume as today. An
-  event without a price for the new security is refused, not stored. They never hold back the
+  event without a price for the new security, one that names the parent as the new security, and one the prices contradict are refused, not stored. They never hold back the
   day's mark or the switch: they have their own state row (`__spin_offs__`, granularity `spin_offs`, provider
-  `alpaca`) and health row, `spin-offs`, which fails after two days without an answer. The cutover calls the endpoint once and reports the result. Whether a free key is
+  `alpaca`) and health row, `spin-offs`, which fails after two days without an answer. The cutover reads them once from 2026-10-01 on, the autumn the four known ones fall in, and reports the result; earlier ones and stored splits on the same day stay. Whether a free key is
   served can only be seen when the paid plan has ended; then that row tells.
 - **Refused actions** are named in the daily pass's row in `pass_runs`, by each pass that read actions; the health row
   `corporate actions` shows those of all passes of the newest such day.
 - **Whose action.** It is filed under a ticker, and goes to the company that held the ticker on the ex-date: an `X_old` row up to its
-  `delisted_date`, then the row of ours whose FIGI is that of the listing that ended after that day, then the ticker's present row. This
+  `delisted_date`, then the row of ours whose FIGI is that of the listing that ended after that day, then the ticker's present row, then the row its newest
+  ended listing leads to (MSGS became MSGK on the ex-date of its spin-off). This
   takes one page of ended tickers more.
 - **Stored history changes only by majority.** At the cutover, where the stored row and Polygon
   differ, Alpaca's `/v1/corporate-actions` decides. Two sources agree on the same ex-date with the same ratio, or an
@@ -589,7 +590,8 @@ filling leaves one too.
 | 5 | Removes EODHD | `eodhd-indexes-final-{date}/` | Forward only |
 
 Each stage ends at a commit of its own on the slice branch. Phase 7 merges, releases and cuts over one
-stage after the other.
+stage after the other. A release is tagged and pushed first; only the cutover script installs it. For stage 4 the installation is the
+switch, so the script checks the evidence (D9) before it.
 
 The subscription can be cancelled once one production pass has run without the key.
 

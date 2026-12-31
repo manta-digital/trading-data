@@ -58,8 +58,8 @@ revision_number: 4
 
 **Conventions for all five files**
 
-- Work in a separate clone or git worktree. Production's cron runs scripts from the main checkout, so the branch is never checked out there.
-- Run pytest with `MT_TIMESCALE_TEST_URL` exported from `.env`, quotes stripped, and no other `MT_TIMESCALE_*` variable exported. The other database URLs in `.env` are production: read-only queries where a task says so, nothing else. Run the unit and integration tiers separately. Independent parts of a tier may run at the same time.
+- Work in the slice's git worktree, `trading-data-195` beside the main checkout. It has an `.env` of its own, no link: the test database URL, the keys of EODHD, Polygon and Alpaca, and a production URL that can only read. Production's cron runs scripts from the main checkout, so the branch is never checked out there.
+- Run pytest with `MT_TIMESCALE_TEST_URL` exported from `.env`, quotes stripped, and no other `MT_TIMESCALE_*` variable exported. `MT_TIMESCALE_DB_URL` there is production: read-only queries where a task says so, nothing else. Run the unit and integration tiers separately. Independent parts of a tier may run at the same time.
 - Never run a cutover script to see whether it works. Import it (`test/script_loader.py`), or test its functions on a throwaway database. The `--dry-run` and `--check` runs that a task names are the only exceptions: they write nothing to production.
 - No test calls a provider. Fixtures are saved real answers, bodies only, in one folder per source with a `README.md`: `test/fixtures/polygon/`, `cboe/`, `treasury/`, `alpaca_actions/`, `eodhd/`. No key in source, logs, errors, fixtures or reports.
 - Thresholds are the constants the design names, defined once in `constants.py` with a comment saying where the number comes from.

@@ -17,7 +17,7 @@ projectState: 'State when this file starts, on the slice branch: files 1 to 3 ar
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 4
+revision_number: 5
 ---
 
 # Tasks: Replace EODHD (4 of 5: splits, dividends, history and the switch)
@@ -55,7 +55,7 @@ What still imports `data/eodhd_ticker.py` when this file starts: `daemon/daily.p
 - *Two sources agree* on a split when ex-date and ratio are the same, the ratio within 0.1% (`SPLIT_RATIO_AGREES`). On a dividend when the ex-date is the same and the day's sum is within `DIVIDEND_AGREES` (0.5%, as in the daily comparison), or `FOREIGN_DIVIDEND_AGREES` (1%) if it was converted.
 - *A dividend without a rate* is not stored in a wrong currency. It is reported as refused, and the nightly read asks for the rate again while the ex-date is in the window. The other actions of that read are stored. A row stored earlier stays.
 - *Refused actions* go into the daily pass's row in `pass_runs`: a pass that read splits and dividends, or spin-offs, adds one line to `detail`, `corporate actions: {n} refused` with symbol, ex-date and reason of the first ten, also when n is 0. A pass that read neither adds none. The health row takes the lines of all daily passes of the newest UTC day that has one, so a second read that day, of the spin-offs alone, does not hide the first. One module, `data/adjustment/refused_actions.py`, writes and reads that line, as `symbol_list_report.py` does for its own.
-- *Which company an action belongs to.* Polygon and Alpaca file it under a ticker, without a FIGI. It goes to the company that held the ticker on the ex-date, by the first of these that applies: the `X_old…` row whose `delisted_date` is on or after that day, the earliest if there are several; the ended listing of the ticker that ends after that day, if its FIGI is that of a row of ours (NXTC leads to AVRX); the ticker's present row.
+- *Which company an action belongs to.* Polygon and Alpaca file it under a ticker, without a FIGI. It goes to the company that held the ticker on the ex-date, by the first of these that applies: the `X_old…` row whose `delisted_date` is on or after that day, the earliest if there are several; the ended listing of the ticker that ends after that day, if its FIGI is that of a row of ours (NXTC leads to AVRX); the ticker's present row; if we have none, the row with the FIGI of the ticker's newest ended listing. The last one is needed when a ticker changes on the ex-date itself: Alpaca files the spin-off of MSGK under MSGS, whose last session was the day before.
 - *Alpaca refuses at the cutover.* That is no answer, as for an event it does not list: the stored rows stay and are listed with that reason. The switch goes on, because nothing wrong is written.
 - *Causes are looked up for the mornings saved so far.* The cutover checks again in Phase 7, and the agent running it adds the causes of new differences. No task here waits for the tenth morning.
 
@@ -65,7 +65,7 @@ What still imports `data/eodhd_ticker.py` when this file starts: `daemon/daily.p
 
 - [ ] **Add the subcommand `actions` to `scripts/cut_195_fixtures.py`**, from the saved folders in `/data/provider-compare`
   - [ ] Polygon: a forward and a reverse split; two dividends of one symbol on one ex-date; dividends in CAD and JPY, all from the folder `history-2026-10-01-2026-12-29`. The saved files hold the pages joined, so three linked pages are read once from Polygon with a small page limit.
-  - [ ] Alpaca, into `test/fixtures/alpaca_actions/`: a reverse split and two cash dividends from `2026-12-31/alpaca_all.json.gz`, and a forward split from `history-2026-10-01-2026-12-29/alpaca_actions.json.gz`. Spin-offs of CTVA, MSGK, ENVX and IP, and one whose new security has no ticker (`950CVR019`). They are in `alpaca_other.json.gz` of the folder `history-2026-10-01-2026-12-29`.
+  - [ ] Alpaca, into `test/fixtures/alpaca_actions/`: a reverse split and two cash dividends from `2026-12-31/alpaca_all.json.gz`, and a forward split from `history-2026-10-01-2026-12-29/alpaca_actions.json.gz`. Spin-offs of CTVA, MSGK (filed under `MSGS`), ENVX and IP, one that names the parent as the new security (`SGLY`), and one whose new security has no ticker (`950CVR019`). They are in `alpaca_other.json.gz` of the folder `history-2026-10-01-2026-12-29`, the last one in `2026-12-31/alpaca_all.json.gz`.
   - [ ] The daily bars around each spin-off, of parent and new security, and the currency rates of the needed sessions.
 - [ ] **Write `test/fixtures/alpaca_actions/README.md`** and extend `test/fixtures/polygon/README.md`
 - [ ] **Success criteria**
@@ -86,14 +86,20 @@ What still imports `data/eodhd_ticker.py` when this file starts: `daemon/daily.p
   - [ ] All dividends in another currency are stored already: no rate is asked for.
   - [ ] The third page of a dividend read fails: the reader raises and returns nothing.
   - [ ] A split filed under the old ticker after a change is stored under the new one.
+  - [ ] A ticker that changed on the ex-date: an action filed under MSGS on 2026-10-27 goes to MSGK.
   - [ ] A reused ticker: a split from before the old holder's `delisted_date` goes to `X_old`, one after it to `X`.
 
 ### Task 38: Storing them (effort 3)
 
-- [ ] **Add to `split_refresh.py` and `dividend_refresh.py`** a function each, `store_split_window` and `store_dividend_window`, that stores what a window or a full history says, with source `polygon`. Splits are written and removed only through `split_store` (Task 7). The rules on contradicting prices stay
+- [ ] **Keep `store_split_history` and `store_dividend_history` as the one place of the storing rules** for one symbol, and change what they take
+  - [ ] The source to write, and an optional first day. With it, only stored rows from that day on are judged; without it, all, as today.
+  - [ ] The stamp of the monthly turn moves out to `refresh_splits` and `refresh_dividends`, which call function and stamp in one transaction and pass `eodhd`. So nothing that stays depends on the rounds `SPLITS` and `DIVIDENDS`; `_SOURCE` in `dividend_refresh.py`, which reads one at import, goes.
+  - [ ] Splits are written and removed only through `split_store` (Task 7). The rules on contradicting prices stay.
+- [ ] **Add `store_split_window` and `store_dividend_window`** to the two modules: they go over the symbols with an action or a stored row in the window and call the function above for each, with source `polygon`. A full history of one symbol calls it directly
   - [ ] `refresh_splits`, `refresh_dividends` and the runner's `_refresh_histories` keep reading EODHD until Task 41a, so that the pass works in between.
   - [ ] One constant names the dividend sources that may be replaced: `eodhd` and `polygon`. The upsert sets `source` as well; today it keeps the old word. `store_dividend_history` uses the constant too, where it now counts every row not from `eodhd` as corrected by us: until Task 41c it meets rows that say `polygon`.
   - [ ] Both reads finish before the first write.
+- [ ] **Update the existing tests**: the calls of both functions in `test_split_refresh.py` and `test_price_check.py` pass a source
 - [ ] **Test it** (integration)
   - [ ] A split in the window that prices contradict is refused and counted. A stored one the window lacks goes only if prices contradict it or it moved.
   - [ ] A stored split from before the window is not touched, also when the window lacks it.
@@ -111,15 +117,16 @@ What still imports `data/eodhd_ticker.py` when this file starts: `daemon/daily.p
   - [ ] It reads through `api/alpaca_data.py`.
   - [ ] The ratio is C / (C − r × O): C the parent's close of the session before, O the new security's first open, r the shares handed out per share held, `new_rate` / `source_rate`.
   - [ ] Both prices come from `TradedBarsClient.fetch`. The splits are written through `split_store`, whose caller names the source, here `alpaca`: `Split` itself has none.
-  - [ ] An event whose new security has no ticker or no price, or whose value is the parent's close or more, is returned as refused, with its reason, and not stored.
+  - [ ] The event goes to the company that held the parent's ticker, by the function of Task 37.
+  - [ ] An event is returned as refused, with its reason, and not stored: when its new security has no ticker or no price or is the parent itself (`SGLY` to `SGLY`), when its value is the parent's close or more, and when the stored prices contradict the ratio (`split_evidence.py`).
 - [ ] **Read Alpaca's splits and dividends too**, from the same address, for some symbols and a window, as `Split` and `Dividend`: `forward_splits` and `reverse_splits` (`new_rate` to `old_rate`), `cash_dividends` (`rate`), those of one ex-date added up. Only the cutover uses it (Tasks 44a to 45c)
 - [ ] **Test it**
   - [ ] A forward split, a reverse split and two dividends on one ex-date come out as Polygon's would. A refusal raises the client's error.
-  - [ ] CTVA, MSGK, ENVX and IP: each ratio is one the stored prices do not contradict (`split_evidence.py`).
+  - [ ] CTVA, MSGK (filed under MSGS), ENVX and IP: each ratio is one the stored prices do not contradict (`split_evidence.py`).
   - [ ] IP hands out 0.359357 and ENVX 0.25 of a share: r is in the ratio. One value calculated by hand.
-  - [ ] No ticker and no price for the new security; a refused request; the same event read twice.
+  - [ ] No ticker and no price for the new security; the new security is the parent; a ratio the prices contradict; a refused request; the same event read twice.
 
-**Commit**: `feat: store spin-offs from Alpaca`
+**Commit**: `feat: read spin-offs, splits and dividends from Alpaca`
 
 ### Task 40: The history of a stock from Alpaca (effort 3)
 
@@ -160,24 +167,31 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 ### Task 41b: Spin-offs, and what was refused (effort 2)
 
 - [ ] **Read the spin-offs** after splits and dividends, with the state row of the Context Summary as their own gate. Their failure does not touch the mark of the splits
-- [ ] **Write the line of refused actions** into the pass's `detail`, as the Context Summary says
+- [ ] **Write `data/adjustment/refused_actions.py`**: one function makes the line of refused actions, one reads it back (Context Summary)
+- [ ] **Bring the line into the pass's `detail`**, which is written once, when the row closes
+  - [ ] `CycleReport` carries the line, or nothing if the pass read no actions.
+  - [ ] When a part of the cycle has failed, `run_daily_cycle` raises `DailyCycleError` at its end. It holds the report and is raised from the first error.
+  - [ ] The runner puts the line on a line of its own after what it writes today, in both cases: after the text of `_daily_detail`, and after the failed steps. For a `DailyCycleError` the step's text names the type of the first error (`daily cycle: RuntimeError`), as before.
 - [ ] **Test it**
   - [ ] Alpaca refuses the corporate actions: splits and dividends are stored, the day's mark advances, and only the spin-offs are open. They are read again at 12:35, the splits are not.
-  - [ ] A refused split and a spin-off without a price are in `detail`, also when the pass is COMPLETE. A read without a refusal says 0. A pass that read nothing has no such line.
+  - [ ] A refused split and a spin-off without a price are in `detail` when the pass is COMPLETE, when the bars fail in the same cycle, and when only the price check fails. In each case the text about the pass is there too. A read without a refusal says 0. A pass that read nothing has no such line. What the module writes it reads back.
 
 **Commit**: `feat: read corporate actions within the daily pass`
 
 ### Task 41c: The rounds through all symbols go (effort 2)
 
-- [ ] **Delete what Tasks 41a and 41b replaced**: `_refresh_histories`, `refresh_splits` and `refresh_dividends` with the comparison with EODHD's daily lists and the monthly turns, and the rounds `SPLITS` and `DIVIDENDS` in `refresh_queue.py`. `DAILY_PRICES` stays, and `PRICE_CHECK_SYMBOLS_PER_DAY` gets its own number, 1,200 as now.
-- [ ] **Remove `max_credits`** from the runner's configuration, with `mt data daemon run --max-credits` and its README line
+- [ ] **Delete what Tasks 41a and 41b replaced**: `_refresh_histories`, and the rounds `SPLITS` and `DIVIDENDS` in `refresh_queue.py`. `DAILY_PRICES` stays, and `PRICE_CHECK_SYMBOLS_PER_DAY` gets its own number, 1,200 as now.
+- [ ] **Take EODHD out of `split_refresh.py` and `dividend_refresh.py`**
+  - [ ] `refresh_splits`, `refresh_dividends`, `read_changed_symbols` and both `_fetch_history` go, with their entries in `__all__`, the field `failed` of both reports, and the imports of `eodhd_get`, `CallType`, `providers.bulk_ca`, `providers.eodhd`, `refresh_queue` and the `*_REFRESH_*` constants. The constants go too.
+  - [ ] `store_split_history`, `store_dividend_history` and the two window functions stay. The module docstrings describe them, and Polygon as the source.
+- [ ] **Remove `max_credits`** from the runner's configuration, with `_max_credits_exhausted` and its call in the loop, with `mt data daemon run --max-credits` and its README line
 - [ ] **Update the existing tests** (D8)
   - [ ] `test_runner_histories.py`: the cases of `_refresh_histories` go.
-  - [ ] `test_split_refresh.py` imports `SPLITS`. The cases about whose turn it is, about EODHD's daily lists and about a spent quota go. Those about which split is stored, refused or removed call the function of Task 38. The dividend cases likewise.
+  - [ ] `test_split_refresh.py` imports `SPLITS`. The cases about whose turn it is, about EODHD's daily lists and about a spent quota go. Those about which split is stored, refused or removed call the functions of Task 38. The dividend cases likewise.
   - [ ] `test_price_check.py` calls the new storing functions and expects rows with source `polygon`; its verdicts on prices stay.
   - [ ] The runner tests that set `max_credits` leave it out.
 - [ ] **Success criteria**
-  - [ ] `rg "_refresh_histories|refresh_splits|refresh_dividends|make_ca_update_fn|max.credits" src test README.md` finds nothing.
+  - [ ] `rg "_refresh_histories|refresh_splits|refresh_dividends|read_changed_symbols|make_ca_update_fn|max.credits|(SPLIT|DIVIDEND)_REFRESH" src test README.md` finds nothing, and `rg "eodhd_get|adjustment.providers" src/manta_trading/data/adjustment/{split,dividend}_refresh.py` only `providers.polygon`, if anything.
 
 **Commit**: `refactor: delete the monthly rounds of splits and dividends`
 
@@ -191,7 +205,10 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
   - [ ] `--symbol` stores a correction to a split from three years ago.
   - [ ] `--symbol` leaves a dividend from `alpaca` or `rescaled` as it is.
   - [ ] With only Polygon's key set it runs; without it, it fails with a message.
-- [ ] **Update the existing tests**: `test_data_ca.py`, which no longer imports `EODHD_BULK_EOD_BASE_COST`, and `test_ca_update.py` (D8)
+- [ ] **Update the existing tests** (D8)
+  - [ ] `test_data_ca.py`: every case of `ca update` that fetches or stores is written anew, because all patch `providers.bulk_ca` or `adjustment.ingest`. They patch Polygon's reader (Task 37) and the storing functions (Task 38), and `polygon_session`. These are the classes `TestCaUpdateBulkPath`, `TestCaUpdateSymbolPath` and `TestCaUpdateListPath`. `TestSC6TwoHundredCreditVerification` goes: nothing costs credits.
+  - [ ] The cases on help and on `--symbol` with `--list`, and all of `ca show` and `ca list`, stay. The helper `_settings` sets `polygon_api_key` and loses `daily_provider`.
+  - [ ] `test_ca_update.py`, which stores AAPL twice, is served from the fixtures.
 - [ ] **Correct `README.md`**, whose line on `ca update` counts EODHD credits
 - [ ] **Success criteria**
   - [ ] `rg "adjustment.ingest|ingest_corporate_actions|IngestResult|upsert_(splits|dividends)" src test scripts` finds only docstrings in `adjustment/providers/`, which Task 43 deletes or empties.
@@ -208,10 +225,10 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 ### Task 43: Delete the EODHD readers and their settings (effort 2)
 
-- [ ] **Delete by the design's table, stage 4**, what file 3 has not deleted yet (the table at the top; Task 34d took the three modules in `universe/`): `providers/bulk_ca.py`, `providers/eodhd.py`, `providers/_http.py`, `acquisition/daily/provider.py`, `daily/providers/`, `data/eodhd_ticker.py`, whose last importers are in this list, their tests, and the constants `SPLIT_REFRESH_*` and `DIVIDEND_REFRESH_*`. `providers/__init__.py` is emptied.
-- [ ] **Remove the settings `MT_DAILY_PROVIDER` and `MT_CORPORATE_ACTIONS_PROVIDER`** by the design's rule: in `config/__init__.py` the fields `daily_provider` and `corporate_actions_provider`, the import of `DailyProviderName`, and an entry with its reason in `REMOVED_SETTINGS`; `SERVICE_ENV_REMOVED_KEYS`, `.env_sample`, `README.md`. `deploy/manta-trading.env.example` holds neither
+- [ ] **Delete by the design's table, stage 4**, what file 3 has not deleted yet (the table at the top; Task 34d took the three modules in `universe/`): `providers/bulk_ca.py`, `providers/eodhd.py`, `providers/_http.py`, `acquisition/daily/provider.py`, `daily/providers/`, `data/eodhd_ticker.py`, whose last importers are in this list, and their tests. `providers/__init__.py` is emptied. The other importers went before: `split_refresh.py` and `dividend_refresh.py` in Task 41c, the runner in 41a, `cli/commands/data.py` and `ingest.py` in 41d. `rg` for the modules confirms that before the first deletion
+- [ ] **Remove the settings `MT_DAILY_PROVIDER` and `MT_CORPORATE_ACTIONS_PROVIDER`** by the design's rule: in `config/__init__.py` the fields `daily_provider` and `corporate_actions_provider`, the import of `DailyProviderName`, and an entry with its reason in `REMOVED_SETTINGS`; `SERVICE_ENV_REMOVED_KEYS`, `.env_sample`, `README.md`. `deploy/manta-trading.env.example` holds neither, and nor does the `.env` of the slice's worktree or of the main checkout, so `mt` and the tests go on without a change there
 - [ ] **Correct the comment in `data/kalshi/constants.py`** that names `providers/_http.fetch_with_retry`
-- [ ] **Update the existing tests**: `test_settings.py`, `test_install_production.py`
+- [ ] **Update the existing tests**: `test_settings.py`, `test_install_production.py`, and the line that sets `daily_provider` in `test_data_instruments_update.py`
 - [ ] **Success criteria**
   - [ ] `rg` for every deleted module (`providers._http`, `bulk_ca` and so on), function, constant and setting over `src`, `test`, `scripts` and `deploy` finds only the two lists of removed settings and their tests.
   - [ ] What still names `eodhd_get`, `QuotaBucket` or the key is on the design's list for stage 5.
@@ -245,16 +262,17 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 ### Task 45a: The cutover of stage 4, up to the installation (effort 3)
 
-- [ ] **Write Steps 1 to 5 of the script** (Migration Plan; D7, "Pairs that already exist"; D8, "Stored history"). Its steps:
+- [ ] **Write Steps 1 to 5 of the script** (Migration Plan; D7, "Pairs that already exist"; D8, "Stored history"). Neither these steps nor `--check` build `Settings`, which refuses a removed setting that is still in the `.env`: database URL and keys are read from the checkout's `.env` as text (`checkout_value` in `cutover_common.py`). Its steps:
   - [ ] Step 1: Refuse unless `--check` passes, `read_history_weeks` is empty and `require_passed("holes")`, the report of stage 3.
   - [ ] Step 2: Hold the timers and open one `polygon_session` for the whole run.
   - [ ] Step 3: Read Polygon's splits and dividends since 2016-01-04 and, for the symbols with a difference from the stored rows, Alpaca's events from `/v1/corporate-actions` (Task 39) into `/data/backup/195-corporate-actions-{stamp}/answers/`, with Polygon's whole list of ended tickers. One file per page, written under a temporary name and renamed. A rerun finds the folder in force (Task 12a) and goes on after the last saved page. The answers are saved as filed, under Polygon's tickers. If Alpaca refuses after its client's retries, that is saved as "refused" for those symbols, and the script goes on.
   - [ ] Step 4: Save `splits`, `dividends`, `instruments` and `acquisition_state` into the same folder, unless they are there; open the files and count them. Forward only: this step is what allows it.
-  - [ ] Step 5: Remove the two settings from the checkout's `.env`, install the release, apply migrations 083 and 084. `env_remove_keys` is a shell function: call it by `bash -c '. deploy/lib/env_add_keys.sh && env_remove_keys …'`, in `cutover_195_common.py`, because stage 5 needs it too.
+  - [ ] Step 5: Remove the two settings from the checkout's `.env`, if they are there. Install the release and apply migrations 083 and 084. `env_remove_keys` is a shell function: call it by `bash -c '. deploy/lib/env_add_keys.sh && env_remove_keys …'`, in `cutover_195_common.py`, because stage 5 needs it too.
 - [ ] **Test it**
   - [ ] Killed after every step and run again: the first backup files are kept, and Step 3 asks for no page twice.
   - [ ] Alpaca refuses in Step 3: the script goes on, and the symbols are marked.
   - [ ] Each refusal, before anything is touched. A backup that does not open or has another count stops it.
+  - [ ] An `.env` with both settings: Steps 1 to 4 run, and Step 5 removes them.
   - [ ] The two settings leave a copy of an `.env`, every other line stays, also when run twice.
 
 **Commit**: `feat: save and install for the switch of corporate actions`
@@ -263,10 +281,11 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 - [ ] **Write Steps 6 and 8 and the dry run**
   - [ ] Step 6: Run the symbol-list update as a dry run and save its merges to `/data/backup/195-merged-tickers-{stamp}.csv`: old symbol, kept symbol, FIGI or CIK, and first and last bar of both. Then run it. Both are calls of `run_symbol_list_update` in the script's own process, with the client whose lock Step 2 took. The command would find the lock taken.
-  - [ ] Step 8: Read and store the spin-offs of the window once, as the nightly step does (Task 41b), and print the answer. A refusal does not stop the script.
+  - [ ] Step 8: Read the spin-offs with an ex-date from 2026-10-01 (`CUTOVER_SPIN_OFFS_FROM`) once and store them as the nightly step does (Task 41b), whose 30 days would miss three of the four of that autumn. Earlier ones stay as EODHD gave them. A split already stored on the same ex-date stays unless the prices contradict it. Then print the answer, and for CTVA, MSGK, ENVX and IP whether a split on the ex-date is stored that the prices do not contradict; a missing one is named in the report. A refusal does not stop the script.
   - [ ] `--dry-run` prints merges, ticker changes, reused tickers and delisted rows, and writes only its own folder. It skips Step 1, so it runs before the ten mornings are there, and holds no timer. It takes the Polygon lock.
 - [ ] **Test it**
   - [ ] Step 6 runs while the script holds the Polygon lock. Killed between the dry run and the run: the rerun keeps the first list.
+  - [ ] Step 8 stores a spin-off of 2026-10-01, leaves a stored `eodhd` split on that day and one of an earlier day alone, and names a missing one of the four.
   - [ ] `--dry-run` with one morning saved runs, prints each kind of line, and leaves database, timers and `.env` as they were.
 
 ### Task 45c: The cutover of stage 4, stored history (effort 3)
@@ -293,7 +312,7 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 ### Task 45d: The cutover of stage 4, its end (effort 2)
 
 - [ ] **Write the last steps**
-  - [ ] Step 9: The rollups, by `cutover_195_common.py`. Restart the services and release the timers, also after an error. Print the new health rows.
+  - [ ] Step 9: The rollups, by the function of `cutover_195_common.py` (Task 12a): the merges of Step 6 moved bars. Restart the services and release the timers, also after an error. Print the new health rows.
   - [ ] Step 10: Copy the evidence to `/data/backup/195-provider-compare/`, compare the copy, then remove the cron line and `~/provider-compare`.
   - [ ] Step 11: Write the report `corporate-actions` with PASS. Stage 5's cutover asks for it. If a step failed, it says FAIL.
 - [ ] **Test it**
@@ -318,4 +337,8 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 ## In Phase 7, After This File's Commits
 
-Release, then `scripts/cutover_195_corporate_actions.py --evidence /data/provider-compare`. It refuses until ten weekday mornings are saved, counted from 2026-12-31. The agent running it first fills in the causes of new differences.
+Installing this stage is the switch, so it comes last:
+
+1. Release up to the tag and the push. Do not deploy it: `upgrade_production.py` is not run for this release.
+2. `python scripts/cutover_195_corporate_actions.py --evidence /data/provider-compare --check`. It passes once ten weekday mornings are saved, counted from 2026-12-31. The agent running it fills in the causes of new differences.
+3. `python scripts/cutover_195_corporate_actions.py {tag} --evidence /data/provider-compare`. It checks the evidence again and installs the release in its Step 5.

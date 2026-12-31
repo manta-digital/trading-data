@@ -33,7 +33,7 @@ revision_number: 4
 **Decided during the breakdown** (the design is updated to match)
 
 - *The last copy is made by the cutover script with a request of its own.* EODHD's client is deleted in the same release, and the script needs one address and the key only this once. It reads the key from the main checkout's `.env` and removes it afterwards. So `eodhd.com` still appears in `scripts/`, and the success criterion looks at `src/` only, as the design says.
-- *`mt` does not start with a removed setting still in its `.env`.* So from Task 50 until Step 4 of this cutover, no `mt` command and no rerun of an older cutover works from this branch in a checkout that reads the main `.env`. The slice's worktree therefore has an `.env` of its own, without the two settings.
+- *`mt` does not start with a removed setting still in its `.env`.* So from Task 50 until Step 4 of this cutover, no `mt` command and no rerun of an older cutover works from this branch in a checkout that reads the main `.env`. The slice's worktree has an `.env` of its own, which loses the key in Task 50.
 
 ## Tasks
 
@@ -88,8 +88,7 @@ revision_number: 4
 
 ### Task 50: The key and the last settings go (effort 2)
 
-- [ ] **Give the slice's worktree an `.env` of its own**, before anything else in this task
-  - [ ] If `.env` is a link, replace it by a copy of the file it points to. Then take the two settings out of the copy with the function of `cutover_195_common.py` that calls `env_remove_keys {file} "$USER" {keys}` (Task 45a). The main checkout's file is not touched: the cutover needs its key.
+- [ ] **Take `MT_EODHD_API_KEY` out of the `.env` of the slice's worktree**, before anything else in this task, with the function of `cutover_195_common.py` that calls `env_remove_keys {file} "$USER" {keys}` (Task 45a). That file is the worktree's own, not a link; check it (`test ! -L .env`). `MT_EODHD_DAILY_LIMIT` is not in it. The main checkout's file is not touched: the cutover needs its key
 - [ ] **Remove `MT_EODHD_API_KEY` and `MT_EODHD_DAILY_LIMIT`** by the design's rule for a removed setting: the fields `eodhd_api_key` and `eodhd_daily_limit` in `config/__init__.py`, an entry with its reason for each in `REMOVED_SETTINGS`, and `SERVICE_ENV_REMOVED_KEYS`; in one commit with `.env_sample`, `deploy/manta-trading.env.example` and `README.md`
 - [ ] **Test it**
   - [ ] `mt` refuses to start with either set, and the message names the setting.
