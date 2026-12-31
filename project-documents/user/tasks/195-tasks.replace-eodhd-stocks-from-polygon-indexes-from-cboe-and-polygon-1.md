@@ -77,18 +77,22 @@ revision_number: 4
 
 ### Task 1: Baseline (effort 1)
 
-- [ ] **Record the state before any change**
-  - [ ] Run the unit and the integration tier.
-  - [ ] Note the counts and the names of failing tests under this task. Known ones: `test_migration_051_052.py::test_chain_ends_at_052`, `test_cli_lists.py` (`priority1`), and `tuple concurrently updated/deleted` errors in fixture setup, which pass when run again.
+- [x] **Record the state before any change**
+  - [x] Run the unit and the integration tier.
+  - [x] Note the counts and the names of failing tests under this task. Known ones: `test_migration_051_052.py::test_chain_ends_at_052`, `test_cli_lists.py` (`priority1`), and `tuple concurrently updated/deleted` errors in fixture setup, which pass when run again.
+
+*Note:* Baseline on c59d2486. Unit: 6,559 passed, 5 skipped. Integration (one pytest per file, two at a time, because five at a time exhaust the test cluster's 100 connections): 2,076 passed, 110 skipped, 7 failed: `test_cli_lists.py` (2, `priority1`), `test_migration_051_052.py` (`test_chain_ends_at_052`, `test_pre_167_cagg_keeps_the_generic_budget`), `test_policy_advances_head.py` (2, no scheduler advances the head) and `test_cagg_repair_target_next.py::test_readers_unchanged_by_063_and_a_partial_build` (`minute_session_loads` does not exist at that point of the chain).
 
 ### Task 2: Real Polygon answers as fixtures (effort 1)
 
-- [ ] **Write `scripts/cut_195_fixtures.py`** with one subcommand per source, so files 2 to 4 can add theirs. It writes to `test/fixtures/polygon/`
-  - [ ] `sessions`: two consecutive sessions from `/data/polygon-daily-snapshot`, cut to some 40 tickers: stocks, sector ETFs, a class share (`BRK.B`), a preferred share, a price below $1, a fractional volume, a ticker in only one of the two.
-  - [ ] `answers`: the bodies of an empty session (a holiday) and of a 403 (a session older than `HISTORY`), read once from Polygon with the key in the header.
-- [ ] **Add a README** to the folder: source, session and the command that cut each file
-- [ ] **Success criteria**
-  - [ ] Bodies are unchanged apart from being shortened, and hold no key or request header.
+- [x] **Write `scripts/cut_195_fixtures.py`** with one subcommand per source, so files 2 to 4 can add theirs. It writes to `test/fixtures/polygon/`
+  - [x] `sessions`: two consecutive sessions from `/data/polygon-daily-snapshot`, cut to some 40 tickers: stocks, sector ETFs, a class share (`BRK.B`), a preferred share, a price below $1, a fractional volume, a ticker in only one of the two.
+  - [x] `answers`: the bodies of an empty session (a holiday) and of a 403 (a session older than `HISTORY`), read once from Polygon with the key in the header.
+- [x] **Add a README** to the folder: source, session and the command that cut each file
+- [x] **Success criteria**
+  - [x] Bodies are unchanged apart from being shortened, and hold no key or request header.
+
+*Note:* Polygon serves this key further back than two years (2024-06-03 was answered on 2026-12-31), so the 403 is that of 2021-06-01. A session that is still trading is answered too, with the bars so far: the client therefore never asks before the session has closed (Task 3).
 
 **Commit**: `test: add real Polygon answers as fixtures`
 
