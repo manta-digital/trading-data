@@ -377,14 +377,28 @@ The bars still come from EODHD after this task.
 
 ### Task 13: Close stage 1 (effort 1)
 
-- [ ] **Update the documents**: `reference/daily-price-quality.md` (source, volume rule, rounded prices), `runbooks/100-production-operations.md` (new command, health row, lock message; a session Polygon never answers keeps the step and the row `stock bars` on FAIL by intent, while all other sessions are stored), `.env_sample` and `README.md` (Polygon's key is required), `CHANGELOG.md`
-- [ ] **Run the checks**
-  - [ ] Unit tier, integration tier, format, lint, types. Compare with Task 1; nothing new fails.
-  - [ ] `test/load/test_167_data_status_nfr.py`: the status read stays under its 3.9 s. `test_146_part1_nfrs.py` and `test_146_part2_nfrs.py`, whose fakes Task 9b changed.
-  - [ ] Walkthrough step 1: `mt data daily market-day 2026-12-29 --dry-run` from the worktree against production, which reads only. Note the numbers here.
-  - [ ] Walkthrough step 2, first command: `cutover_195_prices.py --dry-run`. Note the bars by year.
-- [ ] **Success criteria**
-  - [ ] No code of this stage stores a stock's bar from EODHD, except the history of a new stock and `mt data pull 1d`. The symbol-list update still reads EODHD's closes to compare them when a ticker was reused (`reused_tickers.py`), until stage 4. The `rg` of Task 9c and the pass with a failing EODHD client (Task 9b) show it.
+- [x] **Update the documents**: `reference/daily-price-quality.md` (source, volume rule, rounded prices), `runbooks/100-production-operations.md` (new command, health row, lock message; a session Polygon never answers keeps the step and the row `stock bars` on FAIL by intent, while all other sessions are stored), `.env_sample` and `README.md` (Polygon's key is required), `CHANGELOG.md`
+- [x] **Run the checks**
+  - [x] Unit tier, integration tier, format, lint, types. Compare with Task 1; nothing new fails.
+  - [x] `test/load/test_167_data_status_nfr.py`: the status read stays under its 3.9 s. `test_146_part1_nfrs.py` and `test_146_part2_nfrs.py`, whose fakes Task 9b changed.
+  - [x] Walkthrough step 1: `mt data daily market-day 2026-12-29 --dry-run` from the worktree against production, which reads only. Note the numbers here.
+  - [x] Walkthrough step 2, first command: `cutover_195_prices.py --dry-run`. Note the bars by year.
+- [x] **Success criteria**
+  - [x] No code of this stage stores a stock's bar from EODHD, except the history of a new stock and `mt data pull 1d`. The symbol-list update still reads EODHD's closes to compare them when a ticker was reused (`reused_tickers.py`), until stage 4. The `rg` of Task 9c and the pass with a failing EODHD client (Task 9b) show it.
+
+*Note:* Unit tier: 6,604 passed, 5 skipped after one test was updated: `mt data daily` is a group now (D2), so the old test that the name does not exist checks instead that `mt data daily SYMBOL` fails.
+
+*Note:* Integration tier: 2,169 passed, and only failures of Task 1's baseline (`priority1` lists 2, budget of the pre-167 aggregate 1, partial build of 063 1, `policy_advances_head`). In the first run the test cluster ran out of shared memory segments near the end; the files concerned passed when rerun.
+
+*Note:* Fault found by the tier and fixed here: `answered_at` came from the server's clock and the stamps from this host's. With the host 3 ms ahead, the next walk skipped the last stock and counted its owed sessions as read. `mark_answered` now writes a time later than every stamp; tested.
+
+*Note:* Status read: median 1.94 s of 3.9 s. Both 146 load tests pass.
+
+*Note:* Walkthrough step 1 against production, 2026-12-31: 12,630 bars read; 11,418 match an active stock, 2 of them not stored (ANTC, YANT); 622 active stocks absent; 0 written.
+
+*Note:* Walkthrough step 2, dry run, 2026-12-31: 2021: 203, 2022: 8,965, 2023: 10,884, 2024: 11,007, 2025: 9,136, 2026: 14,665, in all 54,860 bars.
+
+*Note:* `140-arch` also described the bulk reading as the steady state; amended here.
 
 **Commit**: `docs: describe the Polygon stock bars`
 

@@ -168,11 +168,19 @@ def stocks_to_do(
 
 
 def mark_answered(conn: psycopg.Connection[Any], days: Sequence[date]) -> None:
-    """Record that Polygon answered for ``days`` and every stock has what it got."""
+    """Record that Polygon answered for ``days`` and every stock has what it got.
+
+    The time is later than every stamp of the walk, as ``stocks_to_do`` relies on. The
+    stamps come from the clock of this process, which can be ahead of the server's.
+    """
     conn.execute(
         f"""
         INSERT INTO daily_session_reads (session_date, answered_at, bars)
-        SELECT answered.day, clock_timestamp(), ({stock_bars_sql("answered.day")})
+        SELECT answered.day,
+               greatest(clock_timestamp(),
+                        (SELECT max(last_attempt_ts) + interval '1 microsecond'
+                         FROM acquisition_state WHERE granularity = 'daily')),
+               ({stock_bars_sql("answered.day")})
         FROM unnest(%s::date[]) AS answered(day)
         ON CONFLICT (session_date) DO UPDATE
         SET answered_at = excluded.answered_at, bars = excluded.bars

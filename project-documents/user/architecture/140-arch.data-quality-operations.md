@@ -9,7 +9,7 @@ dependencies:
 relatedReference: user/reference/data-correctness-architecture.md
 archIndex: 140
 dateCreated: 20260429
-dateUpdated: 20261230
+dateUpdated: 20261231
 status: in_progress
 ---
 
@@ -1151,6 +1151,14 @@ on first successful backfill). For symbols on the EODHD delisted list
 fetch_status_for_unfilled)` per the outcome mapping. If any sessions
 in the range are missing in the store, they become gap rows.
 
+*(Amended 2026-12-31, slice 195.)* The steady-state path below is replaced for stocks. The
+daily pass reads whole sessions from Polygon (`daemon/market_days.py`): all sessions still
+owed, newest first within a limit per pass, and the trailing sessions again. The table
+`daily_session_reads` records which sessions were answered; a session is recorded only after
+its bars are stored for every stock. A stock absent from an answered session gets a
+`PROVIDER_HOLE`. The per-symbol path remains for the history of a new stock and for
+`mt data pull 1d`. The bulk call to EODHD is gone.
+
 **Steady-state path** (daily daemon cycles after initial backfill is
 done): the *target* steady-state is a single
 `/eod-bulk-last-day/US` call per cycle (one 100-credit call covers
@@ -1661,6 +1669,7 @@ Daemon cold-starts in stages (slice 145):
    wider universe or deeper history can run over multiple quota
    days.
 
+*(Until slice 195; stocks are now read from Polygon by session.)*
 After backfill, the daily steady-state path *will* use
 `/eod-bulk-last-day/US` (single 100-credit call per cycle) — an
 order-of-magnitude saving on quota. This is delivered by slice 152;

@@ -16,8 +16,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`, which replaces about 55,000 daily bars since 2021-12-22 whose prices EODHD had rounded.
+
+### Changed
+
+- **Daily stock bars come from Polygon.** One request returns a session for the whole market, final the same night. EODHD revised its volumes for days and rounded prices below $1 to the cent. The daily pass now needs `MT_POLYGON_API_KEY` (the free plan is enough) and does not start without it. Indexes, splits, dividends and the history of a new stock still come from EODHD.
+- A failed step no longer ends the daily pass. The other steps run, and the pass is recorded as failed with the names of the steps that failed.
+- Only one process at a time calls Polygon. A second one stops at once and names the first.
+
+### Fixed
+
+- **Stored volume follows every split.** It is rescaled when a split is added, changed or removed, so that old volumes no longer stay in old shares until the next check finds them.
+
 ### Added
 
+- **`mt data daily market-day DATE`** reads one session's stock bars from Polygon again and stores them; `--dry-run` only compares them with ours.
+- **`mt data health` has the row `stock bars`**: whether the last session was read, how many bars it has, and how many active stocks have none.
 - **`GET /api/v1/instruments/{instrument_id}`** serves `terms.multiplier` as `"1"` for equities and Kalshi markets, so profit can be computed the same way in every market (#121). It stays `null` for an index, which is not traded.
 
 ## [0.32.10] - 2026-12-30

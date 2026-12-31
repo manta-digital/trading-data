@@ -256,6 +256,30 @@ def test_many_owed_sessions_take_more_than_one_pass(
     assert not walk(pool, second, STOCKS).had_work
 
 
+def test_a_clock_ahead_of_the_servers_loses_no_session(
+    conn: psycopg.Connection[Any],
+    pool: ConnectionPool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stamps come from this host's clock, ``answered_at`` from the server's. A
+    stamp that looks later than the walk's end must not pass for the next walk's."""
+    from manta_trading.data.acquisition.daemon import market_days
+
+    real = market_days.mark_answered
+
+    def ahead(db: Any, days: list[date]) -> None:
+        db.execute(
+            "UPDATE acquisition_state SET last_attempt_ts = clock_timestamp()"
+            " + interval '1 second' WHERE granularity = 'daily'"
+        )
+        real(db, days)
+
+    monkeypatch.setattr(market_days, "mark_answered", ahead)
+    walk(pool, FakeDays(STOCKS), STOCKS)
+    owe(conn, MONDAY)
+    assert list(walk(pool, FakeDays(STOCKS), STOCKS).outcomes) == STOCKS
+
+
 def test_a_stock_that_cannot_be_stored_keeps_the_session_owed(
     conn: psycopg.Connection[Any],
     pool: ConnectionPool,
