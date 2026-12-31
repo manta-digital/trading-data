@@ -89,7 +89,7 @@ status: not_started
     - [ ] The request is `https://eodhd.com/api/eod/{ticker}` with `fmt=json`, the whole history in one answer. The ticker is the stored symbol for one that ends in `.INDX`, otherwise the symbol with `.US` (`^TNX.US`).
   - [ ] Step 3: Check the copy: a file for every index, each opens, and none ends too early. An ended index must reach its `delisted_date`; a kept one the last session before the date in the name of `195-ended-indexes-{stamp}.csv`, when EODHD stopped being its source. An index EODHD no longer knows is written to a list in the folder, with the answer. Anything else stops the script.
   - [ ] Step 4: Hold the timers, remove both settings from the checkout's `.env` as in Task 45a, install the release, which cleans the production env file.
-  - [ ] Step 5: Restart the services, release the timers, run `mt data migrate status` in the checkout and print the health rows.
+  - [ ] Step 5: Restart the services and release the timers. Run `mt data migrate status` in the checkout, to show that its settings load. Then run `sudo mt-run data health` and print its rows.
   - [ ] The key is in no output, error or file. The request goes through one function. Its errors name the symbol and the status, never the address.
   - [ ] `--dry-run` prints the number of indexes to save, and asks for one of them to show that the key works.
 - [ ] **Save two real answers** by that function to `test/fixtures/eodhd/`, cut to 20 rows, with a README: one index that EODHD still updates, and its answer to a symbol it does not know
