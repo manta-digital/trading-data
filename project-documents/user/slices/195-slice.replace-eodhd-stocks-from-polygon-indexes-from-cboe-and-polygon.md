@@ -6,7 +6,7 @@ parent: user/architecture/140-slices.data-quality-operations.md
 dependencies: [176, 178, 180]
 interfaces: []
 dateCreated: 20261230
-dateUpdated: 20261230
+dateUpdated: 20261231
 status: not_started
 ---
 
@@ -125,7 +125,7 @@ Operator commands:
 
 | Command | Stage | Then |
 |---|---|---|
-| `mt data pull 1d` | 4 | Reads each symbol's history from Alpaca, from 2016 on, instead of EODHD. `--reset`, `--verify`, the skip of current symbols and the stop after a streak of refusals stay. An index is refused: its source is read whole every day. |
+| `mt data pull 1d` | 4 | Reads each symbol's history from Alpaca, from 2016 on, instead of EODHD. `--reset`, `--verify`, the skip of current symbols and the stop after a streak of refusals stay. `--reset` resets gap rows from 2016 on only. An index is refused: its source is read whole every day. |
 | `mt data ca update` | 4 | Reads the ex-date window from Polygon; `--since` sets that window; `--symbol` and `--list` read full histories |
 | `mt data daemon run --max-credits` | 4 | Removed, with its README line: no provider has credits |
 | `mt data instruments update` | 4 | Polygon's list |
@@ -238,6 +238,9 @@ Status: decided
 
 - The accuracy check follows the same table. Its present rule, every 403 is an empty day, goes;
   it asks only for sessions within `HISTORY`, so no session it judges today changes.
+- **Connections.** The client opens a new one for each request: every synchronous caller has its own
+  `asyncio.run`, and a kept connection fails there. `RetryPolicy` names the errors it retries, so that only
+  Polygon's calls also retry a lost connection.
 - The key now serves more than the free plan promises. Nothing here relies on that.
 
 ### D2 — Stock bars are read by session, not by symbol
@@ -247,12 +250,14 @@ Status: decided
   `DAILY_OWED_SESSIONS_PER_PASS` (20) older ones that are owed, newest first.
 - **A session is owed until Polygon has answered for it.** The new table `daily_session_reads`
   holds one row per answered session: date, time, number of bars. A trading session without a row is
-  owed. The row is written when the walk over all symbols has ended, so a killed pass repeats the
-  session. The migration marks the sessions before the switch as answered; EODHD served them.
+  owed, back to the two years Polygon answers for (`HISTORY`). The row is written when the walk over all
+  symbols has ended, so a killed pass repeats the session. A run limited to some symbols writes no row.
+  The migration marks the sessions before the switch as answered; EODHD served them.
 - **What is written.** As in today's bulk mode, one transaction per symbol under its one
   `(symbol, daily)` lock: the bars of all sessions read, `first_data_date`, the gap rows of each of
   those sessions, and `acquisition_state`. The pass opens its walk anchor as before. A killed pass
-  resumes with the symbols not yet stamped.
+  resumes with the symbols not yet stamped. A stock with a `FAILED_RETRYABLE` gap in an owed session is
+  also still to do, so a session that failed at 00:35 is asked for again at 12:35.
 - **Gaps** follow the architecture's mapping, per stock and session:
 
 | Session | Stock | Gap row |
@@ -269,8 +274,10 @@ Status: decided
 - **When the newest session is not published yet,** the firing writes nothing and closes as
   INCOMPLETE. The one at 12:35 UTC reads everything.
 - **New symbols** cannot be read one by one from Polygon: 12,000 at 5 calls a minute take 40
-  hours, and it reaches back two years. Until stage 4 they get their history from EODHD, as
-  today. EODHD gives a renamed company its full history under the new ticker, so stages 1 to 3
+  hours, and it reaches back two years. A stock is new until its history was answered once, also when the
+  answer was empty. Until stage 4 new stocks get their history from EODHD, as today, their splits before
+  their bars: EODHD's volume is already in today's shares, and a split stored later would rescale it twice.
+  EODHD gives a renamed company its full history under the new ticker, so stages 1 to 3
   lose nothing on a ticker change. From stage 4, stored history moves with the company (D7),
   and a company we never had is filled from Alpaca's raw daily bars from 2016 on. Alpaca also
   follows renames: AVRX, renamed on 2026-12-14, returns bars from 2019-05-09.
@@ -290,7 +297,10 @@ minute volume rule.
   splits before and after the change, and multiplies the volume by the quotient. Writing the
   same splits again gives a quotient of 1, so a repeat changes nothing. This covers a split
   added, corrected or removed, and all years.
-- `bulk_ca`, `split_refresh` and the spin-offs all write through it.
+- The column holds whole numbers, so each rescale rounds. A reverse split added and removed can leave a
+  small volume off by up to half of `from/to` shares.
+- `bulk_ca`, `split_refresh` and the spin-offs all write through it. A split is stored once its ex-date
+  has come, as today.
 - The nightly price check already compares the volume since 2016 of recently split symbols with
   Alpaca's. It stays as it is and catches rows that were wrong before stage 1.
 
@@ -341,6 +351,8 @@ index that is not in the file is not collected. Of our 905 active indexes, 288 c
 - **Close-only indexes.** Cboe publishes just the close for `GSPC`, `DJI`, `OEX`, `VVIX`, `SKEW`
   and some 20 others, and so does the Treasury. Open, high and low are stored equal to the close,
   as for 53 of our indexes today. `close_only_from` holds the first such date.
+- **State rows** carry the source's name: `polygon`, `cboe`, `treasury` or `calculated`. The cutover renames
+  them from `sources.yaml`; a migration must not depend on a file that changes.
 - **Volume** of an index is 0. No free source has it.
 - **Reading.** Files are read whole and only missing or changed sessions are written. A source that
   fails stops only itself:
@@ -363,7 +375,9 @@ EODHD counts another set of stocks: 809 NYSE stocks up on 2026-12-28 where our c
 ending in `.CALC`, venue `CALC`, calendar NYSE. EODHD's breadth series end and stay readable.
 
 - For NYSE and for NASDAQ: stocks up, down and unchanged, volume up and down, and TRIN, which is a
-  quotient of four of these. That is 12 series, close-only. They need only two days of bars.
+  quotient of four of these. That is 12 series, close-only. They need only two days of bars. They keep
+  EODHD's codes: `ADVN`, `DECN`, `UNCN`, `AVVN`, `DVCN`, `TRIN` and `ADVQ`, `DECQ`, `UNCQ`, `AVVQ`, `DVCQ`,
+  `TRINQ`. The sessions the stock bars re-read are calculated again.
 - They count common stocks by listing exchange, delisted ones while they traded; the day
   before is adjusted for a split.
 - They start on 2025-01-02 and are calculated forward from then. Earlier years are in EODHD's
@@ -379,33 +393,41 @@ EODHD named the former holder of a ticker `X_old`, and gave a renamed company it
 under the new ticker. Polygon does neither, but gives each listing an ID that stays with it: NXTC
 and AVRX share one FIGI. No two of 11,547 active tickers share one, and 90% have one.
 
-The first run stores FIGI and CIK (the company's SEC number) for every active row. From then on:
+The first run stores FIGI and CIK (the company's SEC number) for every active row. A row of ours that
+is no longer active at Polygon takes them from its list of ended tickers. Sorted by last change, one page
+of that list reaches back half a year, so a night reads one; the first run reads it whole. From then on:
 
 | Polygon shows | Means | Action |
 |---|---|---|
 | Our FIGI under the same ticker | No change | None |
 | Our FIGI active under another ticker | Ticker change | Move everything stored to the new ticker; the row stays active |
-| Another FIGI under our ticker, the CIK also differs, and ours is listed as ended | Ticker reused | Move the old company to `X_old`, add a new row |
+| Another FIGI under our ticker, the CIK also differs, and ours is listed as ended | Ticker reused | Move the old company to `X_old`, or the first free `X_old1`, `X_old2`; add a new row |
 | Another FIGI, same CIK | Same company, new ID | Store the new FIGI |
 
+- **A reused ticker** moves by the present kinds: `RENAME` when nothing of the new company is stored,
+  otherwise `SPLIT`, since its first bars arrive before Polygon's list is updated. The end date at Polygon is
+  the first day without trades (NXTC: 2026-12-14, last traded on 12-11), so the cutoff and `delisted_date` are
+  the session before. A split deletes the ticker's daily state row: the new company is a new stock.
 - **`move_history`** gains `MoveKind.TICKER_CHANGE`. It moves everything, so it has no cutoff day:
   `TickerMove` then requires a cutoff and a `twin_row` exactly for `SPLIT`, and `twin_row` becomes
   optional. `_move_instrument` rewrites `symbol` and `canonical_id` as for `RENAME`, but leaves
   `delisted_at_eodhd` false. The guard that asks for EODHD's delisted list goes. `project_moves` learns
   the new kind.
 - **Pairs that already exist.** EODHD's way left some companies stored twice, such as NXTC and
-  AVRX. When the new ticker already has a row with the same FIGI, the cutover of stage 4 keeps
-  the new one, moves over only days it lacks, and marks the old row delisted. The list is in the
+  AVRX. When the new ticker already has a row with the same FIGI, the symbol-list run keeps
+  the new one, moves over only days it lacks, and marks the old row delisted. The cutover of stage 4 is the
+  first such run. The list is in the
   dry run and is saved to `/data/backup/195-merged-tickers-{stamp}.csv`.
 - **Without a FIGI,** the CIK decides if exactly one active common stock has it. Otherwise
   nothing moves, and the report names the ticker.
 - **Types and exchanges** keep our present words, because the API serves them. New rows are added
   for the Polygon types CS, ADRC, OS, GDR, NYRS (common stock) and ETF, ETN, ETV, ETS (ETF). A row we
-  have stays whatever its type. A new row holds:
+  have stays whatever its type, and keeps its type and name: Polygon adds "Common Stock" and the like to
+  names. Its name, without that ending, serves new rows, empty names and ticker changes. A new row holds:
 
 | Row | `eodhd_type` | `eodhd_exchange` | `canonical_id` | `venue`, calendar, currency |
 |---|---|---|---|---|
-| Stock | `Common Stock` or `ETF` | XNYS `NYSE`, XNAS `NASDAQ`, ARCX `NYSE ARCA`, BATS `BATS`, XASE `NYSE MKT`, others `US` | `{symbol}.US` | `US`, NYSE, USD, as today |
+| Stock | `Common Stock` or `ETF` | XNYS `NYSE`, XNAS `NASDAQ`, ARCX `NYSE ARCA`, BATS `BATS`, XASE `AMEX` (237 active rows say so, 19 `NYSE MKT`), others `US`; a stored row keeps its word when Polygon names none | `{symbol}.US` | `US`, NYSE, USD, as today |
 | Breadth | `INDEX` | `CALC` | the symbol, `{code}.CALC` | `CALC`, NYSE, USD |
 
   Stock rows go through `build_upsert_rows`: `polygon_symbols.py` gives it the keys it reads today
@@ -430,9 +452,12 @@ Status: decided
   one is removed only if prices contradict it or it moved, and a row corrected from another
   source is never overwritten. An action filed under a ticker that changed is stored under the
   company's present one.
+- A window judges only its own days: a stored row from before it does not count as missing.
+- Dividend rows from `eodhd` and `polygon` may be replaced; those from `alpaca` and `rescaled` were corrected
+  by us and stay.
 - Several dividends on one ex-date are added up.
 - A dividend in another currency (3% of rows) is converted at the rate of the session before.
-  The cutover check compares these with EODHD's amounts. If they are not within
+  Rates are read only for dividends not stored yet. The cutover check compares these with EODHD's amounts. If they are not within
   `FOREIGN_DIVIDEND_AGREES` (1%), such rows are skipped and counted instead.
 - **Spin-offs** come from Alpaca, because Polygon has none. The ratio is the parent's previous
   close divided by that close less the value of the shares handed out, at their first open. It is
@@ -442,7 +467,8 @@ Status: decided
   without an answer. The cutover calls the endpoint once and reports the result. Whether a free key is
   served can only be seen when the paid plan has ended; then that row tells.
 - **Stored history changes only by majority.** At the cutover, where the stored row and Polygon
-  differ, Alpaca decides. If all three differ, the stored row stays and is listed.
+  differ, Alpaca decides. It covers 2016-01-04 on, when Alpaca's prices begin. If all three differ, or Alpaca
+  has no answer, the stored row stays and is listed.
 
 ### D9 — The switch of stage 4 checks its own evidence
 Status: decided
@@ -451,7 +477,8 @@ Status: decided
 the raw answers of all three providers each weekday from 2026-12-31 into
 `/data/provider-compare/{date}/`. It is already installed: `~/provider-compare/compare.py`, by cron. It refuses to switch while
 
-- fewer than `SWITCH_EVIDENCE_MORNINGS` (10) such dated folders are complete. The folder
+- fewer than `SWITCH_EVIDENCE_MORNINGS` (10) such dated folders are complete, with all seven answer files
+  readable. The folder
   `history-2026-10-01-2026-12-29` is a single read and does not count; or
 - a difference has no cause (a spin-off counts as one). `--check` writes every difference to
   `project-documents/user/notes/195-provider-differences.csv` with the causes it can tell itself
@@ -507,6 +534,9 @@ and a script opens and counts them before its first write.
 | 4 | Splits, dividends, symbol list | `195-corporate-actions-{stamp}/`: all of `splits`, `dividends`, `instruments`, `acquisition_state`; `195-merged-tickers-{stamp}.csv` | Forward only: faults are fixed from these files |
 | 5 | Removes EODHD | `eodhd-indexes-final-{date}/` | Forward only |
 
+Each stage ends at a commit of its own on the slice branch. Phase 7 merges, releases and cuts over one
+stage after the other.
+
 The subscription can be cancelled once one production pass has run without the key.
 
 ### API Contracts
@@ -523,7 +553,7 @@ The subscription can be cancelled once one production pass has run without the k
 - Stage 1: table `daily_session_reads` (`session_date date` primary key, `answered_at timestamptz`,
   `bars integer`), filled for the past sessions; the unique index on daily state rows; stock state rows to `polygon`, by instrument type,
   without `__bulk_ca__`.
-- Stage 2: `instruments.close_only_from date`; index state rows to their source.
+- Stage 2: `instruments.close_only_from date`; the 12 breadth rows.
 - Stage 4: `instruments.figi text`, `instruments.cik text`; the state rows of the rounds `splits` and
   `dividends` deleted, `__bulk_ca__` to `polygon`; the default `'eodhd'` of `splits.source` and
   `dividends.source` dropped, so that every writer names its source.
@@ -605,6 +635,7 @@ Commands marked *new* do not exist yet. Production steps run in Phase 7, by the 
    ```bash
    mt data daily market-day 2026-12-29 --dry-run
    ```
+   Without `--dry-run` it stores that session as the daily pass would.
    Expected: about 12,600 bars read, how many match active symbols, how many active stocks are
    absent, and 0 written.
 2. The price repair and the hole report, nothing written (*new*):
@@ -707,8 +738,9 @@ Companies (fixtures in `test/integration/symbol_list_support.py`):
 - In stage 1 write `split_store.py` first; the bars depend on its rule.
 - Run stage 3 while the paid Alpaca plan is active. The free one works too, only slower.
 - Stage 4 is the hardest. Write `ticker_changes.py` first, as pure functions over saved lists.
-- Before stage 5, save all index histories from EODHD to
-  `/data/backup/eodhd-indexes-final-{date}/` (one call for each stored index, ended ones included) and check that every file
+- Before stage 5, `cutover_195_remove.py` saves all index histories from EODHD, by a request of its own, since
+  the client is deleted in the same release, to
+  `/data/backup/eodhd-indexes-final-{date}/` (one call for each stored index, ended ones included) and checks that every file
   opens.
 - `140-arch` is amended with the stage that changes it: in stage 4 the sections on the daily symbol list,
   `mt data ca` and the throttling by credits; in stage 5 those on EODHD's backfill, refetch, constants and
