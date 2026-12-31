@@ -258,7 +258,8 @@ class TestMigrationsListIntegrity:
         # 81 -> 82 with issue #114's 079 (reload for odd lots in regular hours).
         # 82 -> 83 with issue #1's 080 (session_accuracy).
         # 83 -> 84 with slice 195's 081 (daily_sources).
-        assert len(MIGRATIONS) == 84
+        # 84 -> 85 with slice 195's 082 (index_sources).
+        assert len(MIGRATIONS) == 85
 
 
 # ---------------------------------------------------------------------------
@@ -1345,7 +1346,7 @@ def test_chain_ends_at_074() -> None:
     066; slice 174 from 067; the daily coverage history policy from 068;
     slice 176 from 069, 070 and 071; slice 179 from 072; slice 180 from 073;
     issue #103 from 074; issue #109 from 075; issue #88 from 076; slice 195
-    from 080).
+    from 080 and 081).
 
     Carries the check ``TestMigration050DailyChunkInterval`` used to make about
     050. Retarget this when a later slice adds a migration — that is the point:
@@ -1356,7 +1357,7 @@ def test_chain_ends_at_074() -> None:
     (see ``POSITION_CRITICAL_IDS``), which is why the tip check names a later
     migration.
     """
-    assert MINUTE_MIGRATIONS[-1]["id"] == "081_daily_sources"
+    assert MINUTE_MIGRATIONS[-1]["id"] == "082_index_sources"
 
 
 class TestMigration061WeeklyRefreshWindow:

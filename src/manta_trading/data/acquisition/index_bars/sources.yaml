@@ -1,0 +1,324 @@
+# Which source each index we keep has. An index that is not here is not collected; its
+# instrument is ended by scripts/cutover_195_indexes.py.
+#
+#   symbol        as stored in instruments
+#   source        polygon, cboe, treasury or calculated
+#   code          what the source calls it
+#   scale         what the source's values are multiplied by; 1 if left out
+#   whole_points  true if the source rounds it to whole points
+#   differs       why its closes differ from those stored before, if they do
+#
+# An index enters when `mt data indexes check` finds its closes equal to the stored
+# ones, or when `differs` says why they are not.
+
+# Nasdaq's and other indexes, from Polygon's grouped daily answer
+- {symbol: IXIC.INDX, source: polygon, code: COMP}
+- {symbol: BANK.INDX, source: polygon, code: BANK}
+- {symbol: BKX.INDX, source: polygon, code: BKX}
+- {symbol: CPQ.INDX, source: polygon, code: CPQ}
+- {symbol: CRSPTM1.INDX, source: polygon, code: CRSPTM1}
+- {symbol: DVG.INDX, source: polygon, code: DVG}
+- {symbol: DVGTR.INDX, source: polygon, code: DVGTR}
+- {symbol: EMCLOUD.INDX, source: polygon, code: EMCLOUD}
+- {symbol: EMCLOUDN.INDX, source: polygon, code: EMCLOUDN}
+- {symbol: HGX.INDX, source: polygon, code: HGX}
+- {symbol: HXC.INDX, source: polygon, code: HXC}
+- {symbol: INDS.INDX, source: polygon, code: INDS}
+- {symbol: INSR.INDX, source: polygon, code: INSR}
+- {symbol: IXCO.INDX, source: polygon, code: IXCO}
+- {symbol: IXF.INDX, source: polygon, code: IXF}
+- {symbol: IXHC.INDX, source: polygon, code: IXHC}
+- {symbol: IXTC.INDX, source: polygon, code: IXTC}
+- {symbol: NBI.INDX, source: polygon, code: NBI}
+- {symbol: NCI.INDX, source: polygon, code: NCI}
+- {symbol: NDXE.INDX, source: polygon, code: NDXE}
+- {symbol: NDX.INDX, source: polygon, code: NDX}
+- {symbol: NDXT.INDX, source: polygon, code: NDXT}
+- {symbol: NQEM.INDX, source: polygon, code: NQEM}
+- {symbol: NQEU.INDX, source: polygon, code: NQEU}
+- {symbol: NQROBO.INDX, source: polygon, code: NQROBO}
+- {symbol: NQUSB10101010.INDX, source: polygon, code: NQUSB10101010}
+- {symbol: NQUSB10101015.INDX, source: polygon, code: NQUSB10101015}
+- {symbol: NQUSB10101020.INDX, source: polygon, code: NQUSB10101020}
+- {symbol: NQUSB101010.INDX, source: polygon, code: NQUSB101010}
+- {symbol: NQUSB10102010.INDX, source: polygon, code: NQUSB10102010}
+- {symbol: NQUSB10102015.INDX, source: polygon, code: NQUSB10102015}
+- {symbol: NQUSB10102020.INDX, source: polygon, code: NQUSB10102020}
+- {symbol: NQUSB10102030.INDX, source: polygon, code: NQUSB10102030}
+- {symbol: NQUSB101020.INDX, source: polygon, code: NQUSB101020}
+- {symbol: NQUSB10.INDX, source: polygon, code: NQUSB10}
+- {symbol: NQUSB151010.INDX, source: polygon, code: NQUSB151010}
+- {symbol: NQUSB15102010.INDX, source: polygon, code: NQUSB15102010}
+- {symbol: NQUSB15102015.INDX, source: polygon, code: NQUSB15102015}
+- {symbol: NQUSB151020.INDX, source: polygon, code: NQUSB151020}
+- {symbol: NQUSB15.INDX, source: polygon, code: NQUSB15}
+- {symbol: NQUSB20101010.INDX, source: polygon, code: NQUSB20101010}
+- {symbol: NQUSB20101020.INDX, source: polygon, code: NQUSB20101020}
+- {symbol: NQUSB20101025.INDX, source: polygon, code: NQUSB20101025}
+- {symbol: NQUSB201010.INDX, source: polygon, code: NQUSB201010}
+- {symbol: NQUSB20102010.INDX, source: polygon, code: NQUSB20102010}
+- {symbol: NQUSB20102015.INDX, source: polygon, code: NQUSB20102015}
+- {symbol: NQUSB20102020.INDX, source: polygon, code: NQUSB20102020}
+- {symbol: NQUSB201020.INDX, source: polygon, code: NQUSB201020}
+- {symbol: NQUSB20103010.INDX, source: polygon, code: NQUSB20103010}
+- {symbol: NQUSB20103015.INDX, source: polygon, code: NQUSB20103015}
+- {symbol: NQUSB201030.INDX, source: polygon, code: NQUSB201030}
+- {symbol: NQUSB20.INDX, source: polygon, code: NQUSB20}
+- {symbol: NQUSB3010.INDX, source: polygon, code: NQUSB3010}
+- {symbol: NQUSB30201020.INDX, source: polygon, code: NQUSB30201020}
+- {symbol: NQUSB30201025.INDX, source: polygon, code: NQUSB30201025}
+- {symbol: NQUSB30201030.INDX, source: polygon, code: NQUSB30201030}
+- {symbol: NQUSB302010.INDX, source: polygon, code: NQUSB302010}
+- {symbol: NQUSB30202000.INDX, source: polygon, code: NQUSB30202000}
+- {symbol: NQUSB30202010.INDX, source: polygon, code: NQUSB30202010}
+- {symbol: NQUSB30202015.INDX, source: polygon, code: NQUSB30202015}
+- {symbol: NQUSB302020.INDX, source: polygon, code: NQUSB302020}
+- {symbol: NQUSB30203000.INDX, source: polygon, code: NQUSB30203000}
+- {symbol: NQUSB30203010.INDX, source: polygon, code: NQUSB30203010}
+- {symbol: NQUSB30203020.INDX, source: polygon, code: NQUSB30203020}
+- {symbol: NQUSB302030.INDX, source: polygon, code: NQUSB302030}
+- {symbol: NQUSB3020.INDX, source: polygon, code: NQUSB3020}
+- {symbol: NQUSB303010.INDX, source: polygon, code: NQUSB303010}
+- {symbol: NQUSB30302010.INDX, source: polygon, code: NQUSB30302010}
+- {symbol: NQUSB30302015.INDX, source: polygon, code: NQUSB30302015}
+- {symbol: NQUSB30302020.INDX, source: polygon, code: NQUSB30302020}
+- {symbol: NQUSB30302025.INDX, source: polygon, code: NQUSB30302025}
+- {symbol: NQUSB303020.INDX, source: polygon, code: NQUSB303020}
+- {symbol: NQUSB3030.INDX, source: polygon, code: NQUSB3030}
+- {symbol: NQUSB30.INDX, source: polygon, code: NQUSB30}
+- {symbol: NQUSB35101010.INDX, source: polygon, code: NQUSB35101010}
+- {symbol: NQUSB35101015.INDX, source: polygon, code: NQUSB35101015}
+- {symbol: NQUSB351010.INDX, source: polygon, code: NQUSB351010}
+- {symbol: NQUSB35102000.INDX, source: polygon, code: NQUSB35102000}
+- {symbol: NQUSB35102010.INDX, source: polygon, code: NQUSB35102010}
+- {symbol: NQUSB35102015.INDX, source: polygon, code: NQUSB35102015}
+- {symbol: NQUSB35102020.INDX, source: polygon, code: NQUSB35102020}
+- {symbol: NQUSB35102025.INDX, source: polygon, code: NQUSB35102025}
+- {symbol: NQUSB35102030.INDX, source: polygon, code: NQUSB35102030}
+- {symbol: NQUSB35102040.INDX, source: polygon, code: NQUSB35102040}
+- {symbol: NQUSB35102045.INDX, source: polygon, code: NQUSB35102045}
+- {symbol: NQUSB35102050.INDX, source: polygon, code: NQUSB35102050}
+- {symbol: NQUSB35102070.INDX, source: polygon, code: NQUSB35102070}
+- {symbol: NQUSB351020.INDX, source: polygon, code: NQUSB351020}
+- {symbol: NQUSB35.INDX, source: polygon, code: NQUSB35}
+- {symbol: NQUSB40101020.INDX, source: polygon, code: NQUSB40101020}
+- {symbol: NQUSB40101025.INDX, source: polygon, code: NQUSB40101025}
+- {symbol: NQUSB4010.INDX, source: polygon, code: NQUSB4010}
+- {symbol: NQUSB40201010.INDX, source: polygon, code: NQUSB40201010}
+- {symbol: NQUSB40201040.INDX, source: polygon, code: NQUSB40201040}
+- {symbol: NQUSB40201070.INDX, source: polygon, code: NQUSB40201070}
+- {symbol: NQUSB402010.INDX, source: polygon, code: NQUSB402010}
+- {symbol: NQUSB40202010.INDX, source: polygon, code: NQUSB40202010}
+- {symbol: NQUSB40202015.INDX, source: polygon, code: NQUSB40202015}
+- {symbol: NQUSB40202025.INDX, source: polygon, code: NQUSB40202025}
+- {symbol: NQUSB402020.INDX, source: polygon, code: NQUSB402020}
+- {symbol: NQUSB40203010.INDX, source: polygon, code: NQUSB40203010}
+- {symbol: NQUSB40203040.INDX, source: polygon, code: NQUSB40203040}
+- {symbol: NQUSB40203045.INDX, source: polygon, code: NQUSB40203045}
+- {symbol: NQUSB40203050.INDX, source: polygon, code: NQUSB40203050}
+- {symbol: NQUSB40203055.INDX, source: polygon, code: NQUSB40203055}
+- {symbol: NQUSB402030.INDX, source: polygon, code: NQUSB402030}
+- {symbol: NQUSB40204020.INDX, source: polygon, code: NQUSB40204020}
+- {symbol: NQUSB40204025.INDX, source: polygon, code: NQUSB40204025}
+- {symbol: NQUSB40204035.INDX, source: polygon, code: NQUSB40204035}
+- {symbol: NQUSB402040.INDX, source: polygon, code: NQUSB402040}
+- {symbol: NQUSB4020.INDX, source: polygon, code: NQUSB4020}
+- {symbol: NQUSB40301010.INDX, source: polygon, code: NQUSB40301010}
+- {symbol: NQUSB40301020.INDX, source: polygon, code: NQUSB40301020}
+- {symbol: NQUSB40301030.INDX, source: polygon, code: NQUSB40301030}
+- {symbol: NQUSB40301035.INDX, source: polygon, code: NQUSB40301035}
+- {symbol: NQUSB4030.INDX, source: polygon, code: NQUSB4030}
+- {symbol: NQUSB40401010.INDX, source: polygon, code: NQUSB40401010}
+- {symbol: NQUSB40401020.INDX, source: polygon, code: NQUSB40401020}
+- {symbol: NQUSB40401025.INDX, source: polygon, code: NQUSB40401025}
+- {symbol: NQUSB40401030.INDX, source: polygon, code: NQUSB40401030}
+- {symbol: NQUSB404010.INDX, source: polygon, code: NQUSB404010}
+- {symbol: NQUSB4040.INDX, source: polygon, code: NQUSB4040}
+- {symbol: NQUSB40501010.INDX, source: polygon, code: NQUSB40501010}
+- {symbol: NQUSB40501015.INDX, source: polygon, code: NQUSB40501015}
+- {symbol: NQUSB40501020.INDX, source: polygon, code: NQUSB40501020}
+- {symbol: NQUSB40501025.INDX, source: polygon, code: NQUSB40501025}
+- {symbol: NQUSB40501030.INDX, source: polygon, code: NQUSB40501030}
+- {symbol: NQUSB40501040.INDX, source: polygon, code: NQUSB40501040}
+- {symbol: NQUSB4050.INDX, source: polygon, code: NQUSB4050}
+- {symbol: NQUSB40.INDX, source: polygon, code: NQUSB40}
+- {symbol: NQUSB45101015.INDX, source: polygon, code: NQUSB45101015}
+- {symbol: NQUSB45101020.INDX, source: polygon, code: NQUSB45101020}
+- {symbol: NQUSB451010.INDX, source: polygon, code: NQUSB451010}
+- {symbol: NQUSB45102010.INDX, source: polygon, code: NQUSB45102010}
+- {symbol: NQUSB45102020.INDX, source: polygon, code: NQUSB45102020}
+- {symbol: NQUSB451020.INDX, source: polygon, code: NQUSB451020}
+- {symbol: NQUSB451030.INDX, source: polygon, code: NQUSB451030}
+- {symbol: NQUSB4510.INDX, source: polygon, code: NQUSB4510}
+- {symbol: NQUSB45201010.INDX, source: polygon, code: NQUSB45201010}
+- {symbol: NQUSB45201015.INDX, source: polygon, code: NQUSB45201015}
+- {symbol: NQUSB45201020.INDX, source: polygon, code: NQUSB45201020}
+- {symbol: NQUSB45201030.INDX, source: polygon, code: NQUSB45201030}
+- {symbol: NQUSB4520.INDX, source: polygon, code: NQUSB4520}
+- {symbol: NQUSB45.INDX, source: polygon, code: NQUSB45}
+- {symbol: NQUSB50101010.INDX, source: polygon, code: NQUSB50101010}
+- {symbol: NQUSB50101015.INDX, source: polygon, code: NQUSB50101015}
+- {symbol: NQUSB50101020.INDX, source: polygon, code: NQUSB50101020}
+- {symbol: NQUSB50101025.INDX, source: polygon, code: NQUSB50101025}
+- {symbol: NQUSB50101035.INDX, source: polygon, code: NQUSB50101035}
+- {symbol: NQUSB5010.INDX, source: polygon, code: NQUSB5010}
+- {symbol: NQUSB50201010.INDX, source: polygon, code: NQUSB50201010}
+- {symbol: NQUSB50201020.INDX, source: polygon, code: NQUSB50201020}
+- {symbol: NQUSB502010.INDX, source: polygon, code: NQUSB502010}
+- {symbol: NQUSB50202010.INDX, source: polygon, code: NQUSB50202010}
+- {symbol: NQUSB50202020.INDX, source: polygon, code: NQUSB50202020}
+- {symbol: NQUSB50202025.INDX, source: polygon, code: NQUSB50202025}
+- {symbol: NQUSB50202040.INDX, source: polygon, code: NQUSB50202040}
+- {symbol: NQUSB502020.INDX, source: polygon, code: NQUSB502020}
+- {symbol: NQUSB50203000.INDX, source: polygon, code: NQUSB50203000}
+- {symbol: NQUSB50203010.INDX, source: polygon, code: NQUSB50203010}
+- {symbol: NQUSB50203030.INDX, source: polygon, code: NQUSB50203030}
+- {symbol: NQUSB502030.INDX, source: polygon, code: NQUSB502030}
+- {symbol: NQUSB50204000.INDX, source: polygon, code: NQUSB50204000}
+- {symbol: NQUSB50204010.INDX, source: polygon, code: NQUSB50204010}
+- {symbol: NQUSB50204020.INDX, source: polygon, code: NQUSB50204020}
+- {symbol: NQUSB50204050.INDX, source: polygon, code: NQUSB50204050}
+- {symbol: NQUSB502040.INDX, source: polygon, code: NQUSB502040}
+- {symbol: NQUSB50205010.INDX, source: polygon, code: NQUSB50205010}
+- {symbol: NQUSB50205015.INDX, source: polygon, code: NQUSB50205015}
+- {symbol: NQUSB50205020.INDX, source: polygon, code: NQUSB50205020}
+- {symbol: NQUSB50205025.INDX, source: polygon, code: NQUSB50205025}
+- {symbol: NQUSB50205030.INDX, source: polygon, code: NQUSB50205030}
+- {symbol: NQUSB50205040.INDX, source: polygon, code: NQUSB50205040}
+- {symbol: NQUSB502050.INDX, source: polygon, code: NQUSB502050}
+- {symbol: NQUSB50206010.INDX, source: polygon, code: NQUSB50206010}
+- {symbol: NQUSB50206015.INDX, source: polygon, code: NQUSB50206015}
+- {symbol: NQUSB50206020.INDX, source: polygon, code: NQUSB50206020}
+- {symbol: NQUSB50206025.INDX, source: polygon, code: NQUSB50206025}
+- {symbol: NQUSB50206030.INDX, source: polygon, code: NQUSB50206030}
+- {symbol: NQUSB50206040.INDX, source: polygon, code: NQUSB50206040}
+- {symbol: NQUSB50206050.INDX, source: polygon, code: NQUSB50206050}
+- {symbol: NQUSB50206060.INDX, source: polygon, code: NQUSB50206060}
+- {symbol: NQUSB502060.INDX, source: polygon, code: NQUSB502060}
+- {symbol: NQUSB5020.INDX, source: polygon, code: NQUSB5020}
+- {symbol: NQUSB50.INDX, source: polygon, code: NQUSB50}
+- {symbol: NQUSB55101000.INDX, source: polygon, code: NQUSB55101000}
+- {symbol: NQUSB55101015.INDX, source: polygon, code: NQUSB55101015}
+- {symbol: NQUSB551010.INDX, source: polygon, code: NQUSB551010}
+- {symbol: NQUSB55102000.INDX, source: polygon, code: NQUSB55102000}
+- {symbol: NQUSB55102010.INDX, source: polygon, code: NQUSB55102010}
+- {symbol: NQUSB55102015.INDX, source: polygon, code: NQUSB55102015}
+- {symbol: NQUSB551020.INDX, source: polygon, code: NQUSB551020}
+- {symbol: NQUSB55103025.INDX, source: polygon, code: NQUSB55103025}
+- {symbol: NQUSB551030.INDX, source: polygon, code: NQUSB551030}
+- {symbol: NQUSB5510.INDX, source: polygon, code: NQUSB5510}
+- {symbol: NQUSB55201000.INDX, source: polygon, code: NQUSB55201000}
+- {symbol: NQUSB55201015.INDX, source: polygon, code: NQUSB55201015}
+- {symbol: NQUSB55201020.INDX, source: polygon, code: NQUSB55201020}
+- {symbol: NQUSB5520.INDX, source: polygon, code: NQUSB5520}
+- {symbol: NQUSB55.INDX, source: polygon, code: NQUSB55}
+- {symbol: NQUSB60101000.INDX, source: polygon, code: NQUSB60101000}
+- {symbol: NQUSB60101010.INDX, source: polygon, code: NQUSB60101010}
+- {symbol: NQUSB60101015.INDX, source: polygon, code: NQUSB60101015}
+- {symbol: NQUSB60101020.INDX, source: polygon, code: NQUSB60101020}
+- {symbol: NQUSB60101030.INDX, source: polygon, code: NQUSB60101030}
+- {symbol: NQUSB60101035.INDX, source: polygon, code: NQUSB60101035}
+- {symbol: NQUSB60101040.INDX, source: polygon, code: NQUSB60101040}
+- {symbol: NQUSB601010.INDX, source: polygon, code: NQUSB601010}
+- {symbol: NQUSB60102010.INDX, source: polygon, code: NQUSB60102010}
+- {symbol: NQUSB60102020.INDX, source: polygon, code: NQUSB60102020}
+- {symbol: NQUSB601020.INDX, source: polygon, code: NQUSB601020}
+- {symbol: NQUSB60.INDX, source: polygon, code: NQUSB60}
+- {symbol: NQUSB65101010.INDX, source: polygon, code: NQUSB65101010}
+- {symbol: NQUSB65101015.INDX, source: polygon, code: NQUSB65101015}
+- {symbol: NQUSB651010.INDX, source: polygon, code: NQUSB651010}
+- {symbol: NQUSB65102000.INDX, source: polygon, code: NQUSB65102000}
+- {symbol: NQUSB65102020.INDX, source: polygon, code: NQUSB65102020}
+- {symbol: NQUSB65102030.INDX, source: polygon, code: NQUSB65102030}
+- {symbol: NQUSB651020.INDX, source: polygon, code: NQUSB651020}
+- {symbol: NQUSB651030.INDX, source: polygon, code: NQUSB651030}
+- {symbol: NQUSB65.INDX, source: polygon, code: NQUSB65}
+- {symbol: NQUSB.INDX, source: polygon, code: NQUSB}
+- {symbol: OFIN.INDX, source: polygon, code: OFIN}
+- {symbol: OMXHBCAPGI.INDX, source: polygon, code: OMXHBCAPGI}
+- {symbol: OMXHBGI.INDX, source: polygon, code: OMXHBGI}
+- {symbol: OSX.INDX, source: polygon, code: OSX}
+- {symbol: QMI.INDX, source: polygon, code: QMI}
+- {symbol: QNET.INDX, source: polygon, code: QNET}
+- {symbol: SDEX.INDX, source: polygon, code: SDEX}
+- {symbol: SOX.INDX, source: polygon, code: SOX}
+- {symbol: TDEX.INDX, source: polygon, code: TDEX}
+- {symbol: TRAN.INDX, source: polygon, code: TRAN}
+- {symbol: UTY.INDX, source: polygon, code: UTY}
+- {symbol: VOLI.INDX, source: polygon, code: VOLI}
+- {symbol: XAU.INDX, source: polygon, code: XAU}
+- {symbol: XCMP.INDX, source: polygon, code: XCMP}
+- {symbol: XCMPNNR.INDX, source: polygon, code: XCMPNNR}
+- {symbol: XNDX.INDX, source: polygon, code: XNDX}
+
+# Cboe, one file each. SPX, DJX and some others have only a close.
+- {symbol: GSPC.INDX, source: cboe, code: SPX}
+- {symbol: DJI.INDX, source: cboe, code: DJX, scale: 100, whole_points: true}
+- {symbol: BXMD.INDX, source: cboe, code: BXMD}
+- {symbol: COR10D.INDX, source: cboe, code: COR10D}
+- {symbol: COR90D.INDX, source: cboe, code: COR90D}
+- {symbol: DJX.INDX, source: cboe, code: DJX}
+- {symbol: FVX.INDX, source: cboe, code: FVX}
+- {symbol: GVZ.INDX, source: cboe, code: GVZ}
+- {symbol: IRX.INDX, source: cboe, code: IRX, scale: 0.1}
+- {symbol: LOVOL.INDX, source: cboe, code: LOVOL}
+- {symbol: OEX.INDX, source: cboe, code: OEX}
+- {symbol: OVX.INDX, source: cboe, code: OVX}
+- {symbol: PUT.INDX, source: cboe, code: PUT}
+- {symbol: SIXB.INDX, source: cboe, code: SIXB}
+- {symbol: SIXC.INDX, source: cboe, code: SIXC}
+- {symbol: SIXE.INDX, source: cboe, code: SIXE}
+- {symbol: SIXI.INDX, source: cboe, code: SIXI}
+- {symbol: SIXM.INDX, source: cboe, code: SIXM}
+- {symbol: SIXR.INDX, source: cboe, code: SIXR}
+- {symbol: SIXRE.INDX, source: cboe, code: SIXRE}
+- {symbol: SIXT.INDX, source: cboe, code: SIXT}
+- {symbol: SIXU.INDX, source: cboe, code: SIXU}
+- {symbol: SIXV.INDX, source: cboe, code: SIXV}
+- {symbol: SIXY.INDX, source: cboe, code: SIXY}
+- {symbol: SKEW.INDX, source: cboe, code: SKEW}
+- {symbol: TNX.INDX, source: cboe, code: TNX}
+- {symbol: TYX.INDX, source: cboe, code: TYX}
+- {symbol: VIX.INDX, source: cboe, code: VIX}
+- {symbol: VIX1D.INDX, source: cboe, code: VIX1D}
+- {symbol: VIX1Y.INDX, source: cboe, code: VIX1Y}
+- {symbol: VIX3M.INDX, source: cboe, code: VIX3M}
+- {symbol: VIX6M.INDX, source: cboe, code: VIX6M}
+- {symbol: VIX9D.INDX, source: cboe, code: VIX9D}
+- {symbol: VVIX.INDX, source: cboe, code: VVIX}
+- {symbol: VXD.INDX, source: cboe, code: VXD}
+- {symbol: VXEWZ.INDX, source: cboe, code: VXEWZ}
+- {symbol: VXGS.INDX, source: cboe, code: VXGS}
+- {symbol: VXN.INDX, source: cboe, code: VXN}
+- {symbol: VXTH.INDX, source: cboe, code: VXTH}
+- {symbol: XSP.INDX, source: cboe, code: XSP}
+- {symbol: "^MGTN", source: cboe, code: MGTN}
+- {symbol: "^TNX", source: cboe, code: TNX, scale: 0.1}
+
+# The US Treasury's par yields; the code is the column
+- {symbol: US1M.INDX, source: treasury, code: 1 Mo}
+- {symbol: US3M.INDX, source: treasury, code: 3 Mo}
+- {symbol: US6M.INDX, source: treasury, code: 6 Mo}
+- {symbol: US1Y.INDX, source: treasury, code: 1 Yr}
+- {symbol: US2Y.INDX, source: treasury, code: 2 Yr}
+- {symbol: US5Y.INDX, source: treasury, code: 5 Yr}
+- {symbol: US7Y.INDX, source: treasury, code: 7 Yr}
+- {symbol: US10Y.INDX, source: treasury, code: 10 Yr}
+- {symbol: US30Y.INDX, source: treasury, code: 30 Yr}
+
+# Calculated here: the dollar index from Polygon's currency rates
+- {symbol: DXY.INDX, source: calculated, code: DXY}
+
+# and market breadth from our own stock bars, counted since 2025-01-02
+- {symbol: ADVN.CALC, source: calculated, code: ADVN}
+- {symbol: DECN.CALC, source: calculated, code: DECN}
+- {symbol: UNCN.CALC, source: calculated, code: UNCN}
+- {symbol: AVVN.CALC, source: calculated, code: AVVN}
+- {symbol: DVCN.CALC, source: calculated, code: DVCN}
+- {symbol: TRIN.CALC, source: calculated, code: TRIN}
+- {symbol: ADVQ.CALC, source: calculated, code: ADVQ}
+- {symbol: DECQ.CALC, source: calculated, code: DECQ}
+- {symbol: UNCQ.CALC, source: calculated, code: UNCQ}
+- {symbol: AVVQ.CALC, source: calculated, code: AVVQ}
+- {symbol: DVCQ.CALC, source: calculated, code: DVCQ}
+- {symbol: TRINQ.CALC, source: calculated, code: TRINQ}

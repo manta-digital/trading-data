@@ -89,15 +89,6 @@ class TestFetch:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_fetch_indx_returns_list(self):
-        respx.get(_BASE + "/exchange-symbol-list/INDX").mock(
-            return_value=Response(200, json=_SAMPLE_ROWS)
-        )
-        result = await _client().fetch_indx()
-        assert isinstance(result, list)
-
-    @pytest.mark.asyncio
-    @respx.mock
     async def test_fetch_403_raises_access_error(self):
         respx.get(_BASE + "/exchange-symbol-list/US").mock(
             return_value=Response(403, text="Forbidden")

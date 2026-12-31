@@ -1,6 +1,6 @@
 """One run of the daily symbol-list update (slice 176 D1, D2, D5, D6).
 
-Fetch the three EODHD lists, diff them against ``instruments``, apply the
+Fetch the two EODHD lists, diff them against the stocks in ``instruments``, apply the
 guard, separate reused tickers (move each old company's stored data to its
 ``_old`` twin), then recompute the diff and apply it. The same function serves
 the daily pass and ``mt data instruments update``; ``dry_run`` makes every
@@ -32,6 +32,7 @@ from manta_trading.constants import (
 from manta_trading.data.acquisition.daemon.pass_run_recorder import PassRunRecorder
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.base.instrument_registry import InstrumentRegistry
+from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.data.universe.move_history import (
     MoveLockUnavailableError,
     TickerMove,
@@ -73,13 +74,11 @@ class SymbolListLockHeldError(Exception):
 
 
 class SymbolListSource(Protocol):
-    """The three EODHD list calls (``EodhdSymbolListClient`` serves them)."""
+    """The two EODHD list calls (``EodhdSymbolListClient`` serves them)."""
 
     async def fetch_active_us(self) -> list[dict]: ...
 
     async def fetch_delisted_us(self) -> list[dict]: ...
-
-    async def fetch_indx(self) -> list[dict]: ...
 
 
 @contextmanager
@@ -214,8 +213,13 @@ def _execute(
 
 
 def _load_instruments(conn: psycopg.Connection[Any]) -> list[dict[str, Any]]:
+    """The stocks. The list names no index, so one here would count as delisted."""
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(f"SELECT {_INSTRUMENT_COLUMNS} FROM instruments")  # noqa: S608
+        cur.execute(
+            f"SELECT {_INSTRUMENT_COLUMNS} FROM instruments"  # noqa: S608
+            " WHERE eodhd_type <> %s",
+            (str(EodhdType.INDEX),),
+        )
         return list(cur.fetchall())
 
 

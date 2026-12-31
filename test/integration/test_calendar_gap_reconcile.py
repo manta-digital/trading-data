@@ -164,3 +164,24 @@ def test_reconciles_each_day_only(seeded: str) -> None:
 
         again = reconcile_calendar_gaps(conn, DATES)
         assert again.is_noop()
+
+
+def test_an_index_gains_no_gap_row_but_loses_one(migrated_db: str) -> None:
+    """Only the index step knows when an index has a hole (slice 195 D5)."""
+    with psycopg.connect(migrated_db, autocommit=True) as conn:
+        for symbol, provider in (("AAA.INDX", "cboe"), ("BBB.INDX", "polygon")):
+            _instrument(conn, symbol, date(2020, 1, 2))
+            conn.execute(
+                "UPDATE instruments SET eodhd_type = 'INDEX' WHERE symbol = %s",
+                (symbol,),
+            )
+            conn.execute(
+                "INSERT INTO acquisition_state (symbol, granularity, provider, "
+                "last_attempt_outcome, last_attempt_ts) "
+                "VALUES (%s, 'daily', %s, 'success', %s)",
+                (symbol, provider, LAST_ATTEMPT),
+            )
+            _gap(conn, symbol, "daily", OPEN_0109, OPEN_0109, status="PROVIDER_HOLE")
+
+        reconcile_calendar_gaps(conn, DATES)
+        assert _gaps(conn, "AAA.INDX") == _gaps(conn, "BBB.INDX") == set()

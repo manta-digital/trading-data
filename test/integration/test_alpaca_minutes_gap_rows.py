@@ -173,7 +173,8 @@ def test_one_minute_state_per_symbol(
     ]
     shown = conn.execute(
         "SELECT symbol, count(*) FROM data_status"
-        " WHERE granularity = 'minute' GROUP BY symbol ORDER BY symbol"
+        " WHERE granularity = 'minute' AND symbol NOT LIKE '%.CALC'"
+        " GROUP BY symbol ORDER BY symbol"
     ).fetchall()
     assert shown == [("BARS", 1), ("EMPTY", 1), ("KEPT", 1)]
 

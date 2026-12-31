@@ -299,9 +299,11 @@ class TestColdStartProducesWorkingSchema:
                         "configured interval"
                     )
 
-                # data_status view returns 0 rows on an empty registry
-                # (and crucially does not error out)
-                cur.execute("SELECT COUNT(*) FROM data_status")
+                # data_status view does not error out. The registry holds only the
+                # breadth series, which migration 082 adds.
+                cur.execute(
+                    "SELECT COUNT(*) FROM data_status WHERE symbol NOT LIKE '%.CALC'"
+                )
                 row = cur.fetchone()
                 assert row is not None and int(row[0]) == 0
 

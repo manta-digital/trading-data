@@ -61,25 +61,39 @@ revision_number: 4
 
 ### Task 15: Migration 082 and the provider names (effort 2)
 
-- [ ] **Add the three provider names**
-- [ ] **Let `calendar_reconcile.py` know them**: they join `_PROVIDERS`, and `_opened_candidates` leaves out instruments of type `INDEX`
-- [ ] **Write migration 082**
-  - [ ] `instruments.close_only_from date`, nullable.
-  - [ ] The 12 breadth rows by the table in D7: type `INDEX`, `asset_class` `index`, exchange and venue `CALC`, calendar NYSE, USD, symbol and `canonical_id` `{code}.CALC`. An existing row is left as it is.
-- [ ] **Test it**
-  - [ ] The migration run twice, 12 rows, the columns of one row in full; the application role can read and write the column.
-  - [ ] A day becomes a session: an index gets no gap row, a stock does. A day is no session any more: the gap rows of a `cboe` and of a `polygon` index on it go.
-- [ ] **Update the existing test** `test_has_four_members` in `test_provider_types.py`: it gets the new count and a name without a number
+- [x] **Add the three provider names**
+- [x] **Let `calendar_reconcile.py` know them**: they join `_PROVIDERS`, and `_opened_candidates` leaves out instruments of type `INDEX`
+- [x] **Write migration 082**
+  - [x] `instruments.close_only_from date`, nullable.
+  - [x] The 12 breadth rows by the table in D7: type `INDEX`, `asset_class` `index`, exchange and venue `CALC`, calendar NYSE, USD, symbol and `canonical_id` `{code}.CALC`. An existing row is left as it is.
+- [x] **Test it**
+  - [x] The migration run twice, 12 rows, the columns of one row in full; the application role can read and write the column.
+  - [x] A day becomes a session: an index gets no gap row, a stock does. A day is no session any more: the gap rows of a `cboe` and of a `polygon` index on it go.
+- [x] **Update the existing test** `test_has_four_members` in `test_provider_types.py`: it gets the new count and a name without a number
+
+*Note:* The migration adds rows of type `INDEX`, which the nightly symbol-list update would have ended at once. So its part of Task 22d (no index list, no index row compared) is done here, with its tests.
+
+*Note:* EODHD's US list also holds `^TNX`, `^MGTN` and `^W5000`. They are left out of it too, or they would be inserted as new.
+
+*Note:* `instruments rebuild --only-finnhub` leaves indexes out: it would have looked the breadth series up as companies.
+
+*Note:* Tests that counted all instruments of an empty database now leave the 12 series out.
 
 ### Task 16: `sources.yaml` (effort 2)
 
-- [ ] **Write the loader** in `data/acquisition/index_bars/` (D5): per index our symbol as stored (`GSPC.INDX`, `ADVN.CALC`, `^TNX`), source, code at the source, scale, whether only whole points are published, and `differs`, a text for an index whose closes differ from the stored ones: the cause, or, for one a reader needs, "cause unknown" with the size of the difference and the reader
-  - [ ] Asked for a symbol that is not in the file, it raises. There is no default source.
-  - [ ] It raises on an unknown source or field, a symbol named twice, and a scale of zero.
-- [ ] **Write a first file** with the design's mapping: 238 from Polygon, 38 and the two renamed ones from Cboe, nine yields, `DXY`, and the 12 breadth series. `^TNX` gets the source of `TNX`.
-- [ ] **Test it**
-  - [ ] Each error above. The shipped file loads and holds the stored symbols of `VIX`, `NDX`, `GSPC`, `DJI`, `TNX`, `^TNX` and `DXY`.
-  - [ ] The built wheel contains the file.
+- [x] **Write the loader** in `data/acquisition/index_bars/` (D5): per index our symbol as stored (`GSPC.INDX`, `ADVN.CALC`, `^TNX`), source, code at the source, scale, whether only whole points are published, and `differs`, a text for an index whose closes differ from the stored ones: the cause, or, for one a reader needs, "cause unknown" with the size of the difference and the reader
+  - [x] Asked for a symbol that is not in the file, it raises. There is no default source.
+  - [x] It raises on an unknown source or field, a symbol named twice, and a scale of zero.
+- [x] **Write a first file** with the design's mapping: 238 from Polygon, 38 and the two renamed ones from Cboe, nine yields, `DXY`, and the 12 breadth series. `^TNX` gets the source of `TNX`.
+- [x] **Test it**
+  - [x] Each error above. The shipped file loads and holds the stored symbols of `VIX`, `NDX`, `GSPC`, `DJI`, `TNX`, `^TNX` and `DXY`.
+  - [x] The built wheel contains the file.
+
+*Note:* Of the yields only `IRX` and `^TNX` are stored at a tenth of Cboe's value (4.303, 5.056); `TNX`, `FVX` and `TYX` are stored as Cboe has them. So the scale 0.1 is on those two.
+
+*Note:* `^MGTN` is Cboe's `MGTN` and has a line too: 302 lines, 238 from Polygon, 42 from Cboe, nine yields, `DXY`, 12 breadth series.
+
+*Note:* The wheel test builds with `uv build` (half a second) and is skipped without uv.
 
 **Commit**: `feat: add breadth symbols and name the source of every kept index`
 

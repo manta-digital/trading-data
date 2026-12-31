@@ -60,6 +60,7 @@ from manta_trading.market.schema.eligible_swap_sql import (
     swap_drop_statements,
     swap_rename_statements,
 )
+from manta_trading.market.schema.index_sources_sql import INDEX_SOURCES_SQL
 from manta_trading.market.schema.migrations.index_symbols import INDEX_SYMBOLS_SQL
 from manta_trading.market.schema.migrations.kalshi import APP_ROLE
 from manta_trading.market.schema.minute_rollup_refresh_sql import (
@@ -3162,5 +3163,14 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             "symbol (slice 195 D2)."
         ),
         "sql": daily_sources_sql(APP_ROLE, DAILY_REFRESH_TRAILING_SESSIONS),
+    },
+    {
+        "id": "082_index_sources",
+        "description": (
+            "Add instruments.close_only_from, the day from which an index has only "
+            "a close, and the instruments of the 12 breadth series calculated here "
+            "(slice 195 D5, D6)."
+        ),
+        "sql": INDEX_SOURCES_SQL,
     },
 ]

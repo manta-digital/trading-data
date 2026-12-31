@@ -44,6 +44,10 @@ async def test_a_non_us_finnhub_row_stays_and_is_counted(migrated_db: str) -> No
     }
     with psycopg.connect(migrated_db) as conn:
         symbols = [
-            r[0] for r in conn.execute("SELECT symbol FROM instruments ORDER BY 1")
+            r[0]
+            for r in conn.execute(
+                "SELECT symbol FROM instruments WHERE symbol NOT LIKE '%.CALC'"
+                " ORDER BY 1"
+            )
         ]
     assert symbols == ["ADRX", "USCO"]
