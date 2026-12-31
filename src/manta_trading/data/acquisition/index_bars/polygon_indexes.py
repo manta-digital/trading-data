@@ -46,6 +46,10 @@ class PolygonDays:
     """Asked for, or meant to be, without an answer."""
     errors: list[PolygonError] = field(default_factory=list)
 
+    def bars_of(self, key: str) -> dict[date, DailyBar]:
+        """The bars of one index or currency by day."""
+        return {day: bars[key] for day, bars in self.answers.items() if key in bars}
+
 
 async def read_days(
     read: Callable[[date, datetime], Awaitable[Bars | None]],

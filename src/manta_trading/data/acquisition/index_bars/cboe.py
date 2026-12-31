@@ -55,6 +55,30 @@ async def read_cboe_files(
     return dict(zip(codes, files, strict=True))
 
 
+async def read_cboe_indexes(
+    sources: Collection[IndexSource],
+    *,
+    policy: RetryPolicy = THREE_TRIES,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, IndexAnswer | IndexSourceError]:
+    """The values by our symbol, or why there are none. Two indexes can share a file."""
+    codes = list(dict.fromkeys(one.code for one in sources))
+    files = await read_cboe_files(codes, policy=policy, transport=transport)
+    answers: dict[str, IndexAnswer | IndexSourceError] = {}
+    for one in sources:
+        file = files[one.code]
+        try:
+            answers[one.symbol] = (
+                file
+                if isinstance(file, IndexSourceError)
+                else read_cboe_index(file, one)
+            )
+        except IndexSourceError as exc:
+            # Handed to the caller like a file that did not come.
+            answers[one.symbol] = exc
+    return answers
+
+
 def read_cboe_index(text: str, source: IndexSource) -> IndexAnswer:
     """The values of ``source`` in its file.
 
@@ -95,4 +119,4 @@ def _four_prices(row: Mapping[str, str]) -> DailyBar | None:
     return DailyBar(open_, high, low, close, volume=Decimal(0))
 
 
-__all__ = ["read_cboe_files", "read_cboe_index"]
+__all__ = ["read_cboe_files", "read_cboe_index", "read_cboe_indexes"]

@@ -8,7 +8,6 @@ goes on where it stopped.
 from __future__ import annotations
 
 import asyncio
-from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import date, datetime
 from functools import partial
@@ -17,7 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 import httpx
 
 from manta_trading.api.http_retry import RetryPolicy
-from manta_trading.api.polygon import DailyBar, IndexDays
+from manta_trading.api.polygon import IndexDays
 from manta_trading.constants import (
     BREADTH_FIRST_SESSION,
     DAILY_OWED_SESSIONS_PER_PASS,
@@ -37,11 +36,8 @@ from manta_trading.data.acquisition.index_bars.breadth import (
     breadth_days_to_do,
     read_breadth,
 )
-from manta_trading.data.acquisition.index_bars.cboe import (
-    read_cboe_files,
-    read_cboe_index,
-)
-from manta_trading.data.acquisition.index_bars.dollar_index import dollar_index
+from manta_trading.data.acquisition.index_bars.cboe import read_cboe_indexes
+from manta_trading.data.acquisition.index_bars.dollar_index import dollar_bars
 from manta_trading.data.acquisition.index_bars.polygon_indexes import (
     PolygonDays,
     read_days,
@@ -148,12 +144,7 @@ class _IndexStep:
             sources, partial(read_polygon_indexes, polygon, sources)
         )
         for one in sources:
-            bars = {
-                day: found[one.symbol]
-                for day, found in days.answers.items()
-                if one.symbol in found
-            }
-            answer = IndexAnswer(bars, close_only=False)
+            answer = IndexAnswer(days.bars_of(one.symbol), close_only=False)
             self._store(one, answer, unanswered=days.unanswered)
         _raise_first(days)
 
@@ -166,33 +157,21 @@ class _IndexStep:
         if not sources:
             return
         days = self._read_polygon(sources, polygon.read_currencies)
-        values = {day: dollar_index(rates) for day, rates in days.answers.items()}
-        bars: dict[date, DailyBar] = {}
-        for day, value in values.items():
-            if value is None:
-                _logger.warning("no dollar index on %s: a currency is missing", day)
-            else:
-                bars[day] = value
+        bars = dollar_bars(days.answers)
         for one in sources:
             answer = IndexAnswer(bars, close_only=True)
             self._store(one, answer, unanswered=days.unanswered)
         _raise_first(days)
 
     def cboe(self, **download: Any) -> None:
-        by_code: defaultdict[str, list[IndexSource]] = defaultdict(list)
-        for one in self._kept.of(ProviderType.CBOE):
-            by_code[one.code].append(one)
-        files = asyncio.run(read_cboe_files(list(by_code), **download))
-        for code, file in files.items():
-            for one in by_code[code]:
-                try:
-                    if isinstance(file, IndexSourceError):
-                        raise file
-                    answer = read_cboe_index(file, one)
-                except IndexSourceError as exc:
-                    self._fail(one, exc)
-                else:
-                    self._store_checked(one, answer)
+        sources = self._kept.of(ProviderType.CBOE)
+        answers = asyncio.run(read_cboe_indexes(sources, **download))
+        for one in sources:
+            answer = answers[one.symbol]
+            if isinstance(answer, IndexSourceError):
+                self._fail(one, answer)
+            else:
+                self._store_checked(one, answer)
 
     def treasury(self, **download: Any) -> None:
         sources = self._kept.of(ProviderType.TREASURY)

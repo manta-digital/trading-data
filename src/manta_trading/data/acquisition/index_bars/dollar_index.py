@@ -10,11 +10,15 @@ midnight UTC.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 from typing import Final
 
 from manta_trading.api.polygon import DailyBar
 from manta_trading.data.acquisition.index_bars.answers import close_only_bar
+from manta_trading.logging import get_logger
+
+_logger = get_logger(__name__)
 
 CONSTANT: Final = Decimal("50.14348112")
 """Makes the index 100 in March 1973."""
@@ -41,6 +45,18 @@ def dollar_index(rates: Mapping[str, DailyBar]) -> DailyBar | None:
     return close_only_bar(index)
 
 
+def dollar_bars(days: Mapping[date, Mapping[str, DailyBar]]) -> dict[date, DailyBar]:
+    """The index of each day whose rates are complete."""
+    bars: dict[date, DailyBar] = {}
+    for day, rates in days.items():
+        bar = dollar_index(rates)
+        if bar is None:
+            _logger.warning("no dollar index on %s: a currency is missing", day)
+        else:
+            bars[day] = bar
+    return bars
+
+
 def _rate(rates: Mapping[str, DailyBar], base: str, quote: str) -> Decimal | None:
     """The close of the pair, from the pair quoted the other way round if need be."""
     if (bar := rates.get(base + quote)) is not None:
@@ -50,4 +66,4 @@ def _rate(rates: Mapping[str, DailyBar], base: str, quote: str) -> Decimal | Non
     return None
 
 
-__all__ = ["CONSTANT", "WEIGHTS", "dollar_index"]
+__all__ = ["CONSTANT", "WEIGHTS", "dollar_bars", "dollar_index"]

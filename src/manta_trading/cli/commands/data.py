@@ -158,6 +158,10 @@ data_app.add_typer(off_tape_app, name="off-tape")
 from manta_trading.cli.commands.market_day import daily_app  # noqa: E402
 
 data_app.add_typer(daily_app, name="daily")
+# `mt data indexes` (slice 195): the source of each index against what is stored.
+from manta_trading.cli.commands.indexes import indexes_app  # noqa: E402
+
+data_app.add_typer(indexes_app, name="indexes")
 
 
 _DEFAULT_LISTS_CONFIG: Path = Path("config/symbol-lists.yaml")

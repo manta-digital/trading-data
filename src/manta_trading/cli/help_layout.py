@@ -36,6 +36,7 @@ DATA_HELP_PANELS: dict[str, tuple[str, ...]] = {
         "lists",
         "ca",
         "universes",
+        "indexes",
         "caggs",
         "migrate",
     ),

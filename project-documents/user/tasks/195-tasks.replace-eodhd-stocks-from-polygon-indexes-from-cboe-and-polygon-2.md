@@ -229,12 +229,14 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 23a: `mt data indexes check` (effort 2)
 
-- [ ] **Write the command** in `cli/commands/indexes.py` (D5, Entry rule): per index the closes of the last `INDEX_CHECK_SESSIONS` sessions against the stored ones, within `INDEX_CLOSE_AGREES` (0.05% of the stored close; yields: `INDEX_YIELD_AGREES`, 0.02 percentage points). The comment of each constant names its unit
-  - [ ] It prints per source the number compared, the number that differ, and the text of `differs` for each. Exit code 1 while one differs and has none.
-  - [ ] `--sessions N` replaces the default `INDEX_CHECK_SESSIONS`.
-  - [ ] It reads the sources itself, through the readers of Tasks 17 to 20, inside `polygon_session`. The database is only read. The calculated breadth has nothing to be compared with and is left out.
-  - [ ] It also lists the active indexes that are not in the file. Those end at the cutover.
-- [ ] **Test it**: agreeing, differing with and without a reason, a yield 0.01 and one 0.03 points off, no stored bar, an active index without a line, `--sessions 3`, no breadth series in the output, the database unchanged.
+- [x] **Write the command** in `cli/commands/indexes.py` (D5, Entry rule): per index the closes of the last `INDEX_CHECK_SESSIONS` sessions against the stored ones, within `INDEX_CLOSE_AGREES` (0.05% of the stored close; yields: `INDEX_YIELD_AGREES`, 0.02 percentage points). The comment of each constant names its unit
+  - [x] It prints per source the number compared, the number that differ, and the text of `differs` for each. Exit code 1 while one differs and has none.
+  - [x] `--sessions N` replaces the default `INDEX_CHECK_SESSIONS`.
+  - [x] It reads the sources itself, through the readers of Tasks 17 to 20, inside `polygon_session`. The database is only read. The calculated breadth has nothing to be compared with and is left out.
+  - [x] It also lists the active indexes that are not in the file. Those end at the cutover.
+- [x] **Test it**: agreeing, differing with and without a reason, a yield 0.01 and one 0.03 points off, no stored bar, an active index without a line, `--sessions 3`, no breadth series in the output, the database unchanged.
+
+*Note:* Decided: a source that fails, or that has no value of an index in all the sessions compared, also makes the exit code 1. An index without a stored close has nothing to compare and is named; it does not fail the check. The `yields` tolerance is for the Treasury only; `^TNX` and `IRX.INDX` come from Cboe and are compared like the other indexes.
 
 **Commit**: `feat: add mt data indexes check`
 
