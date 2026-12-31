@@ -14,91 +14,102 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261231
 dateUpdated: 20261231
-reviewedSha: 9dbfc20282fbe1b2cb728f8d33c918b67697bc91
-reviewedBlob: 5832694a004e8fd926ba5c0de00aed22f02943ae
+reviewedSha: c723cf8a9f0406755c4fa4febaf595d48d863e1f
+reviewedBlob: d8444e81fc9134b125a1c15e4cd30863c61d069e
 reviewedBlobCurrent: false
-revision_number: 1
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 39
+toolCallsMade: 73
 injected:
   - key: input
     path: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md"
-    chars: 20618
-    sha256: 37652b333870213a9c3e65e4bf1e5e44bf50518da34bced56bb4ef90a6e224af
+    chars: 23328
+    sha256: 6a491c195d897d8c2b2791270e8c1068b78318638762ca8460dbab6ecf9a482b
     whole: true
   - key: against
     path: "project-documents/user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md"
-    chars: 54782
-    sha256: 311d091faf6d312dbf88136cb6372636959076c08442784a052a3f8a032299f3
+    chars: 57071
+    sha256: 2a40dcb71c29248ebf25344b748e69dcb995a55bfe5a6a387f83255dcea2ceb0
     whole: true
 filesRead:
   - "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-1.md"
   - "src/manta_trading/api_server/routes/symbols.py"
-  - "src/manta_trading/providers/types.py"
   - "src/manta_trading/data/acquisition/symbols.py"
   - "src/manta_trading/data/acquisition/daemon/daily.py"
+  - "src/manta_trading/market/schema/migrations/minute.py"
   - "src/manta_trading/data/universe/symbol_list_update.py"
-  - "src/manta_trading/api_server/instrument_profiles.py"
+  - "src/manta_trading/data/universe/rebuild.py"
+  - "src/manta_trading/cli/commands/data.py"
+  - "src/manta_trading/api_server/models/responses.py"
+  - "test/unit/api_server/test_symbols.py"
+  - "pyproject.toml"
+  - "src/manta_trading/providers/types.py"
   - "src/manta_trading/data/adjustment/price_level.py"
   - "src/manta_trading/data/universe/symbol_list_diff.py"
-  - "test/unit/universe/test_symbol_list_diff.py"
-  - "src/manta_trading/market/schema/migrations/minute.py"
+  - "src/manta_trading/data/gaps/calendar_reconcile.py"
+  - "test/unit/test_provider_types.py"
+  - "src/manta_trading/data/adjustment/traded_bars.py"
 searches:
-  - "list_files src/manta_trading/api/polygon.py in ."
-  - "list_files scripts/cut*195* in ."
-  - "list_files src/manta_trading/data/acquisition/index_bars/** in ."
-  - "grep fetch_indx|iter_active_instruments|pending_daily_symbols|fetch_v1_universe|SymbolListSource|_INSTRUMENT_SQL|SymbolDetail|must not change|class ProviderType|_same_company|correct_daily_bars|read_history_weeks|ALPACA_SYMBOLS_PER_REQUEST|DAILY_REFRESH_TRAILING_SESSIONS|class TradedBarsClient|decompress\u2026 in /home/manta/source/repos/manta/trading-data"
-  - "list_files src/manta_trading/market/schema/migrations/*.py in /home/manta/source/repos/manta/trading-data"
-  - "list_files {scripts/dump_openapi.py,docs/api/openapi.json,docs/api/agents.md,docs/api/reference.md,CHANGELOG.md,test/load/test_167_data_status_nfr.py,src/manta_trading/cli/commands/indexes.py,src/manta_trading/cli/commands/health_daily_sources.py,src/manta_trading/universe/symbol_list_diff.py,src/manta_trading\u2026 in /home/manta/source/repos/manta/trading-data"
-  - "grep INDEX|\\.INDX|\"INDX\"|eodhd_type.*INDEX in /home/manta/source/repos/manta/trading-data/test"
-  - "grep CHECK|asset_class|venue|provider in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
-  - "grep INDEX|INDX in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep INDX|INDEX|fetch_indx|index in /home/manta/source/repos/manta/trading-data/test/unit/universe"
-  - "grep INDX|INDEX|fetch_indx|\\bindex\\b in /home/manta/source/repos/manta/trading-data/test/integration/data /home/manta/source/repos/manta/trading-data/test/integration/symbol_list_support.py"
-  - "grep def diff_symbol_list|delisted|existing|eodhd_type|eodhd_exchange|Exchange|\\.INDX|def _load_instruments|SELECT in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe"
-  - "grep fetch_indx|INDX|indexes|index in /home/manta/source/repos/manta/trading-data/test/integration"
-  - "grep provider|eodhd|polygon|'daily' in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps/calendar_reconcile.py"
-  - "grep package-data|package_data|PyYAML|pyyaml|\\[tool\\.hatch|\\[tool\\.setuptools|build-backend|include in /home/manta/source/repos/manta/trading-data/pyproject.toml"
-  - "grep ProviderType|_PROVIDERS|PROVIDER|providers =|DAILY_PROVIDER in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps/calendar_reconcile.py"
-  - "grep ProviderType|len\\(list\\(ProviderType|== 4|members in /home/manta/source/repos/manta/trading-data/test/unit/test_provider_types.py"
-  - "grep 082|081|080|migration_count|len\\(MIGRATIONS|== 8\\d|LATEST|CHAIN in /home/manta/source/repos/manta/trading-data/test/unit/test_schema_migrations.py"
-  - "grep def fetch|adjustment|class TradedBarsClient in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/traded_bars.py"
-  - "grep CREATE TABLE IF NOT EXISTS instruments|instruments \\(|NOT NULL in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
-  - "grep INDX|\\.INDEX|\"INDEX\"|'INDEX'|\\bindex\\b in /home/manta/source/repos/manta/trading-data/test"
-  - "grep INDX|\"INDEX\"|'INDEX'|\\bINDEX\\b.*eodhd|eodhd_type.*INDEX|\\.INDX in /home/manta/source/repos/manta/trading-data/test"
-  - "grep openapi.json|dump_openapi|openapi_json in /home/manta/source/repos/manta/trading-data/test"
-  - "grep health_daily|\"stock bars\"|corporate actions|row names|EXPECTED_ROWS|_ROW_NAMES|row_names in /home/manta/source/repos/manta/trading-data/test"
-  - "list_files project-documents/user/{runbooks/100-production-operations.md,reference/daily-price-quality.md,notes,slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md} in /home/manta/source/repos/manta/trading-data"
-  - "grep iter_active_instruments\\(|granularity=\"minute\"|granularity='minute'|granularity=\\\"daily\\\" in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep ALTER TABLE instruments|ADD COLUMN.*instruments|instruments.*SET NOT NULL|ADD COLUMN IF NOT EXISTS (name|eodhd_exchange|trading_calendar_id|delisted_at_eodhd|delisted_date) in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "grep US_EQUITY_CALENDAR_ID\\b.*=|US_EQUITY_CALENDAR_ID:|US_EQUITY_CALENDAR_IDS\\s*=|US_EQUITY_CALENDAR_ID = in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-sectionsInDocument: 19
-sectionsCovered: 3
-sectionsNotCovered:
-  - "Task 14: Real answers of the index sources (effort 2)"
-  - "Task 15: Migration 082 and the provider names (effort 2)"
-  - "Task 16: `sources.yaml` (effort 2)"
-  - "Task 17: The Polygon index reader (effort 1)"
-  - "Task 18: The Cboe reader (effort 2)"
-  - "Task 19: The Treasury reader (effort 1)"
-  - "Task 20: The dollar index (effort 1)"
-  - "Task 21: Breadth (effort 3)"
-  - "Task 22a: The index step (effort 3)"
-  - "Task 22b: The daily pass uses it (effort 3)"
-  - "Task 23: `mt data indexes check` and the final `sources.yaml` (effort 3)"
-  - "Task 24: Tell the readers, the API and the health check (effort 3)"
-  - "Task 25: The cutover of stage 2 (effort 3)"
-  - "Task 26: The hole report (effort 3)"
-  - "Task 27: Filling the holes (effort 3)"
-  - "Task 28: Close stages 2 and 3 (effort 1)"
+  - "list_files src/manta_trading/{api/polygon.py,data/polygon_session.py,data/adjustment/split_store.py,data/acquisition/index_bars/**,cli/commands/indexes.py,cli/commands/health_daily_sources.py,api/alpaca_data.py,adjustment/dollar_index.py} in ."
+  - "list_files scripts/{cut_195_fixtures.py,cutover_195_common.py,cutover_195_indexes.py,check_195_daily_holes.py,dump_openapi.py} in ."
+  - "list_files test/fixtures/**/README* in ."
+  - "grep ^### Task|^## |^###  in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-1.md"
+  - "list_files .git/refs/heads/** in ."
+  - "grep replace-eodhd|195 in /home/manta/source/repos/manta/trading-data/.git/packed-refs"
+  - "grep class ProviderType|POLYGON|EODHD|ALPACA|CBOE|TREASURY|CALCULATED in /home/manta/source/repos/manta/trading-data/src/manta_trading/providers/types.py"
+  - "grep provider in /home/manta/source/repos/manta/trading-data/src/manta_trading/gaps/calendar_reconcile.py"
+  - "list_files src/manta_trading/market/schema/migrations/*08*.py in ."
+  - "grep _INSTRUMENT_SQL|must not change|class SymbolDetail|def get_symbol in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep def iter_active_instruments|def pending_daily_symbols|def fetch_v1_universe|class SymbolListSource|def fetch_indx|def _load_instruments|def diff_symbol_list|INDEX in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep calendar_reconcile|PROVIDER|provider in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps"
+  - "grep [Mm]igration.{0,20}(080|081|079)|\"08[01]\"|_version|MIGRATIONS\\s*[:=] in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep \"version\": 0(7[6-9]|8[0-9])|\"version\": \"0(7[6-9]|8[0-9])|\\\"id\\\": 0(7[6-9]|8[0-9]) in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "grep CHECK\\s*\\(.{0,80}provider|provider.{0,40}CHECK|PROVIDER_HOLE|FAILED_RETRYABLE in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep yaml|package-data|package_data|include|artifacts|\\[tool\\.setuptools|\\[build-system\\]|dependencies in /home/manta/source/repos/manta/trading-data/pyproject.toml"
+  - "grep INDEX_CHECK_SESSIONS|INDEX_CLOSE_AGREES|INDEX_YIELD_AGREES|DAILY_REFRESH_TRAILING_SESSIONS|ALPACA_SYMBOLS_PER_REQUEST|ROUNDED_PRICE_OFF|STOCK_BARS_MIN_SHARE in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
+  - "grep fetch_indx|test_index_code_comes_out_as_code_dot_indx|index_code in /home/manta/source/repos/manta/trading-data/test"
+  - "grep fetch_v1_universe|SymbolListSource|_load_instruments|diff_symbol_list in /home/manta/source/repos/manta/trading-data/test"
+  - "grep iter_active_instruments|pending_daily_symbols in /home/manta/source/repos/manta/trading-data/test"
+  - "grep ProviderType|len\\(list\\(ProviderType|members in /home/manta/source/repos/manta/trading-data/test"
+  - "grep openapi\\.json|dump_openapi in /home/manta/source/repos/manta/trading-data/test"
+  - "grep INDX|\"INDEX\"|EodhdType\\.INDEX|\\bindex\\b.*type|type.*INDEX in /home/manta/source/repos/manta/trading-data/test"
+  - "grep fetch_v1_universe|rebuild import|from manta_trading.data.universe.rebuild in /home/manta/source/repos/manta/trading-data/test"
+  - "list_files test/**/test_provider_types.py in ."
+  - "grep _INSTRUMENT_SQL|SymbolDetail|trading_calendar_id|close_only|\"delisted_at_eodhd\"|keys\\(\\) ==|== \\{\"symbol\" in /home/manta/source/repos/manta/trading-data/test"
+  - "grep symbols/\\{|/api/v1/symbols/|SymbolDetail|assert .*keys|== \\{$|\"active\"|delisted_at_eodhd|index in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_symbols.py"
+  - "grep len\\(|ProviderType|== \\{|members|POLYGON|EODHD in /home/manta/source/repos/manta/trading-data/test/unit/test_provider_types.py"
+  - "grep INDEX|INDX|eodhd_type|index in /home/manta/source/repos/manta/trading-data/test/integration/data/test_symbol_list_update.py"
+  - "grep fetch_indx|INDX|INDEX|index in /home/manta/source/repos/manta/trading-data/test/integration/symbol_list_support.py"
+  - "grep CREATE TABLE IF NOT EXISTS instruments|ALTER TABLE instruments|CHECK \\(.*(asset_class|venue|eodhd_exchange|eodhd_type)|asset_class IN|venue IN|eodhd_exchange IN|ux_instruments|UNIQUE.*canonical_id in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep def pull|\"1d\"|granularity.*1d|iter_active_instruments|_do_daily_symbol in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
+  - "grep def _same_company|def correct_daily_bars|def price_level|class TradedBarsClient|def fetch\\b|async def fetch\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "list_files {test/load/test_167_data_status_nfr.py,docs/api/reference.md,docs/api/agents.md,docs/api/openapi.json,CHANGELOG.md,README.md,project-documents/user/reference/daily-price-quality.md,project-documents/user/runbooks/100-production-operations.md,.github/workflows/*.yml,.github/workflows/*.yaml} in ."
+  - "grep load|pytest|services:|postgres|timescale|MT_TIMESCALE in /home/manta/source/repos/manta/trading-data/.github/workflows/ci.yml"
+  - "grep def _eodhd_type_check_sql|ALLOWED|EodhdType in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "grep fetch_indx|SymbolListSource|_load_instruments|active|MAX_DELIST|delist|refuse|fraction in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/symbol_list_update.py"
+  - "grep @data_app\\.command|def pull|@.*command\\(.*pull|name=\"pull\"|\"pull\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands"
+  - "grep \\.INDX|GSPC|\"INDEX\"|eodhd_type|universe in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
+  - "grep \\.INDX|GSPC|VIX in /home/manta/source/repos/manta/trading-data/config"
+  - "grep eodhd|polygon|provider|ProviderType|assert|raise in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/gaps/calendar_reconcile.py"
+  - "grep \"id\": \"0(7[8-9]|8[0-9]) in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations/minute.py"
+  - "grep ends_at|len\\(MIGRATIONS\\)|== 08[0-9]|== 07[0-9]|\"08[0-9]\"|080|081 in /home/manta/source/repos/manta/trading-data/test"
+  - "grep def read_history_weeks|decompress|timescaledb\\.max_tuples|max_tuples_decompressed in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep fetch_indx\\(|INDX|INDEX|index|eodhd_type in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/symbol_list_daily.py"
+  - "grep fetch_indx\\( in /home/manta/source/repos/manta/trading-data"
+  - "grep universe|INDX|index in /home/manta/source/repos/manta/trading-data/test/unit/cli/commands/test_data_pull.py"
+  - "list_files .git/worktrees/* in ."
+  - "grep delisted_at_eodhd|INDEX|\"index\"|INDX in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/health.py"
+  - "grep for .* in ProviderType|in ProviderType\\b|PROVIDER_LIMITS|_PROVIDER_RATE|RateLimit\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+sectionsInDocument: 20
+sectionsCovered: 20
 effort: xhigh
-turns: 40
-promptTokens: 2305655
-cachedTokens: 2101476
-cacheWriteTokens: 204149
-completionTokens: 167480
-durationSeconds: 662.9
-costUsd: 0.57789
+turns: 74
+promptTokens: 3869355
+cachedTokens: 3650513
+cacheWriteTokens: 218790
+completionTokens: 165584
+durationSeconds: 666.7
+costUsd: 0.660036
 costBasis: provider
 runId: run-20261231-p5-1518ed2a
 squadronVersion: 0.26.16
@@ -106,138 +117,133 @@ findings:
   - id: F001
     severity: concern
     category: sequencing
-    summary: "Task 22b removes the index input to the symbol list but not the diff that would then delist every index"
-    location: "src/manta_trading/data/universe/symbol_list_diff.py:86"
+    summary: "The indexes cutover never writes the report that Task 27 requires"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:210-219"
   - id: F002
     severity: concern
-    category: existing-code
-    summary: "Task 22b changes asserted behaviour in unit tests without noting it"
-    location: "test/unit/universe/test_symbol_list_diff.py:54"
+    category: error-handling
+    summary: "A failing index step leaves every daily timer held"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:216-217"
   - id: F003
     severity: concern
     category: sequencing
-    summary: "The ended-index save runs after migration 082, not before"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:200"
+    summary: "Step 6 would take the Polygon lock a second time"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:211,216"
   - id: F004
     severity: concern
-    category: sequencing
-    summary: "Task 24 asks readers for their indexes after Task 23 may already have removed one they need"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:174"
+    category: data-safety
+    summary: "Overwritten index bars are not saved, so `--undo` cannot restore them"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:136,212,219"
   - id: F005
     severity: concern
-    category: coverage
-    summary: "Task 19 omits the Treasury refusal policy"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:98"
+    category: scope
+    summary: "`mt data pull 1d --universe` and `--list` would send index rows to EODHD"
+    location: "src/manta_trading/cli/commands/data.py:2519"
   - id: F006
     severity: concern
-    category: coverage
-    summary: "Breadth is not recalculated for re-read sessions"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:41"
+    category: code-mismatch
+    summary: "Accepting the index providers in `calendar_reconcile` would create gap rows the design forbids"
+    location: "src/manta_trading/data/gaps/calendar_reconcile.py:59"
   - id: F007
     severity: concern
-    category: correctness
-    summary: "A missing DXY currency would be stored as a permanent hole, not as \"late\""
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:135"
+    category: structure
+    summary: "Commit markers after every task"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:56,66,77,85,98,105,114,128,149,168,179,194,206,228,241,259,268"
   - id: F008
     severity: concern
-    category: correctness
-    summary: "The Cboe rule calls a one-session-behind file an error when our newest bar came from another source"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:93"
+    category: proportionality
+    summary: "Tasks 22a and 22b are each too large for one task"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:130-168"
   - id: F009
     severity: concern
-    category: correctness
-    summary: "The `indexes` health row would name the ended indexes"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:188"
+    category: proportionality
+    summary: "Task 25 is too large, and its dry-run has no test"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:208-228"
   - id: F010
     severity: concern
-    category: size
-    summary: "Task 24 bundles five separate deliverables"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:181"
+    category: clarity
+    summary: "The Phase 7 cutover command is ambiguous"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:272"
   - id: F011
     severity: concern
-    category: precondition
-    summary: "Task 27 skips the stage 2 PASS gate that the design requires of the next stage's script"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:234"
+    category: ci
+    summary: "The load test that gates the NFR is not wired into CI"
+    location: ".github/workflows/ci.yml:21"
   - id: F012
-    severity: concern
-    category: scope
-    summary: "Task 27 limits the UNKNOWN verdict to active stocks, which the design does not do"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:236"
+    severity: note
+    category: clarity
+    summary: "Task 14 makes four Cboe fixtures; Task 18 names three"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:52,94"
   - id: F013
-    severity: concern
-    category: commit
-    summary: "Commit markers sit after every task"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:54"
+    severity: note
+    category: clarity
+    summary: "`^TNX` is listed without the `.INDX` suffix the other index symbols carry"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:70,74"
   - id: F014
-    severity: concern
-    category: existing-code
-    summary: "The projectState gives the wrong end of the minute migration track"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:13"
+    severity: note
+    category: clarity
+    summary: "Volume 0 for indexes is stated only for Polygon"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:82"
   - id: F015
     severity: note
-    category: wording
-    summary: "The 12:35 wording does not say the index step also runs at 00:35"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:149"
+    category: error-handling
+    summary: "The provider lookup must fail for an index missing from `sources.yaml`"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:138"
   - id: F016
     severity: note
-    category: tests
-    summary: "No test for `mt data pull 1d` refusing an index"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:153"
+    category: clarity
+    summary: "\"Common stocks\" is not defined in Task 21"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:119"
   - id: F017
     severity: note
-    category: correctness
-    summary: "Volume 0 is stated only for the Polygon reader"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:87"
+    category: test-coverage
+    summary: "Existing tests that the new names change are covered by the file-1 rule"
+    location: "test/unit/test_provider_types.py:21"
   - id: F018
     severity: note
-    category: scope
-    summary: "Task 16 leaves the file's path and entry count open"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:70"
+    category: error-handling
+    summary: "`TradedBarsClient.fetch` drops `_old` symbols without a sign"
+    location: "src/manta_trading/data/adjustment/traded_bars.py:55"
   - id: F019
     severity: note
-    category: wording
-    summary: "Task 14's README line is unfinished"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:52"
+    category: edge-case
+    summary: "An index with no stored bars has no last bar to write as `delisted_date`"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:215,222"
   - id: F020
     severity: note
-    category: wording
-    summary: "The breakdown says the index step \"does not run\" before the cutover, but the body says it stops"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:40"
+    category: clarity
+    summary: "Task 23b gives no rule for when the readers never answer"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:184-189"
   - id: F021
     severity: note
-    category: wording
-    summary: "Task 23 calls `NCI`, `NQROBO` and `NQEM` \"known\" although their causes are not found"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:173"
+    category: structure
+    summary: "Task 24 does not say where the `indexes` health row is called"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:200"
   - id: F022
     severity: note
-    category: tests
-    summary: "Refusal paths and `--dry-run` lack tests"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:206"
+    category: clarity
+    summary: "The `get_symbol` comment says something a little different from Task 24's paraphrase"
+    location: "src/manta_trading/api_server/routes/symbols.py:137"
   - id: F023
     severity: note
-    category: coverage
-    summary: "No test covers the list endpoint's ended-index behaviour, or the load test's ended indexes"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:189"
+    category: clarity
+    summary: "Constants are named without their units"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:172"
   - id: F024
     severity: note
-    category: tests
-    summary: "Task 15's provider names and their acceptance in `calendar_reconcile.py` have no test"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:58"
+    category: unverified
+    summary: "The project state says file 1 is done, and this clone cannot show that"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:11-14"
   - id: F025
-    severity: note
-    category: wording
-    summary: "\"Compare with Task 1\" refers to a task in another file"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md:214"
+    severity: pass
+    category: test-coverage
+    summary: "Every stage-2 and stage-3 test case in the design is covered by a test bullet"
+    location: "project-documents/user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md:713-757"
   - id: F026
     severity: pass
-    category: coverage
-    summary: "Every stage 2 and stage 3 test case in the design has a covering task test"
-    location: "project-documents/user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md:690-721"
-  - id: F027
-    severity: pass
-    category: existing-code
-    summary: "References to file 1 and to existing code resolve"
-    location: "src/manta_trading/api_server/routes/symbols.py:65"
+    category: code-mismatch
+    summary: "Named code exists and matches what the tasks say"
+    location: "src/manta_trading/data/adjustment/price_check.py:196"
 ---
 
 # Review: tasks — slice 195
@@ -247,128 +253,115 @@ findings:
 
 ## Findings
 
-### [CONCERN] Task 22b removes the index input to the symbol list but not the diff that would then delist every index
+### [CONCERN] The indexes cutover never writes the report that Task 27 requires
 
-`diff_symbol_list` marks as delisted every stored row that is absent from the EODHD list and not already delisted (lines 86–89). Index rows are in that list today only through `fetch_indx`. Once Task 22b removes it from `fetch_v1_universe` (task file line 152), every active index row goes into `diff.delisted` on the next nightly run: the kept indexes and all twelve `.CALC` rows. `active_rows` in `symbol_list_update.py:184` also counts index rows toward the 20% guard, whereas the design's 3% figure uses the 11,973 stock rows (design line 449). Task 22b names `symbol_list_update.py` and `rebuild.py` but not `symbol_list_diff.py`. Test line 157 would catch the failure, but the task should name the exclusion: skip INDEX rows in `diff_symbol_list` and in the `active_rows` count.
+Task 27 refuses unless `require_passed("indexes")` (line 246). File 1's Task 12a says every cutover ends by writing its report with PASS or FAIL (`-1.md:287`), and the design says the same (slice design lines 555-558). Task 25's own steps (lines 211-217) never write it, so the fill refuses forever. Add a step, through `cutover_195_common.py`, that writes the `indexes` report.
 
-### [CONCERN] Task 22b changes asserted behaviour in unit tests without noting it
+### [CONCERN] A failing index step leaves every daily timer held
 
-File 1's rule (file 1 line 71) allows a changed assertion only where a named design decision reverses it, and each such test must be noted under the task. D5 reverses `test_index_code_comes_out_as_code_dot_indx`, which asserts `GSPC.INDX` is inserted by the symbol list. That test builds its list through `fetch_v1_universe` and the fake `fetch_indx` in `test/unit/universe/conftest.py:112–115`. `test_fetch_indx_returns_list` (`test/unit/universe/test_eodhd_symbol_list_client.py:92`) tests the method Task 22b removes. The removal is mechanical, but the changed assertion needs a note under Task 22b. Task 22b notes none of these.
+Task 22a says the step "raises at the end and names what failed" (line 134) when a source fails. Step 6 runs that step, and Step 7 (restart services, release timers) has no "also after an error", although file 1's Task 12b Step 7 has it (`-1.md:306`). A Cboe outage during the cutover would stop the stock bars, the price check and the accuracy check until someone reruns the script, and the rerun hits the same failing source. Mark Step 7 as running after an error, or have Step 6 report a source failure without raising.
 
-### [CONCERN] The ended-index save runs after migration 082, not before
+### [CONCERN] Step 6 would take the Polygon lock a second time
 
-Step 2 applies migration 082 and Step 3 then writes `195-ended-indexes-{stamp}.csv` "of every index row" (task file lines 200–201). The design's Migration Plan marks this file "Saved first" (design lines 546–549). Migration 082 inserts the twelve `.CALC` rows, so the file would contain rows that did not exist before the switch. `--undo` then restores flags from that file and relies on a separate step to mark `.CALC` ended (line 207). Move the save before Step 2. The save needs no migration.
+Step 1 takes the Polygon lock. Task 22b wires the index step "inside polygon_session" (line 153), and the design says every cutover script goes through `polygon_session` (slice design lines 230-232). If Step 6 calls the daily pass, or anything else that opens `polygon_session`, the script finds its own lock on the second connection and stops. The task should say that Step 6 runs the index step with the client that Step 1's session opened.
 
-### [CONCERN] Task 24 asks readers for their indexes after Task 23 may already have removed one they need
+### [CONCERN] Overwritten index bars are not saved, so `--undo` cannot restore them
 
-Task 23 ends an index whose difference has no cause (line 174). Task 24 sends the readers that list (line 184) and then gives any index they need "a source and a line in `sources.yaml`" (line 185). The design requires that "an index one of them needs stays or gets a source before anything ends" (design lines 589–590). `NCI`, `NQROBO` and `NQEM` have no cause (design lines 351–352), so a reader who needs one has no route. The file would lack it, and Step 1 refuses while a needed index is missing from `sources.yaml` (line 199). Send the candidate list before Task 23 finalises the removals, or say what happens to a needed index with no cause.
+Task 22a writes "the sessions after its last stored bar and the re-read ones ... if missing or changed" (line 136), so the last five EODHD bars of each kept index are replaced in Step 6. Step 2 saves only flags and end dates (line 212), and `--undo` restores flags, dates and state rows (line 219). The design's own table has the same gap (slice design line 564). Save the rows that Step 6 will replace to `/data/backup/` before the write, and have `--undo` write them back. Otherwise, state in the task that these bars are not restored and why.
 
-### [CONCERN] Task 19 omits the Treasury refusal policy
+### [CONCERN] `mt data pull 1d --universe` and `--list` would send index rows to EODHD
 
-The design's table gives the Treasury the same refusal rule as Cboe: three tries, then the file is skipped until the next firing (design line 374). Task 19 (lines 98–103) does not state it. Task 18 states the three tries for Cboe only. Task 22a's test covers a Cboe refusal (line 139) and no Treasury refusal.
+The universe selector reads every active `instruments` row, `SELECT symbol FROM instruments WHERE delisted_at_eodhd = FALSE AND delisted_date IS NULL`. That includes the kept indexes and, after Task 15, the 12 `.CALC` rows. Task 22b says only that `pull 1d` "refuses an index" (line 158). It does not say whether `--universe` refuses the whole run or skips index rows, or what `--list` does. No pull test is listed (lines 159-163). Name the choice and add a test that runs the universe selector with an index row.
 
-### [CONCERN] Breadth is not recalculated for re-read sessions
+### [CONCERN] Accepting the index providers in `calendar_reconcile` would create gap rows the design forbids
 
-The breakdown decision on line 41 and the design (design line 391) both say the sessions the stock bars re-read are calculated again. Task 21 (lines 114–124) calculates a session only when its stock bars are answered, with no recalculation step and no test. Task 22a's re-read rule and tests (lines 131, 134, 140) cover indexes only. Add a step to Task 21 or 22a that recomputes breadth for re-read sessions, with a test that a revised stock bar changes the breadth value.
+`_PROVIDERS` is "whose rows are read" (line 60). Reconciliation reads the `acquisition_state` rows of those providers (lines 229-234, 258-264). On a date that becomes a session, it gives a gap row to a symbol with no bar there (docstring lines 20-21). Task 15 says "accept them in calendar_reconcile.py" (line 60) without saying whether the index providers join this list. If they do, a Treasury bond holiday on a trading day, or a Cboe index with no value, gets a gap row, and D5 says none may exist until a later value is stored (slice design lines 382-383). Say whether the index providers join the list, and if they do, what keeps them out of the gap-row path.
 
-### [CONCERN] A missing DXY currency would be stored as a permanent hole, not as "late"
+### [CONCERN] Commit markers after every task
 
-Task 22a (line 135) says a session the source passed without a value "gets `PROVIDER_HOLE`". Task 20 (line 110) and the design (design line 375) say a missing currency gives no DXY bar that day and counts as late. Under line 135 it would become a `PROVIDER_HOLE`, so the `indexes` row would never name it, and Task 24's test on line 191 would fail. State the DXY case explicitly: no gap row, counted as late.
+There are 17 markers, one after each task from 14 to 28. Your criterion asks for markers at working, tested points, not after every task. File 1 sets one marker per task (`-1.md:67`), so this is a conflict to decide. If the convention stays, the markers still have to fall at the design's stage ends. Keep markers after 22b (the index switch), 25 (stage 2 ends) and 28 (stage 3 ends). Tasks 17, 19 and 20 are effort 1 with one write step each and can merge into Task 18's commit.
 
-### [CONCERN] The Cboe rule calls a one-session-behind file an error when our newest bar came from another source
+### [CONCERN] Tasks 22a and 22b are each too large for one task
 
-Task 18 (line 93) says a file one session behind is late, and a file that "ends before our newest bar" is an error. These collide when our newest stored bar came from another source, for example EODHD's, on the first index run after the switch. The design says the index sources publish overnight (design lines 185–186). Task 22a's test (line 138) uses "ends before our newest bar" as the error case without defining it. Define the error as more than one session before the newest session the source can have, or compare against the source's own last bar, and add a test for the first run after the switch.
+Task 22a has six behaviour bullets (every source, failure isolation, the `eodhd` guard, the per-index transaction, the provider name, `PROVIDER_HOLE`) and eight test bullets at effort 3. The per-index writer (transaction, gap rows, state row, `close_only_from`) and the step (six sources, isolation, guard) can be separate tasks. Task 22b combines the wiring, the removal from five code paths across about eight files, the purge of test files, and the `pull` change, at effort 3. Split both. The commit points can stay as they are.
 
-### [CONCERN] The `indexes` health row would name the ended indexes
+### [CONCERN] Task 25 is too large, and its dry-run has no test
 
-Task 24 (line 188) says the row names "every index more than one session late". The design's success criterion is about the indexes in `sources.yaml` (design lines 599–600). Ended indexes get no new bars, so as written the row would name all 617 of them every day. Limit it to `sources.yaml` and add a test that an ended index is not named.
+Task 25 has seven steps, a dry-run, an undo, four test bullets, four documents, and the closing checks, at effort 3. The undo and its tests can be a task of their own. The dry-run promises to write nothing on production (line 218), and no test covers that. Add one: the dry run prints the counts, and the database is the same afterwards.
 
-### [CONCERN] Task 24 bundles five separate deliverables
+### [CONCERN] The Phase 7 cutover command is ambiguous
 
-The task covers outreach to other sessions and a note (lines 183–185), an API field and its SQL (186), docs and `openapi.json` (187), a health row (188), and tests (189–192). Each has its own verification. Split at least the outreach and note from the API and health row, so the readers' answer can gate Task 23's removals (see the ordering finding above).
+"then without it, `sudo mt-run data health`" can be read as skipping the cutover itself. Write the commands on separate lines: the script with `--dry-run`, then the script alone, then `sudo mt-run data health`, and say where each runs.
 
-### [CONCERN] Task 27 skips the stage 2 PASS gate that the design requires of the next stage's script
+### [CONCERN] The load test that gates the NFR is not wired into CI
 
-The design's Migration Plan says each run leaves a report in `project-documents/user/notes/` and "the next stage's script refuses unless the newest one says PASS" (design lines 542–543). Task 27 refuses only on `read_history_weeks` (line 234), and Tasks 26 and 27 write no report. Add `require_passed("indexes")` to the `--fill` refusal, and have the hole script leave a report as the cutovers do (file 1 Task 12).
+The design restates the 3.9 s NFR (slice design lines 629-630), and `test/load/test_167_data_status_nfr.py` exists. CI runs only `pytest test/unit -m "not database"`. Tasks 25 and 28 run the load test by hand. File 1 says this gate is "by hand and not in CI" (`-1.md:68`), which is explicit, but no task wires a gate, so a later change to the status read goes unnoticed. Add a CI job with a database service, or record in the design that the manual run is the only gate.
 
-### [CONCERN] Task 27 limits the UNKNOWN verdict to active stocks, which the design does not do
+### [NOTE] Task 14 makes four Cboe fixtures; Task 18 names three
 
-Line 236 gives PROVIDER_HOLE verdicts to "UNKNOWN rows of active stocks". The design says rows that are UNKNOWN today get their verdict in stage 3 (design line 279), and that "UNKNOWN ones Alpaca was asked for become PROVIDER_HOLE" (design line 531), with no active limit. Delisted stocks' UNKNOWN rows would stay UNKNOWN indefinitely. Either drop "active", or state why delisted stocks are excluded.
+Task 14 cuts VIX, SPX, DJX and TNX. Task 18's test says "The three fixtures". Say which fixtures the test uses.
 
-### [CONCERN] Commit markers sit after every task
+### [NOTE] `^TNX` is listed without the `.INDX` suffix the other index symbols carry
 
-There are 16 markers, one after each task (lines 54, 64, 75, 83, 96, 103, 112, 126, 145, 162, 179, 194, 216, 229, 246, 255). The review criteria call for markers at working, tested points, not after every task. File 1 (line 67) makes one per task the default, so the file's convention and the criteria conflict. Consider markers after Tasks 15, 19 (the three readers together), 21, 22b, 23, 25, 27 and 28, leaving the other tasks' work to commit with the next marker.
+Every EODHD index symbol in `build_upsert_rows` is `code.INDX` (`src/manta_trading/data/universe/rebuild.py:165`). The API's own path `^TNX` (design line 385) suggests the stored symbol is `^TNX`, but Task 16 should say which, because the loader key and its test depend on it.
 
-### [CONCERN] The projectState gives the wrong end of the minute migration track
+### [NOTE] Volume 0 for indexes is stated only for Polygon
 
-Lines 13–14 say the minute migration track "ends at 081". On `main` it ends at 080: `test/unit/test_schema_migrations.py:1357` pins `080_session_accuracy`, and file 1 (line 13) also says 080. 081 is file 1's daily migration. Task 15's 082 is correct, but fix the statement so that 081 is not read as a minute migration.
+Design D5 says every index has volume 0 (slice design line 370). Task 17 states it. Tasks 18 and 19 do not, so their bars could carry the source's volume. Add the rule to the loader or to both readers.
 
-### [NOTE] The 12:35 wording does not say the index step also runs at 00:35
+### [NOTE] The provider lookup must fail for an index missing from `sources.yaml`
 
-"At 12:35 UTC it runs when the stock bars are complete" reads as if the step runs only at 12:35. The design (design lines 185–186) has it run in every pass, and also at 12:35. "A run limited to some symbols skips it" is not in the design. Reword it to say the step runs in every pass, and record the limited-run skip as a decision made in the breakdown.
+Ended indexes keep their `eodhd` state rows. Task 5's function returns `eodhd` for any index, and Task 22a says to name the provider "from sources.yaml". For an index not in the file, the lookup should raise. A fallback to `eodhd` is the silent default the project rules forbid.
 
-### [NOTE] No test for `mt data pull 1d` refusing an index
+### [NOTE] "Common stocks" is not defined in Task 21
 
-Line 153 adds the refusal. None of the four tests on lines 155–158 covers it.
+The design defines common stocks by `eodhd_type` = `Common Stock` (slice design line 452), and ETFs as a separate type. Task 21 and its test "an ETF and an index are not counted" depend on that value, so name it.
 
-### [NOTE] Volume 0 is stated only for the Polygon reader
+### [NOTE] Existing tests that the new names change are covered by the file-1 rule
 
-The design says an index's volume is 0 (design line 366). Task 17 says so. Tasks 18, 19 and 22a do not, so a Cboe or Treasury bar could carry a null or a copied volume.
+`test_has_four_members` pins `len(ProviderType) == 4`, which becomes 8 after Task 15. `test_symbol_detail_available_empty` (`test/unit/api_server/test_symbols.py:72-81`) builds `SymbolDetail` without the new field, so Task 24 breaks it unless `close_only_from` has a default. Both are mechanical updates that the file-1 rule covers (`-1.md:71`), so they are not findings. Name them in Tasks 15 and 24 so they are not missed.
 
-### [NOTE] Task 16 leaves the file's path and entry count open
+### [NOTE] `TradedBarsClient.fetch` drops `_old` symbols without a sign
 
-Task 16 does not say where `sources.yaml` lives, though the loader and the wheel test both depend on it. Its counts (238 + 38 + 2 + 9 + 1 + 12) sum to 300, and line 70 then adds `^TNX` as an extra entry. State the expected number so the loader test can pin it. Line 72 names the indexes as `VIX`, `GSPC` and so on, while line 68 gives the stored form with its suffix (`GSPC.INDX`). Say which form the test checks.
+Task 26 says `_old` symbols are "left out and counted" (line 236). `fetch` already filters them silently, so the report must count them from its own symbol list, not from `fetch`'s result.
 
-### [NOTE] Task 14's README line is unfinished
+### [NOTE] An index with no stored bars has no last bar to write as `delisted_date`
 
-"and extend Polygon's" has no object. It means Polygon's README from file 1 Task 2.
+Step 5 writes the last bar as `delisted_date`, and the test requires every ended index to have one. An index with no bars has no such date. This is not normal use, so it is a note. Say what the step writes for such an index, or that it stops and names it.
 
-### [NOTE] The breakdown says the index step "does not run" before the cutover, but the body says it stops
+### [NOTE] Task 23b gives no rule for when the readers never answer
 
-The heading says the step "does not run". The next sentence, and Task 22a (line 133), say it runs and stops with a message. Change the heading to "stops".
+The Context Summary (line 44) says the API's own log decides when no answer comes, and the design names the indexes the API asked for in the last 30 days (slice design lines 384-385). Task 23b's steps do not mention the log. Add one line that says so.
 
-### [NOTE] Task 23 calls `NCI`, `NQROBO` and `NQEM` "known" although their causes are not found
+### [NOTE] Task 24 does not say where the `indexes` health row is called
 
-The design says these three differ by 0.09% to 0.84% and the cause is not found (design lines 351–352). The task reads as if the causes are known. Say they are differences to explain, and that any left unexplained end.
+The design says `cli/commands/health.py` calls the new rows in stage 2 (slice design line 108). Task 24 says only "Add the health row". Say it is called from `health.py`, as file 1's Task 11 does.
 
-### [NOTE] Refusal paths and `--dry-run` lack tests
+### [NOTE] The `get_symbol` comment says something a little different from Task 24's paraphrase
 
-Task 25's refusals are tested (line 212), but its `--dry-run` (line 206) is not. Task 26's Alpaca refusal (line 224) and Task 27's refusal (line 234) have no tests either.
+The comment (lines 137-139) says the response shape is unchanged and `docs/api/openapi.json` must show no diff for this route. Task 24 (line 198) calls it "the comment that says the schema must not change". The intent matches. Quote the actual text, so the implementer deletes the right sentence.
 
-### [NOTE] No test covers the list endpoint's ended-index behaviour, or the load test's ended indexes
+### [NOTE] Constants are named without their units
 
-The design says `GET /api/v1/symbols` shows ended indexes with `active: false` and the twelve `.CALC` series (design line 563). Task 24's tests cover only the detail route (line 190). The design also says ended indexes stay in the `test_167` status view (design line 615), and no task checks that.
+`INDEX_CLOSE_AGREES` is a relative tolerance (0.05 %, slice design line 351), and `INDEX_YIELD_AGREES` is in points. The task gives neither unit. The constant's comment in `constants.py` should say which.
 
-### [NOTE] Task 15's provider names and their acceptance in `calendar_reconcile.py` have no test
+### [NOTE] The project state says file 1 is done, and this clone cannot show that
 
-"Test it" (line 62) covers only the migration. `calendar_reconcile.py:59` reads its provider list from `ProviderType`, so a test should show that a `cboe` or `calculated` row is read.
+The slice branch does not exist in this clone (only `main`). File 1's frontmatter says `not_started`. None of the file-1 artifacts this file builds on are in the working tree: `src/manta_trading/api/polygon.py`, `data/polygon_session.py`, `data/adjustment/split_store.py`, `scripts/cutover_195_common.py`, `scripts/cut_195_fixtures.py`, `cli/commands/health_daily_sources.py`. Confirm the claim on the slice branch before this file starts.
 
-### [NOTE] "Compare with Task 1" refers to a task in another file
+### [PASS] Every stage-2 and stage-3 test case in the design is covered by a test bullet
 
-This file has no Task 1. It means file 1 Task 1, the baseline. Say so.
+Checked each line against Tasks 18, 20, 22a, 22b, 24, 25 and 27. Covered: the Cboe cases (one session behind, two sessions early, another header), the missing currency, the index missing for three sessions, the Treasury holiday, the cutover killed and rerun, the repeated hole fill, the symbol list after stage 2, and the pass before the cutover. The stage 1 and stage 4 lines belong to other files.
 
-### [PASS] Every stage 2 and stage 3 test case in the design has a covering task test
+### [PASS] Named code exists and matches what the tasks say
 
-The design's relevant lines map as follows. Cboe behind or broken: Tasks 18 and 22a. Currency missing: Tasks 20 and 24. Treasury holiday: Tasks 22a and 24. Index missing for three sessions: Task 24. Symbol list after stage 2: Task 22b. Daily pass before the cutover: Tasks 22a and 22b. Cutover killed after each step: Task 25. Repeated fill: Task 27. The stage 1, 4 and 5 lines belong to files 1, 3, 4 and 5.
-
-### [PASS] References to file 1 and to existing code resolve
-
-Checked on `main`:
-
-- `_INSTRUMENT_SQL` is read by position, so appending `close_only_from` is safe (`routes/symbols.py:176–184`). The `get_symbol` comment that Task 24 corrects is at `:137–139`, and it does say the shape and openapi must not change.
-- `_same_company` (`price_level.py:115`) judges only days with a stored bar (`level.notna()`, `:124–125`). `correct_daily_bars` already builds level and factor (`:76–80`), so Task 26's extraction is small.
-- `TradedBarsClient.fetch` (`traded_bars.py:47`), `ALPACA_SYMBOLS_PER_REQUEST` (`constants.py:1785`), `read_history_weeks` (`alpaca_minutes/plan.py:106`), and `US_EQUITY_CALENDAR_ID = "NYSE"` (`constants.py:131`) all exist as named.
-- The breadth row in Task 15 covers every NOT NULL column of `instruments` (`minute.py:1206–1222`, `:1455–1474`).
-- `acquisition_state.provider` and `asset_class` have no CHECK, so the new provider names and `index`/`CALC` values need no DB change.
-- `iter_active_instruments` has one caller, the daily pass, so excluding INDEX cannot touch the minute pass.
-- `pyyaml` is a dependency (`pyproject.toml:21`), and hatch packages non-Python files, so Task 16's wheel test needs no packaging change.
-- The `fetch_indx` call sites in `src` are exactly the three Task 22b names.
+Checked against the code: `fetch_indx` is called only where Task 22b says (`rebuild.py:137` and the client). `iter_active_instruments` (`data/acquisition/symbols.py:33`) and `pending_daily_symbols` (`daemon/daily.py:223`) have no type filter today. `_load_instruments` (`symbol_list_update.py:216`) has none either, and `diff_symbol_list` marks any existing row absent from the list as delisted (`symbol_list_diff.py:86-89`), which is the reason Task 22b gives. `_INSTRUMENT_SQL` (`symbols.py:65`) is read by position (`symbols.py:176-185`). `_same_company` and `correct_daily_bars` (`price_level.py:115`, `:65`) match Task 26. `read_history_weeks` exists (`alpaca_minutes/plan.py:106`). The last migration is 080 (`minute.py:3147`). The decompression limit that Task 27 lifts is set at `price_check.py:196`. `pyyaml` is a dependency, and hatchling packages the whole source directory, so Task 16's wheel check is meaningful.
 
 ### Run Digest
 
-- Response length: 25245 chars
+- Response length: 25160 chars
 - Response is newline-free: no
-- Tool calls made: 39
+- Tool calls made: 73
 - Tool calls failed: 1
 - Stop reason: end_turn
 - Output budget: backend default
@@ -376,13 +369,13 @@ Checked on `main`:
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 40
-- Tokens — prompt / cached / cache write / completion / reasoning: 2305655 / 2101476 / 204149 / 167480 / not computed
-- Duration: 662.9 s
-- Cost: $0.58 (provider)
+- Turns: 74
+- Tokens — prompt / cached / cache write / completion / reasoning: 3869355 / 3650513 / 218790 / 165584 / not computed
+- Duration: 666.7 s
+- Cost: $0.66 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 27
+- Finding-shaped matches — whole response: 26
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 27
-- Finding-shaped matches — surviving validation: 27
+- Finding-shaped matches — in findings section: 26
+- Finding-shaped matches — surviving validation: 26

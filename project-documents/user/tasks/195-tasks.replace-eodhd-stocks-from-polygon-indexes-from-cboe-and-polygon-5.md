@@ -17,7 +17,7 @@ projectState: 'State when this file starts, on the slice branch: files 1 to 4 ar
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 3
+revision_number: 4
 ---
 
 # Tasks: Replace EODHD (5 of 5: the removal)
@@ -42,7 +42,8 @@ revision_number: 3
 - [ ] **Change the operations route and its model** (D10)
   - [ ] `get_credits` returns `CreditsResponse(credits=None, error=NO_CREDITS)`. `NO_CREDITS` is a constant beside the route with the text of the API Contracts. It reads no setting and needs no thread. `CreditsRecord` keeps its fields and loses `from_usage`.
   - [ ] Delete `api/credit_report.py`: with no provider to ask, nothing in it is needed.
-  - [ ] `make_credit_executor` and `CREDIT_EXECUTOR_THREADS` go from `routes/operations.py`, and the docstrings there on the executor, the credit line and the key. In `api_server/app.py` the import, `app.state.credit_executor`, its shutdown and the comments on it and on `eodhd_api_key` go.
+  - [ ] `make_credit_executor` and `CREDIT_EXECUTOR_THREADS` go from `routes/operations.py`, and the docstrings there on the executor, the credit line and the key. In `api_server/app.py` the import, `app.state.credit_executor`, its shutdown, and `app.state.settings` with its comment go: `get_credits` was its only reader. The tests that set it no longer do.
+  - [ ] The docstrings of `OverviewResponse.from_overview` and of the function in `cli/commands/overview.py` that gathers the database facts no longer speak of credits.
 - [ ] **Take the credits line out of `mt data overview`**
   - [ ] `cli/commands/overview.py`: the call of `read_credits`, the parameter `fetch_credits`, `_credits_text` and the re-exports.
   - [ ] `cli/overview_types.py`: the fields `credits`, `credits_error` and `credits_text` of both types, the import of `CreditUsage` and the re-exports of `CREDITS_NO_KEY` and `credits_unavailable`.
@@ -52,20 +53,20 @@ revision_number: 3
 - [ ] **Test it**
   - [ ] `GET /api/v1/credits` answers 200 with exactly the body of the API Contracts, without a key set.
   - [ ] The overview, as text and as JSON, has no credits.
-- [ ] **Update the existing tests**: `test_operations*.py`, `test_overview*.py`, `test_api_docs.py`, `test_app.py` (its cases of the credit executor go), and the load tests 189 and 922 (D10). `test_credit_report.py` and `test_eodhd_account.py` go.
+- [ ] **Update the existing tests**: `test_operations*.py`, `test_overview*.py`, `integration/data/test_tick_overview.py` (these look for the line "EODHD credits" and now check that it is gone), `test_api_docs.py`, `test_app.py` (its cases of the credit executor go), and the load tests 189 and 922 (D10). `test_credit_report.py` and `test_eodhd_account.py` go.
 - [ ] **Success criteria**
   - [ ] `rg "credit_executor|CREDIT_EXECUTOR|from_usage|CreditUsage|CreditReport|CREDITS_NO_KEY|credits_unavailable|read_credits|credit_report|eodhd_account" src test scripts` finds nothing, and the API starts.
 
 ### Task 48: The S&P 500 snapshot goes (effort 1)
 
-- [ ] **Remove** (D11) `mt data lists refresh-sp500`, `_validate_credentials` in `cli/commands/data.py`, whose last caller it is, its functions in `data/lists.py`, `config/lists/sp500-snapshot.txt`, and the comment in `config/symbol-lists.yaml` that names it. Also the lines in `README.md`, and the docstring of `data/lists.py`
+- [ ] **Remove** (D11) `mt data lists refresh-sp500`, `_validate_credentials` in `cli/commands/data.py`, whose last caller it is since Tasks 34b-2, 34d and 41d, its functions in `data/lists.py`, `config/lists/sp500-snapshot.txt`, and the comment in `config/symbol-lists.yaml` that names it. Also the lines in `README.md`, and the docstring of `data/lists.py`
 - [ ] **Test it**: the list `sp500` still loads with its 503 symbols; the command is unknown. The `refresh-sp500` cases of `test_lists.py` and `test_cli_lists.py` go. `test_146_part1_nfrs.py` names its own temporary list `sp500-snapshot.txt`; it gets another name.
 
 **Commit**: `feat: report no credits, remove the S&P 500 snapshot`
 
 ### Task 49a: Nothing takes a quota bucket any more (effort 2)
 
-- [ ] **Remove the quota bucket** from its callers: `daemon/runner.py`, `daemon/daily.py`, `cli/commands/data.py`, `cli/commands/symbol_list.py`. The `except QuotaWaitAborted` clauses in `daily.py` go with the reads they guarded, if stage 4 has left one. `QUOTA_BUCKET_VAR` itself stays in `runner.py` until Task 49b, because the client still reads it
+- [ ] **Remove the quota bucket** from its callers: `daemon/runner.py`, `daemon/daily.py`, `cli/commands/data.py`, `cli/commands/symbol_list.py`. The three `except QuotaWaitAborted` clauses that `daily.py` has on `main` went with the reads they guarded (Tasks 9c and 40). `QUOTA_BUCKET_VAR` itself stays in `runner.py` until Task 49b, because the client still reads it
 - [ ] **Update the existing tests** that build a bucket, by the design's table for stage 5
 - [ ] **Success criteria**
   - [ ] `rg "QuotaBucket|QUOTA_BUCKET_VAR|CallType|QuotaWaitAborted" src` finds only `acquisition/quota.py`, `api/eodhd_sync.py`, the definition of `QUOTA_BUCKET_VAR` in `runner.py` and the comment in `acquisition/outcomes.py`.
@@ -75,7 +76,7 @@ revision_number: 3
 ### Task 49b: The quota code and the client go (effort 2)
 
 - [ ] **Delete** `acquisition/quota.py`, `api/eodhd_sync.py`, `quality/migrate_cold_start.py`, `scripts/probe_eodhd_adjustment.py`, `QUOTA_BUCKET_VAR`, and the remaining `EODHD_*` constants of the design's table
-  - [ ] `redact_token` goes with the client. Its callers went before: `symbol_list_update.py` in Task 34d, `credit_report.py` in Task 47. Confirm that no address with a key is left that would need it.
+  - [ ] `redact_token` goes with the client. Its callers went before: `symbol_list_update.py` and `reused_tickers.py` in Task 34d, `credit_report.py` and `eodhd_account.py` in Task 47. Confirm that no address with a key is left that would need it.
 - [ ] **Correct the texts** that describe EODHD as a present source: comments and docstrings in `src/`, among them `logging.py` (which names `api_token`), `acquisition/outcomes.py` (which names the bucket), `constants.py` and `DAILY_BAR_REVISION_DAYS`. The three columns get a Python comment where migration 015 in `market/schema/migrations/minute.py` declares them; no migration is written for it.
 - [ ] **Update the existing tests**: `test_quota.py`, `test_eodhd_retry.py` and `test_migrate_cold_start.py` go; `test_migrations_046_047.py` loses its cold-start case.
 - [ ] **Success criteria**
@@ -88,7 +89,7 @@ revision_number: 3
 ### Task 50: The key and the last settings go (effort 2)
 
 - [ ] **Give the slice's worktree an `.env` of its own**, before anything else in this task
-  - [ ] If `.env` is a link, replace it by a copy of the file it points to. Then take the two settings out of the copy with `env_remove_keys` (Task 45a). The main checkout's file is not touched: the cutover needs its key.
+  - [ ] If `.env` is a link, replace it by a copy of the file it points to. Then take the two settings out of the copy with the function of `cutover_195_common.py` that calls `env_remove_keys {file} "$USER" {keys}` (Task 45a). The main checkout's file is not touched: the cutover needs its key.
 - [ ] **Remove `MT_EODHD_API_KEY` and `MT_EODHD_DAILY_LIMIT`** by the design's rule for a removed setting: the fields `eodhd_api_key` and `eodhd_daily_limit` in `config/__init__.py`, an entry with its reason for each in `REMOVED_SETTINGS`, and `SERVICE_ENV_REMOVED_KEYS`; in one commit with `.env_sample`, `deploy/manta-trading.env.example` and `README.md`
 - [ ] **Test it**
   - [ ] `mt` refuses to start with either set, and the message names the setting.
@@ -100,28 +101,42 @@ revision_number: 3
 
 **Commit**: `refactor: remove the EODHD settings`
 
-### Task 51: The last copy and the cutover (effort 3)
+### Task 51a: The last copy (effort 3)
 
-- [ ] **Read the key** by one function of the script, called only when an index is about to be asked for, so that a rerun with a complete copy needs no key: `MT_EODHD_API_KEY` in the `.env` of the main checkout, the one `git worktree list` names first. It reads the file as text, because `Settings` refuses that key now, and stops with the file's path when it is not there.
-- [ ] **Write `scripts/cutover_195_remove.py`** (Migration Plan, stage 5). Its steps:
+- [ ] **Write the functions for the key and the request** in `scripts/cutover_195_remove.py`
+  - [ ] The key is `MT_EODHD_API_KEY` in the `.env` of the main checkout, the one `git worktree list` names first. The file is read as text (`checkout_value` in `cutover_common.py`) and only when an index is about to be asked for, so a rerun with a complete copy needs no key. If it is not there, the script stops with the file's path. The database URL is read as text too: the script never builds `Settings`, which refuses that `.env` until Step 4.
+  - [ ] The request is `https://eodhd.com/api/eod/{ticker}` with `fmt=json`, the whole history in one answer. The ticker is the stored symbol for one that ends in `.INDX`, and the symbol with `.US` for one that begins with `^` (`^TNX.US`). Any other index symbol stops the script before the first request, with its name.
+  - [ ] Three outcomes: status 200 with rows is the history. 404, or 200 with an empty list, means that EODHD does not know the index. Everything else, a lost connection included, is a refusal.
+  - [ ] EODHD takes the key in the address, so the address is in the text of every httpx error. The function catches `httpx.HTTPError`, never calls `raise_for_status`, and raises its own error with symbol and status or error type, `from None`. The loggers `httpx` and `httpcore` are set to WARNING.
+- [ ] **Write its first steps** (Migration Plan, stage 5)
   - [ ] Step 1: Refuse unless `require_passed("corporate-actions")`, `/data/backup/195-provider-compare/` exists, no cron line holds `provider-compare`, and `read_history_weeks` is empty.
-  - [ ] Step 2: Save every index row whose exchange is not `CALC`, ended ones included, to `/data/backup/eodhd-indexes-final-{date}/`, one file each, written under a temporary name and renamed. A rerun looks for an existing `eodhd-indexes-final-*`, goes on in it and skips the files that open.
-    - [ ] The request is `https://eodhd.com/api/eod/{ticker}` with `fmt=json`, the whole history in one answer. The ticker is the stored symbol for one that ends in `.INDX`, otherwise the symbol with `.US` (`^TNX.US`).
-  - [ ] Step 3: Check the copy: a file for every index, each opens, and none ends too early. An ended index must reach its `delisted_date`; a kept one the last session before the date in the name of `195-ended-indexes-{stamp}.csv`, when EODHD stopped being its source. An index EODHD no longer knows is written to a list in the folder, with the answer. Anything else stops the script.
-  - [ ] Step 4: Hold the timers, remove both settings from the main checkout's `.env` as in Task 45a, install the release, which cleans the production env file.
-  - [ ] Step 5: Restart the services and release the timers. Run `mt data migrate status` in the main checkout and `sudo mt-run data health`, and print its rows. This shows that both start without the key. That a daily pass runs without it shows after the next one (Phase 7).
-  - [ ] The key is in no output, error or file. The request goes through one function. Its errors name the symbol and the status, never the address.
+  - [ ] Step 2: Save every index row whose exchange is not `CALC`, ended ones included, to `/data/backup/eodhd-indexes-final-{date}/`, one file each, written under a temporary name and renamed. An index EODHD does not know goes into `unknown.csv` in the folder, with status and answer. A rerun looks for an existing `eodhd-indexes-final-*`, goes on in it and asks only for what is in neither.
+  - [ ] Step 3: Check the copy. Every index has a file that opens, or a line in `unknown.csv`. No file ends too early: an ended index must reach its `delisted_date`, if it has one; a kept one the last session that had closed a day before the switch of stage 2. That moment is the `{stamp}` of the `195-ended-indexes-{stamp}.csv` in force, date and UTC time of the run that switched (Task 12a). Anything else stops the script.
   - [ ] `--dry-run` prints the number of indexes to save, and asks for one of them to show that the key works.
-- [ ] **Save three real answers** to `test/fixtures/eodhd/`, cut to their 20 newest rows, with a README: a kept index that EODHD still updates, an ended one, and its answer to a symbol it does not know. Add the subcommand `eodhd` to `scripts/cut_195_fixtures.py` for it. It loads the functions for the key and the request from `cutover_195_remove.py`, and is run once in this task
+- [ ] **Add the subcommand `eodhd` to `scripts/cut_195_fixtures.py`** and run it once. It loads the two functions from `cutover_195_remove.py` and saves three real answers to `test/fixtures/eodhd/`, cut to their 20 newest rows, with a README: a kept index that EODHD still updates, an ended one, and its answer to a symbol it does not know. If that answer is neither a 404 nor an empty list, correct the rule above
 - [ ] **Test it** (EODHD served from these three)
   - [ ] Step 1 refuses for each of its four reasons on its own, and asks EODHD for nothing: no PASS of `corporate-actions`, no copy of the comparison, a cron line with `provider-compare`, a week in `read_history_weeks`.
-  - [ ] Killed after every step and run again: the end state is that of an undisturbed run. The key goes only after the copy is checked, and a rerun after that does not ask for it.
   - [ ] Killed while it writes a file: the rerun asks for that index again. A rerun on the next day uses the same folder.
-  - [ ] A `.CALC` row is not asked for. A kept index whose file ends before the switch stops the script. The ended one passes with a `delisted_date` its file reaches, and stops the script with one a day later than its last row.
-  - [ ] An index EODHD does not know is on the list in the folder, with the answer, and does not stop the script.
+  - [ ] A `.CALC` row is not asked for. A symbol without a rule stops the script before any request.
+  - [ ] A kept index whose file ends before the switch stops the script. The ended one passes with a `delisted_date` its file reaches, and stops the script with one a day later than its last row.
+  - [ ] An index EODHD does not know is in `unknown.csv` and does not stop the script, nor is it asked for again.
   - [ ] `--dry-run` asks for one index, writes no file and changes no `.env`. Without the key it stops and names the file.
-  - [ ] A broken file, a missing file, a refused request: it stops, and the key is still there.
-  - [ ] A failing request does not show the key.
+  - [ ] A refused request and a lost connection: the key is not in the output, the log, the report or the whole formatted traceback, causes and contexts included.
+- [ ] **Success criteria**
+  - [ ] `rg "raise_for_status" scripts/cutover_195_remove.py` finds nothing, and no saved fixture holds an address.
+
+### Task 51b: The key goes, and the report (effort 2)
+
+- [ ] **Write the last steps**
+  - [ ] Step 4: Hold the timers, remove both settings from the main checkout's `.env` as in Task 45a, install the release, which cleans the production env file.
+  - [ ] Step 5: Restart the services and release the timers, also after an error. Run `mt data migrate status` in the main checkout and `sudo mt-run data health`, and print its rows. This shows that both start without the key. That a daily pass runs without it shows after the next one (Phase 7).
+  - [ ] Step 6: Write the report `remove` by `cutover_195_common.py`, PASS only when every step went through, otherwise FAIL with the step. It names the number of files and every index in `unknown.csv`.
+- [ ] **Test it** (host commands replaced, `.env` in a temporary folder)
+  - [ ] After Step 4 the `.env` holds neither setting and every other line as before. The release was installed after that.
+  - [ ] A broken file, a missing file, a refused request: it stops before Step 4, the key is still there, no timer was held, and the report says FAIL.
+  - [ ] The key goes only after the copy is checked, and a rerun after that does not ask for it.
+  - [ ] Killed in Step 5: the rerun starts the services and the timers. `migrate status` fails: the timers run, and the report says FAIL.
+  - [ ] Killed after every step and run again: the end state is that of an undisturbed run, with a report that says PASS.
 
 **Commit**: `feat: add the cutover that removes EODHD`
 
@@ -146,5 +161,5 @@ revision_number: 3
 2. After the next daily pass, the evidence for the success criteria that only production can show:
    - `sudo mt-run data health`: the pass ran without the key, and `stock bars` and `indexes` pass.
    - `sudo mt-run data daily market-day {last session} --dry-run`: 0 matching bars are not stored.
-   - `sudo mt-run data indexes check`: no active index without a line.
+   - `sudo mt-run data indexes check`: no active index without a line, and `VIX`, `NDX`, `GSPC`, `DJI`, `TNX` and `DXY` are among those compared.
 3. EODHD's subscription has no use once that pass has run.

@@ -3,8 +3,10 @@ docType: review
 layer: project
 reviewType: tasks
 slice: replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon
+targetKind: slice
+rulesSource: project
 conventionsSource: none
-projectRules: [general.md]
+projectRules: []
 project: trading-data
 verdict: CONCERNS
 verdictSource: stated
@@ -14,170 +16,208 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261231
 dateUpdated: 20261231
-reviewedSha: c723cf8a9f0406755c4fa4febaf595d48d863e1f
-reviewedBlob: ad20ff771827e54c407246e3c0c9915ac6bcb302
-reviewedBlobCurrent: false
-revision_number: 2
+reviewedSha: 304a5723bbeefbeac75176e433ab0538ca0fde85
+reviewedBlob: 674da48bdb220edccfd2be285885802a79328b36
+reviewedBlobCurrent: true
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 42
+toolCallsMade: 66
 injected:
   - key: input
     path: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md"
-    chars: 13710
-    sha256: c7cf8f98b72043525e13b68df76fa405093beec4467dbce1aefcaa6c891da5e1
+    chars: 15017
+    sha256: a28cd5bb592087d7ea84c48822dff03bd8315e14561b3ee1210c192eac1ad4e3
     whole: true
   - key: against
     path: "project-documents/user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md"
-    chars: 57071
-    sha256: 2a40dcb71c29248ebf25344b748e69dcb995a55bfe5a6a387f83255dcea2ceb0
+    chars: 60178
+    sha256: a566c60c938888b43a0cf1c8c3da144371af0f2d4be123a8917eb193ec2b32f3
     whole: true
 filesRead:
-  - ".git/HEAD"
-  - "src/manta_trading/constants.py"
+  - ".git/worktrees/trading-data-api/HEAD"
+  - ".git/worktrees/trading-data-par/HEAD"
+  - ".git/worktrees/trading-data-api/gitdir"
+  - ".git/worktrees/trading-data-par/gitdir"
+  - "src/manta_trading/api_server/app.py"
   - "src/manta_trading/api_server/routes/operations.py"
-  - "scripts/cutover_180_alpaca_minutes.py"
-  - "src/manta_trading/cli/commands/data.py"
-  - "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-3.md"
-  - "src/manta_trading/data/acquisition/daemon/daily.py"
+  - "src/manta_trading/constants.py"
+  - "src/manta_trading/cli/rendering/overview.py"
+  - "src/manta_trading/api_server/models/operations.py"
+  - "src/manta_trading/logging.py"
+  - "src/manta_trading/data/lists.py"
+  - "config/symbol-lists.yaml"
+  - "src/manta_trading/api/credit_report.py"
+  - "test/integration/data/test_tick_overview.py"
+  - "deploy/lib/env_add_keys.sh"
 searches:
-  - "list_files **/{credit_report,eodhd_account,eodhd_sync,quota,migrate_cold_start,probe_eodhd_adjustment,cutover_195_common,cut_195_fixtures,service_env,env_add_keys}.{py,sh} in /home/manta/source/repos/manta/trading-data"
-  - "grep credit_executor|CREDIT_EXECUTOR|make_credit_executor|eodhd_api_key|eodhd_daily_limit|from_usage|CreditUsage|CREDITS_NO_KEY|credits_unavailable|CreditReport|_redacted_stack|redact_token in /home/manta/source/repos/manta/trading-data/src"
-  - "list_files project-documents/user/tasks/195-tasks.*.md in /home/manta/source/repos/manta/trading-data"
-  - "grep 34d|45a|env_remove_keys|require_passed|read_history_weeks|cut_195_fixtures|cutover_195_common|test/fixtures/eodhd|CTVA|MSGK|ENVX in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep CreditUsage|from_usage|CREDITS_NO_KEY|credits_unavailable|eodhd_account|EODHD_USER_ENDPOINT|EODHD_ACCOUNT_TIMEOUT|credit_executor|make_credit_executor|CREDIT_EXECUTOR|read_credits|CreditsRecord|CreditReport in /home/manta/source/repos/manta/trading-data"
-  - "grep QuotaBucket|QUOTA_BUCKET_VAR|CallType|eodhd_get|eodhd_sync|redact_token|migrate_cold_start|probe_eodhd|refresh.sp500|sp500-snapshot|EODHD_DAILY_QUOTA|EODHD_PER_MINUTE|EODHD_EOD_CALL|EODHD_BULK|EODHD_(USER|ACCOUNT|DAILY|PER|EOD|BULK) in /home/manta/source/repos/manta/trading-data"
-  - "grep QuotaBucket|QUOTA_BUCKET_VAR|CallType|eodhd_get|eodhd_sync|redact_token|migrate_cold_start|probe_eodhd|refresh.sp500|sp500-snapshot|EODHD_(USER|ACCOUNT|DAILY|PER|EOD|BULK) in /home/manta/source/repos/manta/trading-data/src"
-  - "grep _validate_credentials|QuotaWaitAborted|acquisition\\.quota|QuotaBucketMisconfiguredError|QuotaBucketUnsetError|CALL_COSTS|run_ca_update in /home/manta/source/repos/manta/trading-data"
-  - "grep REMOVED_SETTINGS|SERVICE_ENV_REMOVED_KEYS|env_remove_keys|read_history_weeks|def require_passed in /home/manta/source/repos/manta/trading-data"
-  - "grep _validate_credentials|QuotaBucket|QuotaWaitAborted|redact_token|test_split_refresh|test_price_check|test_daily_volume_refresh|test_final_daily_fetch|cli/commands/data.py in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep api_token|DAILY_BAR_REVISION_DAYS|eodhd in /home/manta/source/repos/manta/trading-data/src/manta_trading/logging.py"
-  - "grep DAILY_BAR_REVISION_DAYS|EODHD in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
-  - "grep eodhd_type|eodhd_exchange|delisted_at_eodhd|Migration 015|015 in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "list_files {test/fixtures/eodhd/*,scripts/dump_openapi.py,.github/workflows/*.yml,project-documents/user/architecture/140*,project-documents/user/runbooks/*,project-documents/user/reference/daily-price-quality.md,CHANGELOG.md,test/load/*.py} in /home/manta/source/repos/manta/trading-data"
-  - "grep EODHD|eodhd|api_token|MT_EODHD in /home/manta/source/repos/manta/trading-data"
-  - "grep MT_EODHD_DAILY_LIMIT|eodhd_daily_limit|MT_EODHD_API_KEY|eodhd_api_key in /home/manta/source/repos/manta/trading-data/test"
-  - "grep load|pytest in /home/manta/source/repos/manta/trading-data/.github/workflows/ci.yml"
-  - "grep QuotaBucket|QUOTA_BUCKET_VAR|CallType|eodhd_get|eodhd_sync|eodhd_account|redact_token|migrate_cold_start|probe_eodhd|refresh.sp500|sp500-snapshot|EODHD_(USER|ACCOUNT|DAILY|PER|EOD|BULK)|adjustment\\.providers\\.eodhd|eodhd_ticker|eodhd_symbol_list_client|acquisition\\.quota in /home/manta/source/repos/manta/trading-data"
-  - "grep MT_EODHD|eodhd_api_key|eodhd_daily_limit|EODHD in /home/manta/source/repos/manta/trading-data/scripts/cutover_180_checks.py"
-  - "grep (?i)existing tests|RETRY_EXHAUSTED|PROVIDER_HOLE|STOCK_BARS_MIN_SHARE|second process|X_old|nine mornings|dividends on one|AVRX|NXTC|CTVA|swap|CIK|filed under the old|half way|ten passes|six passes|DXY|holiday|refused by the database|Alpaca refuses in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep (?i)rule|existing test in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-1.md"
-  - "grep ^- \\[.\\] \\*\\*|^### Task|^\\*\\*Commit\\*\\* in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md"
-  - "grep (?i)RETRY_EXHAUSTED|PROVIDER_HOLE|STOCK_BARS_MIN_SHARE|second process|X_old|nine mornings|dividends on one|AVRX|NXTC|CTVA|swap|CIK|filed under the old|half way|ten passes|six passes|DXY|holiday|refused by the database|Alpaca refuses|Cboe.{0,40}session|one of the six|reused|ticker passes in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep Settings\\(|from manta_trading\\.config import|timescale_db_url|MT_TIMESCALE_DB_URL|def hold|def release_timers|timers in /home/manta/source/repos/manta/trading-data/scripts"
-  - "grep (?i)stamp|ended-indexes|checkout|worktree in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-1.md"
-  - "grep ended-indexes|stamp in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-2.md"
-  - "grep Settings|DB_URL|db_url|timescale|strftime|def stamp|STAMP in /home/manta/source/repos/manta/trading-data/scripts"
-  - "list_files {docs/api/reference.md,docs/api/agents.md,test/unit/api_server/test_api_docs.py,test/unit/api_server/test_app.py,test/fixtures/**/*,config/lists/sp500.txt,deploy/manta-trading.env.example,.env_sample,README.md} in /home/manta/source/repos/manta/trading-data"
-  - "grep ^[A-Z][A-Z0-9.\\-]*\\s*$ in /home/manta/source/repos/manta/trading-data/config/lists/sp500.txt"
-  - "grep (?i)eodhd\\.com|api_token in /home/manta/source/repos/manta/trading-data/src"
-  - "grep _EODHD_BASE|api_token|eodhd_get|daily\\.py|eodhd\\.com|eodhd_api_key in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md"
-  - "grep MT_EODHD_ in /home/manta/source/repos/manta/trading-data"
-  - "grep sp500 in /home/manta/source/repos/manta/trading-data/test/load/test_146_part1_nfrs.py"
-  - "grep symbol_list_update|redact in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md"
-sectionsInDocument: 9
-sectionsCovered: 9
+  - "grep credit_executor|CREDIT_EXECUTOR|make_credit_executor|from_usage|CreditUsage|CreditReport|CREDITS_NO_KEY|credits_unavailable|read_credits|credit_report|eodhd_account|NO_CREDITS|CreditsResponse|CreditsRecord|_credits_text|fetch_credits|credits_error|credits_text in /home/manta/source/repos/manta/trading-data"
+  - "grep eodhd_api_key|eodhd_daily_limit|MT_EODHD_|REMOVED_SETTINGS|SERVICE_ENV_REMOVED_KEYS|env_remove_keys in /home/manta/source/repos/manta/trading-data"
+  - "grep QuotaBucket|QUOTA_BUCKET_VAR|CallType|QuotaWaitAborted|eodhd_get|eodhd_sync|redact_token|migrate_cold_start|probe_eodhd|refresh.sp500|sp500-snapshot|api/quota|acquisition\\.quota|acquisition import quota in /home/manta/source/repos/manta/trading-data"
+  - "grep EODHD_[A-Z_]+ in /home/manta/source/repos/manta/trading-data"
+  - "grep credit_executor|CREDIT_EXECUTOR|make_credit_executor|from_usage|CreditUsage|CreditReport|CREDITS_NO_KEY|credits_unavailable|read_credits|credit_report|eodhd_account|NO_CREDITS|CreditsResponse|CreditsRecord|_credits_text|fetch_credits|credits_error|credits_text|eodhd_api_key|OVERVIEW_DB_CONNECT|EODHD\u2026 in /home/manta/source/repos/manta/trading-data/src"
+  - "grep credit_executor|CREDIT_EXECUTOR|make_credit_executor|from_usage|CreditUsage|CreditReport|CREDITS_NO_KEY|credits_unavailable|read_credits|credit_report|eodhd_account|NO_CREDITS|CreditsResponse|CreditsRecord|_credits_text|fetch_credits|credits_text|eodhd_api_key|EODHD_USER_ENDPOINT|EODHD_ACCOUNT_TIMEO\u2026 in /home/manta/source/repos/manta/trading-data/test"
+  - "grep EODHD_[A-Z_]+|eodhd_api_key|eodhd_daily_limit|MT_EODHD_|eodhd\\.com|api_token|redact_token|eodhd_get|sp500|refresh-sp500|QuotaBucket|QUOTA_BUCKET in /home/manta/source/repos/manta/trading-data/src"
+  - "grep EODHD_[A-Z_]+|eodhd_api_key|eodhd_daily_limit|MT_EODHD_|eodhd\\.com|api_token|redact_token|eodhd_get|eodhd_sync|sp500-snapshot|refresh-sp500|migrate_cold_start|probe_eodhd|QuotaBucket|QUOTA_BUCKET in /home/manta/source/repos/manta/trading-data/scripts"
+  - "list_files * in /home/manta/source/repos/manta"
+  - "list_files .git/worktrees/*/HEAD in /home/manta/source/repos/manta/trading-data"
+  - "list_files project-documents/user/tasks/195-tasks* in /home/manta/source/repos/manta/trading-data"
+  - "grep 195|replace-eodhd in /home/manta/source/repos/manta/trading-data/.git/packed-refs"
+  - "list_files **/*195* in /home/manta/source/repos/manta/trading-data/.git/refs"
+  - "list_files src/manta_trading/data/polygon_session.py in /home/manta/source/repos/manta/trading-data"
+  - "list_files scripts/cutover_195* in /home/manta/source/repos/manta/trading-data"
+  - "grep QuotaBucket|QUOTA_BUCKET_VAR|CallType|QuotaWaitAborted|eodhd_get|eodhd_sync|redact_token|migrate_cold_start|probe_eodhd|sp500-snapshot|refresh.sp500|_validate_credentials in /home/manta/source/repos/manta/trading-data/src"
+  - "grep eodhd\\.com|api_token in /home/manta/source/repos/manta/trading-data/src"
+  - "grep MT_EODHD_API_KEY|eodhd_api_key|MT_EODHD_DAILY_LIMIT|eodhd_daily_limit in /home/manta/source/repos/manta/trading-data/test"
+  - "grep sp500|refresh-sp500|refresh_sp500 in /home/manta/source/repos/manta/trading-data/test"
+  - "grep EODHD_USER_ENDPOINT|EODHD_ACCOUNT_TIMEOUT|OVERVIEW_DB_CONNECT|EODHD_DAILY_QUOTA|EODHD_PER_MINUTE|EODHD_EOD_CALL|EODHD_BULK_EOD|EODHD_[A-Z_]+  in /home/manta/source/repos/manta/trading-data/test"
+  - "grep DAILY_BAR_REVISION_DAYS|EODHD|eodhd in /home/manta/source/repos/manta/trading-data/src/manta_trading/constants.py"
+  - "grep REMOVED|removed setting|removed_settings|_REMOVED in /home/manta/source/repos/manta/trading-data/src/manta_trading/config"
+  - "grep ^EODHD_[A-Z_]+\\s*[:=] in /home/manta/source/repos/manta/trading-data/src"
+  - "grep read_history_weeks|require_passed|cut_195_fixtures|cutover_195_common in /home/manta/source/repos/manta/trading-data"
+  - "grep require_passed|cutover_195_common|cut_195_fixtures|test/fixtures/eodhd|read_history_weeks in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep ^### Task (34d|45a|1|34)[:\\s]|^### Task 4[0-9][a-z]?:|^### Task [1-9][0-9]?[a-z]?: in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep Task 34d|Task 45a|\\*\\*Task 34d|### Task 34|### Task 45|### Task 1:|redact_token|redact in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep Settings|database_url|DB_URL|db_url|timescale_db_url in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep def read_history_weeks|def require_passed|def polygon_session|def env_remove_keys|^env_remove_keys\\(\\) in /home/manta/source/repos/manta/trading-data"
+  - "list_files scripts/cutover* in /home/manta/source/repos/manta/trading-data"
+  - "grep Settings|DB_URL|database_url|environ|dotenv|\\.env in /home/manta/source/repos/manta/trading-data/scripts"
+  - "grep credit|Credit in /home/manta/source/repos/manta/trading-data/test"
+  - "grep cold_start|migrate_cold in /home/manta/source/repos/manta/trading-data/test"
+  - "list_files {scripts/dump_openapi.py,docs/api/reference.md,docs/api/agents.md,docs/api/openapi.json,test/load/test_167_data_status_nfr.py,test/integration/test_migrations_046_047.py,test/unit/api_server/test_api_docs.py,test/unit/api_server/test_openapi_operations_schema.py,test/fixtures/eodhd,scripts/probe_eod\u2026 in /home/manta/source/repos/manta/trading-data"
+  - "grep credit|Credit in /home/manta/source/repos/manta/trading-data/test/unit/api_server/test_openapi_operations_schema.py"
+  - "grep credit|Credit in /home/manta/source/repos/manta/trading-data/test/integration/data/test_tick_overview.py"
+  - "grep credit|Credit|migrate_cold_start in /home/manta/source/repos/manta/trading-data/test/integration"
+  - "list_files test/fixtures/eodhd/* in /home/manta/source/repos/manta/trading-data"
+  - "grep eodhd_daily_limit|delisted_at_eodhd|015 in /home/manta/source/repos/manta/trading-data/src"
+  - "grep basicConfig|setup_logging|logging\\.(INFO|DEBUG) in /home/manta/source/repos/manta/trading-data/scripts"
+  - "grep credit|Credit in /home/manta/source/repos/manta/trading-data/README.md"
+  - "grep instruments_lifecycle|lifecycle columns|eodhd_daily_limit in /home/manta/source/repos/manta/trading-data/src"
+  - "list_files src/manta_trading/market/schema/migrations/*.py in /home/manta/source/repos/manta/trading-data"
+  - "grep app\\.state\\.settings|state\\.settings in /home/manta/source/repos/manta/trading-data/src"
+  - "grep sp500 in /home/manta/source/repos/manta/trading-data/config"
+  - "grep ^[A-Z0-9][A-Z0-9.\\-]*$ in /home/manta/source/repos/manta/trading-data/config/lists/sp500.txt"
+  - "grep ^#+ .*(EODHD|Backfill|backfill|[Rr]efetch|[Cc]onstants|[Ll]imitations) in /home/manta/source/repos/manta/trading-data/project-documents/user/architecture/140-arch.data-quality-operations.md"
+  - "grep MT_EODHD|ApiKeyAuthStrategy in /home/manta/source/repos/manta/trading-data/src"
+sectionsInDocument: 10
+sectionsCovered: 3
+sectionsNotCovered:
+  - "Task 47: The credits report nothing (effort 2)"
+  - "Task 48: The S&P 500 snapshot goes (effort 1)"
+  - "Task 49a: Nothing takes a quota bucket any more (effort 2)"
+  - "Task 49b: The quota code and the client go (effort 2)"
+  - "Task 50: The key and the last settings go (effort 2)"
+  - "Task 51: The last copy and the cutover (effort 3)"
+  - "Task 52: Close the slice (effort 2)"
 effort: xhigh
-turns: 43
-promptTokens: 3140380
-cachedTokens: 2903571
-cacheWriteTokens: 236771
-completionTokens: 161017
-durationSeconds: 633.1
-costUsd: 0.610645
+turns: 67
+promptTokens: 3604417
+cachedTokens: 3367823
+cacheWriteTokens: 236548
+completionTokens: 162675
+durationSeconds: 638.9
+costUsd: 0.628725
 costBasis: provider
-runId: run-20261231-p5-1518ed2a
 squadronVersion: 0.26.16
 findings:
   - id: F001
     severity: concern
-    category: completeness
-    summary: "Task 47 leaves the credits route and its callers unspecified"
-    location: "src/manta_trading/api_server/routes/operations.py:159-180"
+    category: spec-gap
+    summary: "Unknown-index rule in Step 3 contradicts Step 2 and has no classification"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:110"
   - id: F002
     severity: concern
-    category: ambiguity
-    summary: "Task 51 Step 3 takes the switch date from a name that carries no date"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:101"
+    category: spec-gap
+    summary: "Step 3's switch-date rule points at a name with no date"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:110"
   - id: F003
     severity: concern
-    category: sequencing
-    summary: "Task 51 says the key is read up front, but its own test needs a rerun to work without it"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:96"
+    category: security
+    summary: "No guard stops the key leaking through a traceback"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:113"
   - id: F004
     severity: concern
-    category: completeness
-    summary: "Task 51 names an `eodhd` subcommand that no task builds"
+    category: coverage
+    summary: "The cutover writes no report"
     location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:106"
   - id: F005
     severity: concern
-    category: completeness
-    summary: "Task 49's `api_token` and `QuotaBucket` criteria have hits that no step names"
-    location: "src/manta_trading/data/universe/symbol_list_update.py:173"
+    category: sizing
+    summary: "Task 51 is too large for one task"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:103"
   - id: F006
     severity: concern
-    category: completeness
-    summary: "Task 52's test run omits two load tests this breakdown changes"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:125"
+    category: test-coverage
+    summary: "Steps 4 and 5 have no tests of their own"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:111"
   - id: F007
     severity: concern
-    category: ambiguity
-    summary: "Task 52 says \"update the runbook\" without naming one"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:122"
+    category: test-coverage
+    summary: "An overview test breaks under Task 47 and no rule names it"
+    location: "test/integration/data/test_tick_overview.py:94"
   - id: F008
-    severity: concern
-    category: commit-hygiene
-    summary: "Six commit markers, one after every task"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:63"
+    severity: note
+    category: cleanup
+    summary: "Task 47 leaves dead state and stale text the task doesn't name"
+    location: "src/manta_trading/api_server/app.py:116"
   - id: F009
-    severity: concern
-    category: proportionality
-    summary: "Task 49 bundles four jobs into one task"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:65"
+    severity: note
+    category: accuracy
+    summary: "Task 50 gives no call form for `env_remove_keys`"
+    location: "deploy/lib/env_add_keys.sh:13"
   - id: F010
     severity: note
-    category: docs
-    summary: "Task 47 leaves a stale docstring"
-    location: "src/manta_trading/constants.py:279"
+    category: accuracy
+    summary: "Task 48's \"last caller\" claim holds only after file 4"
+    location: "src/manta_trading/cli/commands/data.py:370"
   - id: F011
     severity: note
-    category: completeness
-    summary: "`QuotaWaitAborted` is not in any criterion"
-    location: "src/manta_trading/data/acquisition/daemon/daily.py:439"
+    category: accuracy
+    summary: "Task 49b's list of `redact_token` callers is incomplete"
+    location: "src/manta_trading/api/eodhd_sync.py:40"
   - id: F012
     severity: note
-    category: sequencing
-    summary: "A rerun of cutover_180 reinstalls rather than refusing"
-    location: "scripts/cutover_180_alpaca_minutes.py:258"
+    category: test-coverage
+    summary: "A test the rg criterion forces to change is named by no rule"
+    location: "test/unit/cli/commands/test_data_ca.py:312"
   - id: F013
     severity: note
-    category: ci
-    summary: "CI does not run the load tests"
-    location: ".github/workflows/ci.yml:21"
+    category: clarity
+    summary: "Task 49a's conditional on `QuotaWaitAborted` clauses"
+    location: "src/manta_trading/data/acquisition/daemon/daily.py:439"
   - id: F014
     severity: note
-    category: completeness
-    summary: "Task 52 asks for test names it does not give"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:129"
+    category: accuracy
+    summary: "The cutover script must not call `Settings()` before Step 4"
+    location: "src/manta_trading/config/__init__.py:109"
   - id: F015
     severity: note
     category: scope
-    summary: "Phase 7 item 3 is worded as an instruction"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:141"
+    summary: "CHANGELOG.md is not in the design's list of documents to update"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:131"
   - id: F016
-    severity: pass
-    category: existing-code
-    summary: "Task 48's `_validate_credentials` and S&P 500 claims hold"
-    location: "src/manta_trading/cli/commands/data.py:370"
+    severity: note
+    category: coverage
+    summary: "Phase 7 evidence omits six index checks the design names"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:146"
   - id: F017
-    severity: pass
-    category: existing-code
-    summary: "Task 49's `redact_token` callers are all removed before it goes"
-    location: "src/manta_trading/api/eodhd_sync.py:40"
+    severity: note
+    category: scope
+    summary: "Subscription cancellation is an action for a person"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:150"
   - id: F018
     severity: pass
-    category: existing-code
-    summary: "Task 49's column comment target is correct"
-    location: "src/manta_trading/market/schema/migrations/minute.py:1459"
+    category: accuracy
+    summary: "Task 47 and 48 targets match the code"
+    location: "src/manta_trading/api_server/routes/operations.py:55"
+  - id: F019
+    severity: pass
+    category: accuracy
+    summary: "Cross-file references resolve"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-3.md:202"
+  - id: F020
+    severity: pass
+    category: sequencing
+    summary: "Task order holds"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-5.md:66"
 ---
 
 # Review: tasks — slice 195
@@ -187,97 +227,105 @@ findings:
 
 ## Findings
 
-### [CONCERN] Task 47 leaves the credits route and its callers unspecified
+### [CONCERN] Unknown-index rule in Step 3 contradicts Step 2 and has no classification
 
-Task 47 says `read_credits` "returns the new text" and that `CreditReport` and `from_usage` go, but it does not say what replaces them. Today `read_credits` returns `CreditReport` (`api/credit_report.py:72`). The route runs it through `request.app.state.credit_executor` (lines 172-175) and builds `CreditsRecord.from_usage(report.credits)` (line 179). After the change the route must return `CreditsResponse(credits=None, error=<text>)`, as D10 and the API Contracts say. The task should name that return type and route body. Three more spots are not named: the overview calls `read_credits(settings, fetch=..., context=...)` at `cli/commands/overview.py:234`; `cli/overview_types.py:78` and `:139` type fields as `CreditUsage`, which the task removes only as an import; and the docstrings at `routes/operations.py:90-92` and `:137-158` describe the executor and the credit line.
+Step 2 (line 108) saves one file per index. Step 3 (line 110) requires "a file for every index", then says an index EODHD "no longer knows" goes to a list instead. The task never says what that answer looks like (status, body), or how it differs from a refused request, which must stop the script (line 123). The test (line 121) and fixture (line 115) assume a shape nobody defines. The ticker rule (line 109) sends `.INDX` symbols as stored and everything else as `{symbol}.US`, with `^TNX.US` as the example. The task does not say whether stored index symbols without `.INDX` exist. If one does, its request asks EODHD for a ticker it does not know, Step 3 lists it and passes, and the "final" copy silently lacks that index before EODHD is removed. The design (line 806) gives one call per stored index and does not define the mapping either.
 
-### [CONCERN] Task 51 Step 3 takes the switch date from a name that carries no date
+### [CONCERN] Step 3's switch-date rule points at a name with no date
 
-Step 3 compares each kept index with "the date in the name of `195-ended-indexes-{stamp}.csv`". `{stamp}` is defined nowhere in the design or files 1-4, and existing scripts format it differently: `scripts/cutover_180_alpaca_minutes.py:377` writes `%Y-%m-%d-%H%M%S` and `scripts/upgrade_production.py:142` writes `%Y%m%dT%H%M%SZ` in UTC. The name holds a time, so a cutover run just after midnight UTC could give a different date from the one the check needs. Name the source of the switch date: the stage 2 report under `project-documents/user/notes/` (file 1 line 287 says every cutover writes one), or a date stored in the saved files.
+Line 110 checks a kept index against "the last session before the date in the name of `195-ended-indexes-{stamp}.csv`". That file's name carries the run's UTC stamp (`%Y%m%dT%H%M%SZ`, design lines 367 and 583), not the switch date. The file holds each index's end date, not the switch. The task needs to name where the switch date comes from, such as the stage-2 report or a date the script records.
 
-### [CONCERN] Task 51 says the key is read up front, but its own test needs a rerun to work without it
+### [CONCERN] No guard stops the key leaking through a traceback
 
-The first bullet reads the key "by one function" with no timing. Step 4 (line 102) removes both settings from the main `.env`. An implementation that reads the key at the start of every run will stop on a rerun after Step 4, which the test at line 109 forbids ("a rerun after that does not ask for it"). The task should say the key is read only when Step 2 makes a request, so a rerun with a checked copy reads no key.
+Line 113 says errors "name the symbol and the status, never the address". Nothing stops the key leaving through an exception chain. httpx's status error message carries the full URL with `api_token`, and a `raise ... from exc` or an uncaught traceback prints it. This repo has already hit that: `src/manta_trading/api/credit_report.py:109-114` documents a traceback whose last line showed the raw `api_token`, and `_redacted_stack` was written to fix it. Task 47 deletes that code, so the lesson goes with it. Task 51 should say how the request's exception is caught and re-raised (for example `from None`, or only the status and symbol kept), and its test should check the traceback text as well as stdout.
 
-### [CONCERN] Task 51 names an `eodhd` subcommand that no task builds
+### [CONCERN] The cutover writes no report
 
-The fixtures are saved "by a subcommand `eodhd` of `cut_195_fixtures.py`". Files 2, 3 and 4 each have an explicit item to add their subcommand (file 2 line 50, file 3 line 50, file 4 line 51), and file 1 line 84 creates the script for them to extend. Task 51 has no such item. Add one, and say the subcommand imports the key and request functions from `scripts/cutover_195_remove.py`.
+The design says "Each run leaves a report in `project-documents/user/notes/`" (design lines 575–577). File 1 defines the shared report writer, with `remove` as this stage's name (`195-tasks...-1.md:283`). Task 51 never writes `{stamp}-195-remove-cutover.md` with PASS or FAIL, and no test checks for one. It should call the shared writer at the end of each run, including the failure path.
 
-### [CONCERN] Task 49's `api_token` and `QuotaBucket` criteria have hits that no step names
+### [CONCERN] Task 51 is too large for one task
 
-Task 49 (line 75) and Task 52 (line 128) require `rg -i "eodhd\.com|api_token" src/` to find nothing. Task 34d (file 3 line 195) removes the `redact_token` import and its two calls, but not the comment `# api_token: redact before it reaches the log...` at line 173, directly above the call. No task in files 3-5 names that comment. Unless the stage 4 rewrite of this file removes it, the criterion fails. Task 49's `QuotaBucket` criterion (line 73) also hits `src/manta_trading/data/acquisition/outcomes.py:95`, a comment about "a fresh local QuotaBucket" that no text rule in Task 49 covers. Name both.
+One task holds the key reader, a five-step script (a copy, checks, a `.env` edit and a service restart), a dry run, a new subcommand in another script, three live fixtures with a README, and eleven test bullets. It also has no success-criteria block. Split it: 51a covers the key function, Steps 1–3, the fixtures and their tests, all testable from fixtures. 51b covers Steps 4–5 with their tests and the report. File 4 already splits its cutover this way (45a–45d).
 
-### [CONCERN] Task 52's test run omits two load tests this breakdown changes
+### [CONCERN] Steps 4 and 5 have no tests of their own
 
-Line 125 runs `test_167`, `test_189` and `test_922`. The design's stage 5 table (design line 653) changes `test/load/test_146_part1_nfrs.py` and `test_146_part2_nfrs.py`. Part 1 imports `QuotaBucket` at lines 36 and 133 and names `sp500-snapshot.txt` at lines 82 and 90, which Task 48 renames. Part 2 imports `QuotaBucket` at line 70. Task 49's rule covers the edits, but nothing runs these two files. Add them to the run.
+The test list (lines 116–124) covers Steps 1–3 and the key-order rule. Nothing tests Step 4's edit of the main `.env` (both settings removed, other lines kept, release installed) or Step 5 (timers released, `mt data migrate status` and `mt-run data health` run, rows printed). Step 4 removes the only key, so it needs a test that reads the `.env` afterwards and a rerun that releases the timers after a kill in Step 5.
 
-### [CONCERN] Task 52 says "update the runbook" without naming one
+### [CONCERN] An overview test breaks under Task 47 and no rule names it
 
-`project-documents/user/runbooks/` holds runbooks 100 through 921. The design's list of documents to update (design lines 631-632) names `runbooks/100-production-operations.md`. Name that file here.
+Line 94 asserts `"EODHD credits" in text.stdout`. Task 47 removes that line (task file lines 46 and 54). The glob on task file line 55 (`test_overview*.py`) does not match `test_tick_overview.py`, and the rg criteria (line 57) do not search for "EODHD credits". Add this file to the rule, with the assertion changed to "no EODHD credits line", as Task 47's own "Test it" asks.
 
-### [CONCERN] Six commit markers, one after every task
+### [NOTE] Task 47 leaves dead state and stale text the task doesn't name
 
-The markers at lines 56, 63, 77, 92, 117 and 132 follow each task. Markers belong at working, tested points, not after every task. Tasks 47 and 48 are small removals in one stage, and their test runs overlap. Merge them under one marker (line 63 goes, and line 56 covers both).
+`app.state.settings` has one reader, `routes/operations.py:159` in `get_credits`, which Task 47 rewrites, so the assignment becomes dead. Task 47 removes the comment on it but not the assignment. Also stale: the `OverviewResponse.from_overview` docstring (`api_server/models/operations.py:137-139`) still says the model carries `credits` and `credits_text`; the docstring at `cli/commands/overview.py:187`; and imports that go unused in `routes/operations.py:17` (ThreadPoolExecutor), `:23` (read_credits) and `:26` (CreditsRecord). Task 52's lint catches the imports.
 
-### [CONCERN] Task 49 bundles four jobs into one task
+### [NOTE] Task 50 gives no call form for `env_remove_keys`
 
-Task 49 removes the bucket from four callers (`cli/commands/data.py` alone has five separate blocks: lines 794-832, 1542-1655, 1909-1921, 1983-2005 and 3018-3038), deletes four modules and their constants, rewrites texts across `src/`, adds a column comment, and updates the stage 5 test sweep, which the design lists at about 20 files and the task covers by a rule. Split it: one task takes the bucket out of the callers and their tests, and a second deletes the client, the modules, the constants and the texts. Each leaves a tree that passes.
+Task 50 (line 91) says "with `env_remove_keys` (Task 45a)". It is a shell function with signature `env_remove_keys <file> <owner> KEY [KEY ...]` (lines 13 and 121). The owner is `$USER` (design line 180). File 4's Task 45a calls it as `bash -c '. deploy/lib/env_add_keys.sh && env_remove_keys …'`. Task 50 should give the same form.
 
-### [NOTE] Task 47 leaves a stale docstring
+### [NOTE] Task 48's "last caller" claim holds only after file 4
 
-The docstring of `OVERVIEW_DB_CONNECT_TIMEOUT_SECONDS` calls the database "the database half of the overview's ten-second budget", a split that ends when the credit line goes. Task 47 deletes the account constant (line 271) but not this text.
+`_validate_credentials` has four callers on `main`: data.py:604, 804, 1793 (the refresh-sp500 command) and 1917. The claim that refresh-sp500 is the last caller holds only once file 4 moves the other three commands to Polygon's or Alpaca's keys (design line 121). I could not check that here.
 
-### [NOTE] `QuotaWaitAborted` is not in any criterion
+### [NOTE] Task 49b's list of `redact_token` callers is incomplete
 
-Three `except QuotaWaitAborted:` clauses (lines 439, 461 and 806) guard the bulk and per-symbol readers. Files 1 and 4 replace those readers, so the clauses should be gone by Task 49. Add `QuotaWaitAborted` to the criterion to confirm it.
+Line 78 names two callers. `api/eodhd_account.py:20,86,99` also imports it (that module goes in Task 47), and `data/universe/reused_tickers.py:25,55` (goes in file 4). The rg criterion on line 82 would still catch any leftover, so only the wording is off.
 
-### [NOTE] A rerun of cutover_180 reinstalls rather than refusing
+### [NOTE] A test the rg criterion forces to change is named by no rule
 
-Task 50 and the design say older cutovers "do not work" once the removed settings are in `REMOVED_SETTINGS`. `_is_installed` (lines 258-266) reads that list, so a rerun falls through to `step_install` → `install()` (lines 269-273). The installer then strips the production key before the stage 5 copy check. Before this slice, a later install commit already sends a rerun down that path, so the change adds little. Say what a rerun does, or exclude `MT_EODHD_API_KEY` from this check.
+This test imports `EODHD_BULK_EOD_BASE_COST`, which Task 49b deletes. The criterion on line 83 requires no `EODHD_BULK` match in `test/`, so the test must change. No rule names it, and the design gives it to stage 4 (design line 665). Name it, or confirm file 4 removes it.
 
-### [NOTE] CI does not run the load tests
+### [NOTE] Task 49a's conditional on `QuotaWaitAborted` clauses
 
-CI runs `pytest test/unit -m "not database"` only. The 3.9 s status NFR (design lines 629-630) and the overview and operations tests are checked once here and not gated afterwards. This breakdown adds no load test, so the gating rule does not apply. Recorded for the PM.
+Line 68 says the `except QuotaWaitAborted` clauses in `daily.py` go "if stage 4 has left one". On `main` there are three (lines 439, 461, 806). The rg criterion on line 71 enforces removal, so the conditional adds nothing. List them, or say all of them go.
 
-### [NOTE] Task 52 asks for test names it does not give
+### [NOTE] The cutover script must not call `Settings()` before Step 4
 
-Line 129 asks for passing tests for "volume after a split, a ticker change, the four spin-offs" to be "noted here by name", but names none. The spin-off test is in file 4 (line 97, CTVA, MSGK, ENVX, IP; fixtures at line 53). The agent should write the names it finds.
+`reject_removed_settings` runs inside `Settings.__init__` (line 149). While the main `.env` still holds `MT_EODHD_API_KEY`, which it does until Step 4, any `Settings()` call fails. Step 1 needs the database URL for `read_history_weeks`. The shared helper reads `.env` as text (`scripts/cutover_common.py`), but the cutovers `cutover_083` and `cutover_174` call `Settings()` and predate the refusal. Task 51 should say the script gets the URL through `cutover_195_common`'s text read.
 
-### [NOTE] Phase 7 item 3 is worded as an instruction
+### [NOTE] CHANGELOG.md is not in the design's list of documents to update
 
-"EODHD's subscription has no use once that pass has run" is a fact, not a step. Cancelling a paid subscription is outside the agent's access, so the line should stay a note with no action attached.
+The design's update list (design lines 651–652) has four documents, not `CHANGELOG.md`. Keep it only if the slice convention requires an entry.
 
-### [PASS] Task 48's `_validate_credentials` and S&P 500 claims hold
+### [NOTE] Phase 7 evidence omits six index checks the design names
 
-The function has callers at lines 604, 804, 1793 and 1917. File 4 line 156 says that after stage 4 its only caller is `refresh-sp500`, so "whose last caller it is" holds. `config/lists/sp500.txt` has 503 symbols, as Task 48 expects.
+The design's success criterion (design lines 633–634) names `VIX`, `NDX`, `GSPC`, `DJI`, `TNX` and `DXY` as indexes that must be in `sources.yaml`. Phase 7 checks only "no active index without a line" (line 149), which covers them only if they are active. Name them.
 
-### [PASS] Task 49's `redact_token` callers are all removed before it goes
+### [NOTE] Subscription cancellation is an action for a person
 
-The other callers are `symbol_list_update.py` (file 3 line 195), `credit_report.py` and `eodhd_account.py` (Task 47), and `reused_tickers.py` (stage 4). The claim holds.
+Line 150 says the subscription "has no use" once the pass has run. Cancelling a paid subscription is an action outside the repo that the plan doesn't need in order to finish. It is informational, so this is a note rather than a step.
 
-### [PASS] Task 49's column comment target is correct
+### [PASS] Task 47 and 48 targets match the code
 
-Migration 015 declares `eodhd_type`, `eodhd_exchange` and `delisted_at_eodhd` there, as Task 49 says.
+The following exist as the tasks describe: `make_credit_executor` (line 55), `CREDIT_EXECUTOR_THREADS` (44), `get_credits` (136–180), `api/credit_report.py`, `api/eodhd_account.py`, and the importers listed in design lines 159–161. `CreditsRecord.from_usage` (`models/operations.py:213`) and `CreditsResponse`'s `error` field exist. The overview JSON has both `credits` and `credits_text` keys (`cli/rendering/overview.py:362`, `:372`). The constants (`constants.py:249`, `:271`, `:279`) and `refresh-sp500` (`cli/commands/data.py:1778`) match. `config/lists/sp500.txt` has 503 entries. `test_146_part1_nfrs.py` names `sp500-snapshot.txt` (lines 82 and 90).
+
+### [PASS] Cross-file references resolve
+
+Task 34d exists in file 3 (line 202) and removes `redact_token` from `symbol_list_update.py` (line 208). Task 45a exists in file 4 (line 225). `cut_195_fixtures.py` and `cutover_195_common.py` with `require_passed` are created in file 1 (lines 85, 281, 288). `read_history_weeks` exists (`src/manta_trading/data/acquisition/alpaca_minutes/plan.py:106`). `REMOVED_SETTINGS` (`config/__init__.py:46`), `SERVICE_ENV_REMOVED_KEYS` (`deploy/lib/service_env.sh:30`) and `env_remove_keys` (`deploy/lib/env_add_keys.sh:121`) exist. Migration 015 is in `market/schema/migrations/minute.py:1448`, as Task 49b says.
+
+### [PASS] Task order holds
+
+49a precedes 49b, and `QUOTA_BUCKET_VAR` stays until the client goes. Tasks 47 and 48 remove the `redact_token` and `eodhd_api_key` readers that 49b and 50 need gone. The `eodhd_api_key` settings field (`config/__init__.py:158`) goes in 50, after its readers in 47, 48 and 49b. The remaining readers are stage-4 files. No circular dependency. The commit markers sit at 48, 49a, 49b, 50, 51 and 52, each after a state the task's tests cover.
 
 ### Run Digest
 
-- Response length: 17731 chars
+- Response length: 20407 chars
 - Response is newline-free: no
-- Tool calls made: 42
-- Tool calls failed: 0
+- Tool calls made: 66
+- Tool calls failed: 1
 - Stop reason: end_turn
 - Output budget: backend default
 - System prompt: preset+append
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 43
-- Tokens — prompt / cached / cache write / completion / reasoning: 3140380 / 2903571 / 236771 / 161017 / not computed
-- Duration: 633.1 s
-- Cost: $0.61 (provider)
+- Turns: 67
+- Tokens — prompt / cached / cache write / completion / reasoning: 3604417 / 3367823 / 236548 / 162675 / not computed
+- Duration: 638.9 s
+- Cost: $0.63 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 18
+- Finding-shaped matches — whole response: 20
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 18
-- Finding-shaped matches — surviving validation: 18
+- Finding-shaped matches — in findings section: 20
+- Finding-shaped matches — surviving validation: 20

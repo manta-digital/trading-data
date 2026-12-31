@@ -17,7 +17,7 @@ projectState: 'State when this file starts, on the slice branch: files 1 to 3 ar
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 3
+revision_number: 4
 ---
 
 # Tasks: Replace EODHD (4 of 5: splits, dividends, history and the switch)
@@ -28,6 +28,19 @@ revision_number: 3
 - Decisions implemented: D8 (splits and dividends by date, prices decide), D9 (the switch checks its own evidence), the last part of D2 (new stocks from Alpaca), and the stage 4 column of "What Is Deleted, and When".
 - The conventions and the rule for existing tests in file 1 apply here.
 - Next: file 5, the removal.
+
+**What file 3 has built and deleted when this file starts.** Stage 4 has two task files. File 3 (Tasks 29 to 35) is its first half and builds all of D7, the symbol list and the identity of a company. So nothing of D7 is a task here, and code on `main` that still reads EODHD's list is gone from the slice branch.
+
+| Done in file 3 | Task |
+|---|---|
+| `data/base/exchange_codes.py`; `move_history.py`, `rebuild.py`, `migrations/index_symbols.py` and `test/quote_support/seed.py` import from it, no longer from `data/eodhd_ticker.py` | 30 |
+| Migration 083: `instruments.figi` and `instruments.cik`; both are written | 30 |
+| In `api/polygon.py`: the reader that follows page links, `to_polygon_symbol`. `data/universe/polygon_symbols.py`: `fetch_active`, `fetch_ended` | 31 |
+| `MoveKind.TICKER_CHANGE` and `MERGE`; `data/universe/ticker_changes.py`; the moves; `merge_history.py` | 32a to 33b |
+| `run_symbol_list_update` takes Polygon's source on a session its caller holds; the daily pass and `mt data instruments update` use it, and the command asks for Polygon's key, not through `_validate_credentials` | 34a to 34b-2 |
+| Deleted with their tests: `eodhd_symbol_list_client.py`, `reused_tickers.py`, `populate_delisted_dates.py` with its command, `fetch_v1_universe`, `filter_v1_universe` | 34d |
+
+What still imports `data/eodhd_ticker.py` when this file starts: `daemon/daily.py` (until Task 40) and the two `providers/eodhd.py`, which go with it in Task 43. What still calls `_validate_credentials`: `ca update` (until Task 41d) and `refresh-sp500` (file 5).
 
 **Decided during the breakdown** (the design is updated to match)
 
@@ -41,8 +54,8 @@ revision_number: 3
 - *Alpaca's answer* on a split or a dividend is its event in `/v1/corporate-actions`, which reaches back to 2016 (checked on 2026-12-31). An event it does not list counts as no answer, since a gap in its list proves nothing. So no stored row goes by majority alone.
 - *Two sources agree* on a split when ex-date and ratio are the same, the ratio within 0.1% (`SPLIT_RATIO_AGREES`). On a dividend when the ex-date is the same and the day's sum is within `DIVIDEND_AGREES` (0.5%, as in the daily comparison), or `FOREIGN_DIVIDEND_AGREES` (1%) if it was converted.
 - *A dividend without a rate* is not stored in a wrong currency. It is reported as refused, and the nightly read asks for the rate again while the ex-date is in the window. The other actions of that read are stored. A row stored earlier stays.
-- *Refused actions* go into the daily pass's row in `pass_runs`: a pass that read splits and dividends, or spin-offs, adds one line to `detail`, `corporate actions: {n} refused` with symbol, ex-date and reason of the first ten, also when n is 0. A pass that read neither adds none. The health row takes the lines of all daily passes of the newest UTC day that has one, so a second read that day, of the spin-offs alone, does not hide the first. One module writes and reads that line, as `symbol_list_report.py` does for its own.
-- *Which company an action belongs to.* Polygon and Alpaca file it under a ticker, without a FIGI. It goes to the company that held the ticker on the ex-date: the `X_old…` row whose `delisted_date` is on or after that day, the earliest such row if there are several; otherwise the ticker's present row; and if the ticker has moved on (NXTC), the row it moved to.
+- *Refused actions* go into the daily pass's row in `pass_runs`: a pass that read splits and dividends, or spin-offs, adds one line to `detail`, `corporate actions: {n} refused` with symbol, ex-date and reason of the first ten, also when n is 0. A pass that read neither adds none. The health row takes the lines of all daily passes of the newest UTC day that has one, so a second read that day, of the spin-offs alone, does not hide the first. One module, `data/adjustment/refused_actions.py`, writes and reads that line, as `symbol_list_report.py` does for its own.
+- *Which company an action belongs to.* Polygon and Alpaca file it under a ticker, without a FIGI. It goes to the company that held the ticker on the ex-date, by the first of these that applies: the `X_old…` row whose `delisted_date` is on or after that day, the earliest if there are several; the ended listing of the ticker that ends after that day, if its FIGI is that of a row of ours (NXTC leads to AVRX); the ticker's present row.
 - *Alpaca refuses at the cutover.* That is no answer, as for an event it does not list: the stored rows stay and are listed with that reason. The switch goes on, because nothing wrong is written.
 - *Causes are looked up for the mornings saved so far.* The cutover checks again in Phase 7, and the agent running it adds the causes of new differences. No task here waits for the tenth morning.
 
@@ -51,8 +64,8 @@ revision_number: 3
 ### Task 36: Real answers of splits, dividends and spin-offs (effort 1)
 
 - [ ] **Add the subcommand `actions` to `scripts/cut_195_fixtures.py`**, from the saved folders in `/data/provider-compare`
-  - [ ] Polygon: a forward and a reverse split; two dividends of one symbol on one ex-date; dividends in CAD and JPY; three pages with links.
-  - [ ] Alpaca, into `test/fixtures/alpaca_actions/`: a reverse split and two cash dividends from `2026-12-31/alpaca_all.json.gz`, and a forward split from `alpaca_actions.json.gz` of the folder named next. Spin-offs of CTVA, MSGK, ENVX and IP, and one whose new security has no ticker (`950CVR019`). They are in `alpaca_other.json.gz` of the folder `history-2026-10-01-2026-12-29`.
+  - [ ] Polygon: a forward and a reverse split; two dividends of one symbol on one ex-date; dividends in CAD and JPY, all from the folder `history-2026-10-01-2026-12-29`. The saved files hold the pages joined, so three linked pages are read once from Polygon with a small page limit.
+  - [ ] Alpaca, into `test/fixtures/alpaca_actions/`: a reverse split and two cash dividends from `2026-12-31/alpaca_all.json.gz`, and a forward split from `history-2026-10-01-2026-12-29/alpaca_actions.json.gz`. Spin-offs of CTVA, MSGK, ENVX and IP, and one whose new security has no ticker (`950CVR019`). They are in `alpaca_other.json.gz` of the folder `history-2026-10-01-2026-12-29`.
   - [ ] The daily bars around each spin-off, of parent and new security, and the currency rates of the needed sessions.
 - [ ] **Write `test/fixtures/alpaca_actions/README.md`** and extend `test/fixtures/polygon/README.md`
 - [ ] **Success criteria**
@@ -65,39 +78,41 @@ revision_number: 3
 - [ ] **Write `data/adjustment/providers/polygon.py`** (D8): by ex-date window, and the full history of one symbol, as `Split` and `Dividend` of `k_factor.py`
   - [ ] Dividends of one ex-date are added up after conversion. The rate is that of the session before the ex-date.
   - [ ] The caller says which dividends are stored. Rates are read only for the sessions of the others.
-  - [ ] Only symbols we have are returned, each action under the company that held the ticker, by the rule in the Context Summary. That rule is a function of its own: Task 45c gives it the answers saved before the moves.
+  - [ ] Only symbols we have are returned, each action under the company that held the ticker, by the rule in the Context Summary. That rule is a function of its own. It takes the actions as filed, our rows (symbol, FIGI, `delisted_date`) and ended listings, and reads nothing itself. The nightly read and `ca update` pass it the first page of `fetch_ended` (Task 31), one call; the cutover passes the whole list.
   - [ ] One symbol's history is asked for by `to_polygon_symbol` (Task 31).
 - [ ] **Test it**
   - [ ] Two dividends on one ex-date: one row with the sum.
   - [ ] A dividend in another currency is converted at the rate of the session before. A currency Polygon has no rate for: that dividend is returned as refused, the others as read. The next read asks for the rate again.
   - [ ] All dividends in another currency are stored already: no rate is asked for.
-  - [ ] A dividend read whose third page fails stores nothing.
+  - [ ] The third page of a dividend read fails: the reader raises and returns nothing.
   - [ ] A split filed under the old ticker after a change is stored under the new one.
   - [ ] A reused ticker: a split from before the old holder's `delisted_date` goes to `X_old`, one after it to `X`.
 
 ### Task 38: Storing them (effort 3)
 
-- [ ] **Add to `split_refresh.py` and `dividend_refresh.py`** a function each that stores what a window or a full history says, with source `polygon`. Splits are written and removed only through `split_store` (Task 7). The rules on contradicting prices stay
+- [ ] **Add to `split_refresh.py` and `dividend_refresh.py`** a function each, `store_split_window` and `store_dividend_window`, that stores what a window or a full history says, with source `polygon`. Splits are written and removed only through `split_store` (Task 7). The rules on contradicting prices stay
   - [ ] `refresh_splits`, `refresh_dividends` and the runner's `_refresh_histories` keep reading EODHD until Task 41a, so that the pass works in between.
-  - [ ] One constant names the dividend sources that may be replaced: `eodhd` and `polygon`. The upsert sets `source` as well; today it keeps the old word.
+  - [ ] One constant names the dividend sources that may be replaced: `eodhd` and `polygon`. The upsert sets `source` as well; today it keeps the old word. `store_dividend_history` uses the constant too, where it now counts every row not from `eodhd` as corrected by us: until Task 41c it meets rows that say `polygon`.
   - [ ] Both reads finish before the first write.
 - [ ] **Test it** (integration)
   - [ ] A split in the window that prices contradict is refused and counted. A stored one the window lacks goes only if prices contradict it or it moved.
   - [ ] A stored split from before the window is not touched, also when the window lacks it.
   - [ ] A dividend row from `alpaca` or `rescaled` stays. One from `eodhd` is replaced and then says `polygon`. One from `polygon` is replaced again.
+  - [ ] A dividend read fails on its third page: nothing of the window is stored.
+  - [ ] Through `store_split_window`, one window after the other: a split is added, read again, comes with another ratio, and is missing while prices contradict it. The volumes end as they began. (Task 7 tests the same order on `split_store` alone.)
   - [ ] A split of the window rescales the older volume. The same window stored twice changes nothing, volumes included.
 
 **Commit**: `feat: store splits and dividends by ex-date window`
 
 ### Task 39: Spin-offs (effort 3)
 
-- [ ] **Take the connection to Alpaca out of `TradedBarsClient`** into `api/alpaca_data.py`: headers, retry policy and the walk over the pages. A caller gives the address, the parameters and what reads a page. `TradedBarsClient` uses it and behaves as before; its tests stay as they are.
+- [ ] **Take the connection to Alpaca out of `TradedBarsClient`** into `api/alpaca_data.py`: headers, retry policy and the walk over the pages. A caller gives the address, the parameters and what reads a page. `TradedBarsClient` uses it, keeps its parameters `policy` and `transport` and behaves as before; its tests stay as they are.
 - [ ] **Write `data/adjustment/providers/spin_offs.py`** (D8): read Alpaca's `/v1/corporate-actions` for the window, and turn each event into a split with source `alpaca`
   - [ ] It reads through `api/alpaca_data.py`.
   - [ ] The ratio is C / (C − r × O): C the parent's close of the session before, O the new security's first open, r the shares handed out per share held, `new_rate` / `source_rate`.
-  - [ ] Both prices come from `TradedBarsClient.fetch`. The splits are written through `split_store`.
+  - [ ] Both prices come from `TradedBarsClient.fetch`. The splits are written through `split_store`, whose caller names the source, here `alpaca`: `Split` itself has none.
   - [ ] An event whose new security has no ticker or no price, or whose value is the parent's close or more, is returned as refused, with its reason, and not stored.
-- [ ] **Read Alpaca's splits and dividends too**, from the same address, for some symbols and a window, as `Split` and `Dividend`: `forward_splits` and `reverse_splits` (`new_rate` to `old_rate`), `cash_dividends` (`rate`), those of one ex-date added up. Only the cutover uses it (Tasks 44 to 45c)
+- [ ] **Read Alpaca's splits and dividends too**, from the same address, for some symbols and a window, as `Split` and `Dividend`: `forward_splits` and `reverse_splits` (`new_rate` to `old_rate`), `cash_dividends` (`rate`), those of one ex-date added up. Only the cutover uses it (Tasks 44a to 45c)
 - [ ] **Test it**
   - [ ] A forward split, a reverse split and two dividends on one ex-date come out as Polygon's would. A refusal raises the client's error.
   - [ ] CTVA, MSGK, ENVX and IP: each ratio is one the stored prices do not contradict (`split_evidence.py`).
@@ -126,9 +141,10 @@ revision_number: 3
 
 Tasks 41a and 41b are one commit: the migration, the move and the state row belong together.
 
-- [ ] **Write migration 084** (stage 4 of the schema section): the state rows of the rounds `splits` and `dividends` deleted, `__bulk_ca__` to `polygon`, the default of `splits.source` and `dividends.source` dropped
+- [ ] **Write migration 084**, the second of stage 4; the first, 083 with `figi` and `cik`, is in Task 30: the state rows of the rounds `splits` and `dividends` deleted, `__bulk_ca__` to `polygon`, the default of `splits.source` and `dividends.source` dropped
 - [ ] **Move the step into `run_daily_cycle`** (D8, Data Flow), before the work list is made. The cycle returns early when no stock is left to do, and after a failed read at 00:35 that is the case at 12:35
   - [ ] `ca_update_due` stays the gate, and is asked there; the block at the head of the runner's `_loop` goes. It and `_advance_ca_sentinel` name `'eodhd'` in their SQL; both now use `polygon`, from one constant.
+  - [ ] The client is the one `run_daily_cycle` has had since Task 9b.
   - [ ] It reads the ex-dates of the last `CORPORATE_ACTIONS_WINDOW` (30 days, a constant), and stores them with Task 38. The mark advances when both are stored. If it fails, the bars are read all the same, the cycle raises at the end, and the 12:35 firing reads again.
   - [ ] A run limited to some symbols skips it.
   - [ ] The `Runner` loses `run_ca_update`. `make_ca_update_fn` goes with its two uses in `daemon run` (`cli/commands/data.py`).
@@ -168,17 +184,17 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 ### Task 41d: `mt data ca update` (effort 2)
 
 - [ ] **Change the command**: the window from Polygon, set by `--since`; full histories for `--symbol` and `--list`. It runs inside `polygon_session` and shares its reading and storing with the pass. It prints the refused actions
-- [ ] **It asks for `MT_POLYGON_API_KEY`**, no longer for EODHD's through `_validate_credentials`. That function has one caller left, `refresh-sp500`, and goes with it in file 5
+- [ ] **It asks for `MT_POLYGON_API_KEY`**, no longer for EODHD's through `_validate_credentials`. That function has one caller left, `refresh-sp500`, and goes with it in file 5. The two others it has on `main` went in file 3: `instruments update` in Task 34b-2, `populate-delisted-dates` in Task 34d
 - [ ] **Delete `adjustment/ingest.py`**, which no caller needs any more: `ingest_corporate_actions`, `IngestResult`, `upsert_splits` and `upsert_dividends`, which writes the source `eodhd` over any row. Their re-exports in `adjustment/__init__.py` go too. `Split` and `Dividend` come from `k_factor.py`
 - [ ] **Test it**
   - [ ] The default window, `--since`, `--symbol` and `--list` with two symbols each ask for what they should.
   - [ ] `--symbol` stores a correction to a split from three years ago.
   - [ ] `--symbol` leaves a dividend from `alpaca` or `rescaled` as it is.
   - [ ] With only Polygon's key set it runs; without it, it fails with a message.
-- [ ] **Update the existing tests**: `test_data_ca.py`, `test_ca_update.py` (D8)
+- [ ] **Update the existing tests**: `test_data_ca.py`, which no longer imports `EODHD_BULK_EOD_BASE_COST`, and `test_ca_update.py` (D8)
 - [ ] **Correct `README.md`**, whose line on `ca update` counts EODHD credits
 - [ ] **Success criteria**
-  - [ ] `rg "adjustment.ingest|ingest_corporate_actions|IngestResult|upsert_(splits|dividends)" src test scripts` finds nothing.
+  - [ ] `rg "adjustment.ingest|ingest_corporate_actions|IngestResult|upsert_(splits|dividends)" src test scripts` finds only docstrings in `adjustment/providers/`, which Task 43 deletes or empties.
 
 ### Task 42: Health rows for the actions (effort 1)
 
@@ -192,7 +208,7 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 ### Task 43: Delete the EODHD readers and their settings (effort 2)
 
-- [ ] **Delete by the design's table, stage 4**: `providers/bulk_ca.py`, `providers/eodhd.py`, `providers/_http.py`, `acquisition/daily/provider.py`, `daily/providers/`, `eodhd_ticker.py`, their tests, and the constants `SPLIT_REFRESH_*` and `DIVIDEND_REFRESH_*`. `providers/__init__.py` is emptied.
+- [ ] **Delete by the design's table, stage 4**, what file 3 has not deleted yet (the table at the top; Task 34d took the three modules in `universe/`): `providers/bulk_ca.py`, `providers/eodhd.py`, `providers/_http.py`, `acquisition/daily/provider.py`, `daily/providers/`, `data/eodhd_ticker.py`, whose last importers are in this list, their tests, and the constants `SPLIT_REFRESH_*` and `DIVIDEND_REFRESH_*`. `providers/__init__.py` is emptied.
 - [ ] **Remove the settings `MT_DAILY_PROVIDER` and `MT_CORPORATE_ACTIONS_PROVIDER`** by the design's rule: in `config/__init__.py` the fields `daily_provider` and `corporate_actions_provider`, the import of `DailyProviderName`, and an entry with its reason in `REMOVED_SETTINGS`; `SERVICE_ENV_REMOVED_KEYS`, `.env_sample`, `README.md`. `deploy/manta-trading.env.example` holds neither
 - [ ] **Correct the comment in `data/kalshi/constants.py`** that names `providers/_http.fetch_with_retry`
 - [ ] **Update the existing tests**: `test_settings.py`, `test_install_production.py`
@@ -202,7 +218,7 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 **Commit**: `refactor: delete the EODHD readers of the daily pass`
 
-### Task 44: The evidence for the switch (effort 4)
+### Task 44a: The evidence for the switch (effort 3)
 
 - [ ] **Write the check in `scripts/cutover_195_corporate_actions.py`** (`--evidence DIR --check`, D9), the comparison in a module of its own beside it
   - [ ] Find the complete mornings.
@@ -214,21 +230,26 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 - [ ] **Test it**
   - [ ] With nine mornings saved, `--check` exits non-zero and says nine. A folder with a broken file and the `history-…` folder do not count.
   - [ ] One example of each cause. A cause written by hand is kept. A converted dividend 0.5% off agrees, one 2% off is a difference.
-- [ ] **Run it on the mornings saved so far** and look up the differences without a cause
+
+**Commit**: `feat: check the evidence for leaving EODHD`
+
+### Task 44b: The causes of the mornings saved so far (effort 2)
+
+- [ ] **Run the check on them** and look up the differences without a cause
   - [ ] Fill in `cause`. If Polygon is wrong in a way that would reach our data, change the reading and add a test.
   - [ ] Note here how far the converted dividends are off.
 - [ ] **Success criteria**
-  - [ ] Every difference of the mornings saved so far has a cause. The file is committed.
+  - [ ] Every difference of the mornings saved when this task began has a cause, and the run counts none without one. The file is committed.
 
-**Commit**: `feat: check the evidence for leaving EODHD`
+**Commit**: `docs: name the causes of the provider differences`
 
 ### Task 45a: The cutover of stage 4, up to the installation (effort 3)
 
 - [ ] **Write Steps 1 to 5 of the script** (Migration Plan; D7, "Pairs that already exist"; D8, "Stored history"). Its steps:
   - [ ] Step 1: Refuse unless `--check` passes, `read_history_weeks` is empty and `require_passed("holes")`, the report of stage 3.
   - [ ] Step 2: Hold the timers and open one `polygon_session` for the whole run.
-  - [ ] Step 3: Read Polygon's splits and dividends since 2016-01-04 and, for the symbols with a difference from the stored rows, Alpaca's events from `/v1/corporate-actions` (Task 39) into a folder. A rerun goes on after the last saved page. The answers are saved as filed, under Polygon's tickers. If Alpaca refuses after its client's retries, that is saved as "refused" for those symbols, and the script goes on.
-  - [ ] Step 4: Save `splits`, `dividends`, `instruments` and `acquisition_state`, open the files and count them. Forward only: this step is what allows it.
+  - [ ] Step 3: Read Polygon's splits and dividends since 2016-01-04 and, for the symbols with a difference from the stored rows, Alpaca's events from `/v1/corporate-actions` (Task 39) into `/data/backup/195-corporate-actions-{stamp}/answers/`, with Polygon's whole list of ended tickers. One file per page, written under a temporary name and renamed. A rerun finds the folder in force (Task 12a) and goes on after the last saved page. The answers are saved as filed, under Polygon's tickers. If Alpaca refuses after its client's retries, that is saved as "refused" for those symbols, and the script goes on.
+  - [ ] Step 4: Save `splits`, `dividends`, `instruments` and `acquisition_state` into the same folder, unless they are there; open the files and count them. Forward only: this step is what allows it.
   - [ ] Step 5: Remove the two settings from the checkout's `.env`, install the release, apply migrations 083 and 084. `env_remove_keys` is a shell function: call it by `bash -c '. deploy/lib/env_add_keys.sh && env_remove_keys …'`, in `cutover_195_common.py`, because stage 5 needs it too.
 - [ ] **Test it**
   - [ ] Killed after every step and run again: the first backup files are kept, and Step 3 asks for no page twice.
@@ -242,15 +263,15 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 - [ ] **Write Steps 6 and 8 and the dry run**
   - [ ] Step 6: Run the symbol-list update as a dry run and save its merges to `/data/backup/195-merged-tickers-{stamp}.csv`: old symbol, kept symbol, FIGI or CIK, and first and last bar of both. Then run it. Both are calls of `run_symbol_list_update` in the script's own process, with the client whose lock Step 2 took. The command would find the lock taken.
-  - [ ] Step 8: Read the spin-offs once and print the answer. A refusal does not stop the script.
-  - [ ] `--dry-run` prints merges, ticker changes, reused tickers, delisted rows and corrections (Task 45c), and writes only its own folder. It skips Step 1, so it runs before the ten mornings are there, and holds no timer. It takes the Polygon lock.
+  - [ ] Step 8: Read and store the spin-offs of the window once, as the nightly step does (Task 41b), and print the answer. A refusal does not stop the script.
+  - [ ] `--dry-run` prints merges, ticker changes, reused tickers and delisted rows, and writes only its own folder. It skips Step 1, so it runs before the ten mornings are there, and holds no timer. It takes the Polygon lock.
 - [ ] **Test it**
   - [ ] Step 6 runs while the script holds the Polygon lock. Killed between the dry run and the run: the rerun keeps the first list.
   - [ ] `--dry-run` with one morning saved runs, prints each kind of line, and leaves database, timers and `.env` as they were.
 
 ### Task 45c: The cutover of stage 4, stored history (effort 3)
 
-- [ ] **Write Step 7**: compare each stored split and dividend since 2016-01-04 with Polygon's, and let Alpaca's answer decide a difference. Step 6 has moved tickers since Step 3 saved the answers, so both are first given to the company that held the ticker, by the function of Task 37. Write through `split_store` and the dividend store of Task 38
+- [ ] **Write Step 7**: compare each stored split and dividend since 2016-01-04 with Polygon's, and let Alpaca's answer decide a difference. Step 6 has moved tickers since Step 3 saved the answers, so both are first given to the company that held the ticker, by the function of Task 37 with the ended listings saved in Step 3. Write through `split_store` and the dividend store of Task 38
 
 | Stored | Polygon | Alpaca agrees with | Then |
 |---|---|---|---|
@@ -261,12 +282,13 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 | Does not have it | Has it | Polygon | Add Polygon's |
 | Does not have it | Has it | Not Polygon, or no answer | Not added, listed |
 
+- [ ] **Add the corrections to `--dry-run`**: how many splits and dividends would be taken, added and listed. It makes no moves, so it compares by the rows as they are and says so
 - [ ] **Write the list** `kept-differences.csv` in the folder `195-corporate-actions-{stamp}/`: symbol, ex-date, the three values, and why the row was kept
 - [ ] **Test it**
   - [ ] Each line of the table, for a split and for a dividend, and `kept-differences.csv` with its lines.
   - [ ] A reused ticker: a split of the old company, filed under `X`, is compared with the rows of `X_old` and not added to `X`. A ticker that changed: its old splits are compared with the new ticker's.
   - [ ] Alpaca refused: no stored row changes, and each difference is listed with that reason.
-  - [ ] Run twice: the second time writes nothing.
+  - [ ] Run twice: the second time writes nothing. `--dry-run` prints the three numbers and writes no row.
 
 ### Task 45d: The cutover of stage 4, its end (effort 2)
 
@@ -287,7 +309,7 @@ Tasks 41a and 41b are one commit: the migration, the move and the state row belo
 
 - [ ] **Amend `140-arch`**: the daily symbol list, `mt data ca`, and the throttling by credits
 - [ ] **Update** `runbooks/100-production-operations.md` (commands, order of the pass, health rows), `reference/daily-price-quality.md`, `README.md`, `CHANGELOG.md`
-- [ ] **Run the closing checks**: unit tier, integration tier, format, lint, types and `test/load/test_167_data_status_nfr.py`. Compare with Task 1 of file 1; nothing new fails
+- [ ] **Run the closing checks**: unit tier, integration tier, format, lint, types, `test/load/test_167_data_status_nfr.py`, and `test_146_part1_nfrs.py` and `test_146_part2_nfrs.py`, which build a `Runner`. Compare with Task 1 of file 1; nothing new fails
 - [ ] **Run walkthrough step 4.** It exits non-zero until ten mornings are saved, which is no failure of this task. Note its numbers here.
 - [ ] **Success criteria**
   - [ ] The pass without `MT_EODHD_API_KEY` (Task 41a) is green, and `rg "import.*eodhd_get|eodhd_get\(" src` finds only `api/eodhd_sync.py`.

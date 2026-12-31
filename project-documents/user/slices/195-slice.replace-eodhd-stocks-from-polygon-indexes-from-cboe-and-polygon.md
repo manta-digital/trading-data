@@ -92,6 +92,7 @@ New modules, all under `src/manta_trading/`:
 | `data/adjustment/providers/polygon.py`, `providers/spin_offs.py` | 4 | Splits and dividends by ex-date window; spin-offs |
 | `data/universe/polygon_symbols.py`, `ticker_changes.py` | 4 | The symbol list turned into the row shape `build_upsert_rows` reads (D7), and who holds a ticker now (D7) |
 | `data/universe/merge_history.py` | 4 | Joins a company stored under two tickers (D7) |
+| `data/adjustment/refused_actions.py` | 4 | Writes and reads the line of refused actions in `pass_runs` (D8) |
 | `data/base/exchange_codes.py` | 4 | `with_exchange`, `EODHD_INDEX_EXCHANGE` and `EODHD_US_EXCHANGE`, moved from `data/eodhd_ticker.py` |
 | `cli/commands/health_daily_sources.py` | 1, 2, 4 | Health rows `stock bars`, `indexes`, `corporate actions`, `spin-offs` |
 
@@ -401,7 +402,7 @@ ending in `.CALC`, venue `CALC`, calendar NYSE. EODHD's breadth series end and s
 - For NYSE and for NASDAQ: stocks up, down and unchanged, volume up and down, and TRIN, which is a
   quotient of four of these. That is 12 series, close-only. They need only two days of bars. They keep
   EODHD's codes: `ADVN`, `DECN`, `UNCN`, `AVVN`, `DVCN`, `TRIN` and `ADVQ`, `DECQ`, `UNCQ`, `AVVQ`, `DVCQ`,
-  `TRINQ`. The sessions the stock bars re-read are calculated again.
+  `TRINQ`. The last five sessions, which the stock bars re-read, are calculated again, and so is every session the stocks got late.
 - They count common stocks by listing exchange (`eodhd_exchange` is `NYSE` or `NASDAQ`, not `NYSE ARCA`,
   `NYSE MKT` or `AMEX`), delisted ones while they traded; the day before is adjusted for a split.
 - They start on 2025-01-02 and are calculated forward from then. Earlier years are in EODHD's
@@ -509,7 +510,8 @@ Status: decided
 - **Refused actions** are named in the daily pass's row in `pass_runs`, by each pass that read actions; the health row
   `corporate actions` shows those of all passes of the newest such day.
 - **Whose action.** It is filed under a ticker, and goes to the company that held the ticker on the ex-date: an `X_old` row up to its
-  `delisted_date`, then the present row, or the row a ticker change led to.
+  `delisted_date`, then the row of ours whose FIGI is that of the listing that ended after that day, then the ticker's present row. This
+  takes one page of ended tickers more.
 - **Stored history changes only by majority.** At the cutover, where the stored row and Polygon
   differ, Alpaca's `/v1/corporate-actions` decides. Two sources agree on the same ex-date with the same ratio, or an
   amount within `DIVIDEND_AGREES` (0.5%; converted ones 1%). An event Alpaca does not list is no answer, so no
@@ -571,7 +573,8 @@ rollup jobs and the two coverage commands of D4.
 
 The cutover scripts are `scripts/cutover_195_{prices,indexes,corporate_actions,remove}.py`; stage 3 has its
 hole script. Each step checks what is already done and then acts, so **a rerun after a kill completes the
-work**; undo is never needed for that. A rerun keeps the first backup files. They are in `/data/backup/`, named with the run's
+work**; undo is never needed for that. A rerun keeps the first backup files, also after a run
+that failed or passed; only a cutover after an `--undo` saves the values anew, and `--undo` reads the file of the cutover it takes back. They are in `/data/backup/`, named with the run's
 `{stamp}` (UTC, `%Y%m%dT%H%M%SZ`), and a script opens and counts them before its first write. Each run leaves a report in
 `project-documents/user/notes/`, and the next stage's script refuses unless the newest one says PASS. Stage 3's
 filling leaves one too.
@@ -580,7 +583,7 @@ filling leaves one too.
 | Stage | Switches | Saved first | Way back |
 |---|---|---|---|
 | 1 | Stock bars; state rows to `polygon` | `195-prices-{stamp}.csv`: symbol, day, old prices | `--undo`: state rows to `eodhd`, old prices back, previous version. Volume stays in today's shares in both. |
-| 2 | Indexes, breadth; index state rows by source | `195-ended-indexes-{stamp}.csv`: old flag and end date of every index | `--undo`: index state rows, flags and dates back, `.CALC` rows marked ended, previous version |
+| 2 | Indexes, breadth; index state rows by source | `195-ended-indexes-{stamp}.csv`: old flag and end date of every index | `--undo`: index state rows, flags and dates back, `.CALC` rows marked ended with a date, previous version |
 | 3 | Nothing; adds missing bars | `195-daily-holes-{stamp}.csv`: each bar added | Forward only |
 | 4 | Splits, dividends, symbol list | `195-corporate-actions-{stamp}/`: all of `splits`, `dividends`, `instruments`, `acquisition_state`; `195-merged-tickers-{stamp}.csv` | Forward only: faults are fixed from these files |
 | 5 | Removes EODHD | `eodhd-indexes-final-{date}/` | Forward only |
@@ -804,7 +807,7 @@ Companies (fixtures in `test/integration/symbol_list_support.py`):
 - Before stage 5, `cutover_195_remove.py` saves all index histories from EODHD, by a request of its own, since
   the client is deleted in the same release and with the key from the checkout's `.env`, to
   `/data/backup/eodhd-indexes-final-{date}/` (one call for each stored index but `.CALC`, ended ones included) and checks that every file
-  opens.
+  opens. An index EODHD does not know any more (404 or an empty answer) is listed in the folder and in the report.
 - `140-arch` is amended with the stage that changes it: in stage 4 the sections on the daily symbol list,
   `mt data ca` and the throttling by credits; in stage 5 those on EODHD's backfill, refetch, constants and
   known data limitations.
@@ -813,4 +816,4 @@ Companies (fixtures in `test/integration/symbol_list_support.py`):
 ### Special Considerations
 
 - Every URL that carries a key is kept out of logs and errors. Polygon and Alpaca take the key in a
-  header; EODHD takes it in the URL until stage 5.
+  header; EODHD takes it in the URL until stage 5, so its errors are raised anew without the address and without the original error.

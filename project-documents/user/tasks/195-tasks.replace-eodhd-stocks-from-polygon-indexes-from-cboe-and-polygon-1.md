@@ -17,7 +17,7 @@ projectState: 'Release 0.32.10 is in production. EODHD supplies the daily stock 
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 3
+revision_number: 4
 ---
 
 # Tasks: Replace EODHD (1 of 5: stock bars)
@@ -64,10 +64,11 @@ revision_number: 3
 - No test calls a provider. Fixtures are saved real answers, bodies only, in one folder per source with a `README.md`: `test/fixtures/polygon/`, `cboe/`, `treasury/`, `alpaca_actions/`, `eodhd/`. No key in source, logs, errors, fixtures or reports.
 - Thresholds are the constants the design names, defined once in `constants.py` with a comment saying where the number comes from.
 - Files stay near 300 lines, functions near 50. New code goes into the design's new modules; `cli/commands/data.py` and `daemon/daily.py` only get smaller or call it.
-- Migrations are idempotent. The four of this slice (081 to 084) go at the end of `MINUTE_MIGRATIONS` in `market/schema/migrations/minute.py`. `test/unit/test_schema_migrations.py` pins the number of migrations (83 today) and the last ID: the task that adds one changes both. Each new one is also added to the other pinned counts and chain tests, and a new table also to `scripts/provision_roles.sql` and the table lists of `test_cold_start.py` and `test_role_privileges.py`.
+- Migrations are idempotent. The four of this slice (081 to 084) go at the end of `MINUTE_MIGRATIONS` in `market/schema/migrations/minute.py`. `test/unit/test_schema_migrations.py` pins the number of migrations (83 today) and, in another test, the last ID: the task that adds one changes both. Each new one is also added to the other pinned counts and chain tests, and a new table also to `scripts/provision_roles.sql` and the table lists of `test_cold_start.py` and `test_role_privileges.py`.
 - **Commit markers** stand where something is complete, working and tested, not after every task. A task without a marker is committed at the next one. At each marker the whole tree works: the pass runs and both tiers pass, also where a new module has no caller yet. Fixtures have a marker of their own. Code is deleted after the marker of what replaces it.
 - CI runs only the unit tests, and only on tags. This is intended: the load tests need a database, which CI does not have. The agent runs them in the task that closes a stage (Tasks 13, 25b, 28, 35, 46 and 52), and that run is the gate. No task changes CI.
 - The section "In Phase 7" of each file: releasing means tagging and pushing. The stage's cutover script is what installs the release, and nothing installs it before.
+- "Note here" means under the task in the task file.
 - New files are fully formatted. Edit existing files by hand and check `git diff` for unrelated changes before each commit. `ruff check` and `uv run --extra dev mypy` report nothing new on touched files.
 - **Existing tests.** A mechanical update (changed signature, moved name, pinned count or text) is made in the task that causes it. A test changes what it asserts only where a named design decision reverses it, and each such test is noted under the task. The design's table of existing tests and the names below are examples, not a complete list.
 - Names of cutover backups, and what a rerun or `--undo` does, are in the design's Migration Plan.
@@ -95,7 +96,7 @@ revision_number: 3
 
 - [ ] **Let `RetryPolicy` name the errors it retries** (`api/http_retry.py`). The default is today's three; no other caller changes.
 - [ ] **Write `api/polygon.py`** (D1, one client)
-  - [ ] Move `HISTORY`, `MarketDays`, `MarketDayError`, `DailyBar`, `PolygonDays`, `read_market_day` and `from_polygon_symbol` from `data/quality/polygon_daily.py`, and delete that file. `DailyBar` gains `open`.
+  - [ ] Move `HISTORY`, `MarketDays`, `MarketDayError`, `DailyBar`, `PolygonDays`, `read_market_day` and `from_polygon_symbol` from `data/quality/polygon_daily.py`, and delete that file. `DailyBar` gains `open`, which `read_market_day` takes from Polygon's `o`.
   - [ ] Space the calls by `POLYGON_CALL_INTERVAL` (12.5 s), counted from the last call of the same client. Take the clock and the sleep as parameters.
   - [ ] Retry by the table of D1. The key goes only into the header.
   - [ ] A session's answer is one of three: bars, "not published yet" (403 or empty, closed less than `POLYGON_PUBLISH_DELAY` ago), or an error. The caller passes the session's close.
@@ -114,7 +115,7 @@ revision_number: 3
 ### Task 4: One process at a time (effort 1)
 
 - [ ] **Write `data/polygon_session.py`** (D1): `polygon_session(database_url, api_key)` opens a connection of its own, holds `POLYGON_LOCK_KEY` on it, yields the client and releases both, also after an error
-  - [ ] If the lock is taken it raises an error naming the holder: process id and application name, from `pg_locks` joined to `pg_stat_activity`. No connection of ours sets an application name today, so this one sets the first words of its command line (`mt data daemon run`).
+  - [ ] If the lock is taken it raises `PolygonLockHeldError`, naming the holder: process id and application name, from `pg_locks` joined to `pg_stat_activity`. No connection of ours sets an application name today, so this one sets the first words of its command line (`mt data daemon run`).
 - [ ] **Test it** (integration)
   - [ ] A second process finds the lock taken and gets the message with the first one's name. After the first ends, or is killed, the second gets the lock.
 
@@ -125,17 +126,17 @@ revision_number: 3
 After this task the stocks' rows say `polygon` while their bars still come from EODHD. Task 9b changes the reading.
 
 - [ ] **Add `ProviderType.POLYGON`** and one function that names the provider of a daily row: `polygon` for a stock, `eodhd` for an index until file 2
-- [ ] **Write migration 081** (Database / Storage Schema, stage 1), in its own SQL module like `session_accuracy_sql.py`
+- [ ] **Write migration 081** (Database / Storage Schema, stage 1), in its own SQL module like `session_accuracy_sql.py`. The rename of the stock state rows is a statement of its own there, with a name: Task 12c runs it again after an `--undo`, when the migration counts as applied
   - [ ] Create `daily_session_reads` and grant it to the application role.
   - [ ] Fill it with every NYSE session up to the newest one that has stock bars, `bars` as the Context Summary says. On an empty database it stays empty.
-  - [ ] Delete the leftover row `AAPL` / `daily` / `test_provider`, and the daily rows whose symbol has no instrument, except `__bulk_ca__`. Print how many.
+  - [ ] Delete the leftover row `AAPL` / `daily` / `test_provider`, and the daily rows whose symbol has no instrument, except `__bulk_ca__`.
   - [ ] Rename the daily rows of all instruments that are not of type `INDEX` to `polygon`, listed or delisted. `__bulk_ca__` stays as it is.
   - [ ] Create the partial unique index on `symbol` for `daily` rows.
 - [ ] **Change every reader and writer of these rows in the same commit**
-  - [ ] `update_data_gaps` has no default provider; all callers pass one, also `scripts/minute_restore_gaps.py`.
+  - [ ] `update_data_gaps` has no default provider; all callers pass one: both calls in `daemon/daily.py` (`_do_daily_symbol` and the bulk read) and `calendar_reconcile.py` for a daily row by the function above, `scripts/minute_restore_gaps.py` its minute provider.
   - [ ] `pending_daily_symbols` and `iter_active_instruments` join the one daily row of a symbol without naming a provider. `iter_active_instruments` does so only for `daily`; for another granularity its join stays as it is, because a symbol can have several minute rows.
   - [ ] `calendar_reconcile.py` accepts `polygon`.
-  - [ ] Look for others with `rg "'eodhd'|ProviderType.EODHD" src scripts`. Minute rows and the monthly rounds keep their names.
+  - [ ] Look for others with `rg "'eodhd'|ProviderType.EODHD" src scripts`. Minute rows, the monthly rounds, the mark `__bulk_ca__` (`ca_update_due`, `_advance_ca_sentinel`) and the `source` of splits and dividends keep `eodhd` until stage 4.
 - [ ] **Test it** (integration)
   - [ ] The migration on a database with stock, index, delisted, orphan, `__bulk_ca__` and `test_provider` rows, run twice. An index bar is not counted in `bars`; the sixth newest session has null.
   - [ ] A second daily state row for a symbol is refused by the database.
@@ -149,10 +150,10 @@ After this task the stocks' rows say `polygon` while their bars still come from 
 - [ ] **Write `data/adjustment/split_store.py`** (D3, volume in today's shares)
   - [ ] A pure function gives the factor of a day: the product of `to/from` of the splits after it.
   - [ ] The store function takes one symbol, the splits to add or change and the dates to remove, each split with its source. In one transaction under the `(symbol, daily)` lock it writes them and multiplies each stored volume by new factor over old, rounded. Days with a quotient of 1 are not touched.
-  - [ ] It refuses a split whose ex-date has not come (New York date).
+  - [ ] It raises for a split whose ex-date has not come (New York date). The callers leave such splits out first, so one of them does not stop the others.
   - [ ] Compressed chunks are updated as in `price_check.py`, which lifts the decompression limit for its transaction.
 - [ ] **Write all splits through it**
-  - [ ] `ingest.upsert_splits`. It skips splits whose ex-date has not come, and so does not depend on what the provider announces.
+  - [ ] `ingest.upsert_splits`. It leaves out splits whose ex-date has not come, and so does not depend on what the provider announces.
   - [ ] `split_refresh.store_split_history`. The rules for what is accepted and removed stay; the turn is stamped in the same transaction.
   - [ ] `price_check.py` needs no change. Confirm that it still finds the symbols by `splits.fetched_at`.
 - [ ] **Test it** (unit for the factor, integration for the store)
@@ -187,7 +188,7 @@ Number 6 is not used: that task is the first item here.
 
 - [ ] **Write the walk in `market_days.py`** (D2, "What is read")
   - [ ] Which sessions to read: the last `DAILY_REFRESH_TRAILING_SESSIONS` completed NYSE sessions, and up to `DAILY_OWED_SESSIONS_PER_PASS` older owed ones, newest first.
-  - [ ] Which stocks still have to be done, by the rule in the Context Summary. New stocks are left out and counted.
+  - [ ] Which stocks still have to be done, by the rule in the Context Summary, never an instrument of type `INDEX`. New stocks are left out and counted.
   - [ ] Read the sessions before the first write. If the newest is not published yet, write nothing and report the pass as incomplete.
   - [ ] A session that fails does not stop the others. In its transaction (Task 8a) each stock also gets a `FAILED_RETRYABLE` gap for every failed session, by `update_data_gaps` with `counts_attempt=False`.
   - [ ] When no stock is left to do, write the rows of `daily_session_reads`, with `bars` from the one counting query of the Context Summary (Task 5), not the number of bars Polygon sent. A new stock whose own read failed does not hold them back. Then raise if a session had failed, so that the step counts as failed.
@@ -236,10 +237,11 @@ The bars still come from EODHD after this task.
   - [ ] An index and a stock in the same cycle each use their own source.
   - [ ] No new stock and no index, and an EODHD client that fails on every request: the pass is COMPLETE. An old `UNKNOWN` gap row does not change that.
   - [ ] With `--stop-when-done` a pass with an unpublished session ends the process.
-- [ ] **Update the existing tests** (D2). After this task only the two files that Task 9c deletes still use a name it deletes
-  - [ ] Every direct call of `run_daily_cycle` passes a client: `test_daily.py`, `test_daily_bulk_eod.py`, `test_daily_completion_flag.py`, `test_daily_cycle_work_gating.py`, `test_review_fixes_912.py`. The fakes of it in `test_runner_sigterm.py` and `load/test_146_part1_nfrs.py` accept the argument, and so do those of the runner tests that name their arguments.
-  - [ ] `test_daily_completion_flag.py` keeps its cases and tests the session walk in place of `_run_steady_state_cycle`: a full walk is complete; a stop before the read, a failed read and a stop between symbols are not.
-  - [ ] `test_steady_state_preserves_unactionable_counts` in `test_review_fixes_912.py` patches the session walk. The rest of that file stays.
+- [ ] **Update the existing tests** (D2). After this task only `test_daily_mode_selection_sql.py` still uses a name that Task 9c deletes
+  - [ ] Every direct call of `run_daily_cycle` passes a client: `test_daily.py`, `test_daily_completion_flag.py`, `test_daily_cycle_work_gating.py`, `test_review_fixes_912.py`. The fakes of it accept the argument: `RecordingDailyCycle` in `_harness.py`, those in `test_runner_sigterm.py`, `load/test_146_part1_nfrs.py` and `load/test_146_part2_nfrs.py`, and any other that names its arguments.
+  - [ ] `test_daily_bulk_eod.py` goes: it reads in bulk through `run_daily_cycle`.
+  - [ ] `test_daily_completion_flag.py` keeps its cases and tests the session walk in place of `_run_steady_state_cycle`: a full walk is complete; a stop before the read, a failed read and a stop between symbols are not. Its import of `DailyMode`, its patch of `_select_daily_mode` and the text at its head that names the old function go.
+  - [ ] `test_steady_state_preserves_unactionable_counts` in `test_review_fixes_912.py` patches the session walk, no longer the mode, and its docstring says so. `test_warnings_name_the_right_cause` patches the query for owed sessions with none. The rest of that file stays.
   - [ ] In `integration/`, `test_the_nightly_pass_rereads_the_trailing_sessions` (`test_daily_volume_refresh.py`) and the helper `_bulk` (`test_final_daily_fetch.py`) call the session walk with a fake client.
   - [ ] `test_daily_cycle_work_gating.py` patches `_select_daily_mode` and `_run_steady_state_cycle`. It patches the session walk instead, and the query for owed sessions.
   - [ ] D2 reverses two of its cases, `test_drained_scope_makes_no_provider_call` and `test_all_unactionable_scope_terminates_without_provider_call`: `nothing_actionable` is true only while no session is owed. Each keeps its assertion with no owed session and gets a second case with one, where it is false.
@@ -248,8 +250,8 @@ The bars still come from EODHD after this task.
 
 ### Task 9c: The bulk reading goes (effort 1)
 
-- [ ] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` in `constants.py`, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
-- [ ] **Delete the tests of the deleted functions**: `integration/test_daily_mode_selection_sql.py` and `test_daily_bulk_eod.py`
+- [ ] **Delete the bulk reading of EODHD** from `daemon/daily.py` and what only it used: `_run_steady_state_cycle`, `_bulk_eod_url`, `_bars_by_symbol`, `_fetch_trailing_sessions`, `_trailing_session_dates`, `_select_daily_mode`, `_WARM_OUTCOMES`, `DailyMode` in `constants.py` with the words "same pattern as DailyMode above" in the docstring of `FetchEntryPoint`, and the imports left over. `EODHD_BULK_EOD_BASE_COST` stays for the bulk splits.
+- [ ] **Delete the last test of the deleted functions**, `integration/test_daily_mode_selection_sql.py`
 - [ ] **Success criteria**
   - [ ] `rg` for each deleted name over `src`, `test`, `scripts` and `deploy` finds nothing.
   - [ ] `rg "eodhd_get\(" src/manta_trading/data/acquisition` finds one call, the one in `_do_daily_symbol`. It serves new stocks, `mt data pull 1d` and, until file 2, the indexes.
@@ -258,7 +260,7 @@ The bars still come from EODHD after this task.
 
 ### Task 10: `mt data daily market-day` (effort 1)
 
-- [ ] **Add the command** in `cli/commands/market_day.py`, in a new command group `mt data daily`
+- [ ] **Add the command** in `cli/commands/market_day.py`, in a new command group `mt data daily`, added to `data_app` with `add_typer` in `cli/commands/data.py`
   - [ ] `--dry-run` reads one session and prints bars read, bars matching an active symbol, how many of those are not stored, active stocks absent, 0 written.
   - [ ] Without it the session is stored through Task 8b.
   - [ ] It runs inside `polygon_session`. A date that is no completed session, or is older than `HISTORY`, is refused before the call.
@@ -282,41 +284,51 @@ The bars still come from EODHD after this task.
   - [ ] Hold and release: `hold_timers` of `upgrade_production.py`, and `release_all` of `cutover_180_alpaca_minutes.py`. The second starts every enabled timer that is not active, so a rerun also starts what a killed run left stopped.
   - [ ] Each cutover ends by writing its report `project-documents/user/notes/{stamp}-195-{name}-cutover.md`, as `cutover_180` does, with PASS or FAIL. The names are `prices`, `indexes`, `holes` (the filling of stage 3), `corporate-actions` and `remove`. An `--undo` writes one too, with UNDONE. `require_passed(name)` refuses unless the newest report of that name says PASS. That is how a later stage knows that an earlier one is done.
   - [ ] One function gives a run its `{stamp}`, UTC as `%Y%m%dT%H%M%SZ`, for the report and for the backup files. The report's name begins with it, so the last name is the newest report.
-  - [ ] Backup files: written under a temporary name and renamed when complete. If one of that name pattern exists, a rerun uses it.
+  - [ ] Backup files and folders: written under a temporary name and renamed when complete. One function finds *the backup in force* of a name: the oldest whose `{stamp}` is later than that of the cutover's newest UNDONE report, or the oldest of all if there is none. A run that finds one uses it and writes none, whether the run before was killed, failed or passed. So the values from before the first write are never replaced, and a cutover after an `--undo` saves them anew. `--undo` reads the backup in force; if there is none, it says that there is nothing to undo and changes nothing.
   - [ ] Rollups: `CALL run_job` for the three jobs of migration 076, found by view name and empty `start_offset` as `cutover_069_coverage_history.py` does. They cover all of history and stop before the open period. Then `mt data caggs rebuild-coverage --family daily --verify`, and `repair-coverage --family daily` if that reports a difference.
 - [ ] **Test it** (host commands replaced)
   - [ ] `require_passed`: no report, the newest says PASS, FAIL and UNDONE, and a PASS older than an UNDONE.
-  - [ ] A backup stopped while it was written leaves no file under the final name. A rerun uses the finished one.
+  - [ ] A backup stopped while it was written leaves no file under the final name. A rerun uses the finished one, also after a FAIL and after a PASS. After an UNDONE a new one is written, and the next `--undo` reads that one.
   - [ ] `release_all` starts a timer that a killed run left stopped, and not a disabled one.
 
-### Task 12b: The cutover of stage 1 (effort 3)
+### Task 12b: Which prices are repaired (effort 2)
 
-- [ ] **Write `scripts/cutover_195_prices.py`** (D4, rounded closes; Migration Plan). It takes the release tag. Its steps:
-  - [ ] Step 1: Refuse while `read_history_weeks` returns a week. Take the Polygon lock.
-  - [ ] Step 2: Hold the timers, install the release, apply migration 081. Then run its rename of the stock state rows once more: after an `--undo` the migration counts as applied.
-  - [ ] Step 3: Find the bars to repair from 2021-12-22 to the last session. A bar is repaired when at least one of its four stored prices is below $1 and more than `ROUNDED_PRICE_OFF` from Polygon's, and Alpaca agrees with Polygon within `PRICE_SOURCES_AGREE` on every price of the bar that is off by that much. Polygon's come from `/data/polygon-daily-snapshot`, later sessions from the API. Alpaca's come from `TradedBarsClient.fetch`, only for symbols with such a price, `ALPACA_SYMBOLS_PER_REQUEST` at a time.
-  - [ ] Step 4: Write `195-prices-{stamp}.csv`, open it again and count it.
-  - [ ] Step 5: Set all four prices of each such bar to Polygon's, so that they fit each other, one transaction per session, with the decompression limit lifted as in `price_check.py`. Volume is not touched.
+- [ ] **Write the repair rule** (D4, rounded closes) in `scripts/cutover_195_price_rule.py`, as pure functions over the stored, Polygon's and Alpaca's bars
+  - [ ] It covers 2021-12-22 to the last session. A bar is repaired when at least one of its four stored prices is below $1 and more than `ROUNDED_PRICE_OFF` from Polygon's, and Alpaca agrees with Polygon within `PRICE_SOURCES_AGREE` on every price of the bar that is off by that much.
+  - [ ] Then all four prices become Polygon's, so that they fit each other.
+- [ ] **Write the reading** in `scripts/cutover_195_prices.py`: Polygon's bars from `/data/polygon-daily-snapshot` (`{session}.json.gz`, one grouped answer each), later sessions from the API. Alpaca's come from `TradedBarsClient.fetch`, only for symbols with such a price, `ALPACA_SYMBOLS_PER_REQUEST` at a time
+- [ ] **Add `--dry-run`**: it prints the bars to repair by year. It needs no install and writes nothing. It reads the sessions after the snapshot from Polygon and so takes the Polygon lock: if a pass holds it, the dry run ends with the lock message. It does not look at `read_history_weeks`: the minute history may still be loading
+- [ ] **Test it**
+  - [ ] The three-way rule: Alpaca agrees, disagrees, has no bar. A bar with every price at $1 or more, and one with every price within 0.4%, stay. A bar with one price that is off gets all four of Polygon's; one with two that are off, of which Alpaca confirms one, stays.
+  - [ ] A bar from before 2021-12-22 is not looked at.
+  - [ ] `--dry-run` runs with a week of minute history left, but not while the lock is held, and leaves the database as it was.
+
+### Task 12c: The cutover of stage 1 (effort 3)
+
+- [ ] **Write the steps of `scripts/cutover_195_prices.py`** (Migration Plan). It takes the release tag
+  - [ ] Step 1: Refuse while `read_history_weeks` returns a week. Open one `polygon_session` for the whole run.
+  - [ ] Step 2: Hold the timers, install the release, apply migration 081. Then run its named rename of the stock state rows (Task 5) once more: after an `--undo` the migration counts as applied.
+  - [ ] Step 3: Find the bars to repair (Task 12b).
+  - [ ] Step 4: Write `195-prices-{stamp}.csv`, open it again and count it, unless one is in force.
+  - [ ] Step 5: Set the prices, one transaction per session, with the decompression limit lifted as in `price_check.py`. Volume is not touched.
   - [ ] Step 6: The rollups.
   - [ ] Step 7: Restart the services and release the timers, also after an error. Then write the report `prices`.
-  - [ ] `--dry-run` prints the bars to repair by year. It needs no install and writes nothing. It reads the sessions after the snapshot from Polygon and so takes the Polygon lock: if a pass holds it, the dry run ends with the lock message. It does not look at `read_history_weeks`: the minute history may still be loading.
-  - [ ] `--undo PREVIOUS_TAG`: old prices back from the file, stock state rows to `eodhd`, then `install` with that tag.
+  - [ ] `--undo PREVIOUS_TAG`: old prices back from the file in force, stock state rows to `eodhd`, then `install` with that tag, and the report with UNDONE.
 - [ ] **Test it** (throwaway database, host commands replaced)
-  - [ ] The three-way rule: Alpaca agrees, disagrees, has no bar. A bar with every price at $1 or more, and one with every price within 0.4%, stay. A bar with one price that is off gets all four of Polygon's; one with two that are off, of which Alpaca confirms one, stays.
   - [ ] Killed after every step and run again: the end state is that of an undisturbed run.
-  - [ ] Repeating the repair changes nothing. `--undo` restores prices and state rows, also when run twice.
-  - [ ] It refuses with a week of minute history left, before touching anything. `--dry-run` runs all the same, but not while the lock is held.
+  - [ ] Repeating the repair changes nothing. `--undo` restores prices and state rows, also when it was killed half way and run again. After an UNDONE it changes nothing.
+  - [ ] It refuses with a week of minute history left, before touching anything.
   - [ ] An `--undo`, then the cutover again: the state rows say `polygon`.
-  - [ ] A price in a compressed chunk is repaired. A bar from before 2021-12-22 is not looked at.
+  - [ ] A price in a compressed chunk is repaired.
 
 **Commit**: `feat: add the cutover to Polygon's stock bars`
 
 ### Task 13: Close stage 1 (effort 1)
 
-- [ ] **Update the documents**: `reference/daily-price-quality.md` (source, volume rule, rounded prices), `runbooks/100-production-operations.md` (new command, health row, lock message), `.env_sample` and `README.md` (Polygon's key is required), `CHANGELOG.md`
+- [ ] **Update the documents**: `reference/daily-price-quality.md` (source, volume rule, rounded prices), `runbooks/100-production-operations.md` (new command, health row, lock message; a session Polygon never answers keeps the step and the row `stock bars` on FAIL by intent, while all other sessions are stored), `.env_sample` and `README.md` (Polygon's key is required), `CHANGELOG.md`
 - [ ] **Run the checks**
   - [ ] Unit tier, integration tier, format, lint, types. Compare with Task 1; nothing new fails.
-  - [ ] `test/load/test_167_data_status_nfr.py`: the status read stays under its 3.9 s.
+  - [ ] `test/load/test_167_data_status_nfr.py`: the status read stays under its 3.9 s. `test_146_part1_nfrs.py` and `test_146_part2_nfrs.py`, whose fakes Task 9b changed.
   - [ ] Walkthrough step 1: `mt data daily market-day 2026-12-29 --dry-run` from the worktree against production, which reads only. Note the numbers here.
   - [ ] Walkthrough step 2, first command: `cutover_195_prices.py --dry-run`. Note the bars by year.
 - [ ] **Success criteria**
