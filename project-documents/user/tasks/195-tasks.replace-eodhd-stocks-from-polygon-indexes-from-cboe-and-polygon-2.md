@@ -10,14 +10,14 @@ dependencies:
 - 180
 projectState: 'State when this file starts, on the slice branch: file 1 is done. Stock
   bars come from Polygon by session, the stocks'' daily state rows say polygon, and
-  splits rescale volume. The indexes are still read one by one from EODHD. File 1 has
-  added 081 to the minute migration track, whose last entry it now is.
+  splits rescale volume. The indexes are still read one by one from EODHD. File 1
+  has added 081 to the minute migration track, whose last entry it now is.
 
   '
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 1
+revision_number: 2
 ---
 
 # Tasks: Replace EODHD (2 of 5: indexes and the hole check)

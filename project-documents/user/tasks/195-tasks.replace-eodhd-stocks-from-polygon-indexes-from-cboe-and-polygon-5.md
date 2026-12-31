@@ -17,7 +17,7 @@ projectState: 'State when this file starts, on the slice branch: files 1 to 4 ar
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 1
+revision_number: 2
 ---
 
 # Tasks: Replace EODHD (5 of 5: the removal)

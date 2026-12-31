@@ -14,261 +14,190 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261231
 dateUpdated: 20261231
-reviewedSha: 9dbfc20282fbe1b2cb728f8d33c918b67697bc91
-reviewedBlob: b90956605fe1fa8639b7f028344f0d2f30528a87
+reviewedSha: c723cf8a9f0406755c4fa4febaf595d48d863e1f
+reviewedBlob: 684ff0dae93aae85a8ae1edd6e322f4ce4ff3433
 reviewedBlobCurrent: false
-revision_number: 1
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 83
+toolCallsMade: 65
 injected:
   - key: input
     path: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md"
-    chars: 19582
-    sha256: 5b8e4456ebd826d2d41bb163e9970cd1c6b5addf292e9d9414fce14204888334
+    chars: 23849
+    sha256: cf786bea7b07c942e45a94b69a1fee9bda4c374704fc72949e8f31e53c2fba2b
     whole: true
   - key: against
     path: "project-documents/user/slices/195-slice.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon.md"
-    chars: 54782
-    sha256: 311d091faf6d312dbf88136cb6372636959076c08442784a052a3f8a032299f3
+    chars: 57071
+    sha256: 2a40dcb71c29248ebf25344b748e69dcb995a55bfe5a6a387f83255dcea2ceb0
     whole: true
 filesRead:
-  - ".git/packed-refs"
-  - "scripts/cutover_180_alpaca_minutes.py"
-  - "src/manta_trading/cli/commands/data.py"
-  - "src/manta_trading/data/acquisition/daemon/daily.py"
-  - "src/manta_trading/data/acquisition/daemon/runner.py"
-  - "deploy/lib/env_add_keys.sh"
-  - "src/manta_trading/market/schema/migrations/minute.py"
-  - "src/manta_trading/data/adjustment/dividend_refresh.py"
   - "src/manta_trading/data/adjustment/traded_bars.py"
-  - "src/manta_trading/data/adjustment/k_factor.py"
-  - "src/manta_trading/data/adjustment/split_refresh.py"
   - "src/manta_trading/data/adjustment/ingest.py"
+  - "src/manta_trading/data/acquisition/daemon/runner.py"
+  - "src/manta_trading/data/adjustment/k_factor.py"
+  - "src/manta_trading/data/adjustment/dividend_refresh.py"
+  - "test/unit/data/adjustment/test_traded_bars.py"
+  - "src/manta_trading/market/schema/migrations/minute.py"
+  - "src/manta_trading/cli/commands/data.py"
+  - "deploy/lib/env_add_keys.sh"
+  - "README.md"
+  - "src/manta_trading/data/universe/symbol_list_update.py"
+  - "src/manta_trading/data/acquisition/daemon/daily.py"
 searches:
-  - "list_files scripts/*195* in ."
-  - "list_files src/manta_trading/adjustment/**/*.py in ."
-  - "list_files src/manta_trading/market/schema/migrations/*.py in ."
-  - "list_files src/manta_trading/universe/*.py in ."
-  - "list_files src/manta_trading/data/base/exchange_codes.py in ."
-  - "list_files src/manta_trading/**/split_evidence.py in ."
-  - "list_files **/*195* in /home/manta/source/repos/manta/trading-data/scripts"
-  - "list_files src/manta_trading/data/adjustment/**/*.py in ."
-  - "list_files src/manta_trading/data/universe/*.py in ."
-  - "list_files src/manta_trading/data/base/exchange*.py in ."
-  - "list_files src/manta_trading/data/acquisition/**/*.py in ."
-  - "list_files deploy/lib/*.sh in ."
-  - "list_files .git/refs/heads/** in ."
-  - "list_files src/manta_trading/data/base/*.py in ."
-  - "list_files src/manta_trading/data/*.py in ."
-  - "list_files src/manta_trading/api/polygon*.py in ."
-  - "list_files scripts/*.py in ."
-  - "grep 195|cut_195|cutover_195 in /home/manta/source/repos/manta/trading-data/scripts"
-  - "grep __bulk_ca__ in /home/manta/source/repos/manta/trading-data/src"
-  - "grep eodhd_get in /home/manta/source/repos/manta/trading-data/src"
-  - "grep def read_history_weeks|def require_passed|def env_remove_keys|env_remove_keys\\(\\) in /home/manta/source/repos/manta/trading-data"
-  - "grep REMOVED_SETTINGS|SERVICE_ENV_REMOVED_KEYS|MT_DAILY_PROVIDER|MT_CORPORATE_ACTIONS_PROVIDER in /home/manta/source/repos/manta/trading-data"
-  - "grep eodhd_ticker|eodhd_symbol_list_client|reused_tickers|populate_delisted_dates|exchange_codes in /home/manta/source/repos/manta/trading-data"
-  - "grep ca_update_due|_advance_ca_sentinel|run_ca_update|max_credits|max-credits|CA_UPDATE_SENTINEL_SYMBOL|CORPORATE_ACTIONS_WINDOW|PRICE_CHECK_SYMBOLS_PER_DAY in /home/manta/source/repos/manta/trading-data/src"
-  - "grep FOREIGN_DIVIDEND_AGREES|SWITCH_EVIDENCE_MORNINGS|SPLIT_REFRESH_|DIVIDEND_REFRESH_|CORPORATE_ACTIONS_WINDOW|POLYGON_LOCK_KEY|polygon_session in /home/manta/source/repos/manta/trading-data/src"
-  - "grep _validate_credentials|MT_EODHD_API_KEY|eodhd_api_key in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep def run_daily_cycle|def run_daily_refetch|def _refresh_histories|def refresh_splits|def refresh_dividends|def _loop|def _run_bulk|def _run_per_symbol|MT_EODHD_API_KEY|eodhd_api_key in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep def pull|def _pull|pull_1d|MT_EODHD|eodhd_api_key|_validate in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep _validate_credentials in /home/manta/source/repos/manta/trading-data"
-  - "grep \\b08[34]\\b|migration_id|MIGRATION_ID|\"0(7[89]|8[0-9])\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
-  - "grep splits|dividends in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/refresh_queue.py"
-  - "grep \"0[0-9]{2}_[a-z_]+\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
-  - "list_files src/manta_trading/cli/commands/health*.py in ."
-  - "grep health_rounds|refresh_queue|SPLITS\\b|DIVIDENDS\\b|Round\\( in /home/manta/source/repos/manta/trading-data/test"
-  - "list_files test/**/{test_split_refresh,test_price_check,test_data_ca,test_ca_update,test_runner_ca_update,test_runner_histories,test_data_pull,test_daily,test_daily_resume_behavior,test_daily_completion_flag,test_runner_pass_runs,test_runner_idle_hook,test_runner_idle_reason,test_runner_symbol_list,test_stop_w\u2026 in /home/manta/source/repos/manta/trading-data"
-  - "grep \"(0[6-9][0-9]|1[0-9][0-9])_[a-z_0-9]+\"|\"tick_0[0-9]{2}|\"kalshi_0[0-9]{2} in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
-  - "grep splits|dividends|SPLITS|DIVIDENDS|eodhd in /home/manta/source/repos/manta/trading-data/test/unit/cli/commands/test_health_rounds.py"
-  - "grep health_rounds|\"splits\"|\"dividends\"|SPLITS|DIVIDENDS in /home/manta/source/repos/manta/trading-data/test"
-  - "grep MIGRATION_ID|MIGRATION_TRACK in /home/manta/source/repos/manta/trading-data/scripts/cutover_180_alpaca_minutes.py"
-  - "grep _setup_cagg_columnstore|\"08[0-9]_|\"0[89][0-9]_|def migrate\\(|def _migrate_daily|track in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/runner.py"
-  - "grep class TradedBarsClient|class RetryPolicy|async def fetch|def fetch\\(|APCA|headers|next_page_token|ALPACA_KEY|APCA-API in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/traded_bars.py"
-  - "grep class Split|class Dividend|class RetryPolicy|class TradedBarsClient in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep INSERT INTO|ON CONFLICT|source|def upsert|def _upsert|split_store in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/dividend_refresh.py"
-  - "grep INSERT INTO|ON CONFLICT|split_store|def _store|def upsert|def write in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment"
-  - "grep cut_195_fixtures|cutover_195_common|exchange_codes|split_store|polygon_session in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep reused_tickers|populate_delisted|eodhd_symbol_list_client|populate-delisted|daily/providers|acquisition/daily/provider|providers/_http|eodhd_ticker\\.py in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "list_files * in /data/provider-compare"
-  - "list_files * in /home/manta/provider-compare"
-  - "grep DailyProviderName|daily_provider\\b|corporate_actions_provider|CorporateActionsProviderName|build_daily_provider|build_corporate_actions_provider in /home/manta/source/repos/manta/trading-data"
-  - "grep fetch_with_retry|providers\\._http|adjustment\\.providers|from manta_trading\\.data\\.adjustment\\.providers in /home/manta/source/repos/manta/trading-data"
-  - "grep test_167|test/load in /home/manta/source/repos/manta/trading-data/.github"
-  - "grep ca update|max-credits|EODHD credit|credits in /home/manta/source/repos/manta/trading-data/README.md"
-  - "list_files test/load/test_167*.py in /home/manta/source/repos/manta/trading-data"
-  - "grep load|nfr|NFR in /home/manta/source/repos/manta/trading-data/scripts/run_tests.py"
-  - "list_files .github/**/*.{yml,yaml} in /home/manta/source/repos/manta/trading-data"
-  - "grep alpaca|ALPACA|eodhd_api_key|api_key in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep run_daily_refetch|run_daily_cycle|_refresh_histories\\(|refresh_splits\\(|refresh_dividends\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading"
-  - "grep run_tests|load|tier in /home/manta/source/repos/manta/trading-data/.github/workflows/ci.yml"
-  - "grep test_167|run_tests\\.py load|MT_RUN_LOAD_TESTS|then removed|ci\\.yml|then corrected in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep max_credits|max-credits|run_ca_update|make_ca_update_fn|_ca_update_noop in /home/manta/source/repos/manta/trading-data/test"
-  - "grep require_passed|PASS|cutover-report|-cutover\\.md|notes/195 in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "grep run_ca_update|make_ca_update_fn|max_credits|--max-credits in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
-  - "grep swap|second process|Cboe's file|Treasury holiday|ten passes|six passes|89%|second daily state|six currencies|one of the six|before stage 2|NXTC|reused in the same run|three sessions|five of|gap of five|lists under a type|passes to a new company in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
-  - "list_files project-documents/user/architecture/140*.md in /home/manta/source/repos/manta/trading-data"
-  - "list_files project-documents/user/reference/daily-price-quality.md in /home/manta/source/repos/manta/trading-data"
-  - "grep INSERT INTO dividends|INSERT INTO splits in /home/manta/source/repos/manta/trading-data"
-sectionsInDocument: 16
-sectionsCovered: 3
-sectionsNotCovered:
-  - "Task 36: Real answers of splits, dividends and spin-offs (effort 1)"
-  - "Task 37: Reading splits and dividends from Polygon (effort 2)"
-  - "Task 38: Storing them (effort 3)"
-  - "Task 39: Spin-offs (effort 3)"
-  - "Task 40: The history of a stock from Alpaca (effort 3)"
-  - "Task 41a: Corporate actions as a step of the daily pass (effort 4)"
-  - "Task 41b: `mt data ca update` (effort 2)"
-  - "Task 42: Health rows for the actions (effort 1)"
-  - "Task 43: Delete the EODHD readers and their settings (effort 2)"
-  - "Task 44: The evidence for the switch (effort 4)"
-  - "Task 45a: The cutover of stage 4, up to the installation (effort 3)"
-  - "Task 45b: The cutover of stage 4, the switch (effort 4)"
-  - "Task 46: Close stage 4 (effort 2)"
+  - "list_files **/{api/polygon.py,data/polygon_session.py,data/adjustment/split_store.py,data/adjustment/split_evidence.py,data/adjustment/k_factor.py,data/base/exchange_codes.py,data/universe/polygon_symbols.py,data/universe/ticker_changes.py,api/alpaca_data.py,data/adjustment/providers/*.py,data/adjustment/split\u2026 in /home/manta/source/repos/manta/trading-data/src"
+  - "grep class TradedBarsClient|def make_ca_update_fn|def run_ca_update|run_ca_update|max_credits|max-credits|_refresh_histories|ca_update_due|_advance_ca_sentinel|__bulk_ca__|__spin_offs__ in /home/manta/source/repos/manta/trading-data/src"
+  - "list_files {scripts/cut_195_fixtures.py,scripts/cutover_195_*.py,scripts/cutover_195_common.py,deploy/lib/env_add_keys.sh,deploy/lib/service_env.sh,deploy/manta-trading.env.example,CHANGELOG.md,project-documents/user/architecture/140-*.md,project-documents/user/reference/daily-price-quality.md,test/load/test_1\u2026 in /home/manta/source/repos/manta/trading-data"
+  - "list_files project-documents/user/tasks/195-tasks.*.md in /home/manta/source/repos/manta/trading-data"
+  - "grep figi|cik|exchange_codes|cut_195_fixtures|cutover_195_common|populate.delisted|eodhd_symbol_list_client|reused_tickers|with_exchange|08[345]_|migration 08|ca update|env_remove_keys|read_history_weeks|require_passed|run_symbol_list_update|polygon_session in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep ref: |refs/heads/ in /home/manta/source/repos/manta/trading-data/.git"
+  - "grep figi|cik|exchange_codes|cut_195_fixtures|cutover_195_common|populate.delisted|eodhd_symbol_list_client|reused_tickers|with_exchange|migration 08|083|084|env_remove_keys|read_history_weeks|require_passed|run_symbol_list_update|polygon_session|eodhd_ticker|close_only_from|daily_session_reads in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep 195-slice|replace-eodhd in /home/manta/source/repos/manta/trading-data/.git/info/refs"
+  - "grep _refresh_histories\\(|refresh_splits\\(|refresh_dividends\\(|MT_EODHD_API_KEY|eodhd_api_key|_validate_credentials|run_daily_cycle|run_daily_refetch|eodhd_get|'eodhd'|\"eodhd\" in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "list_files **/migrations/**/08*.py in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep SPLIT_REFRESH|DIVIDEND_REFRESH|PRICE_CHECK_SYMBOLS_PER_DAY|DAILY_PRICES|SPLITS|DIVIDENDS|CORPORATE_ACTIONS_WINDOW|REMOVED_SETTINGS|SERVICE_ENV_REMOVED_KEYS|daily_provider|corporate_actions_provider|DailyProviderName|MT_DAILY_PROVIDER|MT_CORPORATE_ACTIONS_PROVIDER in /home/manta/source/repos/manta/trading-data"
+  - "grep ^def \\w+|^    def \\w+|_validate_credentials\\( in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/data.py"
+  - "grep SPLIT_REFRESH_|DIVIDEND_REFRESH_|PRICE_CHECK_SYMBOLS_PER_DAY|HEALTH_ROUND|CORPORATE_ACTIONS_WINDOW|FOREIGN_DIVIDEND|DIVIDEND_AGREES|SPLIT_RATIO_AGREES|SWITCH_EVIDENCE in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep class Split|class Dividend|^from|^import|providers in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/k_factor.py"
+  - "grep providers|Split|Dividend|eodhd|^from|^import in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/ingest.py"
+  - "list_files {test/**/test_data_pull.py,test/**/test_daily.py,test/**/test_daily_resume_behavior.py,test/**/test_daily_completion_flag.py,test/**/test_runner_ca_update.py,test/**/test_ca_update.py,test/**/test_data_ca.py,test/**/test_split_refresh.py,test/**/test_runner_histories.py,test/**/test_price_check.py,t\u2026 in /home/manta/source/repos/manta/trading-data"
+  - "grep rescaled|alpaca|source|corrected|def |contradict|refuse|_health|health in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/dividend_refresh.py"
+  - "grep rescaled|alpaca|source|def |contradict|refuse|health|split_store|upsert_splits|upsert_dividends|from manta_trading in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/split_refresh.py"
+  - "grep def test_health_fails_until_every_listed_symbol_is_read|def test_|from manta_trading in /home/manta/source/repos/manta/trading-data/test/integration/test_split_refresh.py"
+  - "grep _SOURCE\\b|^_SOURCE|from manta_trading.data.adjustment.providers|providers\\.eodhd|providers\\.bulk_ca in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/adjustment/dividend_refresh.py"
+  - "grep SPLITS|DIVIDENDS|DAILY_PRICES|daily prices|splits|dividends|def |round in /home/manta/source/repos/manta/trading-data/src/manta_trading/cli/commands/health_rounds.py"
+  - "list_files **/{health_daily_sources.py,health.py,api/alpaca_data.py,split_evidence.py,test_traded_bars.py,test_health_rounds.py} in /home/manta/source/repos/manta/trading-data"
+  - "grep splits|dividends|SPLITS|DIVIDENDS|DAILY_PRICES|daily prices|rounds in /home/manta/source/repos/manta/trading-data/test/unit/cli/commands/test_health_rounds.py"
+  - "grep patch|_URL|_PAGE|_MAX_PAGES|_read_page|_to_frame|request_with_retry|import|def test_ in /home/manta/source/repos/manta/trading-data/test/unit/data/adjustment/test_traded_bars.py"
+  - "grep dividend_refresh|store_dividend_history|refresh_dividends|DIVIDENDS|_SOURCE|source in /home/manta/source/repos/manta/trading-data/test"
+  - "grep run_ca_update|max_credits|make_ca_update_fn|ca_update_due|__bulk_ca__|dividend_refresh|refresh_dividends|split_refresh|refresh_splits|_refresh_histories in /home/manta/source/repos/manta/trading-data/test"
+  - "grep REMOVED_SETTINGS|daily_provider|DailyProviderName|corporate_actions_provider|MT_DAILY_PROVIDER|MT_CORPORATE_ACTIONS_PROVIDER|env_remove_keys\\(\\)|SERVICE_ENV_REMOVED_KEYS in /home/manta/source/repos/manta/trading-data"
+  - "grep _http|fetch_with_retry in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/kalshi/constants.py"
+  - "grep CREATE TABLE[^\\n]*(splits|dividends)|splits\\b.*source|dividends\\b.*source|source\\s+TEXT[^,]*DEFAULT 'eodhd'|DEFAULT 'eodhd' in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep CREATE TABLE[^(]*acquisition_state|CREATE TABLE[^(]*pass_runs|\\bdetail\\b|CHECK \\(|CHECK\\(|granularity IN|provider IN|ALTER TABLE acquisition_state|ALTER TABLE pass_runs in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema"
+  - "grep detail|def |line in /home/manta/source/repos/manta/trading-data/src/manta_trading/universe/symbol_list_report.py"
+  - "grep class ProviderType|ALPACA|POLYGON|EODHD|class .*Granularity|CA_UPDATE_SENTINEL|SENTINEL_GRANULARITY in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "list_files **/symbol_list_report.py in /home/manta/source/repos/manta/trading-data/src"
+  - "grep \"id\": \"(0[7-9][0-9]|1[0-9][0-9])_[a-z_0-9]+\" in /home/manta/source/repos/manta/trading-data/src/manta_trading/market/schema/migrations"
+  - "grep minute migration track|minute track|migration 08[0-9]|migrations 08[0-9]|08[1-4] \\(|ends at 08 in /home/manta/source/repos/manta/trading-data/project-documents/user"
+  - "grep make_ca_update_fn|def run_symbol_list_update|def run_symbol_list|max-credits|max_credits|mt data ca|ca update in /home/manta/source/repos/manta/trading-data"
+  - "list_files **/* in /data/provider-compare"
+  - "grep upsert_splits|upsert_dividends|from manta_trading.data.adjustment.ingest|adjustment\\.ingest import|ingest_corporate|run_ingest|def run_ca|def ingest_ in /home/manta/source/repos/manta/trading-data"
+  - "grep from manta_trading\\.data\\.adjustment\\.providers import|from manta_trading\\.data\\.adjustment import|from manta_trading\\.data\\.adjustment\\.providers|adjustment\\.providers\\b in /home/manta/source/repos/manta/trading-data"
+  - "grep detail in /home/manta/source/repos/manta/trading-data/src/manta_trading/data/universe/symbol_list_report.py"
+  - "grep def read_history_weeks|def run_symbol_list_update|def run_symbol_list_update\\b|def run_update|def update_symbol_list|def symbol_list_update in /home/manta/source/repos/manta/trading-data/src/manta_trading"
+  - "grep SPLIT_REFRESH|DIVIDEND_REFRESH|PRICE_CHECK_SYMBOLS|080_session|\"080|079_|latest migration|LAST_MIGRATION|len\\(MIGRATIONS|migration count|== 80|== 81 in /home/manta/source/repos/manta/trading-data/test"
+  - "grep test_schema_migrations|MIGRATIONS|MINUTE_MIGRATIONS|migration count|88|test_migrations_029|test_migrations_046 in /home/manta/source/repos/manta/trading-data/project-documents/user"
+  - "grep INSERT INTO (splits|dividends)\\b in /home/manta/source/repos/manta/trading-data/test"
+  - "grep ^### Task (1|7|8a|34a|35)\\b.*|split_store in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+  - "grep def unhurried_bucket|unhurried_bucket|QUOTA_BUCKET_VAR in /home/manta/source/repos/manta/trading-data/test/integration"
+  - "grep from manta_trading\\.data\\.eodhd_ticker|data\\.eodhd_ticker import|from manta_trading\\.data\\.acquisition\\.daily|acquisition\\.daily\\.provider|adjustment\\.providers\\._http|providers\\.bulk_ca|providers\\.eodhd import|eodhd_ticker in /home/manta/source/repos/manta/trading-data"
+  - "grep import|eodhd|EODHD|provider in /home/manta/source/repos/manta/trading-data/test/unit/data/acquisition/daily/test_freshness.py"
+  - "grep then removed|corrected, then|ends as they began|volumes end|swap|ten days before in /home/manta/source/repos/manta/trading-data/project-documents/user/tasks"
+sectionsInDocument: 17
+sectionsCovered: 17
 effort: xhigh
-turns: 84
-promptTokens: 3491148
-cachedTokens: 3247537
-cacheWriteTokens: 243567
-completionTokens: 158559
-durationSeconds: 619.3
-costUsd: 0.647316
+turns: 66
+promptTokens: 5443669
+cachedTokens: 5208841
+cacheWriteTokens: 234762
+completionTokens: 169079
+durationSeconds: 674.8
+costUsd: 0.770003
 costBasis: provider
 runId: run-20261231-p5-1518ed2a
 squadronVersion: 0.26.16
 findings:
   - id: F001
     severity: concern
-    category: scope
-    summary: "Task 41a's deletions leave the runner factory that imports `bulk_ca`"
-    location: "src/manta_trading/data/acquisition/daemon/runner.py:841"
+    category: sequencing
+    summary: "The CA step is skipped at the 12:35 retry, and the gate call is not moved"
+    location: "src/manta_trading/data/acquisition/daemon/daily.py:389"
   - id: F002
     severity: concern
-    category: sequencing
-    summary: "`_validate_credentials` is attached to `pull 1d`, and `ca update` keeps the EODHD key check"
-    location: "src/manta_trading/cli/commands/data.py:1917"
+    category: contract
+    summary: "\"Always adds one line\" conflicts with the 12:35 pass that reads nothing"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:44"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "Task 38 writes splits without going through `split_store`"
-    location: "src/manta_trading/data/adjustment/split_refresh.py:222"
+    category: coverage
+    summary: "No task reads Alpaca's split and dividend events, which the switch needs"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:92"
   - id: F004
     severity: concern
-    category: duplication
-    summary: "Task 39's new Alpaca client duplicates `TradedBarsClient`"
-    location: "src/manta_trading/data/adjustment/traded_bars.py:29"
+    category: failure-handling
+    summary: "An Alpaca refusal at Step 3 would stop the switch"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:214"
   - id: F005
     severity: concern
     category: correctness
-    summary: "A dividend with no Polygon rate is skipped, which loses it from stored history"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:63"
+    summary: "Step 7 may compare Polygon's saved answers before the ticker moves are applied"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:228"
   - id: F006
     severity: concern
-    category: correctness
-    summary: "Refused spin-offs are \"reported\", but nothing carries them to the `corporate actions` row"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:90"
+    category: contract
+    summary: "Corrected rows that differ from Polygon are neither replaced nor listed"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:230"
   - id: F007
+    severity: concern
+    category: existing-code
+    summary: "`ca update` leaves an EODHD writer for dividends in ingest.py"
+    location: "src/manta_trading/data/adjustment/ingest.py:60"
+  - id: F008
+    severity: concern
+    category: tests
+    summary: "test_schema_migrations.py pins the migration count and last minute id, and no task names it"
+    location: "test/unit/test_schema_migrations.py:260"
+  - id: F009
+    severity: concern
+    category: feasibility
+    summary: "Task 45b's dry-run note cannot be completed under this task as written"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:250"
+  - id: F010
+    severity: concern
+    category: commits
+    summary: "Every task ends with a commit marker"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:57"
+  - id: F011
     severity: concern
     category: proportionality
     summary: "Task 41a is too large for one task"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:114"
-  - id: F008
-    severity: concern
-    category: test-coverage
-    summary: "The test update rule misses the split-round cases in `test_split_refresh.py`"
-    location: "test/integration/test_split_refresh.py:18"
-  - id: F009
-    severity: concern
-    category: cutover-safety
-    summary: "No task writes the stage 4 PASS report that stage 5 requires"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:189"
-  - id: F010
-    severity: concern
-    category: cutover-safety
-    summary: "Step 6 runs the symbol-list update while the cutover holds the Polygon lock"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:207"
-  - id: F011
-    severity: concern
-    category: clarity
-    summary: "\"Alpaca's answer\" in the majority rule is undefined"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:194"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:119"
   - id: F012
     severity: concern
-    category: ci
-    summary: "The NFR load test runs by hand and CI never gates it"
-    location: ".github/workflows/ci.yml"
+    category: proportionality
+    summary: "Task 45b bundles six steps, a table, a CSV, a dry-run mode and a production run"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:224"
   - id: F013
-    severity: concern
-    category: commit-cadence
-    summary: "Commit markers follow every task, not the tested points"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:53"
+    severity: note
+    category: data-loss
+    summary: "Refused dividends are dropped once their ex-date leaves the window"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:43"
   - id: F014
     severity: note
-    category: clarity
-    summary: "Task 36's README instruction is cut off"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:51"
+    category: coupling
+    summary: "The Step 6 call needs file 3 to change `run_symbol_list_update`"
+    location: "src/manta_trading/data/universe/symbol_list_update.py:104"
   - id: F015
     severity: note
-    category: clarity
-    summary: "The ratio-to-`Split` mapping is not stated"
+    category: interface
+    summary: "`Split` has no source field"
     location: "src/manta_trading/data/adjustment/k_factor.py:37"
   - id: F016
     severity: note
-    category: clarity
-    summary: "Thresholds are not placed in `constants.py`"
-    location: "src/manta_trading/constants.py:1642"
+    category: tests
+    summary: "Task 36 has no check on the saved fixtures"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:49"
   - id: F017
     severity: note
-    category: scope
-    summary: "`_is_installed` reads `REMOVED_SETTINGS`, and the earlier review's note is not in Task 43"
-    location: "scripts/cutover_180_alpaca_minutes.py:258"
+    category: unverified
+    summary: "/data/provider-compare could not be read from this review"
+    location: "unverified"
   - id: F018
     severity: note
-    category: sequencing
-    summary: "Migration 083's owner is unclear, and the `figi`/`cik` columns appear in no task here"
-    location: "src/manta_trading/market/schema/migrations/minute.py:3147"
-  - id: F019
-    severity: note
     category: clarity
-    summary: "Some outputs have no destination"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:207"
-  - id: F020
-    severity: note
-    category: clarity
-    summary: "Step 5 elides the `env_remove_keys` arguments"
-    location: "deploy/lib/env_add_keys.sh:121"
-  - id: F021
-    severity: note
-    category: clarity
-    summary: "Task 46 refers to \"Task 1\" and to the runbook without naming them"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:225"
-  - id: F022
-    severity: note
-    category: verification
-    summary: "The stage 1 to 3 starting state is not in this checkout"
-    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:11"
-  - id: F023
-    severity: note
-    category: verification
-    summary: "Two external checks were blocked by the workspace's read restriction"
-    location: "unverified"
-  - id: F024
-    severity: pass
-    category: verification
-    summary: "The removed-settings claim for the env example holds"
-    location: ".env_sample:45"
-  - id: F025
-    severity: pass
-    category: verification
-    summary: "The sentinel SQL names `'eodhd'`, as Task 41a says"
-    location: "src/manta_trading/data/acquisition/daemon/runner.py:966"
-  - id: F026
-    severity: pass
-    category: verification
-    summary: "Task 38's account of the dividend upsert is right"
-    location: "src/manta_trading/data/adjustment/dividend_refresh.py:157"
+    summary: "\"Extend Polygon's\" README names no file"
+    location: "project-documents/user/tasks/195-tasks.replace-eodhd-stocks-from-polygon-indexes-from-cboe-and-polygon-4.md:55"
 ---
 
 # Review: tasks — slice 195
@@ -278,115 +207,83 @@ findings:
 
 ## Findings
 
-### [CONCERN] Task 41a's deletions leave the runner factory that imports `bulk_ca`
+### [CONCERN] The CA step is skipped at the 12:35 retry, and the gate call is not moved
 
-`make_ca_update_fn` (runner.py ~817–880) imports `bulk_ca` inside `_run_ca_update` at line 841 and calls `_refresh_histories` at line 878. `daemon run` builds it at `data.py:1539` and `data.py:1660`. Task 41a (line 121) removes `run_ca_update` from the Runner, and its deletion list (line 122) names `_refresh_histories`, `refresh_splits` and `refresh_dividends` only. Task 43 then deletes `providers/bulk_ca.py` (line 159), and the `rg` criterion at line 164 fails on runner.py:841. Name the factory and its `daemon run` call site in 41a's deletions.
+Task 41a puts the step "in the daily cycle after the symbol list and before the bars" (lines 122–123), and its test at line 131 expects a read at 12:35 after a 00:35 failure. `run_daily_cycle` returns at `daily.py:389–402` when no symbol is pending. After a 00:35 pass that stored its bars and failed the CA step, the 12:35 firing finds nothing pending and returns there, so the step never runs. The step must run before that return. The task also does not say where `ca_update_due` is evaluated after the move. The `_loop` block at `runner.py:704–711` calls `self._run_ca_update`, which Task 41a removes.
 
-### [CONCERN] `_validate_credentials` is attached to `pull 1d`, and `ca update` keeps the EODHD key check
+### [CONCERN] "Always adds one line" conflicts with the 12:35 pass that reads nothing
 
-Line 104 says `_validate_credentials` "asks for the keys the command uses" under `pull 1d`. `pull 1d` does not call it. It runs `run_daily_refetch` (`data.py:3100–3102`), whose EODHD check Task 40 already covers (`daily.py:957–958`). The one caller in this file's scope is `ca update` (`data.py:1917`), and Task 41b (lines 137–143) does not change its check. After 41b, `ca update` reads Polygon yet still refuses without `MT_EODHD_API_KEY`, which stage 5 removes. Move the bullet to 41b and name the key it asks for. The "scripts/ follow" clause is moot, since no script calls the function.
+Line 44 says the step "always adds one line to `detail`, `corporate actions: {n} refused`". Task 42 says the health row shows "the newest daily pass that has their line in `detail`" (line 169), and that the 12:35 pass, "which reads no actions, does not hide those of 00:35" (line 171). If the 12:35 pass writes `0 refused`, it has the newest line and hides the 00:35 refusals. Either the step writes no line when it does not read, or the health row must skip zero-refusal lines. Say which in lines 44 and 169.
 
-### [CONCERN] Task 38 writes splits without going through `split_store`
+### [CONCERN] No task reads Alpaca's split and dividend events, which the switch needs
 
-`_upsert` at lines 222–233 is a direct `INSERT INTO splits`. Design D3 (line 312) says `split_store` is the only writer and rescales volume. Task 38 (line 72) says the new store function writes "with source `polygon`" and never says "through `split_store`". Task 39 (line 89) does say so for spin-offs. File 1's own check (`…-1.md:175`) requires `INSERT INTO splits` to appear only in `split_store.py`. The "volumes included" test (line 80) will not catch a direct upsert.
+Line 92 says the spin-off reader "reads splits and dividends for Task 45a". Task 39 (lines 90–101) converts only spin-offs, and its tests cover only spin-offs. Step 3 (line 214) saves Alpaca's events for each difference. Step 7 (line 228) lets Alpaca decide split and dividend differences under D8's agreement rule. No task maps `/v1/corporate-actions` split and dividend events to `Split` and `Dividend`, and no test covers that mapping. Add a bullet and tests to Task 39.
 
-### [CONCERN] Task 39's new Alpaca client duplicates `TradedBarsClient`
+### [CONCERN] An Alpaca refusal at Step 3 would stop the switch
 
-`TradedBarsClient` already sets Alpaca's headers (line 40), builds a `RetryPolicy` (lines 42–44) and pages through `request_with_retry` (lines 73–75). Line 87 asks for "a small client of its own in this module … the keys in the header and the retry policy of `TradedBarsClient`". That copies the transport. Extract the shared Alpaca headers, policy and paging, and let `/v1/corporate-actions` and `/v2/stocks/bars` each supply only their URL and parsing.
+Step 3 does not say what happens if `/v1/corporate-actions` refuses. `TradedBarsClient` raises `TradedBarsError` on any non-200 after its retries (`src/manta_trading/data/adjustment/traded_bars.py:76–79`). Nothing in the step catches it, so the cutover stops at Step 3. The slice's risk assessment says that if Alpaca refuses, "only the spin-offs stop", and D8 says that with no Alpaca answer "the stored row stays and is listed". State that a refusal here counts as no answer for each row, and add a test.
 
-### [CONCERN] A dividend with no Polygon rate is skipped, which loses it from stored history
+### [CONCERN] Step 7 may compare Polygon's saved answers before the ticker moves are applied
 
-Line 63 says "a currency Polygon has no rate for is skipped and counted." The design gives no rule for this case (D8, lines 471–473). A skipped dividend is missing from stored history, and nothing retries it. Line 65 already says a failed read stores nothing and is repeated next pass. Apply the same rule here.
+Step 6 (line 227) moves renamed and reused tickers' rows before Step 7 (line 228) compares each stored row with Polygon's. Task 37 maps an action filed under an old ticker to the company's present one, using the moves of the symbol-list run. Step 3 saves Polygon's answers before those moves (line 214). Step 7 does not say whether it applies that mapping to the saved answers or reads them as filed. If it reads them as filed, a split under a reused ticker X can be compared with company B's rows, and the row "Does not have it / Has it / Polygon" (line 235) can add company A's split to B. The design names mixing two companies' prices as its main risk. State that Step 7 applies the Task 37 mapping after Step 6, and test a reused ticker.
 
-### [CONCERN] Refused spin-offs are "reported", but nothing carries them to the `corporate actions` row
+### [CONCERN] Corrected rows that differ from Polygon are neither replaced nor listed
 
-Line 90 says events with no ticker or price are "reported and not stored". Task 42 (lines 149–153) says the `corporate actions` row "shows refused events" and that they "are in the text". No task says where the count is kept or how the health row reads it. The design requires that row (Integration Requirements, lines 644–647). Name the store, such as a per-day count beside `__spin_offs__` or the mark, and have Task 42 read it.
+Line 35 and Task 38 (lines 78–79) say rows from `alpaca` and `rescaled` were corrected by us and stay. The Step 7 table (lines 230–236) has no row for them, and `kept-differences.csv` (line 238) lists only the "Stays, listed" cases. A corrected row that differs from Polygon, where Alpaca agrees with Polygon, falls under "Take Polygon's" (line 232). The store refuses that write, so the difference is kept without being listed. Add a row for corrected rows and list them.
+
+### [CONCERN] `ca update` leaves an EODHD writer for dividends in ingest.py
+
+Task 41c (line 157) says only to take EODHD out of `ingest.py`'s imports. The file still has `ingest_corporate_actions` (lines 60–111), which builds the EODHD provider at line 86, and `upsert_dividends` (lines 153–189). `upsert_dividends` hard-codes `'eodhd'` in its VALUES (line 173) and overwrites any existing row, which ignores the `alpaca`/`rescaled` rule. `adjustment/__init__.py` re-exports `ingest_corporate_actions`. `ca update` uses both paths today (`data.py:1925–1943` per symbol; `data.py:1959–1995` bulk). `upsert_splits` is handled by file 1's Task 7, but nothing names the dividend upsert. Task 41c should delete `ingest_corporate_actions` and its export, and delete `upsert_dividends` or route it through Task 38's store.
+
+### [CONCERN] test_schema_migrations.py pins the migration count and last minute id, and no task names it
+
+Line 260 asserts `len(MIGRATIONS) == 83`, and line 1357 asserts `MINUTE_MIGRATIONS[-1]["id"] == "080_session_accuracy"`. Migration 084 (Task 41a) makes the count 87. The last-id pin breaks at 081, in file 1. None of the five task files names this test, and no rule in file 4 covers it. Name it in file 1 for the last id, and in Task 41a for the count.
+
+### [CONCERN] Task 45b's dry-run note cannot be completed under this task as written
+
+Line 250 asks for "the dry run against production under this task". Step 1 (line 212) refuses unless `--check` passes, and `--check` needs ten mornings (D9). Line 243 says `--dry-run` prints the merges and writes only its own folder, but does not say it skips Step 1. The design says the plan keeps its two weeks "without a task that waits for them". State that `--dry-run` skips the Step 1 gate and writes nothing, and add a test that it runs with fewer than ten mornings. No test covers the output listed at line 243.
+
+### [CONCERN] Every task ends with a commit marker
+
+Fourteen tasks each end with a `**Commit**:` line (57, 72, 86, 101, 117, 139, 151, 165, 175, 187, 207, 222, 252, 263). The markers should sit at working, tested points, not after each task. Group them, for example after Task 37 (with Task 36), 40, 41c, 43, 45b and 46.
 
 ### [CONCERN] Task 41a is too large for one task
 
-Task 41a combines a migration, a step move with four clauses, two gates, the Runner parameter removal, three deletions, two list removals, six test cases, and an update rule covering several test files (lines 116–131). It is rated effort 4. Split it into the migration, daily step, gates and Runner changes with their tests, and then the deletions and round removals with the tests they break.
+Task 41a (lines 119–139) combines a migration, the CA step and its gate, the spin-off gate, the refused-action line, the Runner and CLI removals, the health-rounds change, seven test cases and nine updated test files, at effort 3. Split it into: (a) migration 084, the sentinel rename, the step move and its tests (lines 121–124, 130–131, 133–134); (b) spin-offs and refused lines with their tests (lines 125–126, 132, 135); (c) the Runner, CLI and health-rounds removals (lines 127–128) with the test updates (line 137).
 
-### [CONCERN] The test update rule misses the split-round cases in `test_split_refresh.py`
+### [CONCERN] Task 45b bundles six steps, a table, a CSV, a dry-run mode and a production run
 
-The file imports `SPLITS` from `refresh_queue` (line 18) and `gather_rounds` (line 15). It selects the "splits" round (line 96) and calls `read_due_symbols(conn, SPLITS, 1)` (lines 212 and 246). Task 41a removes that round (line 123). Line 131 names `test_split_refresh.py` as updated "and the dividend cases, which lose the monthly turns", which does not say the split cases go. The failing import takes the whole module down. Name the split cases as removed.
+Task 45b (lines 224–252) is effort 4. It has six steps (6 to 11), a five-row table with its own test, the kept-differences file, a dry-run mode and a production dry run. Split it into: (a) Steps 6 and 8 with the dry-run mode and the production dry run; (b) Step 7 with the table and `kept-differences.csv`; (c) Steps 9 to 11 and the report, with the `require_passed` test.
 
-### [CONCERN] No task writes the stage 4 PASS report that stage 5 requires
+### [NOTE] Refused dividends are dropped once their ex-date leaves the window
 
-File 1 (line 284) says every cutover writes a report named `…-195-{name}-cutover.md`, and `require_passed(name)` refuses unless the newest one says PASS. File 5 (line 92) requires `require_passed("corporate-actions")`. Tasks 45a and 45b (lines 191–216) never write that report, so stage 5 would refuse. Add a step to 45b that writes the `corporate-actions` report with PASS.
+A dividend refused for lack of a rate is asked for again only while its ex-date is in the 30-day window (line 43, D8). After that, nothing retries it, and the health row shows only the newest pass with a refusal. The design's recovery is `mt data ca update --symbol`, which depends on someone noticing. The case needs a currency with no Polygon rate, so this is a NOTE.
 
-### [CONCERN] Step 6 runs the symbol-list update while the cutover holds the Polygon lock
+### [NOTE] The Step 6 call needs file 3 to change `run_symbol_list_update`
 
-Step 2 (line 193) takes the Polygon lock. D1 (design lines 225–229) says a second process "says who has it and exits". File 3 (`…-3.md:137`) says the `instruments update` command opens its own `polygon_session`. Step 6 (line 207) runs the symbol-list update, dry run and then real, with no way to do that under the lock the cutover already holds. The first run would exit. The cutover should call the update function in-process, inside its own `polygon_session`. Say so in the step.
+Task 45b (line 227) calls `run_symbol_list_update` "with the client whose lock Step 2 took". The current signature takes an EODHD source, an `httpx.Client` and an EODHD key. File 3 must change it to take the Polygon client. File 3 does not name that signature, so state it there.
 
-### [CONCERN] "Alpaca's answer" in the majority rule is undefined
+### [NOTE] `Split` has no source field
 
-Step 3 reads Alpaca's answers "for the differences", and Step 7 (line 208) corrects stored rows "by majority". The test at line 215 says "Alpaca agrees with the stored row". The text never names the Alpaca call that answers a split or a dividend (`/v1/corporate-actions`, or bars through `split_evidence`). It doesn't say what counts as agreeing, whether that is exact or a tolerance such as `FOREIGN_DIVIDEND_AGREES` for dividends, or where "is listed" goes. This step rewrites stored history, so the rule has to be decidable from the file. D8 (lines 482–484) states only the principle.
+`Split` has `symbol`, `ex_date`, `ratio_to` and `ratio_from`, and no source. Task 39 (line 91) says each event becomes "a split with source `alpaca`", and Task 37 returns `Split` values. Task 38 gives the store a source (line 76), but no task says the store takes the source apart from the row. Say so in Task 37 or 39.
 
-### [CONCERN] The NFR load test runs by hand and CI never gates it
+### [NOTE] Task 36 has no check on the saved fixtures
 
-Task 46 (line 225) runs `test/load/test_167_data_status_nfr.py` once as a closing check. The design restates the 3.9 s NFR (lines 614–615). `scripts/run_tests.py` gates the load tier on `MT_RUN_LOAD_TESTS` and `MT_TIMESCALE_TEST_URL` (lines 45 and 86), and `ci.yml` has no load tier. No task in the breakdown wires it in. Add a CI step or a task, or say why it stays manual.
+Task 36 saves fixtures and has no test step (lines 51–55). Add one check that each file opens and holds the named cases: the CAD and JPY dividends, the `950CVR019` event and the three-page answer.
 
-### [CONCERN] Commit markers follow every task, not the tested points
+### [NOTE] /data/provider-compare could not be read from this review
 
-There are 13 markers, after Tasks 36 to 46 (lines 53, 68, 82, 96, 112, 133, 145, 155, 167, 187, 202, 219, 230). The convention is to commit at working, tested points. Suggested points: after 37 through 39 (the Polygon read, store and spin-offs work together, and Task 36's fixtures have no test of their own, so fold them in), after 40, after 41a and 41b, after 42 and 43, after 44, after 45a and 45b, and after 46.
+Paths outside the repository are blocked here. Unverified: the seven-file morning rule (line 38), the folder `history-2026-10-01-2026-12-29` and its `alpaca_other.json.gz` (line 53), and the Polygon cases in Task 36 (line 52). Confirm them when Task 36 runs.
 
-### [NOTE] Task 36's README instruction is cut off
+### [NOTE] "Extend Polygon's" README names no file
 
-"Write a README in the new folder and extend Polygon's" has no object. Probably it means Polygon's fixture README, but the text should say so.
-
-### [NOTE] The ratio-to-`Split` mapping is not stated
-
-Task 39 (line 88) gives the spin-off ratio as C / (C − r × O). `Split` stores `ratio_to` and `ratio_from`, and its docstring says the price multiplier is `ratio_from / ratio_to`. So `ratio_to = C` and `ratio_from = C − r × O` is the intended mapping. The task should say so.
-
-### [NOTE] Thresholds are not placed in `constants.py`
-
-The design says thresholds are constants in `constants.py` (line 613). Task 44 names `FOREIGN_DIVIDEND_AGREES` and `SWITCH_EVIDENCE_MORNINGS`, and Task 41a names `CORPORATE_ACTIONS_WINDOW`, without a home. The split-refresh constants already sit here.
-
-### [NOTE] `_is_installed` reads `REMOVED_SETTINGS`, and the earlier review's note is not in Task 43
-
-`_is_installed` returns False when any `REMOVED_SETTINGS` key is set (lines 264–266). Adding the two settings in Task 43 changes that check. The earlier review of this file (`195-review.tasks…part-4.md:732–734`) asked for a note in Task 43. The current Task 43 has none. Re-running the 180 cutover would then reinstall. Add the note.
-
-### [NOTE] Migration 083's owner is unclear, and the `figi`/`cik` columns appear in no task here
-
-Task 45a (line 196) applies migrations 083 and 084. The projectState (lines 13–14) says the minute track ends at 083. On this checkout the last minute migration is `080_session_accuracy` (`minute.py:3147`), so 081 to 083 come from files 1 to 3 or from slice 180. The design's stage 4 schema (lines 574–576) includes the `figi` and `cik` columns, but Task 41a's migration 084 does not. Name the task that writes 083 and where those columns come from.
-
-### [NOTE] Some outputs have no destination
-
-Step 6 saves merges to `195-merged-tickers-{stamp}.csv` without a folder. The design puts that file in `/data/backup/` (line 432). Step 7's "is listed" (line 208) also has no destination.
-
-### [NOTE] Step 5 elides the `env_remove_keys` arguments
-
-The helper's signature is `env_remove_keys FILE OWNER KEYS…` (lines 121–124), which matches the call the design gives (`env_remove_keys .env "$USER" {keys}`, line 174). Task 45a (line 196) writes "…" where the arguments belong. Spell them out.
-
-### [NOTE] Task 46 refers to "Task 1" and to the runbook without naming them
-
-"Compare with Task 1" points into file 1, which this file does not name. The runbook (line 224) is not given its path (`project-documents/user/runbooks/100-production-operations.md`, design line 617).
-
-### [NOTE] The stage 1 to 3 starting state is not in this checkout
-
-The projectState says files 1 to 3 are done on the slice branch. On `main` none of their artifacts exist: `scripts/cut_195_fixtures.py`, `scripts/cutover_195_common.py`, `split_store.py`, `polygon_session`, `api/polygon.py`, `health_daily_sources.py` and `exchange_codes.py`. No 195 branch appears in `packed-refs`. I could not confirm the claimed starting state. Check it on the slice branch before starting file 4.
-
-### [NOTE] Two external checks were blocked by the workspace's read restriction
-
-`/data/provider-compare` and `~/provider-compare` are outside the working directory, so I could not confirm the saved folders, the seven answer-file names in Context Summary line 38, or the cron and `compare.py` behavior. Add those directories with `/add-dir` if the check matters.
-
-### [PASS] The removed-settings claim for the env example holds
-
-`MT_DAILY_PROVIDER` appears only in `.env_sample:45` and `README.md:127`, and `MT_CORPORATE_ACTIONS_PROVIDER` appears in neither. Task 43 (line 160) is right that the env example holds neither setting.
-
-### [PASS] The sentinel SQL names `'eodhd'`, as Task 41a says
-
-`_advance_ca_sentinel` (line 966) and `ca_update_due` (line 279) both use `provider = 'eodhd'`. Task 41a (line 119) is right to change both to `polygon` from one constant.
-
-### [PASS] Task 38's account of the dividend upsert is right
-
-The `ON CONFLICT … DO UPDATE SET` (lines 157–160) leaves `source` alone, so the old word stays. Task 38 (line 74) says so and asks for the fix.
+Line 55 says "write a README in the new folder and extend Polygon's" without a path. Give the path to the Polygon fixtures README.
 
 ### Run Digest
 
-- Response length: 22812 chars
+- Response length: 22125 chars
 - Response is newline-free: no
-- Tool calls made: 83
+- Tool calls made: 65
 - Tool calls failed: 2
 - Stop reason: end_turn
 - Output budget: backend default
@@ -394,13 +291,13 @@ The `ON CONFLICT … DO UPDATE SET` (lines 157–160) leaves `source` alone, so 
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 84
-- Tokens — prompt / cached / cache write / completion / reasoning: 3491148 / 3247537 / 243567 / 158559 / not computed
-- Duration: 619.3 s
-- Cost: $0.65 (provider)
+- Turns: 66
+- Tokens — prompt / cached / cache write / completion / reasoning: 5443669 / 5208841 / 234762 / 169079 / not computed
+- Duration: 674.8 s
+- Cost: $0.77 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 26
+- Finding-shaped matches — whole response: 18
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 26
-- Finding-shaped matches — surviving validation: 26
+- Finding-shaped matches — in findings section: 18
+- Finding-shaped matches — surviving validation: 18

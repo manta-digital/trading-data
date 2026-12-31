@@ -17,7 +17,7 @@ projectState: 'Release 0.32.10 is in production. EODHD supplies the daily stock 
 dateCreated: 20261231
 dateUpdated: 20261231
 status: not_started
-revision_number: 1
+revision_number: 2
 ---
 
 # Tasks: Replace EODHD (1 of 5: stock bars)
