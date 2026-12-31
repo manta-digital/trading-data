@@ -242,16 +242,24 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 23b: Which indexes stay (effort 2)
 
-- [ ] **Run the command against production's stored closes** and look for the cause of each difference. Write it into the index's line. The cause is known for `US3M`; for `NCI`, `NQROBO` and `NQEM` only the size of the difference is.
-- [ ] **Then ask trading-engine and mt-ui which indexes they read** (Integration Points), before any index leaves the file
-  - [ ] Send both: the active indexes without a line, those whose difference has no cause, `close_only_from`, and the `.CALC` series. Find the sessions with `ListAgents`; if none answers there, open an issue in their repository.
-  - [ ] Record in `project-documents/user/notes/195-index-readers.md` what was sent, when, and what was answered. The note ends with a heading `## needed` and one code block below it, one stored symbol per line and nothing else. The block may be empty. The cutover reads it. If no answer has come when the rest of this task is done, `needed` holds the five indexes that D5 names from the API's log, and the note says so.
-- [ ] **Finish the file**
-  - [ ] A needed index gets a source and a line. If its difference has no cause, it stays all the same, and its `differs` says "cause unknown", the size and who reads it, which the command accepts. If no free source has it, the reader is told so, with the nearest index we keep, and it leaves `needed`.
-  - [ ] Any other index whose difference has no cause leaves the file, and so ends.
-  - [ ] Note under this task: numbers per source, reasons written, indexes that left.
-- [ ] **Success criteria**
-  - [ ] The command exits 0 for the committed file, and every symbol of `needed` is in it.
+- [x] **Run the command against production's stored closes** and look for the cause of each difference. Write it into the index's line. The cause is known for `US3M`; for `NCI`, `NQROBO` and `NQEM` only the size of the difference is.
+- [x] **Then ask trading-engine and mt-ui which indexes they read** (Integration Points), before any index leaves the file
+  - [x] Send both: the active indexes without a line, those whose difference has no cause, `close_only_from`, and the `.CALC` series. Find the sessions with `ListAgents`; if none answers there, open an issue in their repository.
+  - [x] Record in `project-documents/user/notes/195-index-readers.md` what was sent, when, and what was answered. The note ends with a heading `## needed` and one code block below it, one stored symbol per line and nothing else. The block may be empty. The cutover reads it. If no answer has come when the rest of this task is done, `needed` holds the five indexes that D5 names from the API's log, and the note says so.
+- [x] **Finish the file**
+  - [x] A needed index gets a source and a line. If its difference has no cause, it stays all the same, and its `differs` says "cause unknown", the size and who reads it, which the command accepts. If no free source has it, the reader is told so, with the nearest index we keep, and it leaves `needed`.
+  - [x] Any other index whose difference has no cause leaves the file, and so ends.
+  - [x] Note under this task: numbers per source, reasons written, indexes that left.
+- [x] **Success criteria**
+  - [x] The command exits 0 for the committed file, and every symbol of `needed` is in it.
+
+*Note:* The check failed on production, which has no table `daily_session_reads` yet. It now takes its sessions from the calendar alone.
+
+*Note:* Ten sessions, 2026-12-17 to 12-31. Polygon: 238 compared, 3 with a reason. Cboe: 42, none. Treasury: 9, all with one (`US30Y` stays within the tolerance, but moves for the same cause). Calculated: `DXY`, with a reason. No index left the file, because every difference has a cause; 615 active ones have no source.
+
+*Note:* Causes, measured: `NCI`, `NQEM` and `NQROBO` are calculated outside the trading day; EODHD's bars of Friday 12-18, the last before a weekend, equal Polygon's, those of the other days cover other hours. EODHD's `US1M` to `US1Y` are the yields of the current bills (4.195 against 4.20 for the 4-week bill on 12-29). The `DXY` formula is within 0.03% on most days, 0.15% on one Friday of nine.
+
+*Note:* Neither reader had an open session. Asked in trading-engine#42 and trading-ui#57; no answer yet, so `needed` holds the five of D5.
 
 **Commit**: `feat: settle which indexes stay`
 

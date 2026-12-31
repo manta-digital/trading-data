@@ -11,13 +11,13 @@ import psycopg
 import typer
 
 from manta_trading.cli.output import print_error
-from manta_trading.constants import BREADTH_FIRST_SESSION, INDEX_CHECK_SESSIONS
-from manta_trading.data.acquisition.daemon.session_work import completed_sessions
+from manta_trading.constants import INDEX_CHECK_SESSIONS
 from manta_trading.data.acquisition.index_bars.check import (
     SourceReport,
     checked_sources,
     compare,
     ending_indexes,
+    newest_sessions,
     read_source_closes,
     stored_closes,
 )
@@ -70,7 +70,7 @@ def _check(database_url: str, api_key: str, count: int) -> bool:
     sources = checked_sources(kept)
     with psycopg.connect(database_url, autocommit=True) as conn:
         conn.read_only = True
-        newest = completed_sessions(conn, _utc_now(), BREADTH_FIRST_SESSION)[-count:]
+        newest = newest_sessions(conn, _utc_now(), count)
         if not newest:
             print_error("The calendar has no session to compare.", json_mode=False)
             return False

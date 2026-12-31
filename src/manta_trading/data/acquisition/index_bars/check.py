@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -17,7 +17,11 @@ import httpx
 
 from manta_trading.api.http_retry import RetryPolicy
 from manta_trading.api.polygon import DailyBar, IndexDays
-from manta_trading.constants import INDEX_CLOSE_AGREES, INDEX_YIELD_AGREES
+from manta_trading.constants import (
+    INDEX_CLOSE_AGREES,
+    INDEX_YIELD_AGREES,
+    US_EQUITY_CALENDAR_ID,
+)
 from manta_trading.data.acquisition.daemon.session_work import SessionToRead
 from manta_trading.data.acquisition.index_bars.answers import (
     THREE_TRIES,
@@ -189,6 +193,22 @@ def _apart(source: IndexSource, stored: Decimal, offered: Decimal) -> Decimal:
     return apart / allowed
 
 
+def newest_sessions(
+    conn: psycopg.Connection[Any], now: datetime, count: int
+) -> list[SessionToRead]:
+    """The last ``count`` sessions that have closed, oldest first.
+
+    From the calendar alone, so the check also runs before migration 081.
+    """
+    rows = conn.execute(
+        "SELECT session_date, session_close_utc FROM trading_sessions"
+        " WHERE calendar_id = %s AND session_close_utc <= %s"
+        " ORDER BY session_date DESC LIMIT %s",
+        (US_EQUITY_CALENDAR_ID, now, count),
+    ).fetchall()
+    return [SessionToRead(day, closed_at, owed=False) for day, closed_at in rows[::-1]]
+
+
 def stored_closes(
     conn: psycopg.Connection[Any], symbols: Sequence[str], since: date
 ) -> dict[str, dict[date, Decimal]]:
@@ -221,6 +241,7 @@ __all__ = [
     "checked_sources",
     "compare",
     "ending_indexes",
+    "newest_sessions",
     "read_source_closes",
     "stored_closes",
 ]

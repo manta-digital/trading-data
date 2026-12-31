@@ -30,13 +30,13 @@
 - {symbol: IXHC.INDX, source: polygon, code: IXHC}
 - {symbol: IXTC.INDX, source: polygon, code: IXTC}
 - {symbol: NBI.INDX, source: polygon, code: NBI}
-- {symbol: NCI.INDX, source: polygon, code: NCI}
+- {symbol: NCI.INDX, source: polygon, code: NCI, differs: "calculated outside the trading day too, and the stored close was taken at another hour than Polygon's; up to 3.4% apart"}
 - {symbol: NDXE.INDX, source: polygon, code: NDXE}
 - {symbol: NDX.INDX, source: polygon, code: NDX}
 - {symbol: NDXT.INDX, source: polygon, code: NDXT}
-- {symbol: NQEM.INDX, source: polygon, code: NQEM}
+- {symbol: NQEM.INDX, source: polygon, code: NQEM, differs: "calculated outside the trading day too, and the stored close was taken at another hour than Polygon's; up to 1.5% apart"}
 - {symbol: NQEU.INDX, source: polygon, code: NQEU}
-- {symbol: NQROBO.INDX, source: polygon, code: NQROBO}
+- {symbol: NQROBO.INDX, source: polygon, code: NQROBO, differs: "calculated outside the trading day too, and the stored close was taken at another hour than Polygon's; up to 0.2% apart"}
 - {symbol: NQUSB10101010.INDX, source: polygon, code: NQUSB10101010}
 - {symbol: NQUSB10101015.INDX, source: polygon, code: NQUSB10101015}
 - {symbol: NQUSB10101020.INDX, source: polygon, code: NQUSB10101020}
@@ -296,18 +296,18 @@
 - {symbol: "^TNX", source: cboe, code: TNX, scale: 0.1}
 
 # The US Treasury's par yields; the code is the column
-- {symbol: US1M.INDX, source: treasury, code: 1 Mo}
-- {symbol: US3M.INDX, source: treasury, code: 3 Mo}
-- {symbol: US6M.INDX, source: treasury, code: 6 Mo}
-- {symbol: US1Y.INDX, source: treasury, code: 1 Yr}
-- {symbol: US2Y.INDX, source: treasury, code: 2 Yr}
-- {symbol: US5Y.INDX, source: treasury, code: 5 Yr}
-- {symbol: US7Y.INDX, source: treasury, code: 7 Yr}
-- {symbol: US10Y.INDX, source: treasury, code: 10 Yr}
-- {symbol: US30Y.INDX, source: treasury, code: 30 Yr}
+- {symbol: US1M.INDX, source: treasury, code: 1 Mo, differs: "the stored close was the yield of the current 4-week bill, the Treasury's is a point on its curve; 0.11 to 0.15 points apart"}
+- {symbol: US3M.INDX, source: treasury, code: 3 Mo, differs: "the stored close was the yield of the current 13-week bill, the Treasury's is a point on its curve; up to 0.08 points apart"}
+- {symbol: US6M.INDX, source: treasury, code: 6 Mo, differs: "the stored close was the yield of the current 26-week bill, the Treasury's is a point on its curve; up to 0.04 points apart"}
+- {symbol: US1Y.INDX, source: treasury, code: 1 Yr, differs: "the stored close was the yield of the current 52-week bill, the Treasury's is a point on its curve; up to 0.02 points apart"}
+- {symbol: US2Y.INDX, source: treasury, code: 2 Yr, differs: "the stored close was the last quote of the day, the Treasury's curve is taken at 15:30 New York; up to 0.03 points apart"}
+- {symbol: US5Y.INDX, source: treasury, code: 5 Yr, differs: "the stored close was the last quote of the day, the Treasury's curve is taken at 15:30 New York; up to 0.03 points apart"}
+- {symbol: US7Y.INDX, source: treasury, code: 7 Yr, differs: "the stored close was the last quote of the day, the Treasury's curve is taken at 15:30 New York; up to 0.03 points apart"}
+- {symbol: US10Y.INDX, source: treasury, code: 10 Yr, differs: "the stored close was the last quote of the day, the Treasury's curve is taken at 15:30 New York; up to 0.03 points apart"}
+- {symbol: US30Y.INDX, source: treasury, code: 30 Yr, differs: "the stored close was the last quote of the day, the Treasury's curve is taken at 15:30 New York; up to 0.02 points apart"}
 
 # Calculated here: the dollar index from Polygon's currency rates
-- {symbol: DXY.INDX, source: calculated, code: DXY}
+- {symbol: DXY.INDX, source: calculated, code: DXY, differs: "the stored close was taken at another hour than Polygon's currency rates, which end at midnight UTC and on Fridays at 22:00; mostly up to 0.02%, once 0.15%"}
 
 # and market breadth from our own stock bars, counted since 2025-01-02
 - {symbol: ADVN.CALC, source: calculated, code: ADVN}
