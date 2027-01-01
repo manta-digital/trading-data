@@ -365,10 +365,16 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 28: Close stages 2 and 3 (effort 1)
 
-- [ ] **Describe the hole script** in `runbooks/100-production-operations.md` and in `reference/daily-price-quality.md`
-- [ ] **Run the closing checks**, as in Task 25b, and walkthrough step 3 (`mt data indexes check --sessions 10`). Note the numbers here.
-- [ ] **Success criteria**
-  - [ ] `rg "eodhd" src/manta_trading/data/acquisition/index_bars` finds only the check for rows not renamed yet. The pass of Task 22c with an EODHD client that refuses indexes shows that none is asked for.
+- [x] **Describe the hole script** in `runbooks/100-production-operations.md` and in `reference/daily-price-quality.md`
+- [x] **Run the closing checks**, as in Task 25b, and walkthrough step 3 (`mt data indexes check --sessions 10`). Note the numbers here.
+- [x] **Success criteria**
+  - [x] `rg "eodhd" src/manta_trading/data/acquisition/index_bars` finds only the check for rows not renamed yet. The pass of Task 22c with an EODHD client that refuses indexes shows that none is asked for.
+
+*Note:* Unit tier: 6,667 passed, 5 skipped. Integration tier: 256 files, only the six baseline failures; `test_instruments_tick_down.py` failed once because the test server had no connection slot left, and passes alone. Load: `test_167` median 1.83 s of 3.9 s, 3 passed. Lint and types show nothing new.
+
+*Note:* `mt data indexes check --sessions 10` on production, 2026-12-17 to 2026-12-31: exit 0. Polygon 238 compared, 3 differ with a reason; Cboe 42, none; Treasury 9, 7 with a reason; `DXY` with a reason; 615 end.
+
+*Note:* `rg eodhd` in `index_bars` finds only the columns `eodhd_type`, `eodhd_exchange` and `delisted_at_eodhd`. The check for rows not renamed is in `index_step.py` and uses `ProviderType.EODHD`.
 
 **Commit**: `docs: describe the hole check`
 
