@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.11] - 2026-12-31
+
 ### Added
 
 - **`GET /api/v1/instruments/{instrument_id}`** serves `terms.multiplier` as `"1"` for equities and Kalshi markets, so profit can be computed the same way in every market (#121). It stays `null` for an index, which is not traded.
