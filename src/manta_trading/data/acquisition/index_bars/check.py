@@ -27,7 +27,7 @@ from manta_trading.data.acquisition.index_bars.answers import (
     THREE_TRIES,
     IndexSourceError,
 )
-from manta_trading.data.acquisition.index_bars.breadth import BREADTH_CODES
+from manta_trading.data.acquisition.index_bars.breadth import is_breadth
 from manta_trading.data.acquisition.index_bars.cboe import read_cboe_indexes
 from manta_trading.data.acquisition.index_bars.dollar_index import dollar_bars
 from manta_trading.data.acquisition.index_bars.polygon_indexes import (
@@ -94,26 +94,22 @@ class SourceCloses:
 
 def checked_sources(kept: IndexSources) -> list[IndexSource]:
     """All but the breadth series."""
-    return [
-        one
-        for one in kept.values()
-        if not (one.provider is ProviderType.CALCULATED and one.code in BREADTH_CODES)
-    ]
+    return [one for one in kept.values() if not is_breadth(one)]
 
 
 async def read_source_closes(
     polygon: IndexDays,
-    sources: Sequence[IndexSource],
+    kept: IndexSources,
     sessions: Sequence[SessionToRead],
     *,
     transport: httpx.AsyncBaseTransport | None = None,
     policy: RetryPolicy = THREE_TRIES,
 ) -> SourceCloses:
-    """Ask every source for ``sessions``. One that fails is in ``errors``."""
-    read = SourceCloses()
+    """Ask every source for ``sessions``. One that fails is in ``errors``.
 
-    def of(provider: ProviderType) -> list[IndexSource]:
-        return [one for one in sources if one.provider is provider]
+    The breadth series have no source to ask and are left out.
+    """
+    read = SourceCloses()
 
     def add(symbol: str, bars: Mapping[date, DailyBar]) -> None:
         read.closes[symbol] = {day: bar.close for day, bar in bars.items()}
@@ -123,25 +119,28 @@ async def read_source_closes(
         last = sessions[-1]
         return read_days(ask, sessions, last.day, lambda: True, last.closed_at)
 
-    if group := of(ProviderType.POLYGON):
+    if group := kept.of(ProviderType.POLYGON):
         ask = partial(read_polygon_indexes, polygon, group)
         days = await to_the_end(ask)
         read.errors.extend(f"Polygon: {error}" for error in days.errors)
         for one in group:
             add(one.symbol, days.bars_of(one.symbol))
-    if group := of(ProviderType.CALCULATED):
+    if group := [
+        one for one in kept.of(ProviderType.CALCULATED) if not is_breadth(one)
+    ]:
         days = await to_the_end(polygon.read_currencies)
         read.errors.extend(f"Polygon's currencies: {error}" for error in days.errors)
+        bars = dollar_bars(days.answers)
         for one in group:
-            add(one.symbol, dollar_bars(days.answers))
-    if group := of(ProviderType.CBOE):
+            add(one.symbol, bars)
+    if group := kept.of(ProviderType.CBOE):
         answers = await read_cboe_indexes(group, policy=policy, transport=transport)
         for symbol, answer in answers.items():
             if isinstance(answer, IndexSourceError):
                 read.errors.append(f"{symbol}: {answer}")
             else:
                 add(symbol, answer.bars)
-    if group := of(ProviderType.TREASURY):
+    if group := kept.of(ProviderType.TREASURY):
         try:
             yields = await read_treasury_yields(
                 group, [one.day for one in sessions], policy=policy, transport=transport

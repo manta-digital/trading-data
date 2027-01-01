@@ -76,7 +76,7 @@ def _check(database_url: str, api_key: str, count: int) -> bool:
             return False
         days = [session.day for session in newest]
         with polygon_session(database_url, api_key) as polygon:
-            read = asyncio.run(read_source_closes(polygon, sources, newest))
+            read = asyncio.run(read_source_closes(polygon, kept, newest))
         stored = stored_closes(conn, [one.symbol for one in sources], days[0])
         ending = ending_indexes(conn, kept)
     reports = compare(sources, read.closes, stored, days)

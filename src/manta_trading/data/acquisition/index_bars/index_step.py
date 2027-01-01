@@ -32,8 +32,8 @@ from manta_trading.data.acquisition.index_bars.answers import (
     IndexSourceError,
 )
 from manta_trading.data.acquisition.index_bars.breadth import (
-    BREADTH_CODES,
     breadth_days_to_do,
+    is_breadth,
     read_breadth,
 )
 from manta_trading.data.acquisition.index_bars.cboe import read_cboe_indexes
@@ -155,11 +155,8 @@ class _IndexStep:
         _raise_first(days)
 
     def dollar(self, polygon: IndexDays) -> None:
-        sources = [
-            one
-            for one in self._kept.of(ProviderType.CALCULATED)
-            if one.code not in BREADTH_CODES
-        ]
+        calculated = self._kept.of(ProviderType.CALCULATED)
+        sources = [one for one in calculated if not is_breadth(one)]
         if not sources:
             return
         days = self._read_polygon(sources, polygon.read_currencies)
@@ -198,11 +195,7 @@ class _IndexStep:
             self._store_checked(one, answers[one.symbol], unanswered=unread)
 
     def breadth(self) -> None:
-        sources = [
-            one
-            for one in self._kept.of(ProviderType.CALCULATED)
-            if one.code in BREADTH_CODES
-        ]
+        sources = [one for one in self._kept.values() if is_breadth(one)]
         with self._pool.connection() as conn:
             missing = breadth_days_to_do(conn, [one.symbol for one in sources])
             days = {*missing, *self._calendar.reread}

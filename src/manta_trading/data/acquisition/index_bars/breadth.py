@@ -25,6 +25,7 @@ from manta_trading.data.acquisition.index_bars.answers import (
 )
 from manta_trading.data.acquisition.index_bars.sources import IndexSource
 from manta_trading.data.universe.eodhd_classification import EodhdType
+from manta_trading.providers.types import ProviderType
 
 if TYPE_CHECKING:
     import psycopg
@@ -124,6 +125,12 @@ BREADTH_CODES: Final = frozenset(
 )
 
 
+def is_breadth(source: IndexSource) -> bool:
+    """Whether ``source`` is a breadth series; what else we calculate is the dollar
+    index."""
+    return source.provider is ProviderType.CALCULATED and source.code in BREADTH_CODES
+
+
 def count_breadth(
     conn: psycopg.Connection[Any], days: Collection[date]
 ) -> dict[tuple[str, date], BreadthDay]:
@@ -200,5 +207,6 @@ __all__ = [
     "BreadthDay",
     "breadth_days_to_do",
     "count_breadth",
+    "is_breadth",
     "read_breadth",
 ]

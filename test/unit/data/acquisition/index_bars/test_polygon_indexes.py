@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 
@@ -17,7 +18,10 @@ from manta_trading.api.polygon import (
     PolygonError,
     read_market_day,
 )
-from manta_trading.data.acquisition.index_bars.dollar_index import dollar_index
+from manta_trading.data.acquisition.index_bars.dollar_index import (
+    dollar_bars,
+    dollar_index,
+)
 from manta_trading.data.acquisition.index_bars.polygon_indexes import (
     read_polygon_indexes,
 )
@@ -134,3 +138,20 @@ def test_a_record_without_a_field_costs_only_its_own_ticker() -> None:
         one.pop("v", None)
     with pytest.raises(PolygonError, match="4 of 200 records lack a field"):
         read_market_day(json.dumps(answer))
+
+
+@pytest.mark.parametrize("close", [0, -1])
+@pytest.mark.parametrize(("pair", "other_way"), [("EURUSD", "USDEUR"), ("USDJPY", "")])
+def test_a_rate_that_is_not_above_zero_costs_only_its_day(
+    pair: str, other_way: str, close: int
+) -> None:
+    good, bad = _rates(), _rates()
+    bad.pop(other_way, None)
+    bad[pair] = replace(bad[pair], close=Decimal(close))
+    assert set(dollar_bars({THURSDAY: bad, FRIDAY: good})) == {FRIDAY}
+
+
+def test_a_zero_rate_quoted_the_other_way_round_is_missing_too() -> None:
+    rates = _rates()
+    rates["USDEUR"] = replace(rates.pop("EURUSD"), close=Decimal(0))
+    assert dollar_index(rates) is None

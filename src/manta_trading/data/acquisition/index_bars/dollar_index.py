@@ -35,7 +35,7 @@ WEIGHTS: Final[Mapping[tuple[str, str], Decimal]] = {
 
 
 def dollar_index(rates: Mapping[str, DailyBar]) -> DailyBar | None:
-    """The index at the closes of ``rates``; ``None`` if a currency is missing."""
+    """The index at the closes of ``rates``; ``None`` if a currency has none."""
     index = CONSTANT
     for (base, quote), weight in WEIGHTS.items():
         rate = _rate(rates, base, quote)
@@ -51,7 +51,7 @@ def dollar_bars(days: Mapping[date, Mapping[str, DailyBar]]) -> dict[date, Daily
     for day, rates in days.items():
         bar = dollar_index(rates)
         if bar is None:
-            _logger.warning("no dollar index on %s: a currency is missing", day)
+            _logger.warning("no dollar index on %s: a currency has no usable rate", day)
         else:
             bars[day] = bar
     return bars
@@ -59,9 +59,9 @@ def dollar_bars(days: Mapping[date, Mapping[str, DailyBar]]) -> dict[date, Daily
 
 def _rate(rates: Mapping[str, DailyBar], base: str, quote: str) -> Decimal | None:
     """The close of the pair, from the pair quoted the other way round if need be."""
-    if (bar := rates.get(base + quote)) is not None:
+    if (bar := rates.get(base + quote)) is not None and bar.close > 0:
         return bar.close
-    if (bar := rates.get(quote + base)) is not None:
+    if (bar := rates.get(quote + base)) is not None and bar.close > 0:
         return 1 / bar.close
     return None
 

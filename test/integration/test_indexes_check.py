@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import nullcontext
 from dataclasses import replace
@@ -22,6 +23,7 @@ from typer.testing import CliRunner
 
 from manta_trading.cli.app import app
 from manta_trading.cli.commands import indexes
+from manta_trading.data.acquisition.daemon.session_work import SessionToRead
 from manta_trading.data.acquisition.index_bars.check import read_source_closes
 from manta_trading.data.acquisition.index_bars.sources import IndexSources
 
@@ -215,3 +217,18 @@ def test_the_days_polygon_has_are_compared(
     result = check(polygon=FakeIndexes(unpublished=[WEEK[-1]]))
     assert result.exit_code == 0, result.output
     assert "polygon: 2 compared" in result.output
+
+
+def test_the_readers_give_a_breadth_series_no_closes() -> None:
+    """Also when nobody has taken the breadth series out before."""
+    read = asyncio.run(
+        read_source_closes(
+            FakeIndexes(),
+            KEPT,
+            [SessionToRead(day, NIGHT, owed=False) for day in WEEK],
+            transport=httpx.MockTransport(web(pages())),
+            policy=NO_PAUSE,
+        )
+    )
+    assert read.errors == []
+    assert set(read.closes) == set(STORED)
