@@ -45,7 +45,6 @@ import cutover_195_common as common  # noqa: E402
 from cutover_195_price_bars import (  # noqa: E402
     PriceRow,
     Repair,
-    TradedBars,
     count_by_year,
     find_repairs,
     set_prices,
@@ -54,11 +53,7 @@ from cutover_195_price_rule import Prices  # noqa: E402
 from cutover_common import migrate, say  # noqa: E402
 
 from manta_trading.api.polygon import MarketDays  # noqa: E402
-from manta_trading.config import Settings  # noqa: E402
-from manta_trading.data.adjustment.traded_bars import (  # noqa: E402
-    TradedBarsClient,
-    TradedBarsError,
-)
+from manta_trading.data.adjustment.traded_bars import TradedBarsError  # noqa: E402
 from manta_trading.data.polygon_session import (  # noqa: E402
     PolygonLockHeldError,
     polygon_session,
@@ -97,14 +92,6 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _alpaca() -> TradedBars:
-    settings = Settings()
-    key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
-    if not key or not secret:
-        raise common.StepFailed("MT_ALPACA_API_KEY and MT_ALPACA_API_SECRET are needed")
-    return TradedBarsClient(key, secret)
-
-
 # --- the steps ----------------------------------------------------------------
 
 
@@ -112,7 +99,7 @@ def step_check(run: PricesRun, step: common.Step) -> None:
     common.check_target(run, step)
     with common.connect() as conn:
         step.note(common.require_loaded_minutes(conn))
-    _alpaca()
+    common.alpaca_client()
     run.polygon = common.open_polygon(run, step)
 
 
@@ -129,7 +116,9 @@ def step_find(run: PricesRun, step: common.Step) -> None:
     if run.polygon is None:
         raise common.StepFailed("the Polygon session is not open")
     with common.connect() as conn:
-        run.repairs = find_repairs(conn, run.polygon, _alpaca(), now=_utc_now())
+        run.repairs = find_repairs(
+            conn, run.polygon, common.alpaca_client(), now=_utc_now()
+        )
     for line in count_by_year(run.repairs):
         step.note(line)
 
@@ -214,7 +203,9 @@ def dry_run() -> int:
                 options="-c default_transaction_read_only=on",
             ) as conn,
         ):
-            repairs = find_repairs(conn, polygon, _alpaca(), now=_utc_now())
+            repairs = find_repairs(
+                conn, polygon, common.alpaca_client(), now=_utc_now()
+            )
     except (PolygonLockHeldError, TradedBarsError, common.StepFailed) as exc:
         say(f"FAIL: {exc}")
         return 1

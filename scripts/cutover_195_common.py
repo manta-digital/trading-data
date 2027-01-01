@@ -55,6 +55,7 @@ from manta_trading.config import Settings  # noqa: E402
 from manta_trading.data.acquisition.alpaca_minutes.plan import (  # noqa: E402
     read_history_weeks,
 )
+from manta_trading.data.adjustment.traded_bars import TradedBarsClient  # noqa: E402
 from manta_trading.data.polygon_session import polygon_session  # noqa: E402
 
 BACKUPS = Path("/data/backup")
@@ -108,6 +109,14 @@ def database_url() -> str:
     if not url:
         raise StepFailed("MT_TIMESCALE_DB_URL is not set")
     return str(url)
+
+
+def alpaca_client() -> TradedBarsClient:
+    settings = Settings()
+    key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
+    if not key or not secret:
+        raise StepFailed("MT_ALPACA_API_KEY and MT_ALPACA_API_SECRET are needed")
+    return TradedBarsClient(key, secret)
 
 
 def new_stamp() -> str:
@@ -283,6 +292,10 @@ def hold(run: Run, step: Step) -> None:
     step.note(f"stopped {', '.join(run.held) or 'nothing'}; no pass is running")
 
 
+def installed_commit() -> str:
+    return _installed_commit()
+
+
 def install_release(run: Run, step: Step) -> None:
     run.installs = True
     if _installed_commit() == run.commit:
@@ -302,6 +315,18 @@ def require_loaded_minutes(conn: psycopg.Connection[Any]) -> str:
 # --- backup files -------------------------------------------------------------
 
 
+def stamped(label: str, suffix: str = "") -> dict[str, Path]:
+    """Every ``195-{label}-{stamp}{suffix}`` by its stamp, oldest first."""
+    form = re.compile(rf"195-{re.escape(label)}-({_STAMP}){re.escape(suffix)}")
+    return dict(
+        sorted(
+            (match[1], path)
+            for path in BACKUPS.glob(f"195-{label}-*")
+            if (match := form.fullmatch(path.name))
+        )
+    )
+
+
 def backup_in_force(name: Name, label: str, suffix: str = "") -> Path | None:
     """The backup ``195-{label}-{stamp}{suffix}`` with the values from before the
     first write, or ``None``.
@@ -312,13 +337,9 @@ def backup_in_force(name: Name, label: str, suffix: str = "") -> Path | None:
     undone = [
         stamp for stamp, one in read_verdicts(name).items() if one is Verdict.UNDONE
     ]
-    form = re.compile(rf"195-{re.escape(label)}-({_STAMP}){re.escape(suffix)}")
-    found = sorted(
-        (match[1], path)
-        for path in BACKUPS.glob(f"195-{label}-*")
-        if (match := form.fullmatch(path.name)) and match[1] > max(undone, default="")
-    )
-    return found[0][1] if found else None
+    since = max(undone, default="")
+    paths = [one for stamp, one in stamped(label, suffix).items() if stamp > since]
+    return paths[0] if paths else None
 
 
 def save_rows(
@@ -330,17 +351,24 @@ def save_rows(
         return found
     BACKUPS.mkdir(parents=True, exist_ok=True)
     path = BACKUPS / f"195-{label}-{run.stamp}.csv"
-    unfinished = path.with_suffix(".csv.part")
+    write_rows(path, header, rows)
+    return path
+
+
+def write_rows(
+    path: Path, header: Sequence[str], rows: Iterable[Sequence[Any]]
+) -> None:
+    """Write a CSV. It has its name only once it is complete."""
+    unfinished = path.with_name(f"{path.name}.part")
     with unfinished.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(header)
         writer.writerows(rows)
     unfinished.rename(path)
-    return path
 
 
 def read_rows(path: Path, header: Sequence[str]) -> list[list[str]]:
-    """The rows of a file :func:`save_rows` wrote."""
+    """The rows of a file :func:`write_rows` wrote."""
     with path.open(newline="", encoding="utf-8") as file:
         found, *rows = csv.reader(file)
     if found != list(header):
@@ -392,6 +420,7 @@ __all__ = [
     "Step",
     "StepFailed",
     "Verdict",
+    "alpaca_client",
     "backup_in_force",
     "check_target",
     "connect",
@@ -399,6 +428,7 @@ __all__ = [
     "database_url",
     "hold",
     "install_release",
+    "installed_commit",
     "maintenance_url",
     "new_stamp",
     "open_polygon",
@@ -409,4 +439,6 @@ __all__ = [
     "require_loaded_minutes",
     "require_passed",
     "save_rows",
+    "stamped",
+    "write_rows",
 ]

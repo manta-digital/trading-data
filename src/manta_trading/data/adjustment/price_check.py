@@ -109,8 +109,8 @@ def _check_batch(
         _logger.exception("price check: no traded bars for %s ...", symbols[0])
         report.failed += len(symbols)
         return
-    stored = _read_bars(conn, list(traded), first, last)
-    splits = _read_splits(conn, list(traded), first, today)
+    stored = read_daily_bars(conn, list(traded), first, last)
+    splits = read_recent_splits(conn, list(traded), first, today)
     checked = list(symbols)
     for symbol, bars in stored.items():
         fixed = correct_daily_bars(bars, traded[symbol], splits.get(symbol, []))
@@ -159,9 +159,10 @@ def _read_trading_symbols(conn: psycopg.Connection[Any], today: date) -> list[st
     return [row[0] for row in rows]
 
 
-def _read_bars(
+def read_daily_bars(
     conn: psycopg.Connection[Any], symbols: list[str], first: date, last: date
 ) -> dict[str, pd.DataFrame]:
+    """The stored bars of each symbol that has any, by day."""
     rows = conn.execute(
         "SELECT symbol, (time AT TIME ZONE 'UTC')::date, open::float8, high::float8,"
         " low::float8, close::float8, volume::float8 FROM daily_ohlcv"
@@ -175,9 +176,10 @@ def _read_bars(
     }
 
 
-def _read_splits(
+def read_recent_splits(
     conn: psycopg.Connection[Any], symbols: list[str], first: date, today: date
 ) -> dict[str, list[Split]]:
+    """The splits after ``first`` up to ``today``, by symbol."""
     splits: dict[str, list[Split]] = {}
     for row in conn.execute(
         "SELECT symbol, ex_date, ratio_to, ratio_from FROM splits"
@@ -217,4 +219,9 @@ def _write_bars(conn: psycopg.Connection[Any], symbol: str, bars: pd.DataFrame) 
         )
 
 
-__all__ = ["PriceCheckReport", "check_daily_prices"]
+__all__ = [
+    "PriceCheckReport",
+    "check_daily_prices",
+    "read_daily_bars",
+    "read_recent_splits",
+]

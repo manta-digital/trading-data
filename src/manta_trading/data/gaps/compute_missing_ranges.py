@@ -192,15 +192,18 @@ def _sessions_missing_daily(
     """Session opens (from ``sessions``) whose session date has no daily bar."""
     session_dates = fetch_session_dates(conn, symbol, from_ts, to_ts)
     first_day, last_day = min(session_dates.values()), max(session_dates.values())
-    stored = _fetch_stored_timestamps(
-        conn,
-        symbol,
-        _DAILY_GRANULARITY,
-        datetime(first_day.year, first_day.month, first_day.day, tzinfo=UTC),
-        datetime(last_day.year, last_day.month, last_day.day, tzinfo=UTC),
-    )
-    stored_days = {ts.astimezone(UTC).date() for ts in stored}
+    stored_days = fetch_stored_days(conn, symbol, first_day, last_day)
     return [s for s in sessions if session_dates[s] not in stored_days]
+
+
+def fetch_stored_days(
+    conn: psycopg.Connection[object], symbol: str, first: date, last: date
+) -> set[date]:
+    """The days from ``first`` to ``last`` with a daily bar."""
+    stored = _fetch_stored_timestamps(
+        conn, symbol, _DAILY_GRANULARITY, _date_to_utc(first), _date_to_utc(last)
+    )
+    return {ts.astimezone(UTC).date() for ts in stored}
 
 
 def fetch_session_dates(

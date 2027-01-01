@@ -139,8 +139,7 @@ def host(
         (common, "polygon_session", session),
         (cut, "polygon_session", session),
         (common, "Settings", lambda: settings),
-        (cut, "Settings", lambda: settings),
-        (cut, "_alpaca", lambda: alpaca),
+        (common, "alpaca_client", lambda: alpaca),
         (cut, "_utc_now", lambda: NOW),
     ):
         monkeypatch.setattr(module, name, stand_in)

@@ -9,7 +9,7 @@ trades themselves (Alpaca). Nothing in this module does I/O.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Final
+from typing import Final, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -62,6 +62,35 @@ _ROUNDING: Final = 1.2e-4
 """Prices are stored with four decimals: a cent-size price carries little shape."""
 
 
+class Comparison(NamedTuple):
+    """What the stored days of one symbol are beside the traded ones."""
+
+    real: pd.DataFrame
+    """The traded bars of the stored days."""
+    level: pd.Series
+    """Logarithm of the stored close over the traded one; none without both bars."""
+    factor: pd.Series
+    """Log price factor of the splits after each day."""
+    ours: pd.Series
+    """Whether both bars are one company's. Never so without both bars."""
+
+
+def compare_bars(
+    stored: pd.DataFrame, traded: pd.DataFrame, splits: Sequence[Split]
+) -> Comparison:
+    """Hold one symbol's stored bars against the traded ones, day by stored day.
+
+    The frames are those of :func:`correct_daily_bars`.
+    """
+    real = traded.reindex(stored.index)
+    usable = (real[PRICES] > 0).all(axis=1) & (stored[PRICES] > 0).all(axis=1)
+    level = _log(stored["close"], real["close"]).where(usable)
+    factor = _later_splits(stored.index, splits)
+    return Comparison(
+        real, level, factor, _same_company(stored, real, level, factor)
+    )
+
+
 def correct_daily_bars(
     stored: pd.DataFrame, traded: pd.DataFrame, splits: Sequence[Split]
 ) -> pd.DataFrame:
@@ -73,12 +102,7 @@ def correct_daily_bars(
     bars may be another company's, or when the change would leave more
     unexplained jumps than there were.
     """
-    real = traded.reindex(stored.index)
-    usable = (real[PRICES] > 0).all(axis=1) & (stored[PRICES] > 0).all(axis=1)
-    level = _log(stored["close"], real["close"]).where(usable)
-    factor = _later_splits(stored.index, splits)
-    ours = _same_company(stored, real, level, factor)
-
+    real, level, factor, ours = compare_bars(stored, traded, splits)
     typical = _typical(level)
     wrong = ours & (
         ((typical.abs() > _WRONG) & (level.abs() > _WRONG / 2))
@@ -173,4 +197,4 @@ def _jumps(bars: pd.DataFrame, factor: pd.Series) -> int:
     return int((move.abs() > _JUMP).sum())
 
 
-__all__ = ["PRICES", "correct_daily_bars"]
+__all__ = ["PRICES", "Comparison", "compare_bars", "correct_daily_bars"]
