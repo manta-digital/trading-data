@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import psycopg
 
@@ -97,10 +97,6 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _connect() -> psycopg.Connection[Any]:
-    return psycopg.connect(common.maintenance_url(), autocommit=True)
-
-
 def _alpaca() -> TradedBars:
     settings = Settings()
     key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
@@ -109,30 +105,21 @@ def _alpaca() -> TradedBars:
     return TradedBarsClient(key, secret)
 
 
-def _polygon_key() -> str:
-    key = Settings().polygon_api_key
-    if not key:
-        raise common.StepFailed("MT_POLYGON_API_KEY is not set")
-    return key
-
-
 # --- the steps ----------------------------------------------------------------
 
 
 def step_check(run: PricesRun, step: common.Step) -> None:
     common.check_target(run, step)
-    with _connect() as conn:
+    with common.connect() as conn:
         step.note(common.require_loaded_minutes(conn))
     _alpaca()
-    session = polygon_session(common.maintenance_url(), _polygon_key())
-    run.polygon = run.open.enter_context(session)
-    step.note("nobody else calls Polygon")
+    run.polygon = common.open_polygon(run, step)
 
 
 def step_install(run: PricesRun, step: common.Step) -> None:
     common.install_release(run, step)
     migrate(*MIGRATION)
-    with _connect() as conn:
+    with common.connect() as conn:
         # After an undo the migration counts as applied, and the rows say eodhd.
         renamed = conn.execute(NAME_STOCK_ROWS_SQL).rowcount
     step.note(f"{MIGRATION[1]} applied; {renamed:,} more state rows to polygon")
@@ -141,7 +128,7 @@ def step_install(run: PricesRun, step: common.Step) -> None:
 def step_find(run: PricesRun, step: common.Step) -> None:
     if run.polygon is None:
         raise common.StepFailed("the Polygon session is not open")
-    with _connect() as conn:
+    with common.connect() as conn:
         run.repairs = find_repairs(conn, run.polygon, _alpaca(), now=_utc_now())
     for line in count_by_year(run.repairs):
         step.note(line)
@@ -163,7 +150,7 @@ def step_save(run: PricesRun, step: common.Step) -> None:
 
 
 def step_repair(run: PricesRun, step: common.Step) -> None:
-    with _connect() as conn:
+    with common.connect() as conn:
         rows = ((one.symbol, one.day, one.new) for one in run.repairs)
         step.note(f"{set_prices(conn, rows):,} bars repaired")
 
@@ -176,12 +163,12 @@ def step_restore(run: PricesRun, step: common.Step) -> None:
     rows = _read_saved()
     if rows is None:
         raise common.StepFailed("the backup is gone")
-    with _connect() as conn:
+    with common.connect() as conn:
         step.note(f"{set_prices(conn, rows):,} bars have their old prices")
 
 
 def step_give_back(run: PricesRun, step: common.Step) -> None:
-    with _connect() as conn:
+    with common.connect() as conn:
         given = conn.execute(
             "UPDATE acquisition_state AS state"
             f" SET provider = '{ProviderType.EODHD}', updated_at = now()"
@@ -216,7 +203,7 @@ def dry_run() -> int:
     url = str(Settings().timescale_db_url or "")
     try:
         with (
-            polygon_session(url, _polygon_key()) as polygon,
+            polygon_session(url, common.polygon_key()) as polygon,
             psycopg.connect(
                 url,
                 autocommit=True,

@@ -142,6 +142,8 @@ def _seed_prod_shape(url: str) -> None:
 
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
+            # Without the breadth series of migration 082, which have no bars here.
+            cur.execute("DELETE FROM instruments")
             with cur.copy(
                 "COPY instruments "
                 "(canonical_id, symbol, asset_class, venue, "

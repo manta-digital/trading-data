@@ -279,33 +279,41 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 25a: The cutover of stage 2 (effort 3)
 
-- [ ] **Write `scripts/cutover_195_indexes.py`** (Migration Plan). Its steps:
-  - [ ] Step 1: Refuse while `read_history_weeks` returns a week, unless `require_passed("prices")`, without `195-index-readers.md`, or while an index of its list `needed` is not in `sources.yaml`. Open one `polygon_session` for the whole run: it holds the lock.
-  - [ ] Step 2: Hold the timers. Write `195-ended-indexes-{stamp}.csv` with the flag and end date of every index row, open it and count it, unless one is in force (Task 12a): after Step 5 the old values are only there.
-  - [ ] Step 3: Install the release, apply migration 082. The file is written before, so it holds no `.CALC` row.
-  - [ ] Step 4: Rename the state rows of the kept indexes to their source. Mark the `.CALC` rows active: an `--undo` has ended them.
-  - [ ] Step 5: End every other index: the flag, and its last bar as `delisted_date`. One without any bar gets the flag only.
-  - [ ] Step 6: Run the index step once by a call in the script's own process, with the client of Step 1; a second session would find the lock taken. It calculates breadth from 2025-01-02. Then the rollups, by `cutover_195_common.py`.
-  - [ ] Step 7: Restart the services and release the timers, also after an error such as a source that does not answer. Print the `indexes` health row.
-  - [ ] Step 8: Write the report `indexes`, PASS only when every step went through. The hole fill asks for it, and stage 4 for the fill's. After a FAIL the script is run again.
-  - [ ] `--dry-run` prints how many indexes stay and end, and writes nothing.
-- [ ] **Test it**
-  - [ ] Killed after every step and run again: the end state is that of an undisturbed run.
-  - [ ] Afterwards the active index rows are exactly the symbols of `sources.yaml`. Every other index has the flag, and a `delisted_date` if it has a bar.
-  - [ ] Each refusal, before anything is touched.
-  - [ ] Step 6 runs while the script holds the Polygon lock.
-  - [ ] Cboe does not answer in Step 6: the timers run again, the report says FAIL, and `require_passed("indexes")` refuses. The next run completes the work and says PASS.
-  - [ ] `--dry-run` prints both numbers, and database, files and timers are as before.
+- [x] **Write `scripts/cutover_195_indexes.py`** (Migration Plan). Its steps:
+  - [x] Step 1: Refuse while `read_history_weeks` returns a week, unless `require_passed("prices")`, without `195-index-readers.md`, or while an index of its list `needed` is not in `sources.yaml`. Open one `polygon_session` for the whole run: it holds the lock.
+  - [x] Step 2: Hold the timers. Write `195-ended-indexes-{stamp}.csv` with the flag and end date of every index row, open it and count it, unless one is in force (Task 12a): after Step 5 the old values are only there.
+  - [x] Step 3: Install the release, apply migration 082. The file is written before, so it holds no `.CALC` row.
+  - [x] Step 4: Rename the state rows of the kept indexes to their source. Mark the `.CALC` rows active: an `--undo` has ended them.
+  - [x] Step 5: End every other index: the flag, and its last bar as `delisted_date`. One without any bar gets the flag only.
+  - [x] Step 6: Run the index step once by a call in the script's own process, with the client of Step 1; a second session would find the lock taken. It calculates breadth from 2025-01-02. Then the rollups, by `cutover_195_common.py`.
+  - [x] Step 7: Restart the services and release the timers, also after an error such as a source that does not answer. Print the `indexes` health row.
+  - [x] Step 8: Write the report `indexes`, PASS only when every step went through. The hole fill asks for it, and stage 4 for the fill's. After a FAIL the script is run again.
+  - [x] `--dry-run` prints how many indexes stay and end, and writes nothing.
+- [x] **Test it**
+  - [x] Killed after every step and run again: the end state is that of an undisturbed run.
+  - [x] Afterwards the active index rows are exactly the symbols of `sources.yaml`. Every other index has the flag, and a `delisted_date` if it has a bar.
+  - [x] Each refusal, before anything is touched.
+  - [x] Step 6 runs while the script holds the Polygon lock.
+  - [x] Cboe does not answer in Step 6: the timers run again, the report says FAIL, and `require_passed("indexes")` refuses. The next run completes the work and says PASS.
+  - [x] `--dry-run` prints both numbers, and database, files and timers are as before.
+
+*Note:* The health row is read as the last step, before the timers start, so it is in the report. It is not judged: a source may be a session late.
+
+*Note:* The kept indexes all become active, not only `.CALC`: a line added to the file after the cutover must begin again, and the script then only needs another run.
+
+*Note:* Opening the Polygon session and the connection moved from the prices' script to `cutover_195_common.py`. Dry run on production, 2026-12-31: 302 stay, 615 end.
 
 ### Task 25b: Its way back, and the close of stage 2 (effort 2)
 
-- [ ] **Add `--undo PREVIOUS_TAG`** as the Migration Plan says: flags and dates from the file in force, the daily state rows of type `INDEX` back to `eodhd`, except those of `.CALC`. The `.CALC` rows are marked ended, with the last bar as `delisted_date`, or the day of the undo if there is none: a row that is flagged but has no date would be read once more by the previous version, from EODHD. Then `install` with that tag, and the report with UNDONE. The daily rows of stocks keep `polygon`
-- [ ] **Test it**
-  - [ ] It restores flags, dates and state rows, also after a cutover that was killed after Step 5 and run again, and when it was itself killed half way. After an UNDONE it changes nothing. A stock's state row is untouched.
-  - [ ] Afterwards no `.CALC` row is among those the previous version selects: flag and date are set.
-  - [ ] An `--undo`, then the cutover again: the end state is that of one cutover.
-- [ ] **Update the documents**: `runbooks/100-production-operations.md`, `CHANGELOG.md`, `README.md`, `reference/daily-price-quality.md`
-- [ ] **Run the closing checks**: unit tier, integration tier, format, lint, types and `test/load/test_167_data_status_nfr.py`. Compare with Task 1 of file 1; nothing new fails
+- [x] **Add `--undo PREVIOUS_TAG`** as the Migration Plan says: flags and dates from the file in force, the daily state rows of type `INDEX` back to `eodhd`, except those of `.CALC`. The `.CALC` rows are marked ended, with the last bar as `delisted_date`, or the day of the undo if there is none: a row that is flagged but has no date would be read once more by the previous version, from EODHD. Then `install` with that tag, and the report with UNDONE. The daily rows of stocks keep `polygon`
+- [x] **Test it**
+  - [x] It restores flags, dates and state rows, also after a cutover that was killed after Step 5 and run again, and when it was itself killed half way. After an UNDONE it changes nothing. A stock's state row is untouched.
+  - [x] Afterwards no `.CALC` row is among those the previous version selects: flag and date are set.
+  - [x] An `--undo`, then the cutover again: the end state is that of one cutover.
+- [x] **Update the documents**: `runbooks/100-production-operations.md`, `CHANGELOG.md`, `README.md`, `reference/daily-price-quality.md`
+- [x] **Run the closing checks**: unit tier, integration tier, format, lint, types and `test/load/test_167_data_status_nfr.py`. Compare with Task 1 of file 1; nothing new fails
+
+*Note:* Unit: 6,662 passed, 5 skipped. Integration: the six failures of Task 1's baseline. New were the setups of `test_minute_restore_map_sql.py` and `test_167_data_status_nfr.py`, which met the twelve breadth rows of migration 082; both now delete them first and pass. Load: 1.79 s of 3.9 s.
 
 **Commit**: `feat: add the cutover to the new index sources`
 
