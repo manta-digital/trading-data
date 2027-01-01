@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`, which replaces about 55,000 daily bars since 2021-12-22 whose prices EODHD had rounded.
+## [0.32.12] - 2027-01-01
+
+Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`, which replaces about 42,000 daily bars since 2021-12-22 whose prices EODHD had rounded.
 
 ### Changed
 
@@ -27,6 +29,7 @@ Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`,
 ### Fixed
 
 - **Stored volume follows every split.** It is rescaled when a split is added, changed or removed, so that old volumes no longer stay in old shares until the next check finds them.
+- **Reused tickers stay apart.** Days of a ticker's former holder are no longer stored under the present one, EODHD's splits and dividends of the later company no longer reach the former one, and a split corrected from another source stays (#123).
 - **Minute bars of delisted stocks and reused tickers** are asked for as of the day the listing ended, so `mt data pull 1m` gets the former company's trades and not those of the company that has the ticker today (#124).
 - A minute load no longer keeps a stock's old bars because one odd trade set its high or low: one of the two must be within 1% of the daily bar, the other within 10% (#124).
 - Nasdaq's closing auction counts once when Alpaca sends it under both of Nasdaq's exchange letters, as on 2023-07-31 (#124).
