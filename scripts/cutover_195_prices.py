@@ -116,6 +116,13 @@ def _polygon_key() -> str:
     return key
 
 
+def _database_url() -> str:
+    url = Settings().timescale_db_url
+    if not url:
+        raise common.StepFailed("MT_TIMESCALE_DB_URL is not set")
+    return str(url)
+
+
 # --- the steps ----------------------------------------------------------------
 
 
@@ -213,7 +220,7 @@ UNDO_STEPS: Final[list[tuple[str, common.Action[PricesRun]]]] = [
 
 def dry_run() -> int:
     """Print what would be repaired. Reads the database and writes nothing."""
-    url = str(Settings().timescale_db_url or "")
+    url = _database_url()
     try:
         with (
             polygon_session(url, _polygon_key()) as polygon,

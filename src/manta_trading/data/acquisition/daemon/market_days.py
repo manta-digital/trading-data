@@ -142,6 +142,12 @@ def store_sessions(
     if not (read.answers or read.failed or read.failed_again):
         report.unpublished = sessions[0].day
         return report
+    if not (read.answers or read.failed):
+        # Only sessions that were answered before, and Polygon is down: there is
+        # nothing to store, and what is stored stays.
+        report.failed = list(read.failed_again)
+        report.completed = True
+        return report
     return store_answers(
         pool, read, stocks, covers_all=covers_all, should_continue=should_continue
     )

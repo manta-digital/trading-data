@@ -160,6 +160,18 @@ def test_a_failed_repeat_leaves_what_the_first_answer_said(
     assert not walk(pool, FakeDays(STOCKS), STOCKS).had_work
 
 
+def test_only_answered_sessions_that_fail_leave_every_stock_alone(
+    conn: psycopg.Connection[Any], pool: ConnectionPool
+) -> None:
+    """A quiet night with nothing owed, and Polygon is down."""
+    assert walk(pool, FakeDays(STOCKS), STOCKS).completed
+    let_a_day_pass(conn)
+    report = walk(pool, FakeDays(STOCKS, refused=WEEK), STOCKS)
+    assert report.completed and sorted(report.failed) == WEEK
+    assert not report.not_stored and not report.outcomes
+    assert all(stored_days(conn, symbol) == WEEK for symbol in STOCKS)
+
+
 @pytest.mark.parametrize("refused", [[], [TUESDAY]])
 def test_a_killed_walk_goes_on_with_the_stocks_left(
     conn: psycopg.Connection[Any], pool: ConnectionPool, refused: list[date]
