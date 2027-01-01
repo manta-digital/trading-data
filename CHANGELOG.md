@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`scripts/check_195_daily_holes.py`** lists the sessions since 2016 on which a stock traded and has no daily bar here. `--fill FILE` stores those that belong to the same company.
+- **`scripts/check_195_daily_holes.py`** lists the sessions since 2016 on which a stock traded and has no daily bar here. `--fill FILE` stores those that belong to the same company. Before a stock's first bar that is at most its first ten sessions, because a company can take a ticker over from one day to the next.
 
 ## [0.32.13] - 2027-01-01
 
