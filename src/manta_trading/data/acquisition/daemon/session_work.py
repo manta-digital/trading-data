@@ -79,6 +79,17 @@ def sessions_to_read(
     return [SessionToRead(*row) for row in rows]
 
 
+def completed_sessions(
+    conn: psycopg.Connection[Any], now: datetime, since: date
+) -> list[SessionToRead]:
+    """Every session from ``since`` on that has closed, oldest first."""
+    rows = conn.execute(
+        f"{_COMPLETED} ORDER BY day",
+        {"calendar": US_EQUITY_CALENDAR_ID, "now": now, "oldest": since},
+    ).fetchall()
+    return [SessionToRead(*row) for row in rows]
+
+
 def new_stocks(conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[str]:
     """Those of ``symbols`` that are stocks whose history was never answered.
 
@@ -101,21 +112,6 @@ def new_stocks(conn: psycopg.Connection[Any], symbols: Sequence[str]) -> list[st
         (list(symbols), *[str(LastAttemptOutcome.TRANSIENT_FAILURE)] * 2),
     ).fetchall()
     return [row[0] for row in rows]
-
-
-def one_by_one(
-    conn: psycopg.Connection[Any], symbols: Sequence[str]
-) -> dict[str, bool]:
-    """Those of ``symbols`` that cannot be read by session: the new stocks (true) and
-    what is no stock, the indexes (false). In the order given."""
-    rows = conn.execute(
-        f"SELECT symbol FROM unnest(%s::text[]) AS scope(symbol)"
-        f" WHERE NOT {has_stock_sql('scope.symbol')}",
-        (list(symbols),),
-    ).fetchall()
-    indexes = {row[0] for row in rows}
-    new = set(new_stocks(conn, symbols))
-    return {symbol: symbol in new for symbol in symbols if symbol in new | indexes}
 
 
 def stocks_to_do(
@@ -191,9 +187,9 @@ def mark_answered(conn: psycopg.Connection[Any], days: Sequence[date]) -> None:
 
 __all__ = [
     "SessionToRead",
+    "completed_sessions",
     "mark_answered",
     "new_stocks",
-    "one_by_one",
     "sessions_to_read",
     "stocks_to_do",
 ]

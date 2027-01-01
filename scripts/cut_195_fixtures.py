@@ -9,6 +9,9 @@ Manual, developer-run. Usage::
 
     uv run python scripts/cut_195_fixtures.py polygon-sessions
     uv run python scripts/cut_195_fixtures.py polygon-answers   # asks Polygon twice
+    uv run python scripts/cut_195_fixtures.py indexes           # asks Polygon 4 times
+    uv run python scripts/cut_195_fixtures.py cboe
+    uv run python scripts/cut_195_fixtures.py treasury
 """
 
 from __future__ import annotations
@@ -45,12 +48,45 @@ TICKERS: Final = frozenset(
     "AHG ALUB BACC BCTXZ".split()
 )
 
-GROUPED: Final = "https://api.polygon.io/v2/aggs/grouped/locale/us/market/stocks/"
+INDEX_CODES: Final = frozenset(
+    f"I:{code}"
+    for code in "COMP NDX NDXT NDXE NBI SOX XAU OSX HGX BKX UTY TRAN QNET QMI "
+    "SDEX TDEX VOLI XNDX NCI NQEM NQROBO".split()
+)
+"""The Nasdaq composite, which we call ``IXIC``, well-known indexes under our own
+code, and the three whose closes differ from EODHD's."""
+
+CURRENCY_PAIRS: Final = frozenset(
+    # The six rates of the dollar index, and two of them the other way round.
+    "C:EURUSD C:USDJPY C:GBPUSD C:USDCAD C:USDSEK C:USDCHF C:USDEUR C:USDGBP".split()
+)
+
+AGGREGATES: Final = "https://api.polygon.io/v2/aggs/grouped/locale/"
+GROUPED: Final = AGGREGATES + "us/market/stocks/"
 EMPTY_DAY: Final = "2026-12-25"
 """A holiday: Polygon answers 200 without results."""
 REFUSED_DAY: Final = "2021-06-01"
 """Older than Polygon serves this key: it answers 403. The key reaches further back
 than the two years of the free plan (2024-06-03 was served on 2026-12-31)."""
+
+CBOE: Final = FIXTURES / "cboe"
+CBOE_FILE: Final = (
+    "https://cdn.cboe.com/api/global/us_indices/daily_prices/{code}_History.csv"
+)
+CBOE_CODES: Final = ("VIX", "SPX", "DJX", "TNX")
+CBOE_LINES: Final = 30
+
+TREASURY: Final = FIXTURES / "treasury"
+TREASURY_FILE: Final = (
+    "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+    "daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
+)
+TREASURY_DAYS: Final = (
+    # Around Columbus Day (10-12) and Veterans Day (11-11), when only stocks trade.
+    ("2026-10-01", "2026-11-13", 2026),
+    ("2025-12-24", "2025-12-31", 2025),
+    ("2026-01-02", "2026-01-02", 2026),
+)
 
 _RECORD: Final = re.compile(r"\{[^{}]*\}")
 _POLYGON_PAUSE: Final = 12.5
@@ -102,9 +138,53 @@ def cut_polygon_answers() -> None:
         write(POLYGON / f"{name}.json", answer.text)
 
 
+def cut_indexes() -> None:
+    for session in SESSIONS:
+        for name, market, wanted in (
+            ("indexes", "us/market/indices/", INDEX_CODES),
+            ("currencies", "global/market/fx/", CURRENCY_PAIRS),
+        ):
+            answer = polygon_get(AGGREGATES + market + session, {"adjusted": "false"})
+            answer.raise_for_status()
+            body = keep_records(answer.text, "T", wanted)
+            write(POLYGON / f"{name}_{session}.json", body)
+
+
+def _download(url: str) -> str:
+    answer = httpx.get(url, follow_redirects=True, timeout=60)
+    answer.raise_for_status()
+    return answer.text
+
+
+def cut_cboe() -> None:
+    for code in CBOE_CODES:
+        header, *lines = _download(CBOE_FILE.format(code=code)).splitlines()
+        kept = "\n".join([header, *lines[-CBOE_LINES:]])
+        write(CBOE / f"{code}_History.csv", kept)
+
+
+def cut_treasury() -> None:
+    lines: dict[int, list[str]] = {}
+    for first, last, year in TREASURY_DAYS:
+        header, *days = _download(TREASURY_FILE.format(year=year)).splitlines()
+        kept = lines.setdefault(year, [header])
+        kept += [line for line in days if first <= _iso(line) <= last]
+    for year, one in lines.items():
+        write(TREASURY / f"yields_{year}.csv", "\n".join(one))
+
+
+def _iso(line: str) -> str:
+    """``12/31/2025,3.74,…`` as ``2025-12-31``."""
+    month, day, year = line.split(",")[0].split("/")
+    return f"{year}-{month}-{day}"
+
+
 CUTS: Final[dict[str, Callable[[], None]]] = {
     "polygon-sessions": cut_polygon_sessions,
     "polygon-answers": cut_polygon_answers,
+    "indexes": cut_indexes,
+    "cboe": cut_cboe,
+    "treasury": cut_treasury,
 }
 
 

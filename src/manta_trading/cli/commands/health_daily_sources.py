@@ -3,11 +3,16 @@
 ``stock bars``: did the daily pass get the last session from Polygon, and whole? A
 session Polygon refuses keeps the row failing until it is read; the pass asks again
 every night.
+
+``indexes``: does every index of ``sources.yaml`` have the session before last? One
+session late is usual, because some sources publish the next day. A session counts once
+the daily pass has had time to read it.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -18,14 +23,21 @@ import psycopg
 from manta_trading.api.polygon import HISTORY
 from manta_trading.cli.commands.health import HealthCheck
 from manta_trading.constants import (
+    INDEX_PASS_ALLOWANCE,
     POLYGON_PUBLISH_DELAY,
     STOCK_BARS_MIN_SHARE,
     US_EQUITY_CALENDAR_ID,
 )
+from manta_trading.data.acquisition.index_bars.sources import (
+    IndexSources,
+    index_sources,
+)
+from manta_trading.data.acquisition.index_bars.store import last_bars
 from manta_trading.data.quality.fetch_status import FetchStatus
 from manta_trading.data.universe.eodhd_classification import EodhdType
 
 STOCK_BARS_CHECK = "stock bars"
+INDEXES_CHECK = "indexes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,9 +132,49 @@ def gather_stock_bars(conn: psycopg.Connection[Any], *, now: datetime) -> Health
     return check_stock_bars(answered, [row[0] for row in overdue], absent)
 
 
+def check_indexes(
+    kept: IndexSources, newest_bars: Mapping[str, date | None], due: date | None
+) -> HealthCheck:
+    """``due``: the session before last, which every kept index must have by now."""
+    if due is None:
+        return HealthCheck(INDEXES_CHECK, False, "the calendar has no session to judge")
+    late: dict[str, list[str]] = defaultdict(list)
+    for symbol, source in kept.items():
+        newest = newest_bars.get(symbol)
+        if newest is None or newest < due:
+            late[str(source.provider)].append(f"{symbol} ({newest or 'no bar'})")
+    if not late:
+        return HealthCheck(INDEXES_CHECK, True, f"all {len(kept)} have {due}")
+    count = sum(map(len, late.values()))
+    named = "; ".join(f"{source}: {', '.join(them)}" for source, them in late.items())
+    return HealthCheck(
+        INDEXES_CHECK,
+        False,
+        f"{count} of {len(kept)} lack {due}, with their last bar: {named};"
+        " see the journal of mt-daily-pass.service",
+    )
+
+
+def gather_indexes(
+    conn: psycopg.Connection[Any], *, now: datetime, kept: IndexSources | None = None
+) -> HealthCheck:
+    """Judge the indexes of ``kept``, by default those of ``sources.yaml``."""
+    kept = index_sources() if kept is None else kept
+    row = conn.execute(
+        "SELECT session_date FROM trading_sessions"
+        " WHERE calendar_id = %s AND session_close_utc <= %s"
+        " ORDER BY session_date DESC OFFSET 1 LIMIT 1",
+        (US_EQUITY_CALENDAR_ID, now - INDEX_PASS_ALLOWANCE),
+    ).fetchone()
+    return check_indexes(kept, last_bars(conn, list(kept)), row[0] if row else None)
+
+
 __all__ = [
+    "INDEXES_CHECK",
     "STOCK_BARS_CHECK",
     "AnsweredSession",
+    "check_indexes",
     "check_stock_bars",
+    "gather_indexes",
     "gather_stock_bars",
 ]

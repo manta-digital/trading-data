@@ -50,9 +50,12 @@ from cutover_common import (  # noqa: E402
 )
 from upgrade_production import hold_timers  # noqa: E402
 
+from manta_trading.api.polygon import PolygonClient  # noqa: E402
+from manta_trading.config import Settings  # noqa: E402
 from manta_trading.data.acquisition.alpaca_minutes.plan import (  # noqa: E402
     read_history_weeks,
 )
+from manta_trading.data.polygon_session import polygon_session  # noqa: E402
 
 BACKUPS = Path("/data/backup")
 """Where a cutover saves what it is about to change."""
@@ -87,6 +90,26 @@ def maintenance_url() -> str:
     return _maintenance_url()
 
 
+def connect() -> psycopg.Connection[Any]:
+    """The database as :func:`maintenance_url` names it, committing each statement."""
+    return psycopg.connect(maintenance_url(), autocommit=True)
+
+
+def polygon_key() -> str:
+    key = Settings().polygon_api_key
+    if not key:
+        raise StepFailed("MT_POLYGON_API_KEY is not set")
+    return key
+
+
+def database_url() -> str:
+    """The database as the settings name it, for what only reads."""
+    url = Settings().timescale_db_url
+    if not url:
+        raise StepFailed("MT_TIMESCALE_DB_URL is not set")
+    return str(url)
+
+
 def new_stamp() -> str:
     """Names what one run leaves. Sorted by name, the last is the newest."""
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -113,11 +136,11 @@ def require_passed(name: Name) -> str:
     """Refuse unless the newest report of ``name`` says PASS."""
     verdicts = read_verdicts(name)
     if not verdicts:
-        raise StepFailed(f"no report of the cutover {name!r} in {NOTES_DIR}")
+        raise StepFailed(f"no report of the cutover '{name}' in {NOTES_DIR}")
     stamp, verdict = list(verdicts.items())[-1]
     if verdict is not Verdict.PASS:
-        raise StepFailed(f"the cutover {name!r} of {stamp} says {verdict}, not PASS")
-    return f"the cutover {name!r} passed ({stamp})"
+        raise StepFailed(f"the cutover '{name}' of {stamp} says {verdict}, not PASS")
+    return f"the cutover '{name}' passed ({stamp})"
 
 
 def _report(run: Run, verdict: Verdict, steps: Sequence[Step]) -> str:
@@ -247,6 +270,14 @@ def check_target(run: Run, step: Step) -> None:
     step.note(f"the maintenance URL is the production database ({database})")
 
 
+def open_polygon(run: Run, step: Step) -> PolygonClient:
+    """The one client of the whole run. It holds the lock, so no pass calls Polygon."""
+    session = polygon_session(maintenance_url(), polygon_key())
+    client = run.open.enter_context(session)
+    step.note("nobody else calls Polygon")
+    return client
+
+
 def hold(run: Run, step: Step) -> None:
     hold_timers(run.held)
     step.note(f"stopped {', '.join(run.held) or 'nothing'}; no pass is running")
@@ -332,7 +363,7 @@ def refresh_rollups(step: Step) -> None:
 
     The jobs of migration 076 cover all of history and stop before the open period.
     """
-    with psycopg.connect(maintenance_url(), autocommit=True) as conn:
+    with connect() as conn:
         for view in DAILY_ROLLUPS:
             jobs = conn.execute(_HISTORY_JOB, (view,)).fetchall()
             if len(jobs) != 1:
@@ -363,11 +394,15 @@ __all__ = [
     "Verdict",
     "backup_in_force",
     "check_target",
+    "connect",
     "cut_over",
+    "database_url",
     "hold",
     "install_release",
     "maintenance_url",
     "new_stamp",
+    "open_polygon",
+    "polygon_key",
     "read_rows",
     "read_verdicts",
     "refresh_rollups",

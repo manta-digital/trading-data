@@ -1,9 +1,8 @@
 """EODHD bulk symbol-list client for the v1 universe rebuild (slice 141).
 
-Makes three calls per rebuild cycle:
+Makes two calls per cycle:
   - /exchange-symbol-list/US          (active US equities)
   - /exchange-symbol-list/US?delisted=1 (delisted US equities)
-  - /exchange-symbol-list/INDX         (indices; caller filters by Country='USA')
 
 Pre-flight is called once before any fetch to verify plan access.
 """
@@ -78,10 +77,6 @@ class EodhdSymbolListClient:
     async def fetch_delisted_us(self) -> list[dict]:
         """Fetch delisted US equity symbols."""
         return await self._fetch("US", delisted=True)
-
-    async def fetch_indx(self) -> list[dict]:
-        """Fetch INDX symbols (caller filters by Country='USA')."""
-        return await self._fetch("INDX")
 
     async def _fetch(self, exchange: str, *, delisted: bool = False) -> list[dict]:
         url = f"{_BASE_URL}/exchange-symbol-list/{exchange}"

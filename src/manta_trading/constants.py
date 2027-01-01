@@ -1849,5 +1849,24 @@ STOCK_BARS_MIN_SHARE: Final[Decimal] = Decimal("0.9")
 """Least stock bars of the newest session, against the session before (195 D2). The
 sessions up to 2026-12-30 have 11,500 to 11,850, so a tenth less is no quiet day."""
 
+BREADTH_FIRST_SESSION: Final[date] = date(2025, 1, 2)
+"""Where the breadth series we calculate start (195 D6): the first session of 2025. The
+years before are in EODHD's series, which end."""
+
+INDEX_CHECK_SESSIONS: Final[int] = 10
+"""Sessions ``mt data indexes check`` compares (195 D5): two weeks."""
+
+INDEX_CLOSE_AGREES: Final[Decimal] = Decimal("0.0005")
+"""How far an index's close may be from the stored one, as a share of it: 0.05% (195
+D5). Rounding and a late closing price are below that; another index is above it."""
+
+INDEX_YIELD_AGREES: Final[Decimal] = Decimal("0.02")
+"""How far a yield may be from the stored one, in percentage points (195 D5). Yields
+near zero would make a share of them meaningless."""
+
+INDEX_PASS_ALLOWANCE: Final = timedelta(hours=6)
+"""How long after its close a session does not count as missing from an index. The pass
+at 00:35 UTC starts 3.6 to 4.6 hours after the close and reads for about an hour."""
+
 POLYGON_LOCK_KEY: Final[int] = 195_000_001
 """Session advisory lock of the one process that may call Polygon (195 D1)."""

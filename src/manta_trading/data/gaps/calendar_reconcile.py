@@ -21,7 +21,8 @@ history. So:
   gap row over its session. Minute passes the session (open to close, as the
   minute seed writes since 921) as ``precomputed_ranges``: the bar check above is
   exact, where the coverage cagg is day-coarse. Daily lets the writer compute it.
-  Both are clamped to the instrument's lifecycle.
+  Both are clamped to the instrument's lifecycle. An index gains none: only the step
+  that reads its source knows when it has a hole (slice 195 D5).
 
 A symbol whose ``acquisition_state`` row has no outcome yet is skipped and
 counted: it has never been attempted, and its first full seed covers the date.
@@ -48,6 +49,7 @@ from manta_trading.data.gaps.update_data_gaps import update_data_gaps
 from manta_trading.data.historical_minute.provider import MinuteProviderName
 from manta_trading.data.locking import advisory_lock
 from manta_trading.data.quality.fetch_status import FetchStatus
+from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.market.schema.nyse_calendar_history import US_EQUITY_CALENDAR_IDS
 from manta_trading.providers.types import ProviderType
 
@@ -59,6 +61,9 @@ GRANULARITIES: Final = (_MINUTE, str(CycleGranularity.DAILY))
 _PROVIDERS: Final = [
     str(ProviderType.EODHD),
     str(ProviderType.POLYGON),
+    str(ProviderType.CBOE),
+    str(ProviderType.TREASURY),
+    str(ProviderType.CALCULATED),
     str(MinuteProviderName.ALPACA),
 ]
 """Whose rows are read. A symbol has one minute row, from EODHD or Alpaca (slice
@@ -247,7 +252,7 @@ def _closed_candidates(
 def _opened_candidates(
     conn: psycopg.Connection[Any], granularity: str, day: date
 ) -> list[_Candidate]:
-    """Acquired symbols with no bar on the new session and no gap row over it."""
+    """Acquired stocks with no bar on the new session and no gap row over it."""
     if granularity == _MINUTE:
         has_bar = (
             "SELECT 1 FROM minute_ohlcv b WHERE b.symbol = a.symbol "
@@ -265,14 +270,20 @@ def _opened_candidates(
             "JOIN instruments i ON i.symbol = a.symbol "
             "JOIN trading_sessions ts "
             "  ON ts.calendar_id = i.trading_calendar_id AND ts.session_date = %s "
-            "WHERE i.trading_calendar_id = ANY(%s) AND a.granularity = %s "
-            "AND a.provider = ANY(%s) "
+            "WHERE i.trading_calendar_id = ANY(%s) AND i.eodhd_type <> %s "
+            "AND a.granularity = %s AND a.provider = ANY(%s) "
             f"AND NOT EXISTS ({has_bar}) "
             "AND NOT EXISTS (SELECT 1 FROM data_gaps g WHERE g.symbol = a.symbol "
             "  AND g.granularity = a.granularity "
             "  AND g.gap_start <= ts.session_close_utc "
             "  AND g.gap_end >= ts.session_open_utc)",
-            (day, list(US_EQUITY_CALENDAR_IDS), granularity, _PROVIDERS),
+            (
+                day,
+                list(US_EQUITY_CALENDAR_IDS),
+                str(EodhdType.INDEX),
+                granularity,
+                _PROVIDERS,
+            ),
         ).fetchall()
     )
 

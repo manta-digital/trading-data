@@ -13,6 +13,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING, Generator
 
 from manta_trading.constants import CycleGranularity
+from manta_trading.data.universe.eodhd_classification import EodhdType
 
 if TYPE_CHECKING:
     import psycopg
@@ -39,7 +40,9 @@ def iter_active_instruments(
     ordering: str,
     granularity: str = "daily",
 ) -> Generator[InstrumentRow, None, None]:
-    """Yield instruments eligible for a daemon fetch cycle.
+    """Yield the stocks eligible for a daemon fetch cycle.
+
+    No index: the index step reads each from its own source (slice 195 D5).
 
     Scope:
     - Active instruments: delisted_at_eodhd = false AND delisted_date IS NULL.
@@ -78,11 +81,12 @@ def iter_active_instruments(
                 ON s.symbol = i.symbol
                AND s.granularity = %s
                {one_provider}
-             WHERE (i.delisted_at_eodhd = false AND i.delisted_date IS NULL)
-                OR (i.delisted_at_eodhd = true  AND i.delisted_date IS NULL)
+             WHERE i.eodhd_type <> %s
+               AND (   (i.delisted_at_eodhd = false AND i.delisted_date IS NULL)
+                    OR (i.delisted_at_eodhd = true  AND i.delisted_date IS NULL))
              ORDER BY s.last_attempt_ts ASC NULLS FIRST, i.symbol ASC
         """
-        params: tuple = (granularity,)
+        params: tuple = (granularity, str(EodhdType.INDEX))
     else:  # alphabetical
         sql = """
             SELECT i.symbol,
@@ -92,11 +96,12 @@ def iter_active_instruments(
                    i.delisted_at_eodhd,
                    i.delisted_date
               FROM instruments i
-             WHERE (i.delisted_at_eodhd = false AND i.delisted_date IS NULL)
-                OR (i.delisted_at_eodhd = true  AND i.delisted_date IS NULL)
+             WHERE i.eodhd_type <> %s
+               AND (   (i.delisted_at_eodhd = false AND i.delisted_date IS NULL)
+                    OR (i.delisted_at_eodhd = true  AND i.delisted_date IS NULL))
              ORDER BY i.symbol ASC
         """
-        params = ()
+        params = (str(EodhdType.INDEX),)
 
     with conn.cursor() as cur:
         cur.execute(sql, params)

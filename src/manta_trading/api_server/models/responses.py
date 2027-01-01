@@ -189,6 +189,8 @@ class SymbolDetail(BaseModel):
     name: str | None  # company or index name from EODHD; null when not known
     calendar: str | None  # trading calendar id; null when the instrument has none
     available: dict[str, AvailableRange]
+    close_only_from: date | None = None
+    # first session whose open, high and low are only the close; null if none
 
 
 class GapRecord(BaseModel):

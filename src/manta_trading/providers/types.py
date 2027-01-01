@@ -14,6 +14,10 @@ class ProviderType(StrEnum):
     FLAT_FILE = "flatfile"
     KALSHI = "kalshi"
     POLYGON = "polygon"
+    # Sources of index bars (slice 195 D5).
+    CBOE = "cboe"
+    TREASURY = "treasury"
+    CALCULATED = "calculated"
 
 
 class AuthType(StrEnum):

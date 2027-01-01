@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -103,3 +104,34 @@ def patch_host(root: Path, monkeypatch: pytest.MonkeyPatch) -> Host:
     }.items():
         monkeypatch.setattr(common, name, stand_in)
     return host
+
+
+def run_killed_after(
+    cut: Any,
+    host: Host,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: str,
+    title: str,
+    *args: str,
+) -> None:
+    """Run the script ``cut`` and kill it when the step ``title`` is done."""
+
+    def then_die(action: Callable[..., None]) -> Callable[..., None]:
+        def act(run: Any, step: Any) -> None:
+            action(run, step)
+            raise Killed
+
+        return act
+
+    whole = getattr(cut, steps)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            cut,
+            steps,
+            [(name, then_die(one) if name == title else one) for name, one in whole],
+        )
+        with pytest.raises(Killed):
+            cut.main(list(args))
+    # A killed process writes no report and starts no timer.
+    max(host.notes.glob("*-cutover.md")).unlink()
+    host.kill()

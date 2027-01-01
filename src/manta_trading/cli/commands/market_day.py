@@ -29,7 +29,7 @@ from manta_trading.data.acquisition.daemon.market_days import (
     WalkReport,
     store_answers,
 )
-from manta_trading.data.acquisition.daemon.session_work import one_by_one
+from manta_trading.data.acquisition.daemon.session_work import new_stocks
 from manta_trading.data.acquisition.state import LastAttemptOutcome
 from manta_trading.data.acquisition.symbols import iter_active_instruments
 from manta_trading.data.polygon_session import PolygonLockHeldError, polygon_session
@@ -165,10 +165,10 @@ def active_stocks(conn: psycopg.Connection[Any]) -> ActiveStocks:
     work = pending_daily_symbols(conn, active, _utc_now())
     unactionable = set(work.unactionable)
     actionable = [symbol for symbol in active if symbol not in unactionable]
-    single = one_by_one(conn, actionable)
+    new = new_stocks(conn, actionable)
     return ActiveStocks(
-        known=[symbol for symbol in actionable if symbol not in single],
-        new=[symbol for symbol, is_new in single.items() if is_new],
+        known=[symbol for symbol in actionable if symbol not in set(new)],
+        new=new,
     )
 
 

@@ -136,7 +136,8 @@ def test_run_for_daily_pass_does_nothing_before_a_complete_run(
     )
 
     assert pass_run_rows(conn) == []
-    assert rows(conn, "SELECT count(*) FROM instruments") == [(0,)]
+    stocks = "SELECT count(*) FROM instruments WHERE eodhd_type <> 'INDEX'"
+    assert rows(conn, stocks) == [(0,)]
 
 
 def test_a_deadline_passed_during_the_checks_leaves_tickers_pending(

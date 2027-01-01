@@ -11,7 +11,8 @@ contracts. CLI-first, TimescaleDB storage. PyPI distribution
 The system runs two independent acquisition pipelines into one TimescaleDB
 instance, and serves the equities side over a read-only HTTP API:
 
-- **Equities** — daily OHLCV from EODHD and minute bars built from Alpaca's
+- **Equities** — daily OHLCV from Polygon (the history of a stock from EODHD),
+  indexes from Polygon, Cboe and the US Treasury, and minute bars built from Alpaca's
   trades across an ~33k-symbol US registry (Finnhub enriches IPO dates). Minute
   history reaches back to 2004: sessions before 2023-06-20, and later ones not
   replaced yet, are EODHD's bars. With corporate actions,
@@ -114,8 +115,8 @@ the summary.
 |---|---|---|
 | `MT_TIMESCALE_DB_URL` | Yes | Application credential — **DML only**. Used by the daemon, API server, and every CLI read path. A leak of this URL cannot TRUNCATE, DROP, or write the migration ledger. |
 | `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
-| `MT_POLYGON_API_KEY` | Yes | Polygon key (the free plan is enough). The daily pass reads all stock bars from Polygon and does not start without it; `mt data daily market-day` needs it too. |
-| `MT_EODHD_API_KEY` | Yes | EODHD API token (indexes, splits, dividends, the daily symbol list and the history of a new stock) |
+| `MT_POLYGON_API_KEY` | Yes | Polygon key (the free plan is enough). The daily pass reads all stock bars and most indexes from Polygon and does not start without it; `mt data daily market-day` and `mt data indexes check` need it too. |
+| `MT_EODHD_API_KEY` | Yes | EODHD API token (splits, dividends, the daily symbol list and the history of a new stock) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
 | `MT_ALPACA_API_KEY` | For minute bars | Alpaca key ID (the free plan is enough). The minute pass, `mt data pull 1m` and `mt data minute-scorecard --source alpaca` need it, and exit naming the variable when it is unset. |
 | `MT_ALPACA_API_SECRET` | For minute bars | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |

@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Migration 082. The release is followed by `scripts/cutover_195_indexes.py <tag>`, which gives each index its new source and ends 615 indexes that no free source has.
+
+### Changed
+
+- **Each index comes from a source of its own**, named in `index_bars/sources.yaml`: 238 from Polygon, 42 from Cboe, 9 yields from the US Treasury; `DXY` is calculated from currency rates. 615 others have ended: their bars stay and `active` is `false`. The yields are now points on the Treasury's curve; `US1M` moves by 0.11 to 0.15 points.
+- The symbol list no longer looks at indexes, and `mt data pull 1d` refuses one.
+
+### Added
+
+- **Market breadth from our own bars** since 2025-01-02: twelve series ending in `.CALC`, such as `ADVN.CALC` and `TRIN.CALC`, for NYSE and Nasdaq common stocks. EODHD's (`ADVN.INDX`) have ended.
+- **`close_only_from`** in `GET /api/v1/symbols/{symbol}`: from that session on an index has only a close.
+- **`mt data indexes check`** compares each index's source with the stored closes, and **`mt data health` has the row `indexes`**, which names every index more than one session late.
+
 ## [0.32.12] - 2027-01-01
 
 Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`, which replaces about 42,000 daily bars since 2021-12-22 whose prices EODHD had rounded.

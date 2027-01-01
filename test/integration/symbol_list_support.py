@@ -45,7 +45,7 @@ def listed(
 
 
 class FakeSource:
-    """The three list calls, with an optional error to raise on each."""
+    """The two list calls, with an optional error to raise on the first."""
 
     def __init__(
         self,
@@ -65,9 +65,6 @@ class FakeSource:
 
     async def fetch_delisted_us(self) -> list[dict[str, Any]]:
         return [dict(row) for row in self.delisted]
-
-    async def fetch_indx(self) -> list[dict[str, Any]]:
-        return []
 
 
 def seed_row(

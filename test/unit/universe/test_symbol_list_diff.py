@@ -51,15 +51,6 @@ def test_empty_instruments_inserts_every_code(symbol_lists: list[dict]) -> None:
     assert {"ANT", "ANT_old", "AAPL"} <= set(_symbols(diff.inserts))
 
 
-def test_index_code_comes_out_as_code_dot_indx(symbol_lists: list[dict]) -> None:
-    diff = diff_symbol_list(symbol_lists, [])
-    gspc = next(r for r in diff.inserts if r["symbol"] == "GSPC.INDX")
-    assert gspc["canonical_id"] == "GSPC.INDX"
-    assert gspc["eodhd_exchange"] == "INDX"
-    assert "GSPC" not in _symbols(diff.inserts)
-    assert "000906.INDX" not in _symbols(diff.inserts)  # non-USA index filtered out
-
-
 def test_new_twins_grouped_by_base_ticker(symbol_lists: list[dict]) -> None:
     diff = diff_symbol_list(symbol_lists, [])
     assert [r["Code"] for r in diff.new_twins["NINE"]] == [
@@ -168,12 +159,7 @@ def test_empty_eodhd_name_keeps_the_stored_name(symbol_lists: list[dict]) -> Non
 
 
 def test_no_difference_yields_no_changes(symbol_lists: list[dict]) -> None:
-    existing = []
-    for r in symbol_lists:
-        stored = _stored(symbol_lists, r["Code"])
-        if r["Exchange"] == "INDX":
-            stored["symbol"] = f"{r['Code']}.INDX"
-        existing.append(stored)
+    existing = [_stored(symbol_lists, r["Code"]) for r in symbol_lists]
     diff = diff_symbol_list(symbol_lists, existing)
     assert not (diff.inserts or diff.delisted or diff.relisted or diff.refreshed)
 

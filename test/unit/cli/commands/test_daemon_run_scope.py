@@ -62,6 +62,20 @@ def test_a_daily_run_takes_symbols(runner_class: MagicMock) -> None:
     assert config.scope == ("AAPL", "MSFT")
     assert config.granularities == frozenset({CycleGranularity.DAILY})
     assert config.terminate_when_drained
+    assert runner_class.call_args.kwargs["run_index_step"] is None
+
+
+def test_a_run_over_all_symbols_reads_the_indexes(
+    runner_class: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "manta_trading.cli.commands.data.make_pass_run_recorder",
+        MagicMock(return_value=(None, None)),
+    )
+    result = CliRunner().invoke(app, [*_RUN, "--daily"])
+
+    assert result.exit_code == 0, result.output
+    assert runner_class.call_args.kwargs["run_index_step"] is not None
 
 
 @pytest.mark.parametrize("args", [["--daily"], []], ids=["--daily", "both"])

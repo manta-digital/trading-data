@@ -45,9 +45,9 @@ async def _run_finnhub_enrichment(
     summary: dict[str, Any],
     dry_run: bool,
 ) -> None:
-    """Run the Finnhub enrichment loop against all instruments needing it.
+    """Run the Finnhub enrichment loop against all stocks needing it.
 
-    Selects instruments where first_listing_date IS NULL or venue = 'US',
+    Selects stocks where first_listing_date IS NULL or venue = 'US',
     fetches IPO/profile data from Finnhub, and updates the row in place.
     A row Finnhub places on a non-US exchange (cross-listing / ADR) is left
     as it is and counted in ``non_us_left``; nothing is ever deleted.
@@ -63,8 +63,9 @@ async def _run_finnhub_enrichment(
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT symbol, canonical_id FROM instruments "
-                    "WHERE first_listing_date IS NULL OR venue = 'US' "
-                    "ORDER BY symbol"
+                    "WHERE (first_listing_date IS NULL OR venue = 'US') "
+                    "AND eodhd_type <> %s ORDER BY symbol",
+                    (str(EodhdType.INDEX),),
                 )
                 to_enrich = cur.fetchall()
 
@@ -131,22 +132,21 @@ async def _run_finnhub_enrichment(
 
 
 async def fetch_v1_universe(eodhd_client: EodhdSymbolListClient) -> list[dict]:
-    """Active and delisted US symbols plus USA indices, filtered to the v1 universe."""
+    """Active and delisted US stocks and ETFs, filtered to the v1 universe.
+
+    The US list has a few indexes (``^TNX``). They are left out like every other:
+    ``index_bars/sources.yaml`` says which indexes we keep (slice 195 D5).
+    """
     active_us = await eodhd_client.fetch_active_us()
     delisted_us = await eodhd_client.fetch_delisted_us()
-    indx_raw = await eodhd_client.fetch_indx()
 
-    # Mark delisted flag and filter to USA for INDX
     for row in active_us:
         row["_delisted"] = False
     for row in delisted_us:
         row["_delisted"] = True
-    indx_usa = [r for r in indx_raw if r.get("Country") == "USA"]
-    for row in indx_usa:
-        row["_delisted"] = False
-        row["Exchange"] = EODHD_INDEX_EXCHANGE
 
-    return filter_v1_universe(active_us + delisted_us + indx_usa)
+    kept = filter_v1_universe(active_us + delisted_us)
+    return [row for row in kept if row["Type"] != EodhdType.INDEX]
 
 
 def build_upsert_rows(eodhd_rows: list[dict], existing_by_symbol: dict[str, dict]) -> list[dict]:

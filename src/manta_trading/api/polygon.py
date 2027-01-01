@@ -1,9 +1,10 @@
 """The one client for Polygon's REST API (slice 195 D1).
 
-One request returns a session's bars of every US stock, as traded. Measured
-2026-12-30 on stocks above a million shares: from the second day on, no volume was
-more than 5% from the sum of the trades, where EODHD's was for up to 3% of them,
-and EODHD rounds prices below $1 to the cent.
+One request returns a session's bars of every US stock, as traded. Two others return
+those of every index and of every currency rate. Measured 2026-12-30 on stocks above a
+million shares: from the second day on, no volume was more than 5% from the sum of the
+trades, where EODHD's was for up to 3% of them, and EODHD rounds prices below $1 to the
+cent.
 
 The free plan is enough. It allows five calls a minute for the account, so the client
 spaces its calls, and one process at a time uses it (``data/polygon_session.py``).
@@ -29,7 +30,13 @@ from manta_trading.logging import get_logger
 _logger = get_logger(__name__)
 
 _BASE: Final = "https://api.polygon.io"
-_STOCKS: Final = "/v2/aggs/grouped/locale/us/market/stocks/{session}"
+_GROUPED: Final = "/v2/aggs/grouped/locale/"
+_STOCKS: Final = _GROUPED + "us/market/stocks/{session}"
+_INDEXES: Final = _GROUPED + "us/market/indices/{session}"
+_CURRENCIES: Final = _GROUPED + "global/market/fx/{session}"
+
+_INDEX_PREFIX: Final = "I:"
+_CURRENCY_PREFIX: Final = "C:"
 
 HISTORY: Final = timedelta(days=729)
 """How far back the free plan answers, a day short of its two years."""
@@ -61,6 +68,22 @@ class MarketDays(Protocol):
         self, session: date, closed_at: datetime
     ) -> dict[str, DailyBar] | None:
         """The bars by our ticker, or ``None`` while they are not published yet."""
+        ...
+
+
+class IndexDays(Protocol):
+    """Where a session's index values and currency rates come from."""
+
+    async def read_indexes(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """The indexes by their code, or ``None`` while not published yet."""
+        ...
+
+    async def read_currencies(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """The rates by pair (``EURUSD``), or ``None`` while not published yet."""
         ...
 
 
@@ -126,12 +149,47 @@ class PolygonClient:
         without bars is an error. A session that has not closed is not asked for:
         Polygon would answer with the bars so far.
         """
+        return await self._read_group(_STOCKS, session, closed_at, from_polygon_symbol)
+
+    async def read_indexes(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """Every index of ``session`` by Polygon's code, without its ``I:``.
+
+        ``None`` and errors as for :meth:`read`.
+        """
+        return await self._read_group(
+            _INDEXES, session, closed_at, lambda code: code.removeprefix(_INDEX_PREFIX)
+        )
+
+    async def read_currencies(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """Every currency pair of the day ``session``, without its ``C:``.
+
+        ``None`` and errors as for :meth:`read`. The day ends at midnight UTC, and
+        until then Polygon refuses it.
+        """
+        return await self._read_group(
+            _CURRENCIES,
+            session,
+            closed_at,
+            lambda pair: pair.removeprefix(_CURRENCY_PREFIX),
+        )
+
+    async def _read_group(
+        self,
+        path: str,
+        session: date,
+        closed_at: datetime,
+        name: Callable[[str], str],
+    ) -> dict[str, DailyBar] | None:
         age = self._now() - closed_at
         if age < timedelta(0):
             return None
-        path = _STOCKS.format(session=session)
+        path = path.format(session=session)
         try:
-            bars = read_market_day(await self.get(path, {"adjusted": "false"}))
+            bars = read_market_day(await self.get(path, {"adjusted": "false"}), name)
         except PolygonError as exc:
             if exc.status != httpx.codes.FORBIDDEN or age >= POLYGON_PUBLISH_DELAY:
                 raise
@@ -141,7 +199,7 @@ class PolygonClient:
             return bars
         if age >= POLYGON_PUBLISH_DELAY:
             raise PolygonError(f"Polygon has no bars at {path}")
-        _logger.info("Polygon has not published %s: no bars", session)
+        _logger.info("Polygon has not published %s: nothing at %s", session, path)
         return None
 
     async def _wait_for_turn(self) -> None:
@@ -160,12 +218,19 @@ def _refused(path: str, response: httpx.Response) -> PolygonError:
     )
 
 
-def read_market_day(text: str) -> dict[str, DailyBar]:
-    """The bars in one of Polygon's grouped daily answers, by our ticker."""
+def from_polygon_symbol(ticker: str) -> str:
+    """Our spelling: ``BRK.B`` is ``BRK-B``, and the preferred ``BACpK`` ``BAC-PK``."""
+    return ticker.replace(".", "-").replace("p", "-P", 1)
+
+
+def read_market_day(
+    text: str, name: Callable[[str], str] = from_polygon_symbol
+) -> dict[str, DailyBar]:
+    """The bars in one of Polygon's grouped daily answers, by ``name`` of the ticker."""
     try:
         body: dict[str, Any] = json.loads(text, parse_float=Decimal, parse_int=Decimal)
         return {
-            from_polygon_symbol(one["T"]): DailyBar(
+            name(one["T"]): DailyBar(
                 one["o"], one["h"], one["l"], one["c"], one["v"]
             )
             for one in body.get("results") or []
@@ -174,14 +239,10 @@ def read_market_day(text: str) -> dict[str, DailyBar]:
         raise PolygonError(f"Polygon's bars cannot be read: {exc!r}") from exc
 
 
-def from_polygon_symbol(ticker: str) -> str:
-    """Our spelling: ``BRK.B`` is ``BRK-B``, and the preferred ``BACpK`` ``BAC-PK``."""
-    return ticker.replace(".", "-").replace("p", "-P", 1)
-
-
 __all__ = [
     "HISTORY",
     "DailyBar",
+    "IndexDays",
     "MarketDays",
     "PolygonClient",
     "PolygonError",

@@ -17,7 +17,11 @@ _logger = get_logger(__name__)
 
 
 def insert_daily_bars(
-    conn: psycopg.Connection, symbol: str, bars: list[dict]
+    conn: psycopg.Connection,
+    symbol: str,
+    bars: list[dict],
+    *,
+    zero_is_a_value: bool = False,
 ) -> set[date]:
     """Store daily bars via COPY; a recent stored bar takes the provider's new values.
 
@@ -31,7 +35,7 @@ def insert_daily_bars(
         try:
             bar_date = date.fromisoformat(bar["date"])
             bar_ts = datetime(bar_date.year, bar_date.month, bar_date.day, tzinfo=UTC)
-            prices = parse_ohlc_prices(bar)
+            prices = parse_ohlc_prices(bar, zero_is_a_value=zero_is_a_value)
             # Keyed by session: one statement may not write a row twice.
             by_time[bar_ts] = (
                 bar_ts,
@@ -150,7 +154,7 @@ def update_delisted_date_if_needed(
     elif bars:
         return
     else:
-        last_bar = _last_stored_daily_bar(conn, symbol)
+        last_bar = last_stored_daily_bar(conn, symbol)
     if last_bar is None:
         return
     with conn.cursor() as cur:
@@ -161,7 +165,8 @@ def update_delisted_date_if_needed(
         )
 
 
-def _last_stored_daily_bar(conn: psycopg.Connection, symbol: str) -> date | None:
+def last_stored_daily_bar(conn: psycopg.Connection, symbol: str) -> date | None:
+    """The day of the newest daily bar we hold of ``symbol``."""
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT (time AT TIME ZONE 'UTC')::date FROM {DAILY_OHLCV_TABLE} "

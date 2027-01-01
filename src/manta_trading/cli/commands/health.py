@@ -196,9 +196,13 @@ def gather(
     from manta_trading.cli.commands.health_symbol_list import gather_symbol_list
 
     checks.append(gather_symbol_list(conn, at))
-    from manta_trading.cli.commands.health_daily_sources import gather_stock_bars
+    from manta_trading.cli.commands.health_daily_sources import (
+        gather_indexes,
+        gather_stock_bars,
+    )
 
     checks.append(gather_stock_bars(conn, now=at))
+    checks.append(gather_indexes(conn, now=at))
     from manta_trading.cli.commands.health_rounds import gather_rounds
 
     checks.extend(gather_rounds(conn, at))

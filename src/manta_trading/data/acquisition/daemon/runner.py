@@ -365,6 +365,8 @@ class Runner:
         run_daily_cycle: Callable[..., Any] | None = None,
         run_minute_cycle: Callable[[StopRequest], int] | None = None,
         run_ca_update: Callable[[QuotaBucket], None] | None = None,
+        run_index_step: Callable[[Callable[[], bool], Any, datetime], None]
+        | None = None,
         run_price_check: Callable[[Callable[[], bool], Any], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -396,6 +398,7 @@ class Runner:
         self._run_daily_cycle = run_daily_cycle
         self._run_minute_cycle = run_minute_cycle
         self._run_ca_update = run_ca_update or _ca_update_noop
+        self._run_index_step = run_index_step or _index_step_noop
         self._run_price_check = run_price_check or _price_check_noop
         # Slice 176 D1: the symbol-list update runs ahead of each daily cycle,
         # so a reused ticker is separated before its new bars are fetched. The
@@ -577,6 +580,11 @@ class Runner:
                         should_continue=self._should_continue,
                         polygon=polygon,
                     ),
+                )
+                # Also when no stock was left to do: a source may have been late.
+                steps.run(
+                    "indexes",
+                    lambda: self._run_index_step(self._should_continue, polygon, now),
                 )
                 steps.run(
                     "price check",
@@ -821,6 +829,12 @@ class Runner:
 def _ca_update_noop(_bucket: QuotaBucket) -> None:
     """Injected default when no real CA-update function is provided (tests)."""
     _logger.debug("runner: ca_update noop (no real function wired)")
+
+
+def _index_step_noop(
+    _should_continue: Callable[[], bool], _polygon: Any, _now: datetime
+) -> None:
+    """Default when the caller wires no index step (a scoped run, tests)."""
 
 
 def _price_check_noop(_should_continue: Callable[[], bool], _polygon: Any) -> None:

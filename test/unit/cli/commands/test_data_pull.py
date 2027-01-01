@@ -27,6 +27,14 @@ from manta_trading.data.historical_minute.alpaca_trades import (
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _no_index_named(monkeypatch):
+    """The refusal reads the database: test/integration/test_pull_indexes.py."""
+    monkeypatch.setattr(
+        "manta_trading.cli.commands._pull_indexes.index_refusal", lambda *_args: None
+    )
+
+
 def _settings(*, timescale_url: str | None = "postgresql://ts/db"):
     s = MagicMock()
     s.timescale_db_url = timescale_url

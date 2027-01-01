@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
@@ -29,7 +29,7 @@ from manta_trading.data.acquisition.daemon.daily_bars import (
     update_first_data_date,
 )
 from manta_trading.data.acquisition.daemon.market_days import walk_owed_sessions
-from manta_trading.data.acquisition.daemon.session_work import one_by_one
+from manta_trading.data.acquisition.daemon.session_work import new_stocks
 from manta_trading.data.acquisition.quota import CallType, QuotaWaitAborted
 from manta_trading.data.acquisition.outcomes import (
     ProviderResponseError,
@@ -50,6 +50,7 @@ from manta_trading.data.gaps import coalesce_data_gaps, update_data_gaps
 from manta_trading.data.gaps.daily_provider import daily_provider
 from manta_trading.data.locking import advisory_lock
 from manta_trading.data.quality.fetch_status import FetchStatus
+from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.logging import get_logger
 
 _logger = get_logger(__name__)
@@ -88,7 +89,7 @@ class CycleReport:
     act on instead of silently dropping it; see GitHub issue #4."""
 
     unknown_symbols: int = 0
-    """Scope members with no ``instruments`` row (912 review F008). Separate
+    """Scope members that are no known stock (912 review F008). Separate
     from the count above because it means the request was wrong, not the
     reference data."""
 
@@ -140,7 +141,8 @@ class DailyWorkList:
     not retried — fixing them is GitHub issue #4's job, not this slice's."""
 
     unknown_symbols: list[str]
-    """Scope members with no ``instruments`` row at all.
+    """Scope members no ``instruments`` row has as a stock. An index is one of them:
+    the index step reads it from its own source (slice 195 D5).
 
     Also unactionable, but for an entirely different reason, and kept separate
     so the operator is told which one they have (912 review F008). A typo'd
@@ -171,6 +173,7 @@ _PENDING_DAILY_SYMBOLS_SQL = """
           LEFT JOIN calendars_with_sessions cw
                  ON cw.calendar_id = i.trading_calendar_id
          WHERE i.symbol = ANY(%(symbols)s::text[])
+           AND i.eodhd_type <> %(index)s
          GROUP BY i.symbol
     )
     SELECT s.symbol,
@@ -260,6 +263,7 @@ def pending_daily_symbols(
             {
                 "symbols": list(symbol_list),
                 "granularity": _DAILY_GRANULARITY,
+                "index": str(EodhdType.INDEX),
             },
         )
         rows = cur.fetchall()
@@ -295,9 +299,11 @@ def run_daily_cycle(
 
     Two ways of reading, chosen per symbol (slice 195 D2):
 
-    - one by one from EODHD: the indexes, and each stock whose history was never
-      answered. Its failures are recorded per symbol and do not end the pass;
+    - one by one from EODHD: each stock whose history was never answered. Its
+      failures are recorded per symbol and do not end the pass;
     - by session from Polygon: every other stock (``market_days``).
+
+    The indexes are read by the step after this one (``index_bars``).
 
     An error in one way does not stop the other; the cycle raises at the end. Reads
     MT_TIMESCALE_DB_URL and MT_EODHD_API_KEY from the environment.
@@ -336,7 +342,7 @@ def run_daily_cycle(
         # interrupted pass resumes at exactly the symbols it never reached.
         with pool.connection() as conn:
             work = pending_daily_symbols(conn, scope, daily_pass_boundary(t0))
-            singles = one_by_one(conn, work.pending)
+            singles = new_stocks(conn, work.pending)
         _report_unactionable(report, work, len(scope))
 
         singles_done, walk = False, None
@@ -425,7 +431,7 @@ def _report_unactionable(
         )
     if work.unknown_symbols:
         _logger.warning(
-            "run_daily_cycle: %d of %d requested symbols are not in "
+            "run_daily_cycle: %d of %d requested symbols are no stock in "
             "`instruments` and were skipped (e.g. %s) — check the "
             "symbol list or seed the universe; unrelated to issue #4",
             len(work.unknown_symbols),
@@ -454,7 +460,7 @@ def _count_outcome(
 
 
 def _read_one_by_one(
-    singles: Mapping[str, bool],
+    singles: Sequence[str],
     report: CycleReport,
     *,
     pool: ConnectionPool,
@@ -463,11 +469,8 @@ def _read_one_by_one(
     should_continue: Callable[[], bool],
     on_symbol: OnSymbol | None,
 ) -> bool:
-    """Read each symbol's whole history from EODHD; False if stopped in between.
-
-    ``singles`` says of each symbol whether it is a new stock.
-    """
-    for symbol, is_new_stock in singles.items():
+    """Read each new stock's whole history from EODHD; False if stopped in between."""
+    for symbol in singles:
         if not should_continue():
             _logger.info(
                 "run_daily_cycle: should_continue=False — exiting "
@@ -483,7 +486,6 @@ def _read_one_by_one(
                 http=http,
                 settings=settings,
                 via=FetchEntryPoint.CYCLE,
-                new_stock=is_new_stock,
             )
         except QuotaWaitAborted:
             _logger.info(
@@ -504,28 +506,27 @@ def _process_daily_symbol(
     http: httpx.Client,
     settings: Settings,
     via: FetchEntryPoint,
-    new_stock: bool = False,
 ) -> LastAttemptOutcome:
+    """Read a new stock's splits and then its history."""
     try:
-        if new_stock:
-            # EODHD's volume is in today's shares, so a split that came after the
-            # bars would rescale them a second time (slice 195 D2).
-            with pool.connection() as conn:
-                refresh_symbol(
-                    conn,
-                    http,
-                    symbol,
-                    SplitRefreshReport(),
-                    api_key=str(settings.eodhd_api_key),
-                    today=new_york_today(),
-                )
+        # EODHD's volume is in today's shares, so a split that came after the bars
+        # would rescale them a second time (slice 195 D2).
+        with pool.connection() as conn:
+            refresh_symbol(
+                conn,
+                http,
+                symbol,
+                SplitRefreshReport(),
+                api_key=str(settings.eodhd_api_key),
+                today=new_york_today(),
+            )
         return _do_daily_symbol(
             symbol,
             pool=pool,
             http=http,
             settings=settings,
             via=via,
-            absent_is_hole=new_stock,
+            absent_is_hole=True,
         )
     except QuotaWaitAborted:
         # Shutdown, not a failure — must reach the cycle loop, so it cannot

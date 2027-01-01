@@ -745,11 +745,11 @@ List instruments, optionally filtered by ticker prefix or company name.
 | Field | Type | Null? | Meaning |
 |---|---|---|---|
 | `count` | integer | no | Instruments returned. |
-| `symbols[].symbol` | string | no | Ticker. Indices carry EODHD's index exchange: `VIX.INDX`, `GSPC.INDX` (issue #46), so an index never shares a symbol with an equity. `DJT` is the equity; `DJT.INDX` the Dow Jones Transportation index. |
+| `symbols[].symbol` | string | no | Ticker. Indices carry EODHD's index exchange: `VIX.INDX`, `GSPC.INDX` (issue #46), so an index never shares a symbol with an equity. `DJT` is the equity; `DJT.INDX` the Dow Jones Transportation index. Market breadth that we calculate ourselves ends in `.CALC` (§3.4). |
 | `symbols[].exchange` | string | yes | Listing exchange. |
 | `symbols[].type` | string | yes | Instrument type, e.g. `ETF`, `Common Stock`. |
 | `symbols[].asset_class` | string | yes | `equity` or `index`. Index bars carry no meaningful volume (VIX reports 0 daily), and split/dividend adjustment never applies to them. |
-| `symbols[].active` | boolean | no | Whether the instrument is currently listed. |
+| `symbols[].active` | boolean | no | Whether the instrument is currently listed. `false` for an index means that no source we use has it any more: its stored bars stay, and none are added. |
 | `symbols[].name` | string | yes | Company or index name from EODHD's symbol list; null until the registry is rebuilt after migration 065. |
 
 ```sh
@@ -794,6 +794,35 @@ The instrument fields are those of §3.3, plus:
 | `available` | object | no | — | Granularity to `{start, end}`. A grain with no data is **omitted entirely**. |
 | `available.<grain>.start` | string | no | UTC date | First day with data — see the asymmetry below. |
 | `available.<grain>.end` | string | no | UTC date | Last day with data. |
+| `close_only_from` | string | yes | session date | From this session on, an index's daily bar holds only a close: `open`, `high` and `low` equal it. `null` when the source gives all four, and for every stock. |
+
+**Where an index's daily bars come from.** Each index has one source; the list is
+`src/manta_trading/data/acquisition/index_bars/sources.yaml`. No source has an index's
+volume, so it is 0.
+
+| Source | Indexes | Bars |
+|---|---|---|
+| Polygon | Nasdaq's and others, 238: `NDX.INDX`, `IXIC.INDX`, `SOX.INDX` | Open, high, low, close |
+| Cboe | 42: `GSPC.INDX`, `DJI.INDX`, `OEX.INDX`, the VIX family, `SKEW.INDX`, the yields `^TNX`, `TNX.INDX`, `FVX.INDX`, `TYX.INDX`, `IRX.INDX` | All four for `VIX.INDX`, its terms (`VIX1D.INDX` to `VIX1Y.INDX`), `VXN.INDX`, `VXD.INDX`, `XSP.INDX` and six more; only a close for the other 28, among them `GSPC.INDX`, `DJI.INDX` and the yields. `DJI.INDX` is in whole points |
+| US Treasury | `US1M.INDX` `US3M.INDX` `US6M.INDX` `US1Y.INDX` `US2Y.INDX` `US5Y.INDX` `US7Y.INDX` `US10Y.INDX` `US30Y.INDX` | The point of the Treasury's yield curve, only a close; none on a bond holiday |
+| Calculated | `DXY.INDX`, from six currency rates by the index's published formula | Only a close |
+| Calculated | Breadth, twelve `.CALC` symbols | Only a close, from 2025-01-02 |
+
+**The `.CALC` symbols** count common stocks by listing exchange, NYSE (names ending in
+`N`, and `TRIN`) and Nasdaq (`Q`), from the daily bars of this database. NYSE Arca, NYSE
+American and Cboe BZX listings, ETFs and other share types are in neither.
+
+| Symbol | Meaning |
+|---|---|
+| `ADVN.CALC` `ADVQ.CALC` | Stocks that closed above the close before, adjusted for a split on the day |
+| `DECN.CALC` `DECQ.CALC` | Stocks that closed below it |
+| `UNCN.CALC` `UNCQ.CALC` | Stocks that closed unchanged |
+| `AVVN.CALC` `AVVQ.CALC` | Volume of the rising stocks, in millions of shares as traded |
+| `DVCN.CALC` `DVCQ.CALC` | Volume of the falling stocks, the same |
+| `TRIN.CALC` `TRINQ.CALC` | (rising / falling stocks) / (rising / falling volume); no bar on a day when a divisor is zero |
+
+EODHD's series without `.CALC` (`ADVN.INDX` and so on) have ended. They counted another
+set of stocks, so the two do not join up.
 
 **`start` and `end` are computed differently and carry different guarantees.**
 This matters if you use them to decide what to request:
@@ -842,7 +871,8 @@ curl 'http://127.0.0.1:8137/api/v1/symbols/SPY'
   "available": {
     "1d": {"start":"1993-01-29","end":"2026-12-11"},
     "1m": {"start":"2013-08-13","end":"2026-12-12"}
-  }
+  },
+  "close_only_from": null
 }
 ```
 
