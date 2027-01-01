@@ -121,8 +121,13 @@ WHERE NOT delisted_at_eodhd AND eodhd_type <> %(index_type)s
 ORDER BY symbol, instrument_id DESC
 """
 
-_HISTORY_SCOPE = """
+_HELD_UNTIL = (
+    "CASE WHEN instruments.delisted_at_eodhd THEN instruments.delisted_date END"
+)
+
+_HISTORY_SCOPE = f"""
 SELECT DISTINCT ON (instruments.symbol) instruments.instrument_id, instruments.symbol
+     , {_HELD_UNTIL}
 FROM instruments
 JOIN daily_ohlcv AS daily ON daily.symbol = instruments.symbol
 WHERE daily.time = %(daily_time)s AND instruments.eodhd_type <> %(index_type)s
@@ -155,7 +160,7 @@ def read_instrument(conn: psycopg.Connection[Any], ticker: str) -> LoaderSymbol 
     for an unknown ticker and for an index.
     """
     row = conn.execute(
-        "SELECT instrument_id, symbol FROM instruments"
+        f"SELECT instrument_id, symbol, {_HELD_UNTIL} FROM instruments"
         " WHERE symbol = %s AND eodhd_type <> %s"
         " ORDER BY delisted_at_eodhd, instrument_id DESC LIMIT 1",
         (ticker, EodhdType.INDEX),

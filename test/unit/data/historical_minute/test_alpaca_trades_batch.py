@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -79,6 +79,7 @@ class Alpaca:
         self,
         symbols: tuple[str, ...] = BATCH_SYMBOLS,
         should_continue: Callable[[], bool] = lambda: True,
+        asof: date | None = None,
     ) -> BatchResult:
         client = AlpacaTradesClient(
             KEY,
@@ -94,6 +95,7 @@ class Alpaca:
             END,
             on_page=self.pages.append,
             should_continue=should_continue,
+            asof=asof,
         )
 
 
@@ -116,6 +118,12 @@ def _more(token: str) -> httpx.Response:
 
 
 class TestPages:
+    async def test_every_page_is_asked_as_of_the_day(self) -> None:
+        alpaca = Alpaca(*map(_ok, PAGES))
+        await alpaca.fetch(asof=date(2024, 7, 5))
+
+        assert [one["asof"] for one in alpaca.seen] == ["2024-07-05"] * 2
+
     async def test_followed_to_the_end(self) -> None:
         alpaca = Alpaca(*map(_ok, PAGES))
         result = await alpaca.fetch()
@@ -127,6 +135,7 @@ class TestPages:
         assert first["symbols"] == second["symbols"] == "SIF,TC,UG,UUU"
         assert (first["feed"], first["limit"]) == ("sip", "10000")
         assert "page_token" not in first
+        assert "asof" not in first
         assert second["page_token"] == json.loads(PAGES[0])["next_page_token"]
 
     async def test_the_spans_end_is_left_out(self) -> None:

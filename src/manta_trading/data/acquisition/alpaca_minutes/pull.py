@@ -60,6 +60,7 @@ class TradesClient(Protocol):
         *,
         on_page: Callable[[TradesBySymbol], None],
         should_continue: Callable[[], bool],
+        asof: date | None = None,
     ) -> Coroutine[Any, Any, BatchResult]: ...
 
 
@@ -77,6 +78,8 @@ class BatchTask:
 
     window: SessionWindow
     symbols: dict[str, tuple[LoaderSymbol, ...]]
+    asof: date | None = None
+    """The day on which the tickers were these companies'; ``None`` for today."""
 
 
 def plan_batches(
@@ -85,22 +88,26 @@ def plan_batches(
     """The batches to ask for, and a finished one of the symbols that Alpaca
     cannot be asked for, if there are any."""
     unspelled: list[LoaderSymbol] = []
-    # Two of ours may share a spelling: it is asked for once and serves both.
-    ours: defaultdict[str, list[LoaderSymbol]] = defaultdict(list)
+    # Two of ours may share a spelling. If both mean the same holder of the ticker, it
+    # is asked for once and serves both.
+    ours: defaultdict[date | None, defaultdict[str, list[LoaderSymbol]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for symbol in symbols:
         spelling = to_alpaca_symbol(symbol.symbol)
         if spelling is None:
             unspelled.append(symbol)
         else:
-            ours[spelling].append(symbol)
+            ours[symbol.held_until][spelling].append(symbol)
     finished = None
     if unspelled:
         finished = PulledBatch(
             tuple(PulledSymbol(one, StageResult.NO_SPELLING) for one in unspelled), 0
         )
     tasks = [
-        BatchTask(window, {spelling: tuple(ours[spelling]) for spelling in spellings})
-        for spellings in batched(ours, ALPACA_SYMBOLS_PER_REQUEST)
+        BatchTask(window, {spelling: tuple(held[spelling]) for spelling in some}, asof)
+        for asof, held in ours.items()
+        for some in batched(held, ALPACA_SYMBOLS_PER_REQUEST)
     ]
     return finished, tasks
 
@@ -120,6 +127,7 @@ def fetch_batch(
             task.window.end,
             on_page=builder.add,
             should_continue=should_continue,
+            asof=task.asof,
         )
     )
     return PulledBatch(

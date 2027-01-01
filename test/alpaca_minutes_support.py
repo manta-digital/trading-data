@@ -72,6 +72,8 @@ class FakeTradesClient:
     """Called with the number of requests so far, before each answer."""
     asked: list[tuple[str, ...]] = field(default_factory=list)
     """The symbols of each batch."""
+    asked_asof: list[date | None] = field(default_factory=list)
+    """The day each batch was asked as of."""
     requests: int = 0
 
     async def fetch_batch(
@@ -82,8 +84,10 @@ class FakeTradesClient:
         *,
         on_page: Callable[[TradesBySymbol], None],
         should_continue: Callable[[], bool],
+        asof: date | None = None,
     ) -> BatchResult:
         self.asked.append(tuple(symbols))
+        self.asked_asof.append(asof)
         before = self.requests
         rows = [
             (symbol, trade)
@@ -160,7 +164,7 @@ def add_instrument(
         (f"{symbol}.US", symbol, kind, delisted is not None, delisted),
     ).fetchone()
     assert row is not None
-    return LoaderSymbol(row[0], symbol)
+    return LoaderSymbol(row[0], symbol, delisted)
 
 
 def add_minute_bar(

@@ -62,6 +62,9 @@ class LoaderSymbol:
 
     instrument_id: int
     symbol: str
+    held_until: date | None = None
+    """For a delisted one the day its listing ended. The ticker may be another
+    company's today."""
 
 
 @dataclass(frozen=True, slots=True)

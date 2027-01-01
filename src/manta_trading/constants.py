@@ -1819,9 +1819,11 @@ The first with widespread repeated auction volume at EODHD: 177 symbols were out
 of band and the number rose from there; the session before it, 2023-06-16, had 25."""
 
 ALPACA_IDENTITY_TOLERANCE: Final[Decimal] = Decimal("0.01")
-"""How far the regular-hours high and low of trade-built bars may lie from the
-stored daily bar's for the symbol to count as the same company (180 D7). Tickers
-are reused, and another company's prices are rarely this close on both ends."""
+"""How far the nearer of the regular-hours high and low of trade-built bars may lie
+from the stored daily bar's for the symbol to count as the same company (180 D7)."""
+
+ALPACA_IDENTITY_FAR_TOLERANCE: Final[Decimal] = Decimal("0.1")
+"""The same for the other of the two, which one odd trade can move (issue #124)."""
 
 MINUTE_LOAD_STOP_BEFORE_FIRING: Final[timedelta] = timedelta(minutes=30)
 """How long before the next minute firing a running pass stops (180 D10). The timer

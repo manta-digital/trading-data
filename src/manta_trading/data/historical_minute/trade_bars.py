@@ -13,6 +13,8 @@ only near those of the exchanges, and in regular hours the same goes for odd lot
 On some days Alpaca lacks the closing auction's trade for hundreds of symbols, but
 has the exchange's official close report, which gives the auction's price and size.
 Then the report stands in for the trade (issue #88; see ``_Symbol.missing_auction``).
+On others it has Nasdaq's closing auction twice, once under each of Nasdaq's letters.
+Only one of them counts (issue #124).
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from copy import copy
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import IntEnum
 from functools import cache
@@ -31,6 +33,7 @@ from manta_trading.data.historical_minute.alpaca_trades import (
     AlpacaTrade,
     counts_toward_volume,
     is_closing_print,
+    is_nasdaq,
     is_off_exchange,
     is_official_close,
 )
@@ -41,6 +44,13 @@ _NO_PRICE_CONDITIONS: Final = frozenset("BW47CHLNPRUVZG")
 variation (H), and reported late or out of sequence (G, L, P, U, Z)."""
 
 _ODD_LOT: Final = "I"
+
+_EXTENDED_HOURS: Final = "T"
+"""A trade made before the open or after the close. Some made before it are stamped
+with the very second of the open, and set no price of the regular session."""
+
+
+_ONE_SECOND: Final = timedelta(seconds=1)
 
 
 class PriceKind(IntEnum):
@@ -78,6 +88,10 @@ class TradingHours:
     extended_open: datetime
     open: datetime
     close: datetime
+
+    def just_opened(self, when: datetime) -> bool:
+        """Whether ``when`` is within the very second of the open."""
+        return self.open <= when < self.open + _ONE_SECOND
 
     def doubts(self, kind: PriceKind, when: datetime) -> bool:
         """Whether an off-exchange price at ``when`` needs the exchanges' to agree.
@@ -169,7 +183,7 @@ class _Minute:
 class _Symbol:
     """One symbol's session so far."""
 
-    __slots__ = ("hours", "minutes", "printed", "reports", "sizes")
+    __slots__ = ("auctions", "hours", "minutes", "printed", "reports", "sizes")
 
     def __init__(self, hours: TradingHours) -> None:
         self.hours = hours
@@ -178,11 +192,15 @@ class _Symbol:
         """Every size a counted trade has."""
         self.printed: set[str] = set()
         """The exchanges with a closing print."""
+        self.auctions: dict[tuple[int, Decimal], str] = {}
+        """The letter under which Nasdaq's closing print came, by size and price."""
         self.reports: dict[str, AlpacaTrade] = {}
         """Each exchange's largest official close report."""
 
     def add(self, trade: AlpacaTrade) -> None:
         if counts_toward_volume(trade):
+            if self._is_second_copy(trade):
+                return
             self._add_counted(trade)
             self.sizes.add(trade.size)
             if is_closing_print(trade):
@@ -192,6 +210,13 @@ class _Symbol:
             if known is None or trade.size > known.size:
                 self.reports[trade.exchange] = trade
 
+    def _is_second_copy(self, trade: AlpacaTrade) -> bool:
+        """Whether Nasdaq's closing print is here already, under its other letter."""
+        if not (is_closing_print(trade) and is_nasdaq(trade)):
+            return False
+        letter = self.auctions.setdefault((trade.size, trade.price), trade.exchange)
+        return letter != trade.exchange
+
     def _add_counted(self, trade: AlpacaTrade) -> None:
         # Cut, never rounded: a trade in a minute's last nanosecond belongs to it.
         when = trade.time.replace(second=0, microsecond=0)
@@ -200,6 +225,8 @@ class _Symbol:
             minute = self.minutes[when] = _Minute()
         minute.volume += trade.size
         kind = _price_kind(trade.conditions)
+        if _EXTENDED_HOURS in trade.conditions and self.hours.just_opened(trade.time):
+            kind = PriceKind.OTHER
         if is_off_exchange(trade) and self.hours.doubts(kind, when):
             minute.held.append((kind, trade.time, trade.price))
         else:
