@@ -21,6 +21,7 @@ from manta_trading.constants import (
     DAILY_OHLCV_CHUNK_INTERVAL,
     DAILY_OHLCV_TABLE,
     DAILY_QUARTERLY_REFRESH_START_OFFSET,
+    DAILY_REFRESH_TRAILING_SESSIONS,
     DAILY_ROLLUP_HISTORY_SCHEDULE_INTERVAL,
     DAILY_WEEKLY_REFRESH_START_OFFSET,
     GRANULARITY_SOURCE,
@@ -46,6 +47,7 @@ from manta_trading.data.quality.fetch_status import (
     FetchStatus,
 )
 from manta_trading.data.universe.eodhd_classification import EodhdType
+from manta_trading.market.schema.daily_sources_sql import daily_sources_sql
 from manta_trading.market.schema.eligible_rollups_sql import (
     NEXT_ROLLUP_VIEWS,
     eligible_rollups_next_statements,
@@ -3150,5 +3152,15 @@ MINUTE_MIGRATIONS: list[dict[str, Any]] = [
             "minute bars against daily bars, bid and ask found (issue #1)."
         ),
         "sql": session_accuracy_sql(APP_ROLE),
+    },
+    {
+        "id": "081_daily_sources",
+        "description": (
+            "Create daily_session_reads, the sessions whose stock bars were read, "
+            "name Polygon as the provider of every stock's daily state row, delete "
+            "the daily rows without an instrument, and allow one daily row per "
+            "symbol (slice 195 D2)."
+        ),
+        "sql": daily_sources_sql(APP_ROLE, DAILY_REFRESH_TRAILING_SESSIONS),
     },
 ]

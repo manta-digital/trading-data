@@ -114,7 +114,8 @@ the summary.
 |---|---|---|
 | `MT_TIMESCALE_DB_URL` | Yes | Application credential — **DML only**. Used by the daemon, API server, and every CLI read path. A leak of this URL cannot TRUNCATE, DROP, or write the migration ledger. |
 | `MT_TIMESCALE_MAINTENANCE_URL` | For schema/maintenance commands | Migration/maintenance credential — DDL rights. Needed only by `mt data init`, `mt data migrate apply`, `mt data rechunk`, `mt data caggs repair`, `mt data caggs repair-coverage`, `mt data caggs refresh`, and `mt data restore run`. Those commands fail loudly naming this variable when it is unset — they never fall back to the application URL. Leave unset for normal operation. Provision both roles with `scripts/provision_roles.sql` (run as a superuser; idempotent). |
-| `MT_EODHD_API_KEY` | Yes | EODHD API token (equity acquisition + the daily symbol list) |
+| `MT_POLYGON_API_KEY` | Yes | Polygon key (the free plan is enough). The daily pass reads all stock bars from Polygon and does not start without it; `mt data daily market-day` needs it too. |
+| `MT_EODHD_API_KEY` | Yes | EODHD API token (indexes, splits, dividends, the daily symbol list and the history of a new stock) |
 | `MT_FINNHUB_API_KEY` | Recommended | Finnhub token (IPO-date enrichment for instruments) |
 | `MT_ALPACA_API_KEY` | For minute bars | Alpaca key ID (the free plan is enough). The minute pass, `mt data pull 1m` and `mt data minute-scorecard --source alpaca` need it, and exit naming the variable when it is unset. |
 | `MT_ALPACA_API_SECRET` | For minute bars | Alpaca secret key, needed together with `MT_ALPACA_API_KEY`. |
@@ -385,6 +386,10 @@ mt data minute-volume --from 2026-12-01 --to 2026-12-04
 # close. From stored bars, or from Alpaca trades to compare providers.
 mt data minute-scorecard --source stored
 mt data minute-scorecard --source alpaca --sessions 2026-12-01
+
+# Read one session's stock bars from Polygon again and store them.
+# --dry-run only compares them with what is stored.
+mt data daily market-day 2026-12-29 --dry-run
 
 # Source freshness plus the health footer — no per-symbol rows.
 mt data status

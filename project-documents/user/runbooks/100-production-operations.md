@@ -4,7 +4,7 @@ project: trading-data
 scope: project-wide
 host: <prod_host>
 dateCreated: 20260427
-dateUpdated: 20261226
+dateUpdated: 20261231
 status: current
 supersedes: the by-hand dev-checkout runbook (slice 916 made the /opt + systemd target real; see git history of this file)
 ---
@@ -436,6 +436,41 @@ of the session `minute session mass` judges.
   symbol = 'SPY' AND off_tape <> 0 ORDER BY time DESC LIMIT 20;`
 - `no completed session to judge`: same cause as for `minute session mass`.
 
+### `stock bars` (slice 195)
+
+The daily pass reads each NYSE session's stock bars from Polygon in one request and
+stores them for every stock. This row says whether the last session arrived whole:
+
+    2026-12-29: 11,418 bars, 622 active stocks without, 99.9% of 2026-12-28
+
+It fails when
+
+- **`no answer from Polygon for <date>`**: the session closed long enough ago to be
+  published and is not stored. The pass asks for it again every night, up to two years
+  back. All other sessions are stored meanwhile. A session Polygon never answers keeps
+  both this row and the pass's step on FAIL. That is intended: the data is missing.
+- **`under 90% of the day before`**: Polygon answered with an incomplete market.
+- **`no session is answered`**: the pass has not run since the update to this version.
+
+Active stocks without a bar are counted, not judged: some stocks do not trade every day.
+
+```bash
+journalctl -u mt-daily-pass.service -n 50           # what Polygon said
+sudo mt-run data daily market-day <date> --dry-run  # compare a session with ours, writes nothing
+sudo mt-run data daily market-day <date>            # read and store that session now
+```
+
+The command prints the bars read, how many match an active stock, which of those are
+not stored here, and how many active stocks are absent from the answer. New stocks are
+left out: the nightly pass stores them with their history.
+
+**`another process is calling Polygon: …`**. Polygon's free plan allows five calls a
+minute for the whole key, so only one process at a time may use it: the daily pass, or
+one `mt` command. The message names the process that has it. Wait for that one and run
+the command again. A daily pass that meets the lock closes as FAILED with this message
+and catches up at its next firing. The lock belongs to a database connection and ends
+with the process; nothing has to be cleaned up.
+
 ### `minute volume vs daily` (slice 178)
 
 Divides each symbol's minute volume by its daily volume for the session `minute
@@ -443,8 +478,9 @@ session mass` judges. The two agree when the minute bars hold every trade once. 
 symbols that traded at least 1,000,000 shares are judged. The rule and its limits are in
 architecture 140, "Minute volume against daily volume".
 
-- **`OK`**: at most 12% of those symbols are off by more than 5%. The daily bar's own
-  later revisions account for up to about 8%.
+- **`OK`**: at most 12% of those symbols are off by more than 5%. EODHD's later revisions
+  accounted for up to about 8%. Since slice 195 the daily bars come from Polygon, which
+  hardly revises, so expect far less.
 - **`INFO`** (`no minute bars to compare`): the session has daily bars and no minute bars
   at all. It does not count as a failure here: `minute session mass` fails then.
 - **`FAIL`, more than 12% off**: the detail says which way. Many symbols **above** means
@@ -475,9 +511,7 @@ An Alpaca ratio near 1 clears the daily bar, so the minute bars are at fault. A 
 from 1 means the daily bar is wrong. In the stored scorecard a `repeated block` is a copy
 of one after-close volume, and a low ratio without a block is missing volume.
 
-EODHD revises daily volume for several sessions after it first publishes it, so
-`minute-volume` run a week later gives a slightly lower share than the row did that
-morning. Both commands only read.
+Both commands only read.
 
 ### `accuracy check`, `minute volume vs Polygon`, `minute prices vs daily`, `extended-hours prices` (issue #1)
 
@@ -512,8 +546,8 @@ daily high or low of CSCO, GILD and PEP, and 3.6% of the stocks were off. Look a
 trades of a named stock before blaming the minute bars.
 
 Polygon and not EODHD, because EODHD revises volumes for days and rounds prices below $1
-to the cent (see daily-price-quality.md). `minute volume vs daily` still uses EODHD's bars,
-as stored. Polygon's free plan reaches back two years: the nightly check leaves older
+to the cent (see daily-price-quality.md). `minute volume vs daily` uses the
+stored daily bars, which are Polygon's too since slice 195. Polygon's free plan reaches back two years: the nightly check leaves older
 sessions alone, and `accuracy check` does not count them.
 
 A session takes about half a minute on Alpaca's paid plan and 20 minutes on the free

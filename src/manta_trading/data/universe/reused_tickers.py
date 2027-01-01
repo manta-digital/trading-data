@@ -37,8 +37,15 @@ from manta_trading.logging import get_logger
 _logger = get_logger(__name__)
 
 _EODHD_BASE = "https://eodhd.com/api"
-_CLOSE_PLACES = 4
-"""Closes are compared at this many decimal places (D2 step 3)."""
+_SAME_CLOSE = Decimal("0.005")
+"""Closes within this share are the same. Ours come from the trades, while EODHD
+rounds: two sources of one company are rarely equal to the fourth decimal."""
+
+_HALF_A_CENT = Decimal("0.0051")
+"""What EODHD's rounding can take from a price below $1."""
+
+_COMPARED_DAYS = 5
+"""The newest days both have. Most must agree: one close near another is no proof."""
 
 DEADLINE_ERROR_TYPE = "DeadlineExceeded"
 """The pending error type of a ticker the run's budget never reached."""
@@ -120,8 +127,8 @@ class MoveSearch:
     twins_not_holder: int = 0
 
 
-def _rounded(close: Decimal) -> Decimal:
-    return round(close, _CLOSE_PLACES)
+def _is_same(ours: Decimal, theirs: Decimal) -> bool:
+    return abs(ours - theirs) <= max(_SAME_CLOSE * abs(ours), _HALF_A_CENT)
 
 
 def match_date(
@@ -131,7 +138,8 @@ def match_date(
 
     ``stored`` is the daily closes held under the ticker, ``twin_history`` the
     twin's EODHD closes. None when the twin has no bars, nothing is stored on or
-    before its last bar ``L``, or the closes on ``p`` differ.
+    before its last bar ``L``, or the closes on ``p`` or on most of the days just
+    before it differ.
     """
     if not twin_history:
         return None
@@ -141,9 +149,11 @@ def match_date(
         return None
     day = max(earlier)
     served = twin_history.get(day)
-    if served is None or _rounded(served) != _rounded(stored[day]):
+    if served is None or not _is_same(stored[day], served):
         return None
-    return day
+    shared = sorted(twin_history.keys() & set(earlier))[-_COMPARED_DAYS:]
+    same = sum(_is_same(stored[one], twin_history[one]) for one in shared)
+    return day if 2 * same > len(shared) else None
 
 
 def is_previous_holder(
@@ -156,7 +166,7 @@ def is_previous_holder(
     day = match_date(stored, twin_history)
     if day is None:
         return False
-    return served_close is None or _rounded(served_close) != _rounded(stored[day])
+    return served_close is None or not _is_same(stored[day], served_close)
 
 
 def classify_ticker(

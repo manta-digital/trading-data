@@ -56,7 +56,7 @@ class TestDataHelp:
         for cmd in ("get", "pull", "caggs"):
             assert cmd in result.output
 
-    @pytest.mark.parametrize("cmd", ["daily", "minute", "refetch"])
+    @pytest.mark.parametrize("cmd", ["minute", "refetch"])
     def test_deleted_commands_are_not_invocable(self, cmd):
         """These were removed as top-level subcommands (slice 152 consolidation).
 
@@ -65,6 +65,13 @@ class TestDataHelp:
         descriptions. Invoking the deleted name is the precise check.
         """
         result = runner.invoke(app, ["data", cmd, "--help"])
+        assert result.exit_code != 0
+        assert "No such command" in result.output
+
+    def test_daily_is_a_group_and_no_longer_takes_a_symbol(self):
+        """Slice 195 gave the name to a group; the old ``mt data daily SYMBOL``
+        stays deleted."""
+        result = runner.invoke(app, ["data", "daily", "AAPL"])
         assert result.exit_code != 0
         assert "No such command" in result.output
 

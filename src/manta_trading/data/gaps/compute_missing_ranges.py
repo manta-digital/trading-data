@@ -190,7 +190,7 @@ def _sessions_missing_daily(
     to_ts: datetime,
 ) -> list[datetime]:
     """Session opens (from ``sessions``) whose session date has no daily bar."""
-    session_dates = _fetch_session_dates(conn, symbol, from_ts, to_ts)
+    session_dates = fetch_session_dates(conn, symbol, from_ts, to_ts)
     first_day, last_day = min(session_dates.values()), max(session_dates.values())
     stored = _fetch_stored_timestamps(
         conn,
@@ -203,7 +203,7 @@ def _sessions_missing_daily(
     return [s for s in sessions if session_dates[s] not in stored_days]
 
 
-def _fetch_session_dates(
+def fetch_session_dates(
     conn: psycopg.Connection[object],
     symbol: str,
     from_ts: datetime,

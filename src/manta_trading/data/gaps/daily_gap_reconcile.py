@@ -12,12 +12,16 @@ call changes nothing.
 
 A symbol with no lifecycle anchor (no instrument row, no listing or data date)
 cannot be judged; its rows are left as found and counted.
+
+``release_sessions`` narrows rows for another reason: a daily pass takes the
+sessions it has read out of them, before it records its own answer.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
 from manta_trading.constants import DAEMON_LOCK_TIMEOUT
@@ -25,6 +29,8 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     GapRange,
     clamp_to_lifecycle,
     compute_missing_ranges,
+    fetch_session_dates,
+    group_sessions_into_ranges,
 )
 from manta_trading.data.locking import advisory_lock
 
@@ -82,6 +88,31 @@ def reconcile_daily_gaps(
         else:
             _reconcile_symbol(conn, symbol, report, apply=False)
     return report
+
+
+def release_sessions(
+    conn: psycopg.Connection[Any], symbol: str, days: Collection[date]
+) -> None:
+    """Take the sessions ``days`` out of the symbol's daily gap rows.
+
+    The other sessions of each row keep its status, count and time. The caller
+    holds the symbol's daily lock inside a transaction.
+    """
+    if not days:
+        return
+    first, last = min(days), max(days)
+    for row in _gap_rows(conn, symbol):
+        if (
+            row.start.astimezone(UTC).date() > last
+            or row.end.astimezone(UTC).date() < first
+        ):
+            continue
+        sessions = fetch_session_dates(conn, symbol, row.start, row.end)
+        kept = sorted(opened for opened, day in sessions.items() if day not in days)
+        if len(kept) == len(sessions):
+            continue
+        ranges = group_sessions_into_ranges(symbol, _DAILY, kept, sorted(sessions))
+        _replace(conn, symbol, row, ranges)
 
 
 def _reconcile_symbol(

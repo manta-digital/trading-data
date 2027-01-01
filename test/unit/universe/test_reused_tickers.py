@@ -34,11 +34,30 @@ LAST = D("2006-06-08")
 # --- the pure rule -------------------------------------------------------------------
 
 
-def test_closes_compare_at_four_places() -> None:
-    stored = {LAST: Decimal("12.34")}
-    assert match_date(stored, {LAST: Decimal("12.3400")}) == LAST
-    assert match_date(stored, {LAST: Decimal("12.34004")}) == LAST
-    assert match_date(stored, {LAST: Decimal("12.3401")}) is None
+@pytest.mark.parametrize(
+    ("ours", "theirs", "same"),
+    [
+        ("12.34", "12.3401", True),
+        ("12.34", "12.40", True),
+        ("12.34", "12.41", False),
+        ("0.4936", "0.49", True),
+        ("0.0849", "0.08", True),
+        ("0.0849", "0.07", False),
+    ],
+)
+def test_closes_of_two_sources_need_not_be_equal(
+    ours: str, theirs: str, same: bool
+) -> None:
+    """Ours are Polygon's since slice 195; EODHD rounds below $1 to the cent."""
+    day = match_date({LAST: Decimal(ours)}, {LAST: Decimal(theirs)})
+    assert day == (LAST if same else None)
+
+
+def test_one_close_near_another_is_no_proof() -> None:
+    days = [D(f"2006-06-0{n}") for n in (2, 5, 6, 7)]
+    stored = {one: Decimal(10 + n) for n, one in enumerate(days)}
+    twin = {one: Decimal(30) for one in days}
+    assert match_date(stored | {LAST: Decimal(5)}, twin | {LAST: Decimal(5)}) is None
 
 
 def test_twin_with_an_empty_history_is_not_the_holder() -> None:

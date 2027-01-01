@@ -61,7 +61,7 @@ def test_sigterm_returns_0_between_symbols():
     # Real cycle would issue HTTP calls; mock it here so the test is
     # provider-free. The mock sleeps a bit per "symbol" to give
     # SIGTERM a chance to land between iterations.
-    def fake_run_daily_cycle(*, symbols, should_continue):
+    def fake_run_daily_cycle(*, symbols, should_continue, polygon):
         from manta_trading.data.acquisition.daemon.daily import CycleReport
 
         report = CycleReport()

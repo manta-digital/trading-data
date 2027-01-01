@@ -16,11 +16,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`, which replaces about 55,000 daily bars since 2021-12-22 whose prices EODHD had rounded.
+
+### Changed
+
+- **Daily stock bars come from Polygon.** One request returns a session for the whole market, final the same night. EODHD revised its volumes for days and rounded prices below $1 to the cent. The daily pass now needs `MT_POLYGON_API_KEY` (the free plan is enough) and does not start without it. Indexes, splits, dividends and the history of a new stock still come from EODHD.
+- A failed step no longer ends the daily pass. The other steps run, and the pass is recorded as failed with the names of the steps that failed.
+- Only one process at a time calls Polygon. A second one stops at once and names the first.
+
 ### Fixed
+
+- **Stored volume follows every split.** It is rescaled when a split is added, changed or removed, so that old volumes no longer stay in old shares until the next check finds them.
 - **Minute bars of delisted stocks and reused tickers** are asked for as of the day the listing ended, so `mt data pull 1m` gets the former company's trades and not those of the company that has the ticker today (#124).
 - A minute load no longer keeps a stock's old bars because one odd trade set its high or low: one of the two must be within 1% of the daily bar, the other within 10% (#124).
 - Nasdaq's closing auction counts once when Alpaca sends it under both of Nasdaq's exchange letters, as on 2023-07-31 (#124).
 - A trade made before the open but stamped 9:30:00 no longer sets a price of the first regular minute (#124).
+
+### Added
+
+- **`mt data daily market-day DATE`** reads one session's stock bars from Polygon again and stores them; `--dry-run` only compares them with ours.
+- **`mt data health` has the row `stock bars`**: whether the last session was read, how many bars it has, and how many active stocks have none.
 
 ## [0.32.11] - 2026-12-31
 

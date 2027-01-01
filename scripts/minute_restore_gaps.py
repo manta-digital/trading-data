@@ -143,6 +143,7 @@ def _record(
                 FetchStatus.UNKNOWN,
                 outcome=LastAttemptOutcome(candidate.outcome),
                 precomputed_ranges=ranges,
+                provider=_PROVIDER,
             )
             conn.execute(
                 "UPDATE acquisition_state SET last_attempt_ts = %s"

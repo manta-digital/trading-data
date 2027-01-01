@@ -82,7 +82,7 @@ def _fetch_last_attempt_ts(conn: psycopg.Connection) -> float | None:
 def _run_daemon() -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         _DAEMON_CMD,
-        env=os.environ,
+        env={"MT_POLYGON_API_KEY": "not-a-key", **os.environ},
         timeout=_DAEMON_TIMEOUT,
         capture_output=True,
         text=True,

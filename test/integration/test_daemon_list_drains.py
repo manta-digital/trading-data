@@ -61,7 +61,7 @@ def _run_daemon(extra_args: list[str], config_path: Path) -> subprocess.Complete
         capture_output=True,
         text=True,
         timeout=300,
-        env=os.environ.copy(),
+        env={"MT_POLYGON_API_KEY": "not-a-key", **os.environ},
     )
 
 

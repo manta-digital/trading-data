@@ -15,7 +15,12 @@ from manta_trading.cli.commands.health import HealthCheck
 from manta_trading.cli.commands.health_rounds import gather_rounds
 from manta_trading.data.acquisition.daemon.runner import QUOTA_BUCKET_VAR
 from manta_trading.data.acquisition.quota import QuotaBucket
-from manta_trading.data.adjustment.refresh_queue import SPLITS, read_due_symbols
+from manta_trading.data.adjustment.refresh_queue import (
+    DAILY_PRICES,
+    DIVIDENDS,
+    SPLITS,
+    read_due_symbols,
+)
 from manta_trading.data.adjustment.split_refresh import (
     SplitRefreshReport,
     refresh_splits,
@@ -197,6 +202,29 @@ def test_a_split_does_not_move_to_a_date_that_is_refused(
     assert stored(conn, "CUBT") == [("2026-12-08", 5.0)]
 
 
+def test_a_split_corrected_from_another_source_stands(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    """GRN: EODHD lists its 5:1 split of 2021-06-04 as 1:5."""
+    add_instrument(conn, "GRN")
+    conn.execute("INSERT INTO splits VALUES ('GRN', '2021-06-04', 5, 1, 'alpaca')")
+    eodhd.history["GRN"] = [("2021-06-04", "1.000000/5.000000")]
+    report = eodhd.refresh(conn)
+    assert stored(conn, "GRN") == [("2021-06-04", 5.0)]
+    assert (report.changed, report.refused) == (0, 0)
+
+
+def test_a_former_holder_of_a_ticker_has_no_turn(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    """EODHD lists the splits of the later company under it."""
+    for symbol in ("TEN", "TEN_old", "TEN_old1"):
+        add_instrument(conn, symbol)
+    assert read_due_symbols(conn, SPLITS, 10) == ["TEN"]
+    assert read_due_symbols(conn, DIVIDENDS, 10) == ["TEN"]
+    assert len(read_due_symbols(conn, DAILY_PRICES, 10)) == 3
+
+
 def test_an_unreadable_answer_skips_only_its_symbol(
     conn: psycopg.Connection[Any], eodhd: Eodhd
 ) -> None:
@@ -256,3 +284,27 @@ def test_health_fails_until_every_listed_symbol_is_read(
     eodhd.refresh(conn)
     assert splits_check(conn, now + timedelta(days=4)).ok
     assert not splits_check(conn, now + timedelta(days=50)).ok
+
+
+def test_the_stored_volume_follows_the_history(
+    conn: psycopg.Connection[Any], eodhd: Eodhd
+) -> None:
+    """A split that comes, then goes again because the prices speak against it."""
+    add_instrument(conn, "XLE")
+    add_daily_bar(conn, "XLE", date(2025, 12, 4), volume=100)
+    eodhd.history["XLE"] = [("2025-12-05", "2.000000/1.000000")]
+    eodhd.refresh(conn)
+    assert volumes(conn, "XLE") == [200]
+    add_daily_bar(conn, "XLE", date(2025, 12, 5), volume=100)
+    for day in (3, 8):
+        add_daily_bar(conn, "XLE", date(2025, 12, day), volume=0)
+    eodhd.refresh(conn)
+    assert stored(conn, "XLE") == []
+    assert volumes(conn, "XLE") == [0, 100, 100, 0]
+
+
+def volumes(conn: psycopg.Connection[Any], symbol: str) -> list[int]:
+    rows = conn.execute(
+        "SELECT volume FROM daily_ohlcv WHERE symbol = %s ORDER BY time", (symbol,)
+    ).fetchall()
+    return [row[0] for row in rows]

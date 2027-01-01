@@ -16,6 +16,7 @@ from alpaca_minutes_support import (
     emptied_database,
 )
 
+from manta_trading.api.polygon import DailyBar, PolygonError
 from manta_trading.data.acquisition.alpaca_minutes.ledger import (
     SessionLoad,
     SessionLoadStatus,
@@ -32,7 +33,6 @@ from manta_trading.data.quality.accuracy import (
     read_due_sessions,
     read_newest_results,
 )
-from manta_trading.data.quality.polygon_daily import DailyBar
 
 NEWER = date(2026, 12, 9)
 OLDER = date(2026, 12, 8)
@@ -58,17 +58,32 @@ class Quotes(QuotesClient):
 
 
 class Days:
-    """Both symbols traded ``VOLUME`` shares at 10 on every day but ``missing``."""
+    """Both symbols traded ``VOLUME`` shares at 10 on every day.
 
-    def __init__(self, missing: date | None = None, volume: int = VOLUME) -> None:
-        self.missing = missing
+    ``unpublished`` has no bars yet, and ``refused`` is an error.
+    """
+
+    def __init__(
+        self,
+        unpublished: date | None = None,
+        refused: date | None = None,
+        volume: int = VOLUME,
+    ) -> None:
+        self.unpublished = unpublished
+        self.refused = refused
         self.volume = Decimal(volume)
+        self.closes: dict[date, datetime] = {}
 
-    async def read(self, session: date) -> dict[str, DailyBar]:
-        if session == self.missing:
-            return {}
+    async def read(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        self.closes[session] = closed_at
+        if session == self.unpublished:
+            return None
+        if session == self.refused:
+            raise PolygonError(f"Polygon answered 403 for {session}", 403)
         ten = Decimal(10)
-        bar = DailyBar(high=ten, low=ten, close=ten, volume=self.volume)
+        bar = DailyBar(open=ten, high=ten, low=ten, close=ten, volume=self.volume)
         # The last one has no minute bars.
         return {"AAA": bar, "BBB": bar, "CCC": bar}
 
@@ -149,10 +164,18 @@ def test_false_prices_are_counted_and_named(conn: psycopg.Connection[Any]) -> No
     )
 
 
-def test_without_daily_bars_a_session_stays_due(conn: psycopg.Connection[Any]) -> None:
-    done = check_accuracy(conn, Quotes(), Days(missing=NEWER), since=None, budget=None)
+def test_a_session_not_published_yet_stays_due(conn: psycopg.Connection[Any]) -> None:
+    days = Days(unpublished=NEWER)
+    done = check_accuracy(conn, Quotes(), days, since=None, budget=None)
     assert [one.session for one in done] == [OLDER]
     assert read_due_sessions(conn) == [NEWER]
+    assert days.closes[NEWER] == datetime(2026, 12, 9, 21, tzinfo=UTC)
+
+
+def test_a_refused_session_reaches_the_caller(conn: psycopg.Connection[Any]) -> None:
+    with pytest.raises(PolygonError, match="403"):
+        check_accuracy(conn, Quotes(), Days(refused=NEWER), since=None, budget=None)
+    assert read_due_sessions(conn) == [NEWER, OLDER]
 
 
 def test_a_used_up_budget_and_a_stop_begin_no_session(

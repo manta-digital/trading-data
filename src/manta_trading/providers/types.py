@@ -13,6 +13,7 @@ class ProviderType(StrEnum):
     DATABENTO = "databento"
     FLAT_FILE = "flatfile"
     KALSHI = "kalshi"
+    POLYGON = "polygon"
 
 
 class AuthType(StrEnum):
