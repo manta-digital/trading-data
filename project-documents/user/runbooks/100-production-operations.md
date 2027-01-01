@@ -515,6 +515,30 @@ of every index in `/data/backup/195-ended-indexes-{stamp}.csv`, and leaves a rep
 `project-documents/user/notes/`. It refuses while an index that trading-engine or mt-ui
 reads (`notes/195-index-readers.md`) has no source.
 
+### Missing daily bars (slice 195)
+
+Lists the sessions since 2016 on which Alpaca has trades of a stock and we have no daily
+bar, and fills them on request. No health row covers this; run it when a gap is suspected.
+
+```bash
+uv run python scripts/check_195_daily_holes.py      # the report, writes no database row
+uv run python scripts/check_195_daily_holes.py --fill /data/backup/195-daily-holes-{stamp}.csv
+```
+
+The report reads the whole market in 238 batches, three to five seconds each. A run that
+was stopped continues where it was. Each line of the file has a symbol, a day, Alpaca's
+bar, and whether it is the same company (`yes` or `no`):
+
+- **`yes`**: the prices of both sides agree around the gap. `--fill` stores these.
+- **`no`**: the two may be different companies that used the same ticker, or we have no bar
+  to compare with. Never filled.
+
+The fill puts the bar at our price and volume level, never replaces a stored bar, marks the
+session as no longer missing and refreshes the weekly, monthly and quarterly bars. What was
+compared is in `plan.json` beside the file. The fill stops the timers while it runs; the
+report does not need to. Both refuse while minute history is still loading, because that
+uses the same Alpaca key. A day on which Alpaca reports a volume of 0 is not a hole: nobody traded.
+
 ### `minute volume vs daily` (slice 178)
 
 Divides each symbol's minute volume by its daily volume for the session `minute

@@ -15,12 +15,13 @@ cannot be judged; its rows are left as found and counted.
 
 ``release_sessions`` narrows rows for another reason: a daily pass takes the
 sessions it has read out of them, before it records its own answer.
+``settle_unknown`` gives the sessions nobody asked about before a verdict.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, Final
 
@@ -30,9 +31,11 @@ from manta_trading.data.gaps.compute_missing_ranges import (
     clamp_to_lifecycle,
     compute_missing_ranges,
     fetch_session_dates,
+    fetch_stored_days,
     group_sessions_into_ranges,
 )
 from manta_trading.data.locking import advisory_lock
+from manta_trading.data.quality.fetch_status import FetchStatus
 
 if TYPE_CHECKING:
     import psycopg
@@ -115,6 +118,39 @@ def release_sessions(
         _replace(conn, symbol, row, ranges)
 
 
+def settle_unknown(
+    conn: psycopg.Connection[Any], symbol: str, first: date, last: date
+) -> int:
+    """Give the symbol's ``UNKNOWN`` daily sessions from ``first`` to ``last``, for
+    which a provider was asked, their verdict: one without a bar is a hole.
+
+    Sessions outside that span stay ``UNKNOWN``. The caller holds the symbol's daily
+    lock inside a transaction. Returns the number of rows that changed.
+    """
+    changed = 0
+    for row in _gap_rows(conn, symbol):
+        if row.fetch_status != FetchStatus.UNKNOWN:
+            continue
+        sessions = fetch_session_dates(conn, symbol, row.start, row.end)
+        asked = {at: day for at, day in sessions.items() if first <= day <= last}
+        if not asked:
+            continue
+        stored = fetch_stored_days(
+            conn, symbol, min(asked.values()), max(asked.values())
+        )
+        empty = {at for at, day in asked.items() if day not in stored}
+        outside = sessions.keys() - asked.keys()
+        kept, holes = (
+            group_sessions_into_ranges(symbol, _DAILY, sorted(some), sorted(sessions))
+            for some in (outside, empty)
+        )
+        _replace(conn, symbol, row, kept)
+        hole = replace(row, fetch_status=FetchStatus.PROVIDER_HOLE)
+        _insert(conn, symbol, hole, holes)
+        changed += 1
+    return changed
+
+
 def _reconcile_symbol(
     conn: psycopg.Connection[Any],
     symbol: str,
@@ -167,16 +203,26 @@ def _replace(
     row: _GapRow,
     ranges: list[GapRange],
 ) -> None:
-    """Delete the row and insert its sub-ranges with the row's own state.
-
-    A sub-range that already exists as a row keeps that row (DO NOTHING): its
-    own state is the more specific record.
-    """
+    """Delete the row and insert its sub-ranges with the row's own state."""
     conn.execute(
         "DELETE FROM data_gaps WHERE symbol = %s AND granularity = %s "
         "AND gap_start = %s AND gap_end = %s",
         (symbol, _DAILY, row.start, row.end),
     )
+    _insert(conn, symbol, row, ranges)
+
+
+def _insert(
+    conn: psycopg.Connection[Any],
+    symbol: str,
+    row: _GapRow,
+    ranges: list[GapRange],
+) -> None:
+    """Insert ``ranges`` with the state of ``row``.
+
+    A sub-range that already exists as a row keeps that row (DO NOTHING): its
+    own state is the more specific record.
+    """
     for rng in ranges:
         conn.execute(
             "INSERT INTO data_gaps (symbol, granularity, gap_start, gap_end, "

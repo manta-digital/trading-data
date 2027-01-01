@@ -116,6 +116,7 @@ Two safeguards keep a check from doing harm:
 | Dividends | `data/adjustment/dividend_refresh.py` |
 | Which bars are wrong | `data/adjustment/price_level.py` |
 | The nightly check | `data/adjustment/price_check.py`, `traded_bars.py` |
+| Days without a bar, since 2016 | `scripts/check_195_daily_holes.py` |
 | How many, how often | `constants.py`: `SPLIT_REFRESH_*`, `DIVIDEND_REFRESH_*`, `PRICE_CHECK_*`, `HEALTH_ROUND_*` |
 
 ## Which source for what
@@ -123,7 +124,7 @@ Two safeguards keep a check from doing harm:
 | Source | Used for | Weakness |
 |---|---|---|
 | EODHD | Splits, dividends, symbol list, the history of a new stock | Old "raw" prices are rebuilt, not recorded. Splits late, missing or false. |
-| Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. Closing-auction trades missing on a few days. |
+| Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. Closing-auction trades missing on a few days. A day without a trade has a bar with volume 0. One ticker's history joins all companies that ever used it. |
 | Polygon | Daily bars of all stocks; 238 indexes, and the currency rates for `DXY`; judge of minute bars every night; second judge for the repair, from a saved copy | The free plan reaches back two years and allows five calls a minute. |
 | Cboe | 42 indexes: S&P sizes and sectors, the VIX family, `^TNX` | Only a close for 28 of them. |
 | US Treasury | Nine yields, `US1M` to `US30Y` | A point on its yield curve, not the quote of a bond. EODHD had the current bill's yield, which is up to 0.15 points lower for `US1M`. |
@@ -147,6 +148,7 @@ No single source is right everywhere. The rule is: **the price as traded decides
 
 - **Minute bars** are checked every night since issue #1 (see `mt data health` in runbook 100): volume and regular-hours prices against Polygon's daily bars, extended-hours prices against the bid and ask. It finds errors and does not correct them.
 - **Before 2016** there is no second source. Splits that old prices contradict are being removed over the first month, some 650, because those prices are already adjusted. That makes adjusted prices smooth; it does not make the stored prices as traded.
+- **Missing days since 2016.** `scripts/check_195_daily_holes.py` lists the sessions with trades at Alpaca and no bar here, and `--fill` stores those of the same company (runbook 100, "Missing daily bars"). A line marked `no` may be another company and stays open. Before 2016 nothing shows a missing day.
 - **321 symbols** (43,000 bars) were left alone, because correcting them would have added jumps. For half of them that is fewer than 20 bars. The list is below.
 - **206,000 bars** more than 10% off belong to symbols where Alpaca seems to mean another company. They were not judged.
 - **Spin-offs that EODHD does not list** are not found by the nightly pass. 62 such events were found in the repair (`source` = `traded-price`), 48 splits came from Alpaca's list (`alpaca`).

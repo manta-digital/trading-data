@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`scripts/check_195_daily_holes.py`** lists the sessions since 2016 on which a stock traded and has no daily bar here. `--fill FILE` stores those that belong to the same company.
+
 ## [0.32.13] - 2027-01-01
 
 Migration 082. The release is followed by `scripts/cutover_195_indexes.py <tag>`, which gives each index its new source and ends 615 indexes that no free source has.

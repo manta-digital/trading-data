@@ -319,42 +319,62 @@ Tasks 22c and 22d are one commit: with only one of them an index would be read t
 
 ### Task 26: The hole report (effort 3)
 
-- [ ] **Write the report part of `scripts/check_195_daily_holes.py`** (D12): stored daily bars of stocks since 2016-01-04 against Alpaca's, session by session, through `TradedBarsClient.fetch` with `ALPACA_SYMBOLS_PER_REQUEST` symbols at a time
-  - [ ] The file has symbol, day, Alpaca's bar, and whether both histories are the same company by the price check's test.
-  - [ ] That test is `_same_company` in `price_level.py`, and it judges only days with a stored bar. Add a public function there that builds level and factor and gives the verdict per stored day; `correct_daily_bars` uses it too. A hole passes when the nearest stored day before it and the nearest after it, as far as they exist, both pass.
-  - [ ] Each finished batch is a file of its own in `/data/backup/195-daily-holes-{stamp}/`, written under a temporary name and renamed. A rerun continues the newest folder that has no end result. After the last batch they become `195-daily-holes-{stamp}.csv`, renamed into place last, so that this file is always complete.
-  - [ ] It refuses while `read_history_weeks` returns a week: it reads all daily bars since 2016.
-  - [ ] A refusal by Alpaca stops it with a message. A symbol whose name Alpaca cannot know (`_old`) or that `to_alpaca_symbol` cannot spell is left out and counted by the script itself, because `TradedBarsClient.fetch` drops both without a word. No hole is reported for it.
-- [ ] **Test it**
-  - [ ] A hole, a bar both have, a day neither has, a day before the first stored bar, a ticker that belonged to another company before the hole, and one that did after it.
-  - [ ] `X_old` and a symbol without a spelling at Alpaca: no line in the file, both in the count.
-  - [ ] Alpaca refuses the second batch: a message, no end result, and the next run goes on there. A week of minute history left: refused.
-  - [ ] Stopped after the first batch, and stopped while writing the second, then run again: the same file as in one run.
+- [x] **Write the report part of `scripts/check_195_daily_holes.py`** (D12): stored daily bars of stocks since 2016-01-04 against Alpaca's, session by session, through `TradedBarsClient.fetch` with `ALPACA_SYMBOLS_PER_REQUEST` symbols at a time
+  - [x] The file has symbol, day, Alpaca's bar, and whether both histories are the same company by the price check's test.
+  - [x] That test is `_same_company` in `price_level.py`, and it judges only days with a stored bar. Add a public function there that builds level and factor and gives the verdict per stored day; `correct_daily_bars` uses it too. A hole passes when the nearest stored day before it and the nearest after it, as far as they exist, both pass.
+  - [x] Each finished batch is a file of its own in `/data/backup/195-daily-holes-{stamp}/`, written under a temporary name and renamed. A rerun continues the newest folder that has no end result. After the last batch they become `195-daily-holes-{stamp}.csv`, renamed into place last, so that this file is always complete.
+  - [x] It refuses while `read_history_weeks` returns a week: it reads all daily bars since 2016.
+  - [x] A refusal by Alpaca stops it with a message. A symbol whose name Alpaca cannot know (`_old`) or that `to_alpaca_symbol` cannot spell is left out and counted by the script itself, because `TradedBarsClient.fetch` drops both without a word. No hole is reported for it.
+- [x] **Test it**
+  - [x] A hole, a bar both have, a day neither has, a day before the first stored bar, a ticker that belonged to another company before the hole, and one that did after it.
+  - [x] `X_old` and a symbol without a spelling at Alpaca: no line in the file, both in the count.
+  - [x] Alpaca refuses the second batch: a message, no end result, and the next run goes on there. A week of minute history left: refused.
+  - [x] Stopped after the first batch, and stopped while writing the second, then run again: the same file as in one run.
+
+*Note:* Run on production 2026-12-31 (read-only, 6 of 238 batches), the rule needed two additions. Alpaca fills a day without a trade with a bar of volume 0: that day is no hole. And Alpaca joins all that ever traded under a ticker (`GOGL` was a shipping company, `ADT` an earlier company), so before the first stored day and after the last one the trades must also go on without a pause longer than 90 days. Of 200 stocks with trades before our first bar, the longest pause in one company's history was 62 days, and with a former holder the shortest was 136. The rule is in `scripts/cutover_195_hole_rule.py`. The design's D12 gets it in the completion steps.
+
+*Note:* Nothing is reported after a delisted stock's last day: the ticker may be the next holder's. A stock without any stored bar since 2016 gets `no` on every line. Our calendar begins in 2020; before it, a day with trades was a session.
+
+*Note:* 200 pairs of our symbols have one spelling at Alpaca (`BA-PA` and `BA-P-A`), and `fetch` would answer for one of them only. They go into different batches. The batches and the last session are fixed in the folder's `plan.json`, so a rerun gives the same file. The last session is the newest one read from Polygon.
+
+*Note:* The public function is `compare_bars`. `alpaca_client` moved from the prices cutover to `cutover_195_common.py`.
 
 ### Task 27: Filling the holes (effort 3)
 
-- [ ] **Add `--fill FILE`** (D12)
-  - [ ] Refuse while `read_history_weeks` returns a week, and unless `require_passed("indexes")`. Take only a finished `.csv`, not a folder.
-  - [ ] Per symbol one transaction under its lock: the bars that pass the test, volume by the splits after the day; `first_data_date`; the filled days taken out of the gap rows by the function of Task 8a, the other days keep their status; the decompression limit lifted.
-  - [ ] Give the old `UNKNOWN` rows of all stocks, delisted ones too, their verdict: the days since 2016-01-04 that the report compared and that are still empty become `PROVIDER_HOLE`.
-  - [ ] Then the rollups and the report `holes`, by `cutover_195_common.py`. Stage 4's cutover asks for that report.
-- [ ] **Test it**
-  - [ ] Without a PASS of the index cutover it refuses, and nothing is written.
-  - [ ] Repeating the fill changes nothing. A filled hole has no gap row.
-  - [ ] One day filled inside a gap row of five: four days remain as they were. The same row as `UNKNOWN`: those four are `PROVIDER_HOLE`, also for a delisted stock.
-  - [ ] A symbol of a batch Alpaca refused keeps its `UNKNOWN` row.
-  - [ ] A split after the hole: the volume is in today's shares.
-  - [ ] Killed between two symbols and run again. An existing bar is never changed.
-  - [ ] A line that fails the company test is not stored, and is counted.
+- [x] **Add `--fill FILE`** (D12)
+  - [x] Refuse while `read_history_weeks` returns a week, and unless `require_passed("indexes")`. Take only a finished `.csv`, not a folder.
+  - [x] Per symbol one transaction under its lock: the bars that pass the test, volume by the splits after the day; `first_data_date`; the filled days taken out of the gap rows by the function of Task 8a, the other days keep their status; the decompression limit lifted.
+  - [x] Give the old `UNKNOWN` rows of all stocks, delisted ones too, their verdict: the days since 2016-01-04 that the report compared and that are still empty become `PROVIDER_HOLE`.
+  - [x] Then the rollups and the report `holes`, by `cutover_195_common.py`. Stage 4's cutover asks for that report.
+- [x] **Test it**
+  - [x] Without a PASS of the index cutover it refuses, and nothing is written.
+  - [x] Repeating the fill changes nothing. A filled hole has no gap row.
+  - [x] One day filled inside a gap row of five: four days remain as they were. The same row as `UNKNOWN`: those four are `PROVIDER_HOLE`, also for a delisted stock.
+  - [x] A symbol of a batch Alpaca refused keeps its `UNKNOWN` row.
+  - [x] A split after the hole: the volume is in today's shares.
+  - [x] Killed between two symbols and run again. An existing bar is never changed.
+  - [x] A line that fails the company test is not stored, and is counted.
+
+*Note:* The fill is in `scripts/cutover_195_hole_fill.py`. It holds the acquisition timers like a cutover, because the coverage check compares with bars a pass could be writing. It installs nothing.
+
+*Note:* Which symbols and sessions were compared comes from `plan.json` in the folder beside the file; the file itself has holes only. `settle_unknown` in `daily_gap_reconcile.py` gives the verdict.
+
+*Note:* Gap rows begin in 2020 with our calendar, so the test for a session outside the compared span uses one after the last session read.
 
 **Commit**: `feat: report missing daily bars and fill them from Alpaca`
 
 ### Task 28: Close stages 2 and 3 (effort 1)
 
-- [ ] **Describe the hole script** in `runbooks/100-production-operations.md` and in `reference/daily-price-quality.md`
-- [ ] **Run the closing checks**, as in Task 25b, and walkthrough step 3 (`mt data indexes check --sessions 10`). Note the numbers here.
-- [ ] **Success criteria**
-  - [ ] `rg "eodhd" src/manta_trading/data/acquisition/index_bars` finds only the check for rows not renamed yet. The pass of Task 22c with an EODHD client that refuses indexes shows that none is asked for.
+- [x] **Describe the hole script** in `runbooks/100-production-operations.md` and in `reference/daily-price-quality.md`
+- [x] **Run the closing checks**, as in Task 25b, and walkthrough step 3 (`mt data indexes check --sessions 10`). Note the numbers here.
+- [x] **Success criteria**
+  - [x] `rg "eodhd" src/manta_trading/data/acquisition/index_bars` finds only the check for rows not renamed yet. The pass of Task 22c with an EODHD client that refuses indexes shows that none is asked for.
+
+*Note:* Unit tier: 6,667 passed, 5 skipped. Integration tier: 256 files, only the six baseline failures; `test_instruments_tick_down.py` failed once because the test server had no connection slot left, and passes alone. Load: `test_167` median 1.83 s of 3.9 s, 3 passed. Lint and types show nothing new.
+
+*Note:* `mt data indexes check --sessions 10` on production, 2026-12-17 to 2026-12-31: exit 0. Polygon 238 compared, 3 differ with a reason; Cboe 42, none; Treasury 9, 7 with a reason; `DXY` with a reason; 615 end.
+
+*Note:* `rg eodhd` in `index_bars` finds only the columns `eodhd_type`, `eodhd_exchange` and `delisted_at_eodhd`. The check for rows not renamed is in `index_step.py` and uses `ProviderType.EODHD`.
 
 **Commit**: `docs: describe the hole check`
 
