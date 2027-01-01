@@ -43,11 +43,21 @@ def test_a_long_pause_at_either_end_means_another_holder(
     traded = company(DAYS, 1)
     quiet = [*DAYS[11:first], *DAYS[last + 1 : last + pause]]
     traded.loc[quiet, "volume"] = 0
-    traded = traded.iloc[: last + pause + 6]
-    found = missing(traded.iloc[first : last + 1], traded)
-    before = dict.fromkeys(range(11), same)
+    traded = traded.iloc[1 : last + pause + 6]
+    found = missing(traded.iloc[first - 1 : last], traded)
+    before = dict.fromkeys(range(1, 11), same)
     after = dict.fromkeys(range(last + pause, last + pause + 6), same)
     assert found == before | after
+
+
+@pytest.mark.parametrize(("sessions", "same"), [(10, True), (11, False)])
+def test_a_long_run_at_either_end_may_be_an_earlier_company(
+    sessions: int, same: bool
+) -> None:
+    """As ``BAM``, which passed to another company from one day to the next."""
+    traded = company(DAYS[50:120], 1)
+    found = missing(traded.iloc[sessions:-sessions], traded)
+    assert set(found.values()) == {same} and len(found) == 2 * sessions
 
 
 def test_a_pause_between_two_stored_days_does_not_matter() -> None:

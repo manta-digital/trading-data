@@ -180,9 +180,13 @@ def find_holes(
             is_session=is_session,
             end=end,
         ):
-            # Alpaca has the days of a ticker's former holder under it too.
-            if held_until is None or day > held_until:
+            # Alpaca has the days of a ticker's former holder under it too, and
+            # nothing says when after them the present one began.
+            if held_until is None:
                 yield _line(symbol, day, traded[symbol], same=same)
+            elif day > held_until:
+                begun = bars is not None and day > bars.index[0]
+                yield _line(symbol, day, traded[symbol], same=same and begun)
 
 
 def _line(symbol: str, day: date, traded: pd.DataFrame, *, same: bool) -> Line:

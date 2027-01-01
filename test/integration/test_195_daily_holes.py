@@ -99,16 +99,19 @@ def test_days_before_the_first_and_after_the_last_bar(
     assert holes(host) == [("AAA", days[0], "yes"), ("AAA", days[-1], "yes")]
 
 
-def test_the_days_of_a_tickers_former_holder_are_no_holes(
+def test_the_days_of_a_tickers_former_holder_are_not_ours(
     conn: psycopg.Connection[Any], host: Host, report: Run
 ) -> None:
-    """Even if the next company took the ticker at once, at the same price (#123)."""
+    """Nor the ones after it, before our first bar: who had the ticker then (#123)?"""
     days = sessions(conn)
     bars = company(days, 1)
-    add_stock(conn, "AAA", bars.iloc[40:])
+    add_stock(conn, "AAA", bars.iloc[35:], without=[days[50]])
     add_stock(conn, "AAA_old", delisted=days[29])
     assert report(FakeAlpaca({"AAA": bars})) == 0
-    assert [day for _, day, _ in holes(host)] == days[30:40]
+    assert holes(host) == [
+        *(("AAA", day, "no") for day in days[30:35]),
+        ("AAA", days[50], "yes"),
+    ]
 
 
 def test_the_years_before_our_calendar(
