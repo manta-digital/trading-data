@@ -86,9 +86,8 @@ def compare_bars(
     usable = (real[PRICES] > 0).all(axis=1) & (stored[PRICES] > 0).all(axis=1)
     level = _log(stored["close"], real["close"]).where(usable)
     factor = _later_splits(stored.index, splits)
-    return Comparison(
-        real, level, factor, _same_company(stored, real, level, factor)
-    )
+    ours = _same_company(stored, real, level, factor)
+    return Comparison(real, level, factor, ours)
 
 
 def correct_daily_bars(

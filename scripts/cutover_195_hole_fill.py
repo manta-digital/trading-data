@@ -63,7 +63,8 @@ def step_check(run: HolesRun, step: common.Step) -> None:
     with common.connect() as conn:
         step.note(common.require_loaded_minutes(conn))
     step.note(common.require_passed(common.Name.INDEXES))
-    step.note(f"{len(_read_file(run)):,} lines are another company's and stay out")
+    left_out = _read_file(run)
+    step.note(f"{len(left_out):,} lines are another company's and stay out")
     step.note(f"{sum(map(len, run.lines.values())):,} bars to store")
 
 

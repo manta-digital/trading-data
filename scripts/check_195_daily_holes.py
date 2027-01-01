@@ -214,6 +214,8 @@ def _read_sessions(conn: psycopg.Connection[Any], last: date) -> set[date]:
         " WHERE calendar_id = %s AND session_date <= %s",
         (US_EQUITY_CALENDAR_ID, last),
     ).fetchall()
+    if not rows:
+        raise common.StepFailed("no NYSE session is stored")
     return {row[0] for row in rows}
 
 
