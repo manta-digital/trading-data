@@ -36,7 +36,6 @@ Migration 081. The release is followed by `scripts/cutover_195_prices.py <tag>`,
 
 - **`mt data daily market-day DATE`** reads one session's stock bars from Polygon again and stores them; `--dry-run` only compares them with ours.
 - **`mt data health` has the row `stock bars`**: whether the last session was read, how many bars it has, and how many active stocks have none.
-- **`GET /api/v1/instruments/{instrument_id}`** serves `terms.multiplier` as `"1"` for equities and Kalshi markets, so profit can be computed the same way in every market (#121). It stays `null` for an index, which is not traded.
 
 ## [0.32.11] - 2026-12-31
 

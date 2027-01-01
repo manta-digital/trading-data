@@ -11,6 +11,9 @@ import pytest
 
 from manta_trading.constants import DAILY_QUARTERLY_REFRESH_START_OFFSET
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
+# Imported here, before a test replaces what it takes from session_extension: the
+# first import would keep the replacement for every later test.
+import manta_trading.market.schema.migrations.nyse_session_bounds  # noqa: F401
 from manta_trading.market.schema.migrations import MIGRATIONS, TRACKS
 from manta_trading.market.schema.migrations.daily import DAILY_MIGRATIONS
 from manta_trading.market.schema.migrations.minute import MINUTE_MIGRATIONS
