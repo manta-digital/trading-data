@@ -160,7 +160,7 @@ class TestDaemonConcurrency:
                 "--stop-when-done",
                 "--daily",
             ],
-            env=os.environ,
+            env={"MT_POLYGON_API_KEY": "not-a-key", **os.environ},
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

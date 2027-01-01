@@ -12,9 +12,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Generator
 
+from manta_trading.constants import CycleGranularity
+
 if TYPE_CHECKING:
     import psycopg
 
+_DAILY: str = str(CycleGranularity.DAILY)
 _VALID_ORDERINGS: frozenset[str] = frozenset({"most_stale_first", "alphabetical"})
 
 
@@ -60,7 +63,10 @@ def iter_active_instruments(
         )
 
     if ordering == "most_stale_first":
-        sql = """
+        # A symbol has one daily row, whoever supplies its bars (migration 081),
+        # but can have a minute row of each provider.
+        one_provider = "" if granularity == _DAILY else "AND s.provider = 'eodhd'"
+        sql = f"""
             SELECT i.symbol,
                    i.trading_calendar_id,
                    i.first_listing_date,
@@ -71,7 +77,7 @@ def iter_active_instruments(
               LEFT JOIN acquisition_state s
                 ON s.symbol = i.symbol
                AND s.granularity = %s
-               AND s.provider = 'eodhd'
+               {one_provider}
              WHERE (i.delisted_at_eodhd = false AND i.delisted_date IS NULL)
                 OR (i.delisted_at_eodhd = true  AND i.delisted_date IS NULL)
              ORDER BY s.last_attempt_ts ASC NULLS FIRST, i.symbol ASC

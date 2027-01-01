@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
+from market_day_support import FakeDays
 
 from manta_trading.config import Settings
 from manta_trading.constants import (
@@ -28,6 +29,7 @@ from manta_trading.data.acquisition.daemon.daily import (
     DailyWorkList,
     pending_daily_symbols,
 )
+from manta_trading.data.acquisition.daemon.market_days import WalkReport
 from manta_trading.data.acquisition.daemon.runner import (
     CA_UPDATE_SENTINEL_GRANULARITY,
     RunnerConfig,
@@ -35,12 +37,14 @@ from manta_trading.data.acquisition.daemon.runner import (
     daily_cycle_due,
     sleep_until_next_due_event,
 )
+from manta_trading.data.acquisition.state import LastAttemptOutcome
 
 _MOD = "manta_trading.data.acquisition.daemon.daily"
+_WALK = "manta_trading.data.acquisition.daemon.market_days"
 
 
 # ---------------------------------------------------------------------------
-# F001 — the STEADY_STATE path must not discard the caller's counts
+# F001 — the read by session must not discard the caller's counts
 # ---------------------------------------------------------------------------
 
 
@@ -66,10 +70,9 @@ def _pool_mock() -> MagicMock:
 def test_steady_state_preserves_unactionable_counts():
     """F001: the dominant production path used to return a fresh report.
 
-    `run_daily_cycle` sets the un-actionable counts, then handed control to
-    `_run_steady_state_cycle`, which built its own `CycleReport` — so the counts
-    survived on the BACKFILL path and vanished on the STEADY_STATE one. The two
-    modes must agree on what a report contains.
+    `run_daily_cycle` sets the un-actionable counts, then hands control to the
+    walk over the sessions (`walk_owed_sessions`), which has a report of its own.
+    The counts must survive on that path too, beside the walk's outcomes.
     """
     work = DailyWorkList(
         pending=["AAPL"],
@@ -77,25 +80,19 @@ def test_steady_state_preserves_unactionable_counts():
         unknown_symbols=["GHOST"],
     )
 
-    def _steady(*, report, symbol_list, **_kwargs):
-        # Stand in for the real bulk path: record an outcome, return the report
-        # it was given rather than a new one.
-        report.success_count = len(symbol_list)
-        return report
+    def _walk(_pool, _polygon, symbols, **_kwargs):
+        return WalkReport(outcomes=dict.fromkeys(symbols, LastAttemptOutcome.SUCCESS))
 
     with (
         patch(f"{_MOD}.Settings", return_value=_FakeSettings()),
         patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
         patch(f"{_MOD}.httpx.Client"),
         patch(f"{_MOD}.pending_daily_symbols", lambda *_a, **_k: work),
-        patch(
-            f"{_MOD}._select_daily_mode",
-            return_value=daily_mod.DailyMode.STEADY_STATE,
-        ),
-        patch(f"{_MOD}._run_steady_state_cycle", side_effect=_steady),
+        patch(f"{_MOD}.one_by_one", return_value={}),
+        patch(f"{_MOD}.walk_owed_sessions", side_effect=_walk),
     ):
         report = daily_mod.run_daily_cycle(
-            symbols=["AAPL", "NOCAL1", "NOCAL2", "GHOST"]
+            symbols=["AAPL", "NOCAL1", "NOCAL2", "GHOST"], polygon=FakeDays()
         )
 
     assert report.unactionable_no_calendar == 2, "count discarded by the rebind"
@@ -232,9 +229,12 @@ def test_warnings_name_the_right_cause(caplog):
         patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
         patch(f"{_MOD}.httpx.Client"),
         patch(f"{_MOD}.pending_daily_symbols", lambda *_a, **_k: work),
+        patch(f"{_WALK}.sessions_to_read", return_value=[]),
         caplog.at_level(logging.WARNING),
     ):
-        report = daily_mod.run_daily_cycle(symbols=["NOCAL", "AAPLL"])
+        report = daily_mod.run_daily_cycle(
+            symbols=["NOCAL", "AAPLL"], polygon=FakeDays()
+        )
 
     assert report.nothing_actionable is True
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]

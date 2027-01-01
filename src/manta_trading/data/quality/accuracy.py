@@ -23,6 +23,7 @@ from typing import Any, Final
 import httpx
 import psycopg
 
+from manta_trading.api.polygon import DailyBar, MarketDays
 from manta_trading.constants import (
     ACCURACY_EXTENDED_SAMPLE,
     ACCURACY_FAR_OFF,
@@ -42,7 +43,6 @@ from manta_trading.data.quality.minute_volume import (
     judge_session_volume,
     read_session_windows,
 )
-from manta_trading.data.quality.polygon_daily import DailyBar, MarketDays
 from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.logging import get_logger
 from manta_trading.market.schema.eligible_sql import (
@@ -223,7 +223,7 @@ def check_accuracy(
             break
         result = check_session(conn, quotes, days, session)
         if result is None:
-            _logger.info("accuracy: %s has too few daily bars yet", session)
+            _logger.info("accuracy: %s cannot be judged yet", session)
             continue
         _write(conn, result)
         done.append(result)
@@ -248,12 +248,12 @@ def check_session(
     days: MarketDays,
     session: date,
 ) -> SessionAccuracy | None:
-    """Check one session; ``None`` when there are too few daily bars to judge by."""
+    """Check one session; ``None`` while its daily bars are not published or too few."""
     checked_at = datetime.now(UTC)
-    daily = asyncio.run(days.read(session))
-    if not daily:
-        return None
     (window,) = read_session_windows(conn, session, session)
+    daily = asyncio.run(days.read(session, window.close))
+    if daily is None:
+        return None
     minutes = _read_minutes(conn, window)
     volumes = [
         SymbolVolume(

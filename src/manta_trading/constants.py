@@ -419,8 +419,8 @@ Only the **default**: the operator overrides it with
 ``MT_DAILY_CYCLE_RETRY_MINUTES`` or ``--daily-retry-minutes``. It is tunable
 because the right value is empirical, not derivable — a shorter interval
 resumes an interrupted pass sooner, while a longer one spends fewer credits
-when the provider is failing, since each retry re-issues the bulk EOD call and
-``eodhd_get`` consumes the bucket once per retry attempt.
+when the provider is failing, since each retry asks again and ``eodhd_get``
+consumes the bucket once per retry attempt.
 
 Raised from 15 to 30 minutes after the slice 912 code review (F002): observed
 catch-up once a provider recovers is under two hours, so polling every 15
@@ -1014,14 +1014,14 @@ flat 100 credits.
 """
 
 DAILY_REFRESH_TRAILING_SESSIONS: int = 5
-"""Completed sessions the steady-state daily pass re-reads on every run.
+"""Completed sessions the daily pass re-reads on every run.
 
 EODHD's volume for a session is not final when the pass first stores it, a
 few hours after the close: of the bars stored one day after their session,
 16% to 52% of the large names were more than 0.5% short of the final figure
 (five sessions, 2026-09 to 2026-12), while bars stored three or more days
-after were right. Each re-read session is one dated bulk call
-(``EODHD_BULK_EOD_BASE_COST`` credits).
+after were right. Since slice 195 Polygon answers, one call a session. How long it
+revises a session has not been measured, so the window stays.
 """
 
 DAILY_BAR_REVISION_DAYS: int = 14
@@ -1036,24 +1036,13 @@ rewrite of older history would leave them stale with nothing to say so.
 """
 
 
-class DailyMode(StrEnum):
-    """Operating mode for the daemon's daily acquisition cycle."""
-
-    BACKFILL = "BACKFILL"
-    """Per-symbol /eod calls: used when any scope member has unresolved gaps."""
-
-    STEADY_STATE = "STEADY_STATE"
-    """One /eod-bulk-last-day call for the full exchange: used when all scope
-    members are caught up (no UNKNOWN gaps)."""
-
-
 class FetchEntryPoint(StrEnum):
     """Which entry point drove a daemon fetch — the `via=` log marker (slice 165).
 
     A log-field discriminator only: nothing branches on it. StrEnum rather
     than bare str so the two valid values live in one place and a typo'd
     call site is a type error, not a silently wrong log field
-    (code review 165 F002; same pattern as DailyMode above).
+    (code review 165 F002).
     """
 
     CYCLE = "cycle"
@@ -1579,6 +1568,10 @@ OHLCV_CAGG_VIEWS: Final[tuple[str, ...]] = tuple(
 judged through ``check_coverage_freshness`` (their source is not in
 ``GRANULARITY_SOURCE``)."""
 
+CA_UPDATE_SENTINEL_SYMBOL: str = "__bulk_ca__"
+"""Sentinel symbol whose acquisition_state row stores the once-per-UTC-day
+CA-update gate timestamp (Decision G). Its daily row has no instrument."""
+
 SYMBOL_MOVED_TABLES: Final[tuple[str, ...]] = (
     "daily_ohlcv",
     "minute_ohlcv",
@@ -1838,3 +1831,23 @@ running after this is stuck, and the pass must not wait for it until the next fi
 MINUTE_LOAD_MAX_PUBLISH_TRIES: Final[int] = 5
 """Times a session or week is pulled and published before the loader gives up. A
 try fails when a ticker changed since its bars were staged, which is rare."""
+
+POLYGON_CALL_INTERVAL: Final[timedelta] = timedelta(seconds=12.5)
+"""Between two calls to Polygon (195 D1). Its free plan allows five a minute for the
+whole account; half a second more leaves room for how its minute is counted."""
+
+POLYGON_PUBLISH_DELAY: Final[timedelta] = timedelta(hours=24)
+"""How long after a session's close Polygon may be without its bars (195 D1). It had
+them 2 h 15 min after the close on 2026-12-30; its indexes come overnight."""
+
+DAILY_OWED_SESSIONS_PER_PASS: Final[int] = 20
+"""Older sessions Polygon still owes that one daily pass reads besides the trailing ones
+(195 D2). At ``POLYGON_CALL_INTERVAL`` they add some four minutes to a pass; a month
+without a pass is caught up by the next one."""
+
+STOCK_BARS_MIN_SHARE: Final[Decimal] = Decimal("0.9")
+"""Least stock bars of the newest session, against the session before (195 D2). The
+sessions up to 2026-12-30 have 11,500 to 11,850, so a tenth less is no quiet day."""
+
+POLYGON_LOCK_KEY: Final[int] = 195_000_001
+"""Session advisory lock of the one process that may call Polygon (195 D1)."""

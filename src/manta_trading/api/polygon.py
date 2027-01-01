@@ -1,0 +1,190 @@
+"""The one client for Polygon's REST API (slice 195 D1).
+
+One request returns a session's bars of every US stock, as traded. Measured
+2026-12-30 on stocks above a million shares: from the second day on, no volume was
+more than 5% from the sum of the trades, where EODHD's was for up to 3% of them,
+and EODHD rounds prices below $1 to the cent.
+
+The free plan is enough. It allows five calls a minute for the account, so the client
+spaces its calls, and one process at a time uses it (``data/polygon_session.py``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Final, Protocol
+
+import httpx
+
+from manta_trading.api.http_retry import RetryPolicy, request_with_retry
+from manta_trading.constants import POLYGON_CALL_INTERVAL, POLYGON_PUBLISH_DELAY
+from manta_trading.logging import get_logger
+
+_logger = get_logger(__name__)
+
+_BASE: Final = "https://api.polygon.io"
+_STOCKS: Final = "/v2/aggs/grouped/locale/us/market/stocks/{session}"
+
+HISTORY: Final = timedelta(days=729)
+"""How far back the free plan answers, a day short of its two years."""
+
+
+class PolygonError(RuntimeError):
+    """Polygon refused a call, or its answer cannot be used."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True, slots=True)
+class DailyBar:
+    """One symbol's day as traded; the volume is in that day's shares."""
+
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: Decimal
+
+
+class MarketDays(Protocol):
+    """Where a session's daily bars come from."""
+
+    async def read(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """The bars by our ticker, or ``None`` while they are not published yet."""
+        ...
+
+
+class PolygonClient:
+    """Calls Polygon, one call at a time and never faster than the plan allows.
+
+    Each call opens its own connection: every synchronous caller has its own
+    ``asyncio.run``, and a connection kept from an earlier one fails there.
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        policy: RetryPolicy | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._headers = {"Authorization": f"Bearer {api_key}"}
+        # The allowance is back within a minute: a refusal must be sat out.
+        self._policy = policy or RetryPolicy(
+            read_timeout=60.0,
+            retries=4,
+            backoff_seconds=[15.0, 30.0, 60.0, 60.0],
+            retryable_errors=(httpx.TransportError,),
+        )
+        self._transport = transport
+        self._clock = clock
+        self._sleep = sleep
+        self._now = now
+        self._last_call: float | None = None
+
+    async def get(self, path: str, params: Mapping[str, str]) -> str:
+        """The body Polygon answers ``path`` with; anything but 200 is an error."""
+        await self._wait_for_turn()
+        try:
+            async with httpx.AsyncClient(
+                base_url=_BASE, headers=self._headers, transport=self._transport
+            ) as client:
+                response = await request_with_retry(
+                    client, "GET", path, self._policy, params=dict(params)
+                )
+        except httpx.HTTPStatusError as exc:
+            # A refusal that outlasted the retries.
+            raise _refused(path, exc.response) from exc
+        except httpx.TransportError as exc:
+            raise PolygonError(f"no answer from Polygon for {path}: {exc!r}") from exc
+        finally:
+            self._last_call = self._clock()
+        if response.status_code != httpx.codes.OK:
+            raise _refused(path, response)
+        return response.text
+
+    async def read(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """Every stock's bar of ``session``, by our ticker.
+
+        ``None`` means that Polygon may still publish it. From
+        ``POLYGON_PUBLISH_DELAY`` after ``closed_at`` on, a refusal or an answer
+        without bars is an error. A session that has not closed is not asked for:
+        Polygon would answer with the bars so far.
+        """
+        age = self._now() - closed_at
+        if age < timedelta(0):
+            return None
+        path = _STOCKS.format(session=session)
+        try:
+            bars = read_market_day(await self.get(path, {"adjusted": "false"}))
+        except PolygonError as exc:
+            if exc.status != httpx.codes.FORBIDDEN or age >= POLYGON_PUBLISH_DELAY:
+                raise
+            _logger.info("Polygon has not published %s: %s", session, exc)
+            return None
+        if bars:
+            return bars
+        if age >= POLYGON_PUBLISH_DELAY:
+            raise PolygonError(f"Polygon has no bars at {path}")
+        _logger.info("Polygon has not published %s: no bars", session)
+        return None
+
+    async def _wait_for_turn(self) -> None:
+        if self._last_call is None:
+            return
+        spent = self._clock() - self._last_call
+        wait = POLYGON_CALL_INTERVAL.total_seconds() - spent
+        if wait > 0:
+            await self._sleep(wait)
+
+
+def _refused(path: str, response: httpx.Response) -> PolygonError:
+    return PolygonError(
+        f"Polygon answered {response.status_code} for {path}: {response.text[:200]}",
+        response.status_code,
+    )
+
+
+def read_market_day(text: str) -> dict[str, DailyBar]:
+    """The bars in one of Polygon's grouped daily answers, by our ticker."""
+    try:
+        body: dict[str, Any] = json.loads(text, parse_float=Decimal, parse_int=Decimal)
+        return {
+            from_polygon_symbol(one["T"]): DailyBar(
+                one["o"], one["h"], one["l"], one["c"], one["v"]
+            )
+            for one in body.get("results") or []
+        }
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise PolygonError(f"Polygon's bars cannot be read: {exc!r}") from exc
+
+
+def from_polygon_symbol(ticker: str) -> str:
+    """Our spelling: ``BRK.B`` is ``BRK-B``, and the preferred ``BACpK`` ``BAC-PK``."""
+    return ticker.replace(".", "-").replace("p", "-P", 1)
+
+
+__all__ = [
+    "HISTORY",
+    "DailyBar",
+    "MarketDays",
+    "PolygonClient",
+    "PolygonError",
+    "from_polygon_symbol",
+    "read_market_day",
+]

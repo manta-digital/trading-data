@@ -112,6 +112,7 @@ class FakeTradesClient:
 _USED_TABLES = (
     "minute_ohlcv",
     "daily_ohlcv",
+    "daily_session_reads",
     "data_gaps",
     "acquisition_state",
     "session_accuracy",

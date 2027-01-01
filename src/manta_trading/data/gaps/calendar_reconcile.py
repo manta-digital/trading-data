@@ -56,8 +56,13 @@ if TYPE_CHECKING:
 
 _MINUTE: Final = str(CycleGranularity.MINUTE)
 GRANULARITIES: Final = (_MINUTE, str(CycleGranularity.DAILY))
-_PROVIDERS: Final = [str(ProviderType.EODHD), str(MinuteProviderName.ALPACA)]
-"""Whose rows are read. A symbol has one minute row, from either (slice 180)."""
+_PROVIDERS: Final = [
+    str(ProviderType.EODHD),
+    str(ProviderType.POLYGON),
+    str(MinuteProviderName.ALPACA),
+]
+"""Whose rows are read. A symbol has one minute row, from EODHD or Alpaca (slice
+180), and one daily row, which names the provider of its bars (slice 195)."""
 
 _ET = ZoneInfo("America/New_York")
 

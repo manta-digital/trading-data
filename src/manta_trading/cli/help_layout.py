@@ -21,7 +21,15 @@ DATA_HELP_PANELS: dict[str, tuple[str, ...]] = {
         "get",
         "accounting",
     ),
-    "Acquisition": ("pull", "extend", "daemon", "kalshi", "tick", "off-tape"),
+    "Acquisition": (
+        "pull",
+        "daily",
+        "extend",
+        "daemon",
+        "kalshi",
+        "tick",
+        "off-tape",
+    ),
     "Reference data": (
         "instruments",
         "calendars",

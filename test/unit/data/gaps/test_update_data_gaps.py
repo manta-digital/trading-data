@@ -122,6 +122,7 @@ class TestUpdateDataGaps:
                 fetch_status,
                 force_reset_terminal=force_reset_terminal,
                 outcome=outcome,
+                provider="polygon",
             )
         return result, cursors
 
@@ -263,6 +264,7 @@ class TestUpdateDataGapsPrecomputedRanges:
             _dt(2024, 12, 31),
             fetch_status,
             outcome=outcome,
+            provider="eodhd",
             precomputed_ranges=precomputed_ranges,
         )
         return result, cursors
@@ -460,6 +462,7 @@ def _seed_once(
         to_ts,
         FetchStatus.UNKNOWN,
         outcome=LastAttemptOutcome.PARTIAL,
+        provider="eodhd",
         precomputed_ranges=[gap_range],
     )
 
@@ -560,6 +563,7 @@ class TestSeedingDoesNotConsumeRetries:
                 self._TO,
                 FetchStatus.UNKNOWN,
                 outcome=LastAttemptOutcome.PARTIAL,
+                provider="polygon",
             )
         inserts = [
             params
@@ -602,6 +606,7 @@ class TestReseedingKeepsTerminalRows:
             datetime(2026, 9, 10, tzinfo=UTC),
             fetch_status_for_unfilled=FetchStatus.UNKNOWN,
             outcome=LastAttemptOutcome.PARTIAL,
+            provider="eodhd",
             precomputed_ranges=[
                 GapRange(
                     symbol="AAA",

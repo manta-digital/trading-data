@@ -132,7 +132,7 @@ class TestComputeMissingRanges:
                 return_value=sessions or [],
             ),
             patch(
-                "manta_trading.data.gaps.compute_missing_ranges._fetch_session_dates",
+                "manta_trading.data.gaps.compute_missing_ranges.fetch_session_dates",
                 return_value={s: s.date() for s in sessions or []},
             ),
             patch(

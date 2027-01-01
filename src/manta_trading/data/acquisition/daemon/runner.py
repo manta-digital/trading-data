@@ -26,17 +26,20 @@ import contextvars
 import signal
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from manta_trading.constants import (
+    CA_UPDATE_SENTINEL_SYMBOL,
     DAILY_CYCLE_RETRY_INTERVAL,
     RUNNER_WAIT_PROGRESS_INTERVAL,
     CycleGranularity,
 )
 from manta_trading.data.acquisition.daemon.cadence import daily_pass_boundary
+from manta_trading.data.acquisition.daemon.daily_steps import DailySteps
 from manta_trading.data.acquisition.daemon.minute_exit import (
     MINUTE_EXIT_OK,
     MINUTE_EXIT_PASS_INCOMPLETE,
@@ -44,6 +47,7 @@ from manta_trading.data.acquisition.daemon.minute_exit import (
 from manta_trading.data.acquisition.daemon.stop_request import StopRequest
 from manta_trading.data.acquisition.pass_runs import PassKind, PassRunOutcome
 from manta_trading.data.acquisition.quota import CallType, QuotaBucket
+from manta_trading.data.polygon_session import PolygonLockHeldError
 from manta_trading.logging import get_logger
 
 if TYPE_CHECKING:
@@ -51,6 +55,7 @@ if TYPE_CHECKING:
 
     import psycopg
 
+    from manta_trading.api.polygon import PolygonClient
     from manta_trading.config import Settings
     from manta_trading.data.acquisition.daemon.pass_run_recorder import (
         PassRunRecorder,
@@ -59,10 +64,6 @@ if TYPE_CHECKING:
 _logger = get_logger(__name__)
 
 _UTC = timezone.utc
-
-CA_UPDATE_SENTINEL_SYMBOL: str = "__bulk_ca__"
-"""Sentinel symbol whose acquisition_state row stores the once-per-UTC-day
-CA-update gate timestamp (Decision G)."""
 
 CA_UPDATE_SENTINEL_GRANULARITY: str = str(CycleGranularity.DAILY)
 """Derived from the enum, not re-typed (912 review F005): this value is a SQL
@@ -112,8 +113,8 @@ class RunnerConfig:
     ``daily_retry_interval``: how soon after a daily cycle ends the next may
     start. Operator-tunable via ``MT_DAILY_CYCLE_RETRY_MINUTES`` because the
     right value is an empirical trade — short enough that an interrupted pass
-    resumes promptly, long enough that a provider outage does not re-issue the
-    100-credit bulk EOD call on every tick for the rest of the day (912
+    resumes promptly, long enough that a provider outage does not repeat
+    its calls on every tick for the rest of the day (912
     review F002).
     """
 
@@ -364,11 +365,12 @@ class Runner:
         run_daily_cycle: Callable[..., Any] | None = None,
         run_minute_cycle: Callable[[StopRequest], int] | None = None,
         run_ca_update: Callable[[QuotaBucket], None] | None = None,
-        run_price_check: Callable[[Callable[[], bool]], None] | None = None,
+        run_price_check: Callable[[Callable[[], bool], Any], None] | None = None,
         clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         pass_run_recorder: "PassRunRecorder | None" = None,
         run_symbol_list_update: Callable[[], None] | None = None,
+        open_polygon: Callable[[], AbstractContextManager[Any]] = nullcontext,
     ) -> None:
         self._config = config
         self._bucket = bucket
@@ -399,6 +401,8 @@ class Runner:
         # so a reused ticker is separated before its new bars are fetched. The
         # caller passes it only for an all-active run; None calls nothing.
         self._run_symbol_list_update = run_symbol_list_update or _symbol_list_noop
+        # Slice 195 D1: one client for the whole daily pass. The default opens nothing.
+        self._open_polygon = open_polygon
         self._clock = clock or (lambda: datetime.now(_UTC))
         self._sleep = sleep
         self._state = RunnerState()
@@ -519,13 +523,6 @@ class Runner:
     # opened). The recorder itself never raises, so none of this can abort a
     # cycle.
 
-    def _check_prices(self) -> None:
-        """Hold the pulled bars against the traded prices. Never ends the pass."""
-        try:
-            self._run_price_check(self._should_continue)
-        except Exception:
-            _logger.exception("runner: the price check stopped early")
-
     def _update_symbol_list(self) -> None:
         """Run the symbol-list update; whatever it does, the daily cycle goes on."""
         try:
@@ -560,6 +557,53 @@ class Runner:
             return
         self._pass_runs.close(
             run_id, outcome=outcome, exit_code=exit_code, detail=detail
+        )
+
+    def _daily_pass(self, now: datetime, symbols: list[str] | None) -> bool:
+        """Run the steps of one daily pass; True if the cycle had nothing to do.
+
+        The one Polygon client serves every step (slice 195 D1). While another process
+        has it, no step runs and the next firing tries again.
+        """
+        run_id = self._open_daily_run(now)
+        steps = DailySteps()
+        report: Any = None
+        try:
+            with self._open_polygon() as polygon:
+                report = steps.run(
+                    "daily cycle",
+                    lambda: self._run_daily_cycle(
+                        symbols=symbols,
+                        should_continue=self._should_continue,
+                        polygon=polygon,
+                    ),
+                )
+                steps.run(
+                    "price check",
+                    lambda: self._run_price_check(self._should_continue, polygon),
+                )
+        except PolygonLockHeldError as exc:
+            _logger.error("runner: no daily pass: %s", exc)
+            self._close_failed_daily_run(run_id, str(exc))
+            return False
+        except Exception as exc:
+            # Isolation boundary: the session could not be opened. The minute cycle of
+            # this process goes on, and the row names the cause.
+            _logger.exception("runner: the Polygon session failed")
+            steps.failures.append(f"Polygon session: {type(exc).__name__}")
+        if steps.failures:
+            self._close_failed_daily_run(run_id, steps.detail)
+        else:
+            self._close_daily_run(run_id, report)
+        # Read straight off the contract: `run_daily_cycle` returns a CycleReport, and
+        # defending against mocks that do not would mean a rename degrades to a
+        # silently absent drained signal (912 review F003).
+        return report is not None and report.nothing_actionable
+
+    def _close_failed_daily_run(self, run_id: UUID | None, detail: str) -> None:
+        """Decision 5: the row records the failure, the process exits as always."""
+        self._close_run(
+            run_id, outcome=PassRunOutcome.FAILED, exit_code=None, detail=detail
         )
 
     def _close_daily_run(self, run_id: "UUID | None", report: Any) -> None:
@@ -719,34 +763,11 @@ class Runner:
             ):
                 _logger.info("runner: starting daily cycle")
                 self._update_symbol_list()
-                daily_run_id = self._open_daily_run(now)
-                try:
-                    daily_report = self._run_daily_cycle(
-                        symbols=symbols_arg,
-                        should_continue=self._should_continue,
-                    )
-                    # A cycle that derived no work reports it, so the runner
-                    # never has to re-derive the work list to classify its idle
-                    # reason. Read straight off the contract: `run_daily_cycle`
-                    # returns a CycleReport, and defending against mocks that
-                    # do not would mean a rename degrades to a silently absent
-                    # drained signal (912 review F003).
-                    drained = daily_report.nothing_actionable
-                    self._close_daily_run(daily_run_id, daily_report)
-                    self._check_prices()
-                except Exception as exc:
-                    _logger.exception("runner: run_daily_cycle raised")
-                    self._close_run(
-                        daily_run_id,
-                        outcome=PassRunOutcome.FAILED,
-                        # Decision 5: the daily exit code is unchanged by
-                        # pass_runs. The row records the failure; the process
-                        # still exits on its own convention.
-                        exit_code=None,
-                        detail=type(exc).__name__,
-                    )
-                # Stamp the END, never the start (912 D2), and stamp it on the
-                # exception path too: a cycle that raised still consumed its
+                # A cycle that derived no work reports it, so the runner never has
+                # to re-derive the work list to classify its idle reason.
+                drained = self._daily_pass(now, symbols_arg)
+                # Stamp the END, never the start (912 D2), and stamp it also
+                # after a failed step: a cycle that raised still consumed its
                 # cadence slot, and retrying instantly would busy-loop against
                 # a persistent failure. Remaining work is not lost by this —
                 # it is re-derived from acquisition_state on the next tick.
@@ -802,7 +823,7 @@ def _ca_update_noop(_bucket: QuotaBucket) -> None:
     _logger.debug("runner: ca_update noop (no real function wired)")
 
 
-def _price_check_noop(_should_continue: Callable[[], bool]) -> None:
+def _price_check_noop(_should_continue: Callable[[], bool], _polygon: Any) -> None:
     """Default when the caller wires no price check (a scoped run, tests)."""
 
 
@@ -842,6 +863,7 @@ def make_ca_update_fn(
             fetch_bulk_dividends,
             fetch_bulk_splits,
         )
+        from manta_trading.data.adjustment.split_store import new_york_today
 
         yesterday = date.today() - timedelta(days=1)
         api_key = settings.eodhd_api_key
@@ -875,7 +897,8 @@ def make_ca_update_fn(
             len(splits),
             len(divs),
         )
-        _refresh_histories(str(settings.timescale_db_url), api_key, date.today())
+        # An ex-date begins with the day in New York, whatever this host's zone is.
+        _refresh_histories(str(settings.timescale_db_url), api_key, new_york_today())
 
     return _run_ca_update
 
@@ -905,18 +928,23 @@ def _refresh_histories(timescale_db_url: str, api_key: str, today: date) -> None
 
 def make_price_check_fn(
     settings: "Settings",
-) -> Callable[[Callable[[], bool]], None]:
-    """The checks of the daily (issue #109) and then the minute bars (issue #1)."""
+) -> Callable[[Callable[[], bool], PolygonClient], None]:
+    """The checks of the daily (issue #109) and then the minute bars (issue #1).
 
-    def _run_price_check(should_continue: Callable[[], bool]) -> None:
+    An error in the first does not stop the second, and reaches the caller after it.
+    """
+
+    def _run_price_check(
+        should_continue: Callable[[], bool], polygon: PolygonClient
+    ) -> None:
         import psycopg
 
+        from manta_trading.api.polygon import HISTORY
         from manta_trading.constants import ACCURACY_BUDGET
         from manta_trading.data.adjustment.price_check import check_daily_prices
         from manta_trading.data.adjustment.traded_bars import TradedBarsClient
         from manta_trading.data.historical_minute.alpaca_quotes import QuotesClient
         from manta_trading.data.quality.accuracy import check_accuracy
-        from manta_trading.data.quality.polygon_daily import HISTORY, PolygonDays
 
         key, secret = settings.alpaca_api_key, settings.alpaca_api_secret
         if not (settings.timescale_db_url and key and secret):
@@ -928,26 +956,22 @@ def make_price_check_fn(
             return
         today = datetime.now(timezone.utc).date()
         with psycopg.connect(str(settings.timescale_db_url), autocommit=True) as conn:
-            check_daily_prices(
-                conn,
-                TradedBarsClient(key, secret),
-                today=today,
-                should_continue=should_continue,
-            )
-            if not settings.polygon_api_key:
-                # The ``accuracy check`` row fails once sessions wait too long.
-                _logger.error(
-                    "runner: no accuracy check: MT_POLYGON_API_KEY is not set"
+            try:
+                check_daily_prices(
+                    conn,
+                    TradedBarsClient(key, secret),
+                    today=today,
+                    should_continue=should_continue,
                 )
-                return
-            check_accuracy(
-                conn,
-                QuotesClient(key, secret),
-                PolygonDays(settings.polygon_api_key),
-                since=today - HISTORY,
-                budget=ACCURACY_BUDGET,
-                should_continue=should_continue,
-            )
+            finally:
+                check_accuracy(
+                    conn,
+                    QuotesClient(key, secret),
+                    polygon,
+                    since=today - HISTORY,
+                    budget=ACCURACY_BUDGET,
+                    should_continue=should_continue,
+                )
 
     return _run_price_check
 

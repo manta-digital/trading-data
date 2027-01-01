@@ -58,6 +58,7 @@ def _run_daemon_once() -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         timeout=120,
+        env={"MT_POLYGON_API_KEY": "not-a-key", **os.environ},
     )
 
 
