@@ -202,9 +202,12 @@ class TestChainAppliesOnColdStart:
         self, migrated: str
     ) -> None:
         """Criterion 13, cold-start case. Verified directly rather than
-        inferred from column compatibility (F002)."""
+        inferred from column compatibility (F002). The breadth series of
+        migration 082 are the only instruments."""
         with psycopg.connect(migrated) as conn, conn.cursor() as cur:
-            cur.execute("SELECT count(*) FROM data_status")
+            cur.execute(
+                "SELECT count(*) FROM data_status WHERE symbol NOT LIKE '%.CALC'"
+            )
             row = cur.fetchone()
         assert row is not None
         assert row[0] == 0

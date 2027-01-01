@@ -1,9 +1,10 @@
 """The one client for Polygon's REST API (slice 195 D1).
 
-One request returns a session's bars of every US stock, as traded. Measured
-2026-12-30 on stocks above a million shares: from the second day on, no volume was
-more than 5% from the sum of the trades, where EODHD's was for up to 3% of them,
-and EODHD rounds prices below $1 to the cent.
+One request returns a session's bars of every US stock, as traded. Two others return
+those of every index and of every currency rate. Measured 2026-12-30 on stocks above a
+million shares: from the second day on, no volume was more than 5% from the sum of the
+trades, where EODHD's was for up to 3% of them, and EODHD rounds prices below $1 to the
+cent.
 
 The free plan is enough. It allows five calls a minute for the account, so the client
 spaces its calls, and one process at a time uses it (``data/polygon_session.py``).
@@ -29,14 +30,26 @@ from manta_trading.logging import get_logger
 _logger = get_logger(__name__)
 
 _BASE: Final = "https://api.polygon.io"
-_STOCKS: Final = "/v2/aggs/grouped/locale/us/market/stocks/{session}"
+_GROUPED: Final = "/v2/aggs/grouped/locale/"
+_STOCKS: Final = _GROUPED + "us/market/stocks/{session}"
+_INDEXES: Final = _GROUPED + "us/market/indices/{session}"
+_CURRENCIES: Final = _GROUPED + "global/market/fx/{session}"
+
+_INDEX_PREFIX: Final = "I:"
+_CURRENCY_PREFIX: Final = "C:"
+
+_UNREADABLE_SHARE: Final = 0.01
+"""Of an answer's records, how many may lack a field."""
 
 HISTORY: Final = timedelta(days=729)
 """How far back the free plan answers, a day short of its two years."""
 
 
 class PolygonError(RuntimeError):
-    """Polygon refused a call, or its answer cannot be used."""
+    """Polygon refused a call, or its answer cannot be used.
+
+    ``status`` is ``None`` if no answer came at all.
+    """
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
@@ -61,6 +74,22 @@ class MarketDays(Protocol):
         self, session: date, closed_at: datetime
     ) -> dict[str, DailyBar] | None:
         """The bars by our ticker, or ``None`` while they are not published yet."""
+        ...
+
+
+class IndexDays(Protocol):
+    """Where a session's index values and currency rates come from."""
+
+    async def read_indexes(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """The indexes by their code, or ``None`` while not published yet."""
+        ...
+
+    async def read_currencies(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """The rates by pair (``EURUSD``), or ``None`` while not published yet."""
         ...
 
 
@@ -126,12 +155,47 @@ class PolygonClient:
         without bars is an error. A session that has not closed is not asked for:
         Polygon would answer with the bars so far.
         """
+        return await self._read_group(_STOCKS, session, closed_at, from_polygon_symbol)
+
+    async def read_indexes(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """Every index of ``session`` by Polygon's code, without its ``I:``.
+
+        ``None`` and errors as for :meth:`read`.
+        """
+        return await self._read_group(
+            _INDEXES, session, closed_at, lambda code: code.removeprefix(_INDEX_PREFIX)
+        )
+
+    async def read_currencies(
+        self, session: date, closed_at: datetime
+    ) -> dict[str, DailyBar] | None:
+        """Every currency pair of the day ``session``, without its ``C:``.
+
+        ``None`` and errors as for :meth:`read`. The day ends at midnight UTC, and
+        until then Polygon refuses it.
+        """
+        return await self._read_group(
+            _CURRENCIES,
+            session,
+            closed_at,
+            lambda pair: pair.removeprefix(_CURRENCY_PREFIX),
+        )
+
+    async def _read_group(
+        self,
+        path: str,
+        session: date,
+        closed_at: datetime,
+        name: Callable[[str], str],
+    ) -> dict[str, DailyBar] | None:
         age = self._now() - closed_at
         if age < timedelta(0):
             return None
-        path = _STOCKS.format(session=session)
+        path = path.format(session=session)
         try:
-            bars = read_market_day(await self.get(path, {"adjusted": "false"}))
+            bars = read_market_day(await self.get(path, {"adjusted": "false"}), name)
         except PolygonError as exc:
             if exc.status != httpx.codes.FORBIDDEN or age >= POLYGON_PUBLISH_DELAY:
                 raise
@@ -140,8 +204,8 @@ class PolygonClient:
         if bars:
             return bars
         if age >= POLYGON_PUBLISH_DELAY:
-            raise PolygonError(f"Polygon has no bars at {path}")
-        _logger.info("Polygon has not published %s: no bars", session)
+            raise PolygonError(f"Polygon has no bars at {path}", httpx.codes.OK)
+        _logger.info("Polygon has not published %s: nothing at %s", session, path)
         return None
 
     async def _wait_for_turn(self) -> None:
@@ -160,28 +224,51 @@ def _refused(path: str, response: httpx.Response) -> PolygonError:
     )
 
 
-def read_market_day(text: str) -> dict[str, DailyBar]:
-    """The bars in one of Polygon's grouped daily answers, by our ticker."""
-    try:
-        body: dict[str, Any] = json.loads(text, parse_float=Decimal, parse_int=Decimal)
-        return {
-            from_polygon_symbol(one["T"]): DailyBar(
-                one["o"], one["h"], one["l"], one["c"], one["v"]
-            )
-            for one in body.get("results") or []
-        }
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise PolygonError(f"Polygon's bars cannot be read: {exc!r}") from exc
-
-
 def from_polygon_symbol(ticker: str) -> str:
     """Our spelling: ``BRK.B`` is ``BRK-B``, and the preferred ``BACpK`` ``BAC-PK``."""
     return ticker.replace(".", "-").replace("p", "-P", 1)
 
 
+def read_market_day(
+    text: str, name: Callable[[str], str] = from_polygon_symbol
+) -> dict[str, DailyBar]:
+    """The bars in one of Polygon's grouped daily answers, by ``name`` of the ticker.
+
+    A record that lacks a field costs only its own ticker. More than
+    ``_UNREADABLE_SHARE`` of them mean that Polygon changed its answer.
+    """
+    bars: dict[str, DailyBar] = {}
+    unreadable: list[Any] = []
+    try:
+        body: dict[str, Any] = json.loads(text, parse_float=Decimal, parse_int=Decimal)
+        records = body.get("results") or []
+        for one in records:
+            try:
+                bars[name(one["T"])] = DailyBar(
+                    one["o"], one["h"], one["l"], one["c"], one["v"]
+                )
+            except KeyError:
+                # Named below; the other records are sound.
+                unreadable.append(one)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise PolygonError(
+            f"Polygon's bars cannot be read: {exc!r}", httpx.codes.OK
+        ) from exc
+    if len(unreadable) > _UNREADABLE_SHARE * len(records):
+        raise PolygonError(
+            f"Polygon's bars cannot be read: {len(unreadable)} of {len(records)}"
+            f" records lack a field, such as {unreadable[0]}",
+            httpx.codes.OK,
+        )
+    if unreadable:
+        _logger.error("Polygon's records without a field: %s", unreadable[:10])
+    return bars
+
+
 __all__ = [
     "HISTORY",
     "DailyBar",
+    "IndexDays",
     "MarketDays",
     "PolygonClient",
     "PolygonError",

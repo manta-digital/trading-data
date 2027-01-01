@@ -192,7 +192,9 @@ next UTC day's factor on the evening before an ex-date.
 
 `GET /api/v1/symbols/{symbol}` → instrument metadata plus an `available` map of
 granularity to `{start, end}`. `calendar` is the instrument's trading calendar
-id (`null` when it has none), for the sessions route.
+id (`null` when it has none), for the sessions route. `close_only_from` is the first
+session from which an index has only a close (its `open`, `high` and `low` equal it), else
+`null`.
 
 <!-- endpoint: /api/v1/symbols/{symbol}
      params: -
@@ -226,8 +228,10 @@ symbol exists.
 case-insensitive (`search=apple` finds AAPL); exact ticker first, then ticker
 prefixes, then name matches. Each row carries `name` (null when unknown).
 Indices are `{code}.INDX` (`/api/v1/bars/VIX.INDX`, `/api/v1/bars/GSPC.INDX`);
-a bare code such as `DJT` is always the equity. Index volume is not meaningful. An
-unfiltered call is allowed and returns the whole
+a bare code such as `DJT` is always the equity. Index volume is not meaningful. An index
+with `active: false` gets no new bars. Market breadth is calculated here and ends in
+`.CALC` (`ADVN.CALC`, `TRIN.CALC`); the table of index sources is in
+[`reference.md` §3.4](reference.md#34-get-apiv1symbolssymbol). An unfiltered call is allowed and returns the whole
 registry (about 32,000 rows, 3 MB); there is no row ceiling on this route.
 
 ### "What is this instrument, and what do you hold for it?"

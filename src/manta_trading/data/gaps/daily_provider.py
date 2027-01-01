@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from manta_trading.data.acquisition.index_bars.sources import index_sources
 from manta_trading.data.universe.eodhd_classification import EodhdType
 from manta_trading.providers.types import ProviderType
 
@@ -16,11 +17,12 @@ if TYPE_CHECKING:
 
 
 def daily_provider(conn: psycopg.Connection[Any], symbol: str) -> str:
-    """Polygon for a stock, EODHD for an index.
+    """Polygon for a stock; ``sources.yaml`` says it for an index.
 
     Raises:
         LookupError: If no instrument has the symbol. A row without one would
-            make a later listing look as if its history had been read.
+            make a later listing look as if its history had been read. Also for an
+            index that ``sources.yaml`` does not name: nobody reads its bars.
     """
     row = conn.execute(
         "SELECT bool_or(eodhd_type <> %s) FROM instruments WHERE symbol = %s",
@@ -28,7 +30,12 @@ def daily_provider(conn: psycopg.Connection[Any], symbol: str) -> str:
     ).fetchone()
     if row is None or row[0] is None:
         raise LookupError(f"no instrument has the symbol {symbol}")
-    return str(ProviderType.POLYGON if row[0] else ProviderType.EODHD)
+    if row[0]:
+        return str(ProviderType.POLYGON)
+    source = index_sources().get(symbol)
+    if source is None:
+        raise LookupError(f"sources.yaml names no source for the index {symbol}")
+    return str(source.provider)
 
 
 __all__ = ["daily_provider"]

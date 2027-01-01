@@ -161,7 +161,7 @@ def test_partial_scope_narrows_to_pending_only():
             f"{_MOD}.pending_daily_symbols",
             _work(["DE", "EOG"], ["NOCAL"], ["GHOST"]),
         ),
-        patch(f"{_MOD}.one_by_one", return_value={}) as singles,
+        patch(f"{_MOD}.new_stocks", return_value=[]) as singles,
         patch(f"{_MOD}.walk_owed_sessions", return_value=WalkReport()) as walk,
     ):
         run_daily_cycle(

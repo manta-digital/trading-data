@@ -471,6 +471,50 @@ the command again. A daily pass that meets the lock closes as FAILED with this m
 and catches up at its next firing. The lock belongs to a database connection and ends
 with the process; nothing has to be cleaned up.
 
+### `indexes` (slice 195)
+
+Every index is read from its own source, named in
+`src/manta_trading/data/acquisition/index_bars/sources.yaml`: Polygon, Cboe, the US
+Treasury, or our own calculation (`DXY` and the twelve `.CALC` breadth series). The row
+passes when each of them has the session before last; one session late is usual, because
+some sources publish the next day. It counts a session six hours after its close.
+
+    12 of 302 lack 2026-12-29, with their last bar: polygon: XYZ.INDX (2026-12-24); see …
+
+- **One index of a source is late**: the source left it out. If that lasts, the source has
+  dropped it: give the index another source in `sources.yaml`, or take its line out and run
+  the cutover script below, which ends it.
+- **All indexes of a source are late**: it did not answer. The journal has the reason. The
+  others are stored all the same, and the pass catches up by itself at 00:35 or 12:35 UTC.
+- **Breadth is late**: it needs the stock bars of its session. See `stock bars` first.
+- **`… kept indexes still belong to EODHD`** in the journal: the cutover has not run.
+
+A bond holiday leaves a gap in the yields (`PROVIDER_HOLE`) and is not late. An index that
+has ended is not judged.
+
+```bash
+sudo mt-run data indexes check                      # each source against our closes, writes nothing
+uv run python scripts/cutover_195_indexes.py --dry-run   # how many indexes stay and end
+uv run python scripts/cutover_195_indexes.py TAG    # end or begin indexes after a change of the file
+uv run python scripts/cutover_195_indexes.py --undo PREVIOUS_TAG
+```
+
+An index from Polygon that is added to the file begins with the last five sessions: older
+ones are not read, and its days before that stay without a gap row. Cboe's file brings
+everything since 2025-01-02, the Treasury's the current year.
+
+- **`… but we hold …: did its scale change?`**: every recent close of the source is at
+  least twice or half of ours. Nothing was stored. Compare with another source and correct
+  `scale` in the file.
+- **`the indexes of … are given up`**: Polygon had no usable answer for a session for six
+  days. The session becomes a `PROVIDER_HOLE` and the later ones are read.
+
+`check` takes about four minutes for ten sessions and exits 1 when a close differs and the
+index's line does not say why. The cutover script stops the timers, saves flag and end date
+of every index in `/data/backup/195-ended-indexes-{stamp}.csv`, and leaves a report in
+`project-documents/user/notes/`. It refuses while an index that trading-engine or mt-ui
+reads (`notes/195-index-readers.md`) has no source.
+
 ### `minute volume vs daily` (slice 178)
 
 Divides each symbol's minute volume by its daily volume for the session `minute

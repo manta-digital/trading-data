@@ -149,12 +149,12 @@ def test_a_second_daily_row_is_refused(migrated_db: str, symbol_prefix: str) -> 
 def test_the_writer_stamps_the_one_daily_row(
     migrated_db: str, symbol_prefix: str
 ) -> None:
-    stock, index = f"{symbol_prefix}S", f"{symbol_prefix}I.INDX"
+    stock, index = f"{symbol_prefix}S", "VIX.INDX"
     long_ago = datetime(2026, 1, 1, tzinfo=UTC)
     with psycopg.connect(migrated_db) as conn:
         _instrument(conn, stock)
         _instrument(conn, index, EodhdType.INDEX)
-        for symbol, provider in ((stock, "polygon"), (index, "eodhd")):
+        for symbol, provider in ((stock, "polygon"), (index, "cboe")):
             _state(conn, symbol, provider)
             conn.execute(
                 "UPDATE acquisition_state SET last_attempt_ts = %s WHERE symbol = %s",
@@ -177,6 +177,16 @@ def test_the_writer_stamps_the_one_daily_row(
                 (long_ago, symbol),
             ).fetchall()
             assert rows == [(provider, True)]
+
+
+def test_an_index_without_a_source_has_no_provider(
+    migrated_db: str, symbol_prefix: str
+) -> None:
+    index = f"{symbol_prefix}I.INDX"
+    with psycopg.connect(migrated_db) as conn:
+        _instrument(conn, index, EodhdType.INDEX)
+        with pytest.raises(LookupError, match=index):
+            daily_provider(conn, index)
 
 
 def test_a_symbol_without_an_instrument_has_no_provider(migrated_db: str) -> None:

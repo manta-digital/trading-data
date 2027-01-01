@@ -88,7 +88,7 @@ def test_steady_state_preserves_unactionable_counts():
         patch(f"{_MOD}.ConnectionPool", return_value=_pool_mock()),
         patch(f"{_MOD}.httpx.Client"),
         patch(f"{_MOD}.pending_daily_symbols", lambda *_a, **_k: work),
-        patch(f"{_MOD}.one_by_one", return_value={}),
+        patch(f"{_MOD}.new_stocks", return_value=[]),
         patch(f"{_MOD}.walk_owed_sessions", side_effect=_walk),
     ):
         report = daily_mod.run_daily_cycle(
@@ -120,7 +120,7 @@ def test_work_list_sql_bounds_sessions_to_the_past():
 def test_work_list_sql_bounds_the_aggregate_to_scope():
     """F007: the aggregate grouped the whole instrument universe per tick."""
     normalized = " ".join(_PENDING_DAILY_SYMBOLS_SQL.split())
-    assert "WHERE i.symbol = ANY(%(symbols)s::text[]) GROUP BY i.symbol" in normalized
+    assert "WHERE i.symbol = ANY(%(symbols)s::text[]) AND" in normalized
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +239,7 @@ def test_warnings_name_the_right_cause(caplog):
     assert report.nothing_actionable is True
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     calendar_line = next(w for w in warnings if "trading session" in w)
-    unknown_line = next(w for w in warnings if "not in `instruments`" in w)
+    unknown_line = next(w for w in warnings if "no stock in `instruments`" in w)
     assert "issue #4" in calendar_line
     assert "unrelated to issue #4" in unknown_line
     assert "NOCAL" in calendar_line and "AAPLL" in unknown_line

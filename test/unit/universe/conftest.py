@@ -58,17 +58,6 @@ def eodhd_delisted_response() -> list[dict]:
 
 
 @pytest.fixture()
-def eodhd_indx_response() -> list[dict]:
-    """INDX list with mix of USA and non-USA countries."""
-    return [
-        _make_row("SPX", "INDEX", country="USA", exchange="INDX"),
-        _make_row("NDX", "INDEX", country="USA", exchange="INDX"),
-        _make_row("FTSE", "INDEX", country="GBR", exchange="INDX"),
-        _make_row("DAX", "INDEX", country="DEU", exchange="INDX"),
-    ]
-
-
-@pytest.fixture()
 def finnhub_profile_aapl() -> dict:
     return {
         "country": "US",
@@ -108,8 +97,5 @@ def symbol_lists() -> list[dict]:
 
         async def fetch_delisted_us(self) -> list[dict]:
             return raw["delisted_us"]
-
-        async def fetch_indx(self) -> list[dict]:
-            return raw["indx"]
 
     return asyncio.run(fetch_v1_universe(_Client()))  # type: ignore[arg-type]

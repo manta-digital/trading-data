@@ -158,6 +158,10 @@ data_app.add_typer(off_tape_app, name="off-tape")
 from manta_trading.cli.commands.market_day import daily_app  # noqa: E402
 
 data_app.add_typer(daily_app, name="daily")
+# `mt data indexes` (slice 195): the source of each index against what is stored.
+from manta_trading.cli.commands.indexes import indexes_app  # noqa: E402
+
+data_app.add_typer(indexes_app, name="indexes")
 
 
 _DEFAULT_LISTS_CONFIG: Path = Path("config/symbol-lists.yaml")
@@ -1537,6 +1541,9 @@ def daemon_run(
 
     from manta_trading.cli.commands._minute_pass import build_minute_pass
     from manta_trading.constants import CycleGranularity
+    from manta_trading.data.acquisition.daemon.index_pass import (
+        make_index_step_fn,
+    )
     from manta_trading.data.acquisition.daemon.runner import (
         SCOPE_ALL_ACTIVE,
         Runner,
@@ -1668,7 +1675,12 @@ def daemon_run(
         bucket,
         _conn_factory,
         run_ca_update=make_ca_update_fn(settings),
-        # Every symbol in turn, so only in a pass over all of them.
+        # Every index and every symbol in turn, so only in a pass over all of them.
+        run_index_step=(
+            None
+            if config_obj.is_explicit_scope()
+            else make_index_step_fn(str(settings.timescale_db_url))
+        ),
         run_price_check=(
             None if config_obj.is_explicit_scope() else make_price_check_fn(settings)
         ),
@@ -2473,12 +2485,14 @@ def _resolve_symbols_for_pull(
     Raises typer.Exit(1) with a clear error if none or more than one are set.
 
     include_delisted: only consulted when universe=True. When False (default),
-    restricts the universe query to active-only instruments
+    restricts the universe query to active-only stocks
     (delisted_at_eodhd = FALSE AND delisted_date IS NULL). When True, returns
-    all instruments. Passing include_delisted=True without universe=True is an
-    error (exit 1).
+    all stocks. Never an index. Passing include_delisted=True without universe=True
+    is an error (exit 1).
     """
     import psycopg
+
+    from manta_trading.data.universe.eodhd_classification import EodhdType
 
     if include_delisted and not universe:
         print_error(
@@ -2528,17 +2542,13 @@ def _resolve_symbols_for_pull(
     if not settings.timescale_db_url:
         print_error("MT_TIMESCALE_DB_URL not configured.", json_mode=json_output)
         raise typer.Exit(1)
-    if include_delisted:
-        sql = "SELECT symbol FROM instruments ORDER BY symbol ASC"
-    else:
-        sql = (
-            "SELECT symbol FROM instruments"
-            " WHERE delisted_at_eodhd = FALSE AND delisted_date IS NULL"
-            " ORDER BY symbol ASC"
-        )
+    # The indexes are read by the daily pass, each source whole (slice 195 D5).
+    sql = "SELECT symbol FROM instruments WHERE eodhd_type <> %s"
+    if not include_delisted:
+        sql += " AND delisted_at_eodhd = FALSE AND delisted_date IS NULL"
     with psycopg.connect(settings.timescale_db_url) as conn:
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(f"{sql} ORDER BY symbol ASC", (str(EodhdType.INDEX),))
             return [row[0] for row in cur.fetchall()]
 
 
@@ -2597,6 +2607,7 @@ def data_pull(
     Exactly one symbol selector is required: --symbol, --symbols, --list, or --universe.
 
     1d: fetch gaps in window, skip terminal gaps (PROVIDER_HOLE, RETRY_EXHAUSTED).
+    Stocks only: a run that names an index is refused, --universe leaves them out.
     1m: rebuild each symbol's sessions in the window from Alpaca's trades, whether
     they have gaps or not; without a window, every session loaded from Alpaca. A
     window with a session that was not loaded from Alpaca is an error: the minute
@@ -2669,6 +2680,13 @@ def data_pull(
         config_path=cfg_path,
         json_output=json_output,
     )
+    if not minutes and not universe:
+        from manta_trading.cli.commands._pull_indexes import index_refusal
+
+        refusal = index_refusal(str(settings.timescale_db_url), symbols)
+        if refusal is not None:
+            print_error(refusal, json_mode=json_output)
+            raise typer.Exit(1)
 
     # Parse date window.
     parsed_start: _date | None = None

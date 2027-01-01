@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import gzip
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
@@ -23,9 +23,9 @@ from cutover_195_support import (
     RELEASE,
     TAG,
     Host,
-    Killed,
     common,
     patch_host,
+    run_killed_after,
 )
 from polygon_support import FRIDAY, THURSDAY, client_for, saved, serve
 from script_loader import load_script
@@ -136,7 +136,9 @@ def host(
         (common, "read_history_weeks", lambda _conn: []),
         (common, "_mt", caggs),
         (cut, "migrate", lambda _track, name: host.event(f"migrate {name}")),
+        (common, "polygon_session", session),
         (cut, "polygon_session", session),
+        (common, "Settings", lambda: settings),
         (cut, "Settings", lambda: settings),
         (cut, "_alpaca", lambda: alpaca),
         (cut, "_utc_now", lambda: NOW),
@@ -234,32 +236,6 @@ def test_compressed_bars_are_repaired(
 # --- a kill -------------------------------------------------------------------
 
 
-def run_killed_after(
-    host: Host, monkeypatch: pytest.MonkeyPatch, steps: str, title: str, *args: str
-) -> None:
-    """Run the script and kill it when the step ``title`` is done."""
-
-    def then_die(action: Callable[..., None]) -> Callable[..., None]:
-        def act(run: Any, step: Any) -> None:
-            action(run, step)
-            raise Killed
-
-        return act
-
-    whole = getattr(cut, steps)
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            cut,
-            steps,
-            [(name, then_die(one) if name == title else one) for name, one in whole],
-        )
-        with pytest.raises(Killed):
-            cut.main(list(args))
-    # A killed process writes no report and starts no timer.
-    max(host.notes.glob("*-cutover.md")).unlink()
-    host.kill()
-
-
 @pytest.mark.parametrize("title", [title for title, _ in cut.STEPS])
 def test_a_rerun_after_a_kill_completes_the_work(
     conn: psycopg.Connection[Any],
@@ -268,7 +244,7 @@ def test_a_rerun_after_a_kill_completes_the_work(
     title: str,
 ) -> None:
     before = stored(conn)
-    run_killed_after(host, monkeypatch, "STEPS", title, TAG)
+    run_killed_after(cut, host, monkeypatch, "STEPS", title, TAG)
     assert cut.main([TAG]) == 0
     assert {row[0] for row in stored(conn) if row not in before} == {
         "AACG",
@@ -297,7 +273,7 @@ def test_an_undo_restores_prices_and_state_rows(
     cut.main([TAG])
     undo = ("--undo", PREVIOUS_TAG)
     if title is not None:
-        run_killed_after(host, monkeypatch, "UNDO_STEPS", title, *undo)
+        run_killed_after(cut, host, monkeypatch, "UNDO_STEPS", title, *undo)
     assert cut.main(list(undo)) == 0
     assert stored(conn) == before
     assert providers(conn) == {"eodhd"}
@@ -314,7 +290,7 @@ def test_an_undo_before_any_price_was_saved_gives_the_release_back(
 ) -> None:
     """Alpaca was down: the release and the migration are in, no price is."""
     before = stored(conn)
-    run_killed_after(host, monkeypatch, "STEPS", "install", TAG)
+    run_killed_after(cut, host, monkeypatch, "STEPS", "install", TAG)
     assert providers(conn) == {"polygon"} and not backups(host)
     assert cut.main(["--undo", PREVIOUS_TAG]) == 0
     assert stored(conn) == before

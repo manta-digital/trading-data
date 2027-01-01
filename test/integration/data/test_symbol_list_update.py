@@ -43,7 +43,9 @@ def eodhd() -> FakeEodhd:
 
 
 def _count(conn: psycopg.Connection[Any]) -> int:
-    return int(rows(conn, "SELECT count(*) FROM instruments")[0][0])
+    """The stocks; the breadth series are there from the start."""
+    query = "SELECT count(*) FROM instruments WHERE eodhd_type <> 'INDEX'"
+    return int(rows(conn, query)[0][0])
 
 
 @pytest.mark.parametrize("delisted_here", [True, False])
@@ -134,6 +136,44 @@ def test_empty_instruments_takes_the_whole_universe_and_the_guard_is_silent(
     assert (report.added_active, report.added_delisted) == (2, 1)
     assert _count(conn) == 3
     assert instrument(conn, "CCC")[0] is True  # type: ignore[index]
+
+
+def test_the_run_leaves_the_indexes_alone(
+    migrated_db: str, conn: psycopg.Connection[Any], eodhd: FakeEodhd
+) -> None:
+    """``sources.yaml`` says which index is active (slice 195 D5). EODHD's US list
+    has a few, such as ``^TNX``."""
+    for symbol, exchange, ended in (
+        ("VIX.INDX", "INDX", False),
+        ("MOVE.INDX", "INDX", True),
+        ("^TNX", "US", False),
+        ("^W5000", "US", True),
+    ):
+        conn.execute(
+            "INSERT INTO instruments (canonical_id, symbol, asset_class, venue,"
+            " eodhd_type, eodhd_exchange, delisted_at_eodhd)"
+            " VALUES (%s, %s, 'index', %s, 'INDEX', %s, %s)",
+            (symbol, symbol, exchange, exchange, ended),
+        )
+    indexes = "SELECT * FROM instruments WHERE eodhd_type = 'INDEX' ORDER BY symbol"
+    before = rows(conn, indexes)
+    seed_row(conn, "GONE")
+    listed_indexes = [
+        listed(code, exchange="INDX") | {"Type": "INDEX"}
+        for code in ("^TNX", "^W5000", "^NEW")
+    ]
+    source = FakeSource([listed("AAA"), *listed_indexes])
+
+    # One stock of one is gone: were the 14 active indexes counted as stocks too, the
+    # guard would see a small share and let the run through.
+    refused = run(migrated_db, source, eodhd).message or ""
+    assert "refused: 1 of 1 active rows" in refused
+    seed_bystanders(conn, source)
+    report = run(migrated_db, source, eodhd)
+
+    assert (report.added_active, report.marked_delisted) == (1, 1)
+    assert (report.marked_active, report.refreshed) == (0, 0)
+    assert rows(conn, indexes) == before
 
 
 def test_a_second_run_with_no_upstream_change_writes_nothing(

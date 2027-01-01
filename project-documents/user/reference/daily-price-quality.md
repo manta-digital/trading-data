@@ -14,7 +14,7 @@ For whoever uses the daily bars or adjusted prices, and for whoever changes the 
 
 - In December 2026, about 11,000 splits and 295,000 dividends turned out to be missing or wrong here, and about 0.6% of the daily bars since 2016 were at the wrong price level.
 - The cause was the source at that time. EODHD's "raw" prices are rebuilt from an adjusted series, and its split and dividend lists have gaps, duplicates and late entries.
-- Since slice 195, daily stock bars come from Polygon, a whole session at a time. Until its stage 2 is released, index bars still come from EODHD.
+- Since slice 195, daily stock bars come from Polygon, a whole session at a time. Each index comes from a source of its own: Polygon, Cboe or the US Treasury.
 - Production was repaired on 2026-12-29. Prices as traded, from Alpaca and Polygon, decided every price correction since 2016.
 - Each nightly pass now checks the recent bars of every symbol, and the whole history of 1,200 symbols, so each symbol gets a full check about once a month.
 - **Before 2016 nothing independent exists to check against.** Treat older prices as less reliable.
@@ -90,7 +90,8 @@ Every night, in the daily pass (`mt data daemon run --daily`):
 
 1. **Splits.** Compare EODHD's lists of the last 30 days with ours, and re-read the full history of 1,200 symbols. The daily prices decide: a split without a jump is refused or removed, and a real one that EODHD has lost stays.
 2. **Dividends.** Re-read the full history of 1,200 symbols. A payout above 20% of the price must show as a drop. A row corrected from another source (`source` other than `eodhd`) is never overwritten.
-3. **Daily pull.** One request to Polygon returns every stock's bar of a session. The pass reads the sessions it does not have yet and re-reads the last ones. A session is stored for all stocks before it counts as read, and a session Polygon refuses is asked for again every night. A stock absent from a session it should have traded in gets a gap marked `PROVIDER_HOLE`. Only the history of a stock that is new here still comes from EODHD, and the index bars.
+3. **Daily pull.** One request to Polygon returns every stock's bar of a session. The pass reads the sessions it does not have yet and re-reads the last ones. A session is stored for all stocks before it counts as read, and a session Polygon refuses is asked for again every night. A stock absent from a session it should have traded in gets a gap marked `PROVIDER_HOLE`. Only the history of a stock that is new here still comes from EODHD.
+   The indexes follow, each from the source `sources.yaml` names; an index without one has ended. Market breadth is counted from our own bars.
 4. **Price check** against Alpaca's raw daily bars: the last 60 days of every symbol, and everything since 2016 for 1,200 symbols and those with a new split. Where the level is wrong, the traded price replaces ours; a volume that missed a split is rescaled.
 
 After that, a daily database job refreshes the older weekly, monthly and quarterly bars that changed. A split or dividend that is announced but whose ex-date has not come changes no price.
@@ -102,12 +103,14 @@ Two safeguards keep a check from doing harm:
 
 **Cost.** 2,400 EODHD calls a night for the two re-reads and 3,000 for the split lists, of 100,000 a day. A few calls to Polygon, whose free plan allows five a minute; `mt` commands and the nightly pass take turns on it. The price check takes about five minutes. It works on Alpaca's free plan.
 
-**What tells us it stopped.** `mt data health` has the rows `stock bars`, `splits`, `dividends` and `daily prices`. The first fails when Polygon has not answered a session, or answered with under 90% of the bars of the day before. Each of the others fails when a listed symbol has waited more than 45 days for its turn, or a new one more than 3 days for its first.
+**What tells us it stopped.** `mt data health` has the rows `stock bars`, `indexes`, `splits`, `dividends` and `daily prices`. The first fails when Polygon has not answered a session, or answered with under 90% of the bars of the day before. The second names every index that is more than one session late. Each of the others fails when a listed symbol has waited more than 45 days for its turn, or a new one more than 3 days for its first.
 
 | What | Where |
 |---|---|
 | Whose turn it is | `data/adjustment/refresh_queue.py` |
 | The session read from Polygon | `api/polygon.py`, `data/acquisition/daemon/market_days.py` |
+| Which source an index has | `data/acquisition/index_bars/sources.yaml` |
+| Reading the indexes, and breadth | `data/acquisition/index_bars/` |
 | Volume in today's shares | `data/adjustment/split_store.py` |
 | Splits, and the price evidence | `data/adjustment/split_refresh.py`, `split_evidence.py` |
 | Dividends | `data/adjustment/dividend_refresh.py` |
@@ -119,9 +122,11 @@ Two safeguards keep a check from doing harm:
 
 | Source | Used for | Weakness |
 |---|---|---|
-| EODHD | Splits, dividends, symbol list, index bars, the history of a new stock | Old "raw" prices are rebuilt, not recorded. Splits late, missing or false. |
+| EODHD | Splits, dividends, symbol list, the history of a new stock | Old "raw" prices are rebuilt, not recorded. Splits late, missing or false. |
 | Alpaca | Judge of daily prices since 2016; minute bars | Nothing before 2016. Its split list has cancelled ones. Closing-auction trades missing on a few days. |
-| Polygon | Daily bars of all stocks; judge of minute bars every night; second judge for the repair, from a saved copy | The free plan reaches back two years and allows five calls a minute. |
+| Polygon | Daily bars of all stocks; 238 indexes, and the currency rates for `DXY`; judge of minute bars every night; second judge for the repair, from a saved copy | The free plan reaches back two years and allows five calls a minute. |
+| Cboe | 42 indexes: S&P sizes and sectors, the VIX family, `^TNX` | Only a close for 28 of them. |
+| US Treasury | Nine yields, `US1M` to `US30Y` | A point on its yield curve, not the quote of a bond. EODHD had the current bill's yield, which is up to 0.15 points lower for `US1M`. |
 
 ### EODHD and Polygon compared (2026-12-30)
 

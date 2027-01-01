@@ -68,6 +68,8 @@ def add_instrument(
     eodhd_type: str = "Common Stock",
 ) -> None:
     with psycopg.connect(url, autocommit=True) as conn:
+        # Migration 082's breadth series have the first ids.
+        conn.execute("DELETE FROM instruments WHERE venue = 'CALC'")
         conn.execute(
             "INSERT INTO instruments (instrument_id, canonical_id, symbol, "
             " asset_class, venue, trading_calendar_id, first_data_date, "

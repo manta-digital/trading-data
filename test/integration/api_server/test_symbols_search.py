@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from tick_support.api import client_for
@@ -88,3 +89,27 @@ def test_detail_names_a_calendar_the_sessions_route_accepts(
         params={"start": "2026-03-02", "end": "2026-03-06"},
     )
     assert sessions.status_code == 200
+
+
+def test_an_ended_index_is_inactive_and_a_calculated_one_active(
+    migrated_db: str, client: TestClient
+) -> None:
+    """Slice 195: indexes without a source end, our breadth series are listed."""
+    with psycopg.connect(migrated_db, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO instruments (canonical_id, symbol, asset_class, venue,"
+            " trading_calendar_id, eodhd_type, eodhd_exchange, delisted_at_eodhd,"
+            " delisted_date) VALUES ('MOVE.INDX', 'MOVE.INDX', 'index', 'INDX', 'NYSE',"
+            " 'INDEX', 'INDX', true, '2026-12-30')"
+        )
+        conn.execute(
+            "UPDATE instruments SET close_only_from = '2025-01-02'"
+            " WHERE symbol = 'ADVN.CALC'"
+        )
+    ended, ours, stock = (
+        client.get(f"/api/v1/symbols/{symbol}").json()
+        for symbol in ("MOVE.INDX", "ADVN.CALC", "AAPL")
+    )
+    assert (ended["active"], ended["close_only_from"]) == (False, None)
+    assert (ours["active"], ours["close_only_from"]) == (True, "2025-01-02")
+    assert (stock["active"], stock["close_only_from"]) == (True, None)
