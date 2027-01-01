@@ -124,7 +124,6 @@ def host(
         (common, "_mt", caggs),
         (common, "polygon_session", session),
         (common, "Settings", lambda: settings),
-        (cut, "Settings", lambda: settings),
         (cut, "migrate", migrate),
         (cut, "index_sources", lambda: KEPT),
         (cut, "_utc_now", lambda: NIGHT),
@@ -311,6 +310,8 @@ def test_an_undo_restores_flags_dates_and_state_rows(
         run_killed_after(cut, host, monkeypatch, "UNDO_STEPS", title, *UNDO)
     assert cut.main(list(UNDO)) == 0, host.report("indexes")
     assert_undone(conn, *before)
+    marked = "SELECT count(*) FROM instruments WHERE close_only_from IS NOT NULL"
+    assert conn.execute(marked).fetchone() == (0,)
     assert host.installed == PREVIOUS
     assert ": UNDONE." in host.report("indexes")
 

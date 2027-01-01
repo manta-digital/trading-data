@@ -25,9 +25,11 @@ Steps
   9. health   the row ``indexes`` of ``mt data health``, for the report
   10. release mt-serve restarted and the timers started, also after an error
 
-``--undo`` brings flags, end dates and state rows back, ends the ``.CALC`` series and
-installs the previous release. Index bars stay as they are: that release reads each
-index's whole history again in its next pass.
+``--undo`` brings flags, end dates and state rows back, clears ``close_only_from``, ends
+the ``.CALC`` series and installs the previous release. Index bars stay as they are:
+that release reads each index's whole history again in its next pass, but rewrites only
+the last ``DAILY_BAR_REVISION_DAYS``. Sessions stored with only a close that are older
+by then keep it.
 """
 
 from __future__ import annotations
@@ -82,6 +84,12 @@ _NEEDED = re.compile(
 _LAST_BAR: Final = """
     (SELECT (bar.time AT TIME ZONE 'UTC')::date FROM daily_ohlcv AS bar
      WHERE bar.symbol = instruments.symbol ORDER BY bar.time DESC LIMIT 1)
+"""
+
+_HAS_CLOSE_ONLY_FROM: Final = """
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'instruments'
+      AND column_name = 'close_only_from'
 """
 
 
@@ -228,6 +236,12 @@ def step_restore(_run: IndexesRun, step: common.Step) -> None:
                 str(ProviderType.EODHD),
             ),
         ).rowcount
+        # The cutover may have stopped before its migration.
+        if conn.execute(_HAS_CLOSE_ONLY_FROM).fetchone():
+            conn.execute(
+                "UPDATE instruments SET close_only_from = NULL"
+                " WHERE close_only_from IS NOT NULL"
+            )
     step.note(f"{restored:,} indexes have their old flag and end date")
     step.note(f"{given:,} state rows to {ProviderType.EODHD}")
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import timedelta
 from decimal import Decimal
 
@@ -10,7 +11,12 @@ import httpx
 import pytest
 from polygon_support import FRIDAY, THURSDAY, client_for, closed_at, saved, serve
 
-from manta_trading.api.polygon import DailyBar, PolygonClient, PolygonError
+from manta_trading.api.polygon import (
+    DailyBar,
+    PolygonClient,
+    PolygonError,
+    read_market_day,
+)
 from manta_trading.data.acquisition.index_bars.dollar_index import dollar_index
 from manta_trading.data.acquisition.index_bars.polygon_indexes import (
     read_polygon_indexes,
@@ -115,3 +121,16 @@ def test_no_dollar_index_without_one_of_its_six_currencies() -> None:
     rates = _rates()
     del rates["USDSEK"]
     assert dollar_index(rates) is None
+
+
+def test_a_record_without_a_field_costs_only_its_own_ticker() -> None:
+    answer = json.loads(saved(f"indexes_{THURSDAY}"))
+    sound = answer["results"][0]
+    answer["results"] = [dict(sound, T=f"I:X{place}") for place in range(200)]
+    del answer["results"][7]["o"]
+    found = read_market_day(json.dumps(answer))
+    assert len(found) == 199 and "I:X7" not in found
+    for one in answer["results"][:3]:
+        one.pop("v", None)
+    with pytest.raises(PolygonError, match="4 of 200 records lack a field"):
+        read_market_day(json.dumps(answer))

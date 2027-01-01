@@ -158,6 +158,27 @@ def test_after_a_refused_session_no_later_one_is_stored(
     assert complete(conn) == set(KEPT)
 
 
+def test_a_session_polygon_never_answers_is_given_up(
+    conn: Conn, pool: ConnectionPool
+) -> None:
+    """Otherwise it would keep out every later one."""
+    later = NIGHT + timedelta(days=5)  # Wednesday's session is a week old by then
+    with pytest.raises(IndexStepError, match="Polygon: Polygon answered 403"):
+        run(pool, FakeIndexes(refused=[WEDNESDAY]), now=later)
+    assert {THURSDAY, FRIDAY} <= set(stored_days(conn, "NDX.INDX"))
+    assert gaps(conn, "NDX.INDX") == [(16, 16, HOLE, 0)]
+    assert gaps(conn, "DXY.INDX") == [(16, 16, HOLE, 0)]
+
+
+def test_an_index_added_later_has_no_holes_for_sessions_nobody_read(
+    conn: Conn, pool: ConnectionPool
+) -> None:
+    conn.execute("DELETE FROM daily_ohlcv WHERE symbol = 'SOX.INDX'")
+    run(pool)
+    assert stored_days(conn, "SOX.INDX") == WEEK
+    assert gaps(conn, "SOX.INDX") == []
+
+
 def test_a_refused_correction_does_not_stop_the_newest_session(
     conn: Conn, pool: ConnectionPool
 ) -> None:

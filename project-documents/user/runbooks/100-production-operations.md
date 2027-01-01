@@ -499,6 +499,16 @@ uv run python scripts/cutover_195_indexes.py TAG    # end or begin indexes after
 uv run python scripts/cutover_195_indexes.py --undo PREVIOUS_TAG
 ```
 
+An index from Polygon that is added to the file begins with the last five sessions: older
+ones are not read, and its days before that stay without a gap row. Cboe's file brings
+everything since 2025-01-02, the Treasury's the current year.
+
+- **`… but we hold …: did its scale change?`**: every recent close of the source is at
+  least twice or half of ours. Nothing was stored. Compare with another source and correct
+  `scale` in the file.
+- **`the indexes of … are given up`**: Polygon had no usable answer for a session for six
+  days. The session becomes a `PROVIDER_HOLE` and the later ones are read.
+
 `check` takes about four minutes for ten sessions and exits 1 when a close differs and the
 index's line does not say why. The cutover script stops the timers, saves flag and end date
 of every index in `/data/backup/195-ended-indexes-{stamp}.csv`, and leaves a report in

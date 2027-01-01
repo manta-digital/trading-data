@@ -38,12 +38,18 @@ _CURRENCIES: Final = _GROUPED + "global/market/fx/{session}"
 _INDEX_PREFIX: Final = "I:"
 _CURRENCY_PREFIX: Final = "C:"
 
+_UNREADABLE_SHARE: Final = 0.01
+"""Of an answer's records, how many may lack a field."""
+
 HISTORY: Final = timedelta(days=729)
 """How far back the free plan answers, a day short of its two years."""
 
 
 class PolygonError(RuntimeError):
-    """Polygon refused a call, or its answer cannot be used."""
+    """Polygon refused a call, or its answer cannot be used.
+
+    ``status`` is ``None`` if no answer came at all.
+    """
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
@@ -198,7 +204,7 @@ class PolygonClient:
         if bars:
             return bars
         if age >= POLYGON_PUBLISH_DELAY:
-            raise PolygonError(f"Polygon has no bars at {path}")
+            raise PolygonError(f"Polygon has no bars at {path}", httpx.codes.OK)
         _logger.info("Polygon has not published %s: nothing at %s", session, path)
         return None
 
@@ -226,17 +232,37 @@ def from_polygon_symbol(ticker: str) -> str:
 def read_market_day(
     text: str, name: Callable[[str], str] = from_polygon_symbol
 ) -> dict[str, DailyBar]:
-    """The bars in one of Polygon's grouped daily answers, by ``name`` of the ticker."""
+    """The bars in one of Polygon's grouped daily answers, by ``name`` of the ticker.
+
+    A record that lacks a field costs only its own ticker. More than
+    ``_UNREADABLE_SHARE`` of them mean that Polygon changed its answer.
+    """
+    bars: dict[str, DailyBar] = {}
+    unreadable: list[Any] = []
     try:
         body: dict[str, Any] = json.loads(text, parse_float=Decimal, parse_int=Decimal)
-        return {
-            name(one["T"]): DailyBar(
-                one["o"], one["h"], one["l"], one["c"], one["v"]
-            )
-            for one in body.get("results") or []
-        }
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise PolygonError(f"Polygon's bars cannot be read: {exc!r}") from exc
+        records = body.get("results") or []
+        for one in records:
+            try:
+                bars[name(one["T"])] = DailyBar(
+                    one["o"], one["h"], one["l"], one["c"], one["v"]
+                )
+            except KeyError:
+                # Named below; the other records are sound.
+                unreadable.append(one)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise PolygonError(
+            f"Polygon's bars cannot be read: {exc!r}", httpx.codes.OK
+        ) from exc
+    if len(unreadable) > _UNREADABLE_SHARE * len(records):
+        raise PolygonError(
+            f"Polygon's bars cannot be read: {len(unreadable)} of {len(records)}"
+            f" records lack a field, such as {unreadable[0]}",
+            httpx.codes.OK,
+        )
+    if unreadable:
+        _logger.error("Polygon's records without a field: %s", unreadable[:10])
+    return bars
 
 
 __all__ = [

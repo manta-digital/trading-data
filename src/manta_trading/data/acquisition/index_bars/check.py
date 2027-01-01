@@ -6,7 +6,7 @@ The breadth we calculate has nothing to be compared with and is left out.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -31,6 +31,8 @@ from manta_trading.data.acquisition.index_bars.breadth import BREADTH_CODES
 from manta_trading.data.acquisition.index_bars.cboe import read_cboe_indexes
 from manta_trading.data.acquisition.index_bars.dollar_index import dollar_bars
 from manta_trading.data.acquisition.index_bars.polygon_indexes import (
+    Bars,
+    PolygonDays,
     read_days,
     read_polygon_indexes,
 )
@@ -46,6 +48,7 @@ if TYPE_CHECKING:
     import psycopg
 
 type Closes = Mapping[date, Decimal]
+type Ask = Callable[[date, datetime], Awaitable[Bars | None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,14 +118,19 @@ async def read_source_closes(
     def add(symbol: str, bars: Mapping[date, DailyBar]) -> None:
         read.closes[symbol] = {day: bar.close for day, bar in bars.items()}
 
+    def to_the_end(ask: Ask) -> Awaitable[PolygonDays]:
+        """A session without an answer costs only its own comparison."""
+        last = sessions[-1]
+        return read_days(ask, sessions, last.day, lambda: True, last.closed_at)
+
     if group := of(ProviderType.POLYGON):
         ask = partial(read_polygon_indexes, polygon, group)
-        days = await read_days(ask, sessions, None, lambda: True)
+        days = await to_the_end(ask)
         read.errors.extend(f"Polygon: {error}" for error in days.errors)
         for one in group:
             add(one.symbol, days.bars_of(one.symbol))
     if group := of(ProviderType.CALCULATED):
-        days = await read_days(polygon.read_currencies, sessions, None, lambda: True)
+        days = await to_the_end(polygon.read_currencies)
         read.errors.extend(f"Polygon's currencies: {error}" for error in days.errors)
         for one in group:
             add(one.symbol, dollar_bars(days.answers))

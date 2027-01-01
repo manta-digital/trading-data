@@ -18,6 +18,7 @@ from manta_trading.constants import BREADTH_FIRST_SESSION
 from manta_trading.data.acquisition.daemon.session_work import completed_sessions
 from manta_trading.data.acquisition.index_bars.answers import (
     IndexAnswer,
+    IndexSourceError,
     close_only_bar,
     read_number,
     read_table,
@@ -106,6 +107,8 @@ def test_new_and_corrected_sessions_are_written_but_no_older_one(conn: Conn) -> 
 
 
 def test_the_same_answer_twice_writes_nothing_the_second_time(conn: Conn) -> None:
+    # A test before this one may have compressed them, and then a row has no xmin.
+    conn.execute("SELECT decompress_chunk(c, true) FROM show_chunks('daily_ohlcv') c")
     add_index(conn, "VIX.INDX", "cboe", {WEEK_BEFORE[-1]: 20})
     bars = {day: index_bar("20.5", day_range=1) for day in WEEK}
     store(conn, VIX, bars)
@@ -213,6 +216,24 @@ def test_a_new_series_starts_with_2025_and_keeps_its_zeros(conn: Conn) -> None:
         "SELECT first_data_date, close_only_from FROM instruments"
     ).fetchone()
     assert row == (date(2025, 1, 2), date(2025, 1, 2))
+
+
+def test_a_zero_is_no_value_of_an_index(conn: Conn) -> None:
+    add_index(conn, "VIX.INDX", "cboe", {WEDNESDAY: 20, THURSDAY: 20})
+    broken = DailyBar(Decimal(0), Decimal(0), Decimal(0), Decimal(21), Decimal(0))
+    store(conn, VIX, {THURSDAY: broken, FRIDAY: index_bar(21)})
+    assert closes(conn, "VIX.INDX") == {WEDNESDAY: 20, THURSDAY: 20, FRIDAY: 21}
+
+
+def test_an_answer_in_another_scale_is_refused(conn: Conn) -> None:
+    add_index(conn, "VIX.INDX", "cboe", {WEDNESDAY: 20, THURSDAY: 20})
+    a_tenth = {day: index_bar("2.1") for day in (WEDNESDAY, THURSDAY, FRIDAY)}
+    with pytest.raises(IndexSourceError, match="did its scale change"):
+        store(conn, VIX, a_tenth)
+    assert closes(conn, "VIX.INDX") == {WEDNESDAY: 20, THURSDAY: 20}
+    # One day alone is a correction.
+    store(conn, VIX, {**a_tenth, THURSDAY: index_bar(20), FRIDAY: index_bar(21)})
+    assert closes(conn, "VIX.INDX")[WEDNESDAY] == Decimal("2.1")
 
 
 def test_an_index_that_changed_its_source_gets_the_new_name(conn: Conn) -> None:

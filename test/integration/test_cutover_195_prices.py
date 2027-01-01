@@ -290,7 +290,7 @@ def test_an_undo_before_any_price_was_saved_gives_the_release_back(
 ) -> None:
     """Alpaca was down: the release and the migration are in, no price is."""
     before = stored(conn)
-    run_killed_after(host, monkeypatch, "STEPS", "install", TAG)
+    run_killed_after(cut, host, monkeypatch, "STEPS", "install", TAG)
     assert providers(conn) == {"polygon"} and not backups(host)
     assert cut.main(["--undo", PREVIOUS_TAG]) == 0
     assert stored(conn) == before

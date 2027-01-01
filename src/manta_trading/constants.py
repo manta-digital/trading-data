@@ -1840,6 +1840,10 @@ POLYGON_PUBLISH_DELAY: Final[timedelta] = timedelta(hours=24)
 """How long after a session's close Polygon may be without its bars (195 D1). It had
 them 2 h 15 min after the close on 2026-12-30; its indexes come overnight."""
 
+POLYGON_GIVE_UP_AFTER: Final[timedelta] = timedelta(days=6)
+"""How long after a session's close an index read waits for it. Until then a session
+Polygon has no usable answer for stops the reading of the later ones (195 D5)."""
+
 DAILY_OWED_SESSIONS_PER_PASS: Final[int] = 20
 """Older sessions Polygon still owes that one daily pass reads besides the trailing ones
 (195 D2). At ``POLYGON_CALL_INTERVAL`` they add some four minutes to a pass; a month

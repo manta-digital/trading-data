@@ -46,6 +46,11 @@ class IndexSource:
     differs: str | None = None
     """Why its closes differ from the ones stored before, if they do."""
 
+    @property
+    def can_be_zero(self) -> bool:
+        """A yield and a count can be 0; the value of an index cannot."""
+        return self.provider in {ProviderType.TREASURY, ProviderType.CALCULATED}
+
 
 class IndexSources(Mapping[str, IndexSource]):
     """The kept indexes by stored symbol. There is no default source."""

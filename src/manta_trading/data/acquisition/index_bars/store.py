@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Final
 
 from manta_trading.constants import (
@@ -22,7 +23,10 @@ from manta_trading.data.acquisition.daemon.daily_bars import (
     last_stored_daily_bar,
     update_first_data_date,
 )
-from manta_trading.data.acquisition.index_bars.answers import IndexAnswer
+from manta_trading.data.acquisition.index_bars.answers import (
+    IndexAnswer,
+    IndexSourceError,
+)
 from manta_trading.data.acquisition.index_bars.sources import IndexSource
 from manta_trading.data.acquisition.state import LastAttemptOutcome
 from manta_trading.data.gaps import update_data_gaps
@@ -34,6 +38,9 @@ if TYPE_CHECKING:
     import psycopg
 
 _DAILY: Final = str(CycleGranularity.DAILY)
+
+_OTHER_SCALE: Final = 2
+"""By this factor no correction moves every close of a week."""
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,7 @@ def store_index(
 
     Raises:
         LookupError: If the index has no instrument. Nothing is written.
+        IndexSourceError: If the source changed its scale. Nothing is written.
 
     Returns success if the newest session has a bar.
     """
@@ -90,10 +98,11 @@ def store_index(
             *calendar.reread,
             *also,
         }
-        _write_bars(conn, symbol, answer, wanted)
+        _require_our_scale(conn, source, answer, calendar.reread)
+        _write_bars(conn, source, answer, wanted)
         last = last_stored_daily_bar(conn, symbol)
         release_sessions(conn, symbol, wanted)
-        stored = _stored_days(conn, symbol, wanted)
+        stored = set(_stored_closes(conn, symbol, wanted))
         # The source may have changed in sources.yaml; an index has one daily row.
         conn.execute(
             "UPDATE acquisition_state SET provider = %s"
@@ -126,12 +135,35 @@ def _is_known(conn: psycopg.Connection[Any], symbol: str) -> bool:
     return row is not None
 
 
+def _require_our_scale(
+    conn: psycopg.Connection[Any],
+    source: IndexSource,
+    answer: IndexAnswer,
+    days: Collection[date],
+) -> None:
+    """Refuse an answer whose every close on ``days`` is far from the stored one. One
+    day alone can be a correction."""
+    pairs = [
+        (answer.bars[day].close, close)
+        for day, close in _stored_closes(conn, source.symbol, days).items()
+        if day in answer.bars and close and answer.bars[day].close
+    ]
+    if len(pairs) > 1 and all(
+        max(new / old, old / new) > _OTHER_SCALE for new, old in pairs
+    ):
+        new, old = pairs[-1]
+        raise IndexSourceError(
+            f"{source.code} is {new}, but we hold {old}: did its scale change?"
+        )
+
+
 def _write_bars(
     conn: psycopg.Connection[Any],
-    symbol: str,
+    source: IndexSource,
     answer: IndexAnswer,
     wanted: Collection[date],
 ) -> None:
+    symbol = source.symbol
     bars = [
         {
             "date": day.isoformat(),
@@ -150,7 +182,7 @@ def _write_bars(
     conn.execute(
         "SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 0"
     )
-    days = insert_daily_bars(conn, symbol, bars, zero_is_a_value=True)
+    days = insert_daily_bars(conn, symbol, bars, zero_is_a_value=source.can_be_zero)
     update_first_data_date(conn, symbol, bars)
     if answer.close_only and days:
         conn.execute(
@@ -160,16 +192,16 @@ def _write_bars(
         )
 
 
-def _stored_days(
+def _stored_closes(
     conn: psycopg.Connection[Any], symbol: str, days: Collection[date]
-) -> set[date]:
-    """Those of ``days`` with a bar."""
+) -> dict[date, Decimal]:
+    """The closes of those of ``days`` with a bar."""
     rows = conn.execute(
-        "SELECT (time AT TIME ZONE 'UTC')::date FROM daily_ohlcv"
-        " WHERE symbol = %s AND time BETWEEN %s AND %s",
+        "SELECT (time AT TIME ZONE 'UTC')::date, close FROM daily_ohlcv"
+        " WHERE symbol = %s AND time BETWEEN %s AND %s ORDER BY time",
         (symbol, _midnight(min(days)), _midnight(max(days))),
     ).fetchall()
-    return {row[0] for row in rows} & set(days)
+    return {day: close for day, close in rows if day in days}
 
 
 def _record(

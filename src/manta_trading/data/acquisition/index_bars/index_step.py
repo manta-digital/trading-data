@@ -97,12 +97,11 @@ def run_index_step(
         newest_bars = last_bars(conn, list(kept))
     if not sessions:
         return
-    step = _IndexStep(pool, kept, sessions, newest_bars, should_continue)
-    download = {"transport": transport, "policy": policy}
+    step = _IndexStep(pool, kept, sessions, newest_bars, should_continue, now)
     step.run("Polygon", lambda: step.polygon_indexes(polygon))
     step.run("the dollar index", lambda: step.dollar(polygon))
-    step.run("Cboe", lambda: step.cboe(**download))
-    step.run("the Treasury", lambda: step.treasury(**download))
+    step.run("Cboe", lambda: step.cboe(transport, policy))
+    step.run("the Treasury", lambda: step.treasury(transport, policy))
     step.run("breadth", step.breadth)
     _logger.info(
         "indexes: %d stored, %d without the newest session", step.stored, step.late
@@ -121,6 +120,7 @@ class _IndexStep:
         sessions: Sequence[SessionToRead],
         last_bars: Mapping[str, date | None],
         should_continue: Callable[[], bool],
+        now: datetime,
     ) -> None:
         self._pool = pool
         self._kept = kept
@@ -128,6 +128,7 @@ class _IndexStep:
         self._calendar = IndexCalendar([session.day for session in sessions])
         self._last_bars = last_bars
         self._should_continue = should_continue
+        self._now = now
         self.failures: list[str] = []
         self.stored = 0
         self.late = 0
@@ -138,7 +139,8 @@ class _IndexStep:
             return
         try:
             part()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
+            # The other sources go on; the step fails at its end and names this one.
             _logger.exception("indexes from %s could not be stored", name)
             self.failures.append(f"{name}: {exc}")
 
@@ -149,7 +151,7 @@ class _IndexStep:
         )
         for one in sources:
             answer = IndexAnswer(days.bars_of(one.symbol), close_only=False)
-            self._store(one, answer, unanswered=days.unanswered)
+            self._store(one, answer, unanswered=self._not_in(days.answers))
         _raise_first(days)
 
     def dollar(self, polygon: IndexDays) -> None:
@@ -164,12 +166,16 @@ class _IndexStep:
         bars = dollar_bars(days.answers)
         for one in sources:
             answer = IndexAnswer(bars, close_only=True)
-            self._store(one, answer, unanswered=days.unanswered)
+            self._store(one, answer, unanswered=self._not_in(days.answers))
         _raise_first(days)
 
-    def cboe(self, **download: Any) -> None:
+    def cboe(
+        self, transport: httpx.AsyncBaseTransport | None, policy: RetryPolicy
+    ) -> None:
         sources = self._kept.of(ProviderType.CBOE)
-        answers = asyncio.run(read_cboe_indexes(sources, **download))
+        answers = asyncio.run(
+            read_cboe_indexes(sources, transport=transport, policy=policy)
+        )
         for one in sources:
             answer = answers[one.symbol]
             if isinstance(answer, IndexSourceError):
@@ -177,12 +183,19 @@ class _IndexStep:
             else:
                 self._store_checked(one, answer)
 
-    def treasury(self, **download: Any) -> None:
+    def treasury(
+        self, transport: httpx.AsyncBaseTransport | None, policy: RetryPolicy
+    ) -> None:
         sources = self._kept.of(ProviderType.TREASURY)
         days = [session.day for session in self._wanted(sources)]
-        answers = asyncio.run(read_treasury_yields(sources, days, **download))
+        answers = asyncio.run(
+            read_treasury_yields(sources, days, transport=transport, policy=policy)
+        )
+        # A file holds a whole year.
+        years = {day.year for day in days}
+        unread = {day for day in self._calendar.sessions if day.year not in years}
         for one in sources:
-            self._store_checked(one, answers[one.symbol])
+            self._store_checked(one, answers[one.symbol], unanswered=unread)
 
     def breadth(self) -> None:
         sources = [
@@ -200,7 +213,7 @@ class _IndexStep:
                 one,
                 answers[one.symbol],
                 also=counted,
-                unanswered=set(self._calendar.sessions) - counted,
+                unanswered=self._not_in(counted),
             )
 
     def _read_polygon(
@@ -215,8 +228,13 @@ class _IndexStep:
                 self._wanted(sources),
                 max(held, default=None),
                 self._should_continue,
+                self._now,
             )
         )
+
+    def _not_in(self, answered: Collection[date]) -> set[date]:
+        """The sessions the source was not asked about, or has not answered for."""
+        return set(self._calendar.sessions) - set(answered)
 
     def _wanted(self, sources: Sequence[IndexSource]) -> list[SessionToRead]:
         """The sessions one of ``sources`` lacks at its end, and the ones read again.
@@ -235,7 +253,13 @@ class _IndexStep:
             wanted.update(self._calendar.after(min(alive)))
         return [session for session in self._sessions if session.day in wanted]
 
-    def _store_checked(self, source: IndexSource, answer: IndexAnswer) -> None:
+    def _store_checked(
+        self,
+        source: IndexSource,
+        answer: IndexAnswer,
+        *,
+        unanswered: Collection[date] = (),
+    ) -> None:
         """Store one index of a whole file, unless the file ends too early."""
         last = self._last_bars[source.symbol]
         if answer.state(self._calendar.sessions, last) is AnswerState.BROKEN:
@@ -243,7 +267,7 @@ class _IndexStep:
             error = f"{source.code} ends on {ends}, but we hold a bar of {last}"
             self._fail(source, IndexSourceError(error))
         else:
-            self._store(source, answer)
+            self._store(source, answer, unanswered=unanswered)
 
     def _fail(self, source: IndexSource, error: IndexSourceError) -> None:
         """Only this index goes without; the step fails at its end."""
@@ -271,7 +295,8 @@ class _IndexStep:
                     also=also,
                     unanswered=unanswered,
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
+            # The other indexes go on; the step fails at its end and names this one.
             _logger.exception("%s could not be stored", source.symbol)
             self.failures.append(f"{source.symbol}: {exc}")
             return
