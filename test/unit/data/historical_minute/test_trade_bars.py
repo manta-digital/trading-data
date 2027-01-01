@@ -112,6 +112,11 @@ class TestWhichTradesSetPrices:
         (bar,) = _bars("X", [early, trade])
         assert (_prices(bar), bar.volume) == ((Decimal(10),) * 4, 200)
 
+    def test_one_a_second_after_the_open_sets_prices(self) -> None:
+        later = HOURS.open + timedelta(seconds=1)
+        (bar,) = _bars("X", [replace(_trade(0, "9", 100, "@", "T"), time=later)])
+        assert (_prices(bar), bar.off_tape) == ((Decimal(9),) * 4, CLEAN)
+
     def test_one_made_at_the_close_sets_prices(self) -> None:
         (bar,) = _bars("X", [replace(_trade(0, "9", 100, "@", "T"), time=CLOSE)])
         assert (_prices(bar), bar.off_tape) == ((Decimal(9),) * 4, CLEAN)

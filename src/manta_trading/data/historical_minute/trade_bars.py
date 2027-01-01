@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from copy import copy
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import IntEnum
 from functools import cache
@@ -48,6 +48,9 @@ _ODD_LOT: Final = "I"
 _EXTENDED_HOURS: Final = "T"
 """A trade made before the open or after the close. Some made before it are stamped
 with the very second of the open, and set no price of the regular session."""
+
+
+_ONE_SECOND: Final = timedelta(seconds=1)
 
 
 class PriceKind(IntEnum):
@@ -85,6 +88,10 @@ class TradingHours:
     extended_open: datetime
     open: datetime
     close: datetime
+
+    def just_opened(self, when: datetime) -> bool:
+        """Whether ``when`` is within the very second of the open."""
+        return self.open <= when < self.open + _ONE_SECOND
 
     def doubts(self, kind: PriceKind, when: datetime) -> bool:
         """Whether an off-exchange price at ``when`` needs the exchanges' to agree.
@@ -218,7 +225,7 @@ class _Symbol:
             minute = self.minutes[when] = _Minute()
         minute.volume += trade.size
         kind = _price_kind(trade.conditions)
-        if _EXTENDED_HOURS in trade.conditions and when == self.hours.open:
+        if _EXTENDED_HOURS in trade.conditions and self.hours.just_opened(trade.time):
             kind = PriceKind.OTHER
         if is_off_exchange(trade) and self.hours.doubts(kind, when):
             minute.held.append((kind, trade.time, trade.price))
