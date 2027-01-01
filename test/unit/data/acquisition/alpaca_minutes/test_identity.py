@@ -35,14 +35,18 @@ def staged(
         ("100", "80", True),
         ("101", "79.2", True),
         ("99", "80.8", True),
-        ("101.0001", "80", False),
-        ("98.9999", "80", False),
-        ("100", "79.1999", False),
-        ("100", "80.8001", False),
+        ("110", "80", True),
+        ("99", "72", True),
+        ("110.0001", "80", False),
+        ("100", "71.9999", False),
+        ("101.0001", "79.1999", False),
+        ("98.9999", "80.8001", False),
         ("140", "80", False),
     ],
 )
-def test_both_ends_must_be_within_1_percent(high: str, low: str, same: bool) -> None:
+def test_one_end_within_1_percent_and_the_other_within_10(
+    high: str, low: str, same: bool
+) -> None:
     assert is_same_company(staged(high, low)) is same
 
 

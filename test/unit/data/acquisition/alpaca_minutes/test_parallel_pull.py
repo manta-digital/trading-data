@@ -8,7 +8,7 @@ import pickle
 import signal
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 import httpx
 import pytest
@@ -20,6 +20,7 @@ from manta_trading.data.acquisition.alpaca_minutes.pull import (
     BatchTask,
     PulledBatch,
     choose_workers,
+    fetch_batch,
     fetch_in_parallel,
     fetch_symbols,
     plan_batches,
@@ -59,6 +60,7 @@ class SlowClient:
         *,
         on_page: Callable[[TradesBySymbol], None],
         should_continue: Callable[[], bool],
+        asof: date | None = None,
     ) -> BatchResult:
         while should_continue():  # noqa: ASYNC110 - the real client polls too
             await asyncio.sleep(0.01)
@@ -79,6 +81,7 @@ class FailingClient:
         *,
         on_page: Callable[[TradesBySymbol], None],
         should_continue: Callable[[], bool],
+        asof: date | None = None,
     ) -> BatchResult:
         if self.how == "key":
             raise AlpacaKeyRefusedError("Alpaca refuses the key (HTTP 401)")
@@ -177,3 +180,25 @@ def test_batches_hold_as_many_symbols_as_alpaca_takes() -> None:
 )
 def test_workers_use_up_the_allowance(allowed: int, workers: int) -> None:
     assert choose_workers(allowed) == workers
+
+
+def test_a_former_and_the_present_holder_are_asked_apart() -> None:
+    former = LoaderSymbol(1, "TEN_old", date(2022, 11, 16))
+    present = LoaderSymbol(2, "TEN")
+
+    _, tasks = plan_batches(WINDOW, [former, present])
+
+    assert [(task.asof, task.symbols) for task in tasks] == [
+        (former.held_until, {"TEN": (former,)}),
+        (None, {"TEN": (present,)}),
+    ]
+
+
+def test_a_batch_is_asked_as_of_its_day() -> None:
+    former = LoaderSymbol(1, "TEN_old", date(2022, 11, 16))
+    client = FakeTradesClient({})
+    _, (task,) = plan_batches(WINDOW, [former])
+
+    fetch_batch(client, task, go_on)
+
+    assert client.asked_asof == [former.held_until]

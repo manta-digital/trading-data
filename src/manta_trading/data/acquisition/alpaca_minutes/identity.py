@@ -1,7 +1,7 @@
 """Which staged bars of a history session are taken (slice 180 D7).
 
-Alpaca is asked under today's tickers, and tickers are reused, so a symbol's
-staged bars are taken only when their prices fit its stored daily bar. The session
+Tickers are reused, so a symbol's staged bars are taken only when their prices fit
+its stored daily bar. The session
 is replaced unless that takes its minute volume further from its daily volume.
 Nothing here writes.
 """
@@ -16,7 +16,10 @@ from typing import Any
 
 import psycopg
 
-from manta_trading.constants import ALPACA_IDENTITY_TOLERANCE
+from manta_trading.constants import (
+    ALPACA_IDENTITY_FAR_TOLERANCE,
+    ALPACA_IDENTITY_TOLERANCE,
+)
 from manta_trading.data.quality.minute_volume import (
     SessionVerdict,
     SessionWindow,
@@ -66,17 +69,22 @@ _JUDGED = frozenset({VolumeStatus.IN_BAND, VolumeStatus.OUT_OF_BAND})
 
 
 def is_same_company(staged: StagedSymbol) -> bool:
-    """Whether both ends of the staged price range fit the daily bar's."""
+    """Whether the staged price range is the daily bar's.
+
+    One end has to fit closely. The other may lie further off: a single odd lot or a
+    late report is enough for that, and would keep a whole day of older bars.
+    """
     if staged.regular is None or staged.daily is None:
         return False
-    pairs = (
-        (staged.regular.high, staged.daily.high),
-        (staged.regular.low, staged.daily.low),
+    if staged.daily.high <= 0 or staged.daily.low <= 0:
+        return False
+    near, far = sorted(
+        (
+            abs(staged.regular.high / staged.daily.high - 1),
+            abs(staged.regular.low / staged.daily.low - 1),
+        )
     )
-    return all(
-        daily > 0 and abs(price - daily) <= daily * ALPACA_IDENTITY_TOLERANCE
-        for price, daily in pairs
-    )
+    return near <= ALPACA_IDENTITY_TOLERANCE and far <= ALPACA_IDENTITY_FAR_TOLERANCE
 
 
 def judge_replacement(

@@ -13,7 +13,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from operator import attrgetter
 from typing import Any
@@ -64,6 +64,9 @@ _UNCOUNTED_CONDITIONS = frozenset({_OFFICIAL_CLOSE, _OFFICIAL_OPEN, _CORRECTED_C
 
 _CLOSING_PRINT = "6"
 """The closing auction's own trade."""
+
+_NASDAQ = frozenset({"Q", "T"})
+"""Nasdaq's two letters: for stocks listed there, and for all others."""
 
 _OFF_EXCHANGE = "D"
 """Where trades made off the exchanges are reported (FINRA)."""
@@ -122,6 +125,11 @@ def counts_toward_volume(trade: AlpacaTrade) -> bool:
 def is_closing_print(trade: AlpacaTrade) -> bool:
     """Whether this is a closing auction's trade."""
     return _CLOSING_PRINT in trade.conditions
+
+
+def is_nasdaq(trade: AlpacaTrade) -> bool:
+    """Whether the trade was reported by Nasdaq, under either of its letters."""
+    return trade.exchange in _NASDAQ
 
 
 def is_off_exchange(trade: AlpacaTrade) -> bool:
@@ -308,11 +316,13 @@ class AlpacaTradesClient:
         *,
         on_page: Callable[[TradesBySymbol], None],
         should_continue: Callable[[], bool],
+        asof: date | None = None,
     ) -> BatchResult:
         """Hand every trade of ``symbols`` with ``start <= time < end`` to ``on_page``.
 
         ``symbols`` are at most ``ALPACA_SYMBOLS_PER_REQUEST`` tickers in Alpaca's
-        spelling. What ``on_page`` got is complete only if this returns. It raises
+        spelling. Each means the company that held it on ``asof``, or today's holder
+        without one. What ``on_page`` got is complete only if this returns. It raises
         :class:`AlpacaPullStoppedError` once ``should_continue`` says no,
         :class:`AlpacaKeyRefusedError`, and otherwise ``httpx.HTTPError`` or
         :class:`AlpacaTradesError`.
@@ -332,6 +342,8 @@ class AlpacaTradesClient:
         ) as client:
             while asked:
                 params = _span_params(start, end) | {"symbols": ",".join(asked)}
+                if asof is not None:
+                    params["asof"] = asof.isoformat()
                 first = await self._request_page(client, params, should_continue)
                 if first.status_code != httpx.codes.BAD_REQUEST:
                     await self._read_pages(
@@ -471,6 +483,7 @@ __all__ = [
     "counts_toward_volume",
     "is_closing_print",
     "is_off_exchange",
+    "is_nasdaq",
     "is_official_close",
     "parse_trade",
     "volume_by_minute",
