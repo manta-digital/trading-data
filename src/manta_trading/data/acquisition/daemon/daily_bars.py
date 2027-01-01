@@ -90,6 +90,30 @@ def insert_daily_bars(
     return {time.date() for time in by_time}
 
 
+def former_holder_end(conn: psycopg.Connection, symbol: str) -> date | None:
+    """The last day on which another company had the ticker, if one is stored.
+
+    It is kept as ``X_old``, ``X_old1`` and so on (176). Every provider may still
+    answer for its days under ``X`` (issue #123).
+    """
+    if "_old" in symbol:
+        return None
+    former = [f"{symbol}_old", *(f"{symbol}_old{n}" for n in range(1, 10))]
+    row = conn.execute(
+        "SELECT max(delisted_date) FROM instruments WHERE symbol = ANY(%s)", (former,)
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def own_bars(conn: psycopg.Connection, symbol: str, bars: list[dict]) -> list[dict]:
+    """``bars`` without the days of the ticker's former holder."""
+    end = former_holder_end(conn, symbol)
+    if end is None:
+        return bars
+    # A bar without a date is left for ``insert_daily_bars`` to report.
+    return [bar for bar in bars if bar.get("date", "9999") > end.isoformat()]
+
+
 def update_first_data_date(
     conn: psycopg.Connection, symbol: str, bars: list[dict]
 ) -> None:

@@ -82,3 +82,9 @@ def test_a_bar_across_one_dollar_is_repaired() -> None:
     stored = ("0.98", "1.02", "0.98", "1.02")
     assert repaired(stored, polygon, polygon)
     assert not repaired(stored, polygon, ("0.985", "1.02", "0.985", "1.02"))
+
+
+def test_more_than_rounding_explains_is_left_alone() -> None:
+    truth = ("0.50", "0.62", "0.48", "0.59")
+    assert repaired(("0.50", "0.62", "0.48", "0.60"), truth, truth)
+    assert not repaired(("0.50", "0.62", "0.48", "0.63"), truth, truth)

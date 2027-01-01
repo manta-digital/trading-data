@@ -171,8 +171,11 @@ def step_save(run: PricesRun, step: common.Step) -> None:
 
 def step_repair(run: PricesRun, step: common.Step) -> None:
     with _connect() as conn:
-        rows = ((one.symbol, one.day, one.new) for one in run.repairs)
-        step.note(f"{set_prices(conn, rows):,} bars repaired")
+        rows = [(one.symbol, one.day, one.new) for one in run.repairs]
+        changed = set_prices(conn, rows)
+    step.note(f"{changed:,} bars repaired")
+    if changed != len(rows):
+        raise common.StepFailed(f"{len(rows):,} bars should have been repaired")
 
 
 def step_rollups(run: PricesRun, step: common.Step) -> None:
@@ -184,7 +187,8 @@ def step_restore(run: PricesRun, step: common.Step) -> None:
     if rows is None:
         raise common.StepFailed("the backup is gone")
     with _connect() as conn:
-        step.note(f"{set_prices(conn, rows):,} bars have their old prices")
+        changed = set_prices(conn, rows)
+    step.note(f"{changed:,} of {len(rows):,} bars have their old prices")
 
 
 def step_give_back(run: PricesRun, step: common.Step) -> None:
@@ -240,11 +244,22 @@ def dry_run() -> int:
 
 
 def undo(ref: str) -> int:
+    steps = UNDO_STEPS
     if common.backup_in_force(common.Name.PRICES, LABEL, ".csv") is None:
-        say("there is nothing to undo")
-        return 0
+        with _connect() as conn:
+            switched = conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM acquisition_state AS state"
+                " WHERE state.granularity = 'daily'"
+                f" AND state.provider = '{ProviderType.POLYGON}'"
+                f" AND {has_stock_sql('state.symbol')})"
+            ).fetchone()
+        if not (switched and switched[0]):
+            say("there is nothing to undo")
+            return 0
+        say("no price was repaired; the release and the state rows go back")
+        steps = [one for one in UNDO_STEPS if one[1] is not step_restore]
     run = PricesRun(common.Name.PRICES, ref)
-    return common.cut_over(run, UNDO_STEPS, done=common.Verdict.UNDONE)
+    return common.cut_over(run, steps, done=common.Verdict.UNDONE)
 
 
 def main(argv: list[str] | None = None) -> int:

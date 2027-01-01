@@ -24,6 +24,10 @@ PRICE_SOURCES_AGREE: Final = Decimal("0.001")
 
 _ROUNDED_BELOW: Final = Decimal(1)
 
+_ROUNDING_TAKES: Final = Decimal("0.02")
+"""EODHD rounds to the cent, in some series twice. A price further off than this is
+wrong for another reason, or another company's, and not this script's to repair."""
+
 _STORED_UNIT: Final = Decimal("0.0001")
 """``daily_ohlcv`` keeps four decimals, so nothing is compared more finely."""
 
@@ -48,9 +52,14 @@ def needs_repair(stored: Prices, polygon: Prices) -> bool:
     right = as_stored(polygon)
     if min(right) <= 0:
         return False  # too small to be stored
+    pairs = list(zip(stored, right, strict=True))
+    if any(
+        _is_off(price, truth) and abs(price - truth) > _ROUNDING_TAKES
+        for price, truth in pairs
+    ):
+        return False
     return any(
-        price < _ROUNDED_BELOW and _is_off(price, truth)
-        for price, truth in zip(stored, right, strict=True)
+        price < _ROUNDED_BELOW and _is_off(price, truth) for price, truth in pairs
     )
 
 

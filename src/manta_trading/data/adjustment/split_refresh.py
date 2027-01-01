@@ -13,7 +13,8 @@ EODHD's history also lacks real splits and lists some that never happened:
 
 - a split or a ratio EODHD lists is stored unless the prices contradict it;
 - a stored split stays, unless the prices contradict it or EODHD now has it
-  under a neighbouring date only.
+  under a neighbouring date only;
+- a split corrected from another source keeps its ratio.
 
 ``refresh_queue`` says whose turn it is.
 """
@@ -115,7 +116,13 @@ def store_split_history(
     with conn.transaction():
         stored = read_splits(conn, symbol)
         listed = {one.ex_date: one for one in history}
-        news = [one for day, one in listed.items() if stored.get(day) != one]
+        # One corrected from another source stands, whatever EODHD says.
+        ours = _read_corrected(conn, symbol)
+        news = [
+            one
+            for day, one in listed.items()
+            if stored.get(day) != one and day not in ours
+        ]
         refused = [one for one in news if _is_contradicted(conn, one)]
         accepted = [one for one in history if one not in refused]
         gone = [
@@ -211,6 +218,15 @@ def _fetch_history(client: httpx.Client, symbol: str, api_key: str) -> list[Spli
     except json.JSONDecodeError as exc:
         raise ProviderPermanentError(f"splits of {symbol} are not JSON") from exc
     return parse_splits(symbol, payload)
+
+
+def _read_corrected(conn: psycopg.Connection[Any], symbol: str) -> set[date]:
+    """The ex-dates of the splits that did not come from EODHD."""
+    rows = conn.execute(
+        "SELECT ex_date FROM splits WHERE symbol = %s AND source <> %s",
+        (symbol, SPLITS.provider),
+    ).fetchall()
+    return {row[0] for row in rows}
 
 
 def _is_contradicted(conn: psycopg.Connection[Any], split: Split) -> bool:

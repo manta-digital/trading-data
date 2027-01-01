@@ -24,6 +24,7 @@ from manta_trading.market.db_session import make_configure_connection
 from manta_trading.data.acquisition.daemon.cadence import daily_pass_boundary
 from manta_trading.data.acquisition.daemon.daily_bars import (
     insert_daily_bars,
+    own_bars,
     update_delisted_date_if_needed,
     update_first_data_date,
 )
@@ -639,6 +640,8 @@ def _do_daily_symbol(
             with advisory_lock(
                 conn, symbol, _DAILY_GRANULARITY, timeout=DAEMON_LOCK_TIMEOUT
             ):
+                # EODHD answers for the ticker's former holder too.
+                bars = own_bars(conn, symbol, bars)
                 if bars:
                     insert_daily_bars(conn, symbol, bars)
                     update_first_data_date(conn, symbol, bars)
@@ -769,4 +772,3 @@ def _first_data_date(conn: psycopg.Connection, symbol: str) -> date:
     if row is None or row[0] is None:
         return DAILY_HISTORY_FLOOR
     return row[0]
-

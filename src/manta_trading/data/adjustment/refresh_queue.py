@@ -28,6 +28,12 @@ SPLITS: Final = Round("splits", "eodhd")
 DIVIDENDS: Final = Round("dividends", "eodhd")
 DAILY_PRICES: Final = Round("daily_prices", "alpaca")
 
+_EODHD_MIXES_FORMER_HOLDERS: Final = (SPLITS, DIVIDENDS)
+"""EODHD's history of an ``X_old`` is often that of the company that has ``X`` now
+(issue #123). Nothing new can happen to the former one, so it has no turn."""
+
+_FORMER_HOLDER: Final = r"_old[0-9]*$"
+
 
 def read_due_symbols(
     conn: psycopg.Connection[Any], kind: Round, limit: int
@@ -39,10 +45,18 @@ def read_due_symbols(
         FROM (SELECT DISTINCT symbol FROM instruments WHERE eodhd_type <> %s) AS i
         LEFT JOIN acquisition_state AS a
                ON a.symbol = i.symbol AND a.granularity = %s AND a.provider = %s
+        WHERE NOT (%s AND i.symbol ~ %s)
         ORDER BY a.last_attempt_ts NULLS FIRST, i.symbol
         LIMIT %s
         """,
-        (EodhdType.INDEX, kind.granularity, kind.provider, limit),
+        (
+            EodhdType.INDEX,
+            kind.granularity,
+            kind.provider,
+            kind in _EODHD_MIXES_FORMER_HOLDERS,
+            _FORMER_HOLDER,
+            limit,
+        ),
     ).fetchall()
     return [row[0] for row in rows]
 

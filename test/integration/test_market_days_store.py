@@ -171,3 +171,36 @@ def test_the_first_bar_dates_the_history_and_the_last_one_ends_it(
     ).fetchone()
     assert dates == (MONDAY, TUESDAY)
     assert gaps(conn, STOCK) == []
+
+
+def test_the_days_of_the_tickers_former_holder_are_left_out(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """Polygon files a day under the tickers of that day."""
+    add_instrument(conn, f"{STOCK}_old", delisted=TUESDAY)
+    store_stock(conn, STOCK, read(*WEEK))
+    assert stored_days(conn, STOCK) == [WEDNESDAY, THURSDAY, FRIDAY]
+    assert gaps(conn, STOCK) == []
+
+
+def test_only_days_of_the_former_holder_change_nothing(
+    conn: psycopg.Connection[Any],
+) -> None:
+    add_instrument(conn, f"{STOCK}_old1", delisted=FRIDAY)
+    assert store_stock(conn, STOCK, read(*WEEK)) is LastAttemptOutcome.EMPTY
+    assert stored_days(conn, STOCK) == [] and state(conn) is None
+
+
+def test_a_delisted_stock_has_no_end_while_a_session_is_missing(
+    conn: psycopg.Connection[Any],
+) -> None:
+    conn.execute(
+        "UPDATE instruments SET delisted_at_eodhd = true, delisted_date = NULL"
+    )
+    answers = read(MONDAY, absent=(WEDNESDAY,)).answers
+    store_stock(conn, STOCK, SessionsRead(answers, failed=[TUESDAY]))
+    end = conn.execute("SELECT delisted_date FROM instruments").fetchone()
+    assert end == (None,)
+    store_stock(conn, STOCK, read(MONDAY, TUESDAY, absent=(WEDNESDAY,)))
+    end = conn.execute("SELECT delisted_date FROM instruments").fetchone()
+    assert end == (TUESDAY,)

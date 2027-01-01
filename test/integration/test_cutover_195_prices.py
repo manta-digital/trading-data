@@ -309,6 +309,19 @@ def test_an_undo_restores_prices_and_state_rows(
     assert host.events == []
 
 
+def test_an_undo_before_any_price_was_saved_gives_the_release_back(
+    conn: psycopg.Connection[Any], host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Alpaca was down: the release and the migration are in, no price is."""
+    before = stored(conn)
+    run_killed_after(host, monkeypatch, "STEPS", "install", TAG)
+    assert providers(conn) == {"polygon"} and not backups(host)
+    assert cut.main(["--undo", PREVIOUS_TAG]) == 0
+    assert stored(conn) == before
+    assert providers(conn) == {"eodhd"}
+    assert host.installed == PREVIOUS
+
+
 def test_a_cutover_after_an_undo_saves_anew(
     conn: psycopg.Connection[Any], host: Host
 ) -> None:

@@ -20,6 +20,7 @@ import psycopg
 from manta_trading.api.polygon import DailyBar, MarketDays, PolygonError
 from manta_trading.constants import DAEMON_LOCK_TIMEOUT, CycleGranularity
 from manta_trading.data.acquisition.daemon.daily_bars import (
+    former_holder_end,
     insert_daily_bars,
     update_delisted_date_if_needed,
     update_first_data_date,
@@ -63,6 +64,14 @@ class SessionsRead:
     failed_again: Sequence[date] = ()
     """Sessions answered before whose repeated read failed. What was stored for them
     then still holds."""
+
+    def after(self, day: date) -> SessionsRead:
+        """Only the sessions after ``day``."""
+        return SessionsRead(
+            {one: bars for one, bars in self.answers.items() if one > day},
+            [one for one in self.failed if one > day],
+            [one for one in self.failed_again if one > day],
+        )
 
 
 @dataclass
@@ -229,9 +238,15 @@ def store_stock(
     Returns how its newest answered session ended, which its state row also says; a
     failure only if none was answered.
     """
+    if not (read.answers or read.failed):
+        raise ValueError("no session was read")
+    held_until = former_holder_end(conn, symbol)
+    if held_until is not None:
+        # Polygon files a day under the tickers of that day.
+        read = read.after(held_until)
     newest = max(read.answers, default=max(read.failed, default=None))
     if newest is None:
-        raise ValueError("no session was read")
+        return LastAttemptOutcome.EMPTY
     with (
         conn.transaction(),
         advisory_lock(conn, symbol, _DAILY, timeout=DAEMON_LOCK_TIMEOUT),
@@ -242,8 +257,9 @@ def store_stock(
         if bars:
             stored = insert_daily_bars(conn, symbol, bars)
             update_first_data_date(conn, symbol, bars)
-        if newest > max(read.failed, default=date.min):
-            # It ends at its last stored bar, which now includes these.
+        if not (read.failed or read.failed_again):
+            # It ends at its last stored bar, which now includes these. After a
+            # failure the last one may be missing.
             update_delisted_date_if_needed(conn, symbol, [])
         release_sessions(conn, symbol, [*read.answers, *read.failed])
 
