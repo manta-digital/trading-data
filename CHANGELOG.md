@@ -16,12 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.13] - 2027-01-01
+
 Migration 082. The release is followed by `scripts/cutover_195_indexes.py <tag>`, which gives each index its new source and ends 615 indexes that no free source has.
 
 ### Changed
 
 - **Each index comes from a source of its own**, named in `index_bars/sources.yaml`: 238 from Polygon, 42 from Cboe, 9 yields from the US Treasury; `DXY` is calculated from currency rates. 615 others have ended: their bars stay and `active` is `false`. The yields are now points on the Treasury's curve; `US1M` moves by 0.11 to 0.15 points.
 - The symbol list no longer looks at indexes, and `mt data pull 1d` refuses one.
+- A record of Polygon that lacks a field costs only its own ticker, no longer the whole session, unless more than 1% lack one.
 
 ### Added
 
